@@ -370,6 +370,14 @@ create function public.kitchen_admin_applications() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 begin
   perform public.require_admin();
+  if not public.has_verified_mfa_factor(auth.uid()) then
+    raise exception 'MFA_ENROLLMENT_REQUIRED: kitchen approvals require a verified second factor'
+      using errcode = 'check_violation';
+  end if;
+  if coalesce(public.auth_aal(), '') <> 'aal2' then
+    raise exception 'MFA_REQUIRED: kitchen approvals require a verified second factor'
+      using errcode = 'check_violation';
+  end if;
   return (select coalesce(jsonb_agg(to_jsonb(p) order by p.name, p.id), '[]'::jsonb)
     from private.kitchen_provider_cards p where p.status = 'pending');
 end;
@@ -380,6 +388,14 @@ language plpgsql security definer set search_path = '' as $$
 declare v_status text := case when p_approve then 'approved' else 'rejected' end;
 begin
   perform public.require_admin();
+  if not public.has_verified_mfa_factor(auth.uid()) then
+    raise exception 'MFA_ENROLLMENT_REQUIRED: kitchen approvals require a verified second factor'
+      using errcode = 'check_violation';
+  end if;
+  if coalesce(public.auth_aal(), '') <> 'aal2' then
+    raise exception 'MFA_REQUIRED: kitchen approvals require a verified second factor'
+      using errcode = 'check_violation';
+  end if;
   if p_approve is null then raise exception 'DECISION_REQUIRED'; end if;
   update private.kitchen_providers set status = v_status
     where id = p_id and owner_id is not null and status in ('pending',v_status);

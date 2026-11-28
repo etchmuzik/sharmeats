@@ -29,8 +29,6 @@ declare
 begin
   insert into auth.users(id,is_anonymous) values(cook,false),(buyer,true),(stranger,false),(admin_id,false);
   update public.users set role='admin' where id=admin_id;
-  insert into auth.mfa_factors(id,user_id,status,factor_type,friendly_name,secret,created_at,updated_at)
-    values(gen_random_uuid(),admin_id,'verified','totp','Kitchen regression','test',now(),now());
 
   assert not has_table_privilege('authenticated','private.kitchen_bookings','SELECT');
   assert not has_function_privilege('anon','public.kitchen_workspace()','EXECUTE');
@@ -48,6 +46,17 @@ begin
   perform pg_temp.expect_error(format('select public.kitchen_publish_batch(%L)',batch_data),'APPROVED_MEAL_PROVIDER_REQUIRED');
   perform pg_temp.expect_error('select public.kitchen_admin_applications()','NOT_AUTHORIZED');
   perform pg_temp.claim(admin_id);
+  perform pg_temp.expect_error('select public.kitchen_admin_applications()','MFA_ENROLLMENT_REQUIRED');
+  perform pg_temp.expect_error(format('select public.kitchen_admin_review(%L,true)',provider),'MFA_ENROLLMENT_REQUIRED');
+  perform pg_temp.claim(admin_id,'aal2');
+  perform pg_temp.expect_error('select public.kitchen_admin_applications()','MFA_ENROLLMENT_REQUIRED');
+  perform pg_temp.expect_error(format('select public.kitchen_admin_review(%L,true)',provider),'MFA_ENROLLMENT_REQUIRED');
+  reset role;
+  insert into auth.mfa_factors(id,user_id,status,factor_type,friendly_name,secret,created_at,updated_at)
+    values(gen_random_uuid(),admin_id,'verified','totp','Kitchen regression','test',now(),now());
+  set local role authenticated;
+  perform pg_temp.claim(admin_id);
+  perform pg_temp.expect_error('select public.kitchen_admin_applications()','MFA_REQUIRED');
   perform pg_temp.expect_error(format('select public.kitchen_admin_review(%L,true)',provider),'MFA_REQUIRED');
   perform pg_temp.claim(admin_id,'aal2');
   assert public.kitchen_admin_applications() @> jsonb_build_array(jsonb_build_object('id',provider));
