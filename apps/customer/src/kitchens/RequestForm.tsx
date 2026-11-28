@@ -1,0 +1,109 @@
+import { useRef, useState } from 'react';
+import { View } from 'react-native';
+import {
+  cairoLocalToIso, kitchens, type ChefRequest, type KitchenProvider, type MealBatch, type MealRequest,
+} from '../data/kitchens';
+import { KitchenDateField } from './KitchenDateField';
+import { kitchenPrice } from './price';
+import { Action, Field, KitchenText, useKitchenStyles } from './Controls';
+import { useKitchenCopy, type KitchenLabel } from './copy';
+
+export function customerKitchenError(error: unknown): KitchenLabel {
+  const message = typeof error === 'object' && error !== null && 'message' in error
+    ? String(error.message).toUpperCase() : '';
+  if (/CUTOFF|BATCH_EXPIRED/.test(message)) return 'expired';
+  if (/SERVICE_IN_PAST/.test(message)) return 'dates';
+  if (/INVALID_QUANTITY/.test(message)) return 'quantityError';
+  if (/CAPACITY|SOLD_OUT|UNAVAILABLE|PORTIONS|TOO_LATE|OVERLAP|CONFLICT|INVALID_BOOKING_TRANSITION|BOOKING_NOT_FOUND|EXPIRED|CLOSED/.test(message)) return 'stale';
+  return 'submitError';
+}
+
+function wholeNumber(text: string, max: number) {
+  const digits = text.trim().replace(/[٠-٩۰-۹]/g, value => String(value.charCodeAt(0) % 16));
+  if (!/^\d+$/.test(digits)) return null;
+  const n = Number(digits);
+  return Number.isSafeInteger(n) && n >= 1 && n <= max ? n : null;
+}
+
+interface Props {
+  provider: KitchenProvider;
+  batch?: MealBatch;
+  requestKey: (signature: string) => string;
+  onSent: (signature: string) => void;
+  onClose: () => void;
+  refresh: () => void;
+}
+
+export function RequestForm({ provider, batch, requestKey, onSent, onClose, refresh }: Props) {
+  const { locale, label } = useKitchenCopy();
+  const s = useKitchenStyles();
+  const [quantity, setQuantity] = useState('1');
+  const [guests, setGuests] = useState('');
+  const [hours, setHours] = useState('');
+  const [date, setDate] = useState('');
+  const [time, setTime] = useState('');
+  const [location, setLocation] = useState('');
+  const [details, setDetails] = useState('');
+  const [error, setError] = useState<KitchenLabel | null>(null);
+  const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
+  const portions = batch ? wholeNumber(quantity, Math.min(500, batch.portions_left)) : null;
+
+  async function send() {
+    if (inFlight.current) return;
+    setError(null);
+    if (!location.trim()) return setError('fields');
+    const common = { location: location.trim(), details: details.trim() };
+    let request: Omit<MealRequest, 'request_id'> | Omit<ChefRequest, 'request_id'>;
+    if (batch) {
+      if (Date.parse(batch.cutoff_at) <= Date.now()) return setError('expired');
+      if (!portions) return setError('quantityError');
+      request = { batch_id: batch.id, quantity: portions, ...common };
+    } else {
+      const serviceAt = cairoLocalToIso(date, time);
+      if (!serviceAt || Date.parse(serviceAt) <= Date.now()) return setError('dates');
+      const duration = wholeNumber(hours, 24);
+      const party = wholeNumber(guests, 200);
+      if (!duration || !party) return setError('chefNumbers');
+      request = { provider_id: provider.id, service_at: serviceAt, hours: duration, guests: party, ...common };
+    }
+    inFlight.current = true;
+    setBusy(true);
+    try {
+      const signature = JSON.stringify(request);
+      const requestId = requestKey(signature);
+      if ('batch_id' in request) await kitchens.requestMeal({ ...request, request_id: requestId });
+      else await kitchens.requestChef({ ...request, request_id: requestId });
+      onSent(signature);
+    } catch (e) {
+      setError(customerKitchenError(e));
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+
+  return <View style={s.stack}>
+    {batch ? <Field label={label('quantity')} value={quantity} onChangeText={setQuantity}
+      keyboardType="number-pad" maxLength={3} editable={!busy} /> : <>
+      <KitchenDateField label={label('date')} value={date} onChangeText={setDate} editable={!busy} />
+      <Field label={label('time')} value={time} placeholder="HH:MM" autoCapitalize="none"
+        onChangeText={setTime} maxLength={5} editable={!busy} />
+      <Field label={label('guests')} value={guests} onChangeText={setGuests}
+        keyboardType="number-pad" maxLength={3} editable={!busy} />
+      <Field label={label('hours')} value={hours} onChangeText={setHours}
+        keyboardType="number-pad" maxLength={2} editable={!busy} />
+    </>}
+    <Field label={label(batch ? 'location' : 'chefLocation')} value={location} onChangeText={setLocation}
+      maxLength={500} editable={!busy} />
+    <Field label={label(batch ? 'mealNotes' : 'chefNotes')} value={details} onChangeText={setDetails}
+      maxLength={2000} multiline editable={!busy} />
+    <KitchenText kind="muted">{label('contactHint')}</KitchenText>
+    {!!batch && portions !== null && <KitchenText>{label('total')} · {kitchenPrice(portions * batch.price_egp, locale)}</KitchenText>}
+    <KitchenText kind="muted">{label(batch ? 'mealTerms' : 'chefTerms')}</KitchenText>
+    {error && <KitchenText kind="error">{label(error)}</KitchenText>}
+    {(error === 'expired' || error === 'stale') && <Action label={label('refresh')} onPress={refresh} secondary />}
+    <Action label={label(batch ? 'sendMeal' : 'sendChef')} disabled={busy} onPress={() => void send()} />
+    <Action label={label('back')} disabled={busy} onPress={onClose} secondary />
+  </View>;
+}

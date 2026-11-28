@@ -16,6 +16,7 @@ import { font, radius, shadow } from '../../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../../src/themeProvider';
 import { CuisinePill } from '../../src/components/CuisinePill';
 import { RestaurantCard } from '../../src/components/RestaurantCard';
+import { KitchenServiceLinks } from '../../src/components/KitchenServiceLinks';
 import { VerticalTiles } from '../../src/components/VerticalTiles';
 import { SkeletonRestaurantCard } from '../../src/components/SkeletonRestaurantCard';
 import { EmptyState } from '../../src/components/EmptyState';
@@ -422,6 +423,7 @@ export default function HomeTab() {
 
 
         <VerticalTiles />
+        <KitchenServiceLinks />
 
         <ScrollView
           horizontal

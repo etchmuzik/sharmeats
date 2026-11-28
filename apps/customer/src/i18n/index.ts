@@ -18,7 +18,7 @@ const DICTS: Partial<Record<Locale, Dict>> = {
   de: de as Dict,
 };
 
-function lookup(locale: Locale, key: string, vars?: Record<string, string | number>): string {
+export function translateForLocale(locale: Locale, key: string, vars?: Record<string, string | number>): string {
   const dict = DICTS[locale] ?? DICTS.en!;
   const template = dict[key] ?? (DICTS.en as Dict)[key] ?? key;
   return interpolateTranslation(template, locale, vars);
@@ -30,7 +30,7 @@ function lookup(locale: Locale, key: string, vars?: Record<string, string | numb
  */
 export function useT(): (key: string, vars?: Record<string, string | number>) => string {
   const locale = useSession((s) => s.locale);
-  return (key: string, vars?: Record<string, string | number>) => lookup(locale, key, vars);
+  return (key: string, vars?: Record<string, string | number>) => translateForLocale(locale, key, vars);
 }
 
 /**
@@ -39,7 +39,7 @@ export function useT(): (key: string, vars?: Record<string, string | number>) =>
  * store at call time, so messages built here match the UI language.
  */
 export function t(key: string, vars?: Record<string, string | number>): string {
-  return lookup(useSession.getState().locale, key, vars);
+  return translateForLocale(useSession.getState().locale, key, vars);
 }
 
 export const isRtl = (locale: Locale): boolean => locale === 'ar';

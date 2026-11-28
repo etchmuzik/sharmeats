@@ -155,3 +155,19 @@ describe('Supabase OTP flow persistence', () => {
     });
   });
 });
+
+
+it('keeps one guest identity when app startup and a booking screen request a session together', async () => {
+  mocks.auth.getSession.mockResolvedValue({ data: { session: null } });
+  mocks.auth.signInAnonymously.mockResolvedValue({ data: { user: { id: 'cook-guest', is_anonymous: true } }, error: null });
+  const [startup, booking] = await Promise.all([authRepoSupabase.ensureSession(), authRepoSupabase.ensureSession()]);
+  expect(startup).toEqual(booking);
+  expect(mocks.auth.signInAnonymously).toHaveBeenCalledTimes(1);
+});
+
+it('does not mint a second guest identity when the saved session cannot be read', async () => {
+  const failure = new Error('Storage temporarily unavailable');
+  mocks.auth.getSession.mockResolvedValue({ data: { session: null }, error: failure });
+  await expect(authRepoSupabase.ensureSession()).rejects.toBe(failure);
+  expect(mocks.auth.signInAnonymously).not.toHaveBeenCalled();
+});

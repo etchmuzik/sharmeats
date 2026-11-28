@@ -120,6 +120,39 @@ async function readPendingVerification(phone: string): Promise<PendingVerificati
   }
 }
 
+let pendingSession: Promise<SessionInfo> | null = null;
+
+async function ensureSessionOnce(): Promise<SessionInfo> {
+  const sb = getSupabase();
+  const { data: { session }, error: sessionError } = await sb.auth.getSession();
+  if (sessionError) throw sessionError;
+
+  if (session?.user) {
+    return { userId: session.user.id, isAnonymous: session.user.is_anonymous ?? false };
+  }
+
+  // [202 F-03] Seed the locale at row creation. handle_new_user (mig 124)
+  // sets users.locale from `coalesce(raw_user_meta_data->>'locale', 'ar')`,
+  // and this call passed no metadata — so EVERY account was born 'ar' and
+  // every server-composed push ignored the language the person had chosen.
+  // Reading the persisted store here (rather than importing it, which would
+  // make the data layer depend on the store) keeps the layering intact.
+  const { data, error } = await sb.auth.signInAnonymously({
+    options: { data: { locale: await readPersistedLocale() } },
+  });
+  if (error) {
+    // Most common cause: the provider is off. Make that obvious.
+    const hint =
+      error.message?.toLowerCase().includes('anonymous') || error.status === 422
+        ? ' — enable Authentication → Providers → Anonymous in the Supabase dashboard.'
+        : '';
+    throw new Error(`Could not start a session${hint} (${error.message})`);
+  }
+  const user = data.user;
+  if (!user) throw new Error('Anonymous sign-in returned no user.');
+  return { userId: user.id, isAnonymous: true };
+}
+
 export const authRepoSupabase = {
   /**
    * Current session's user id, or null if genuinely not signed in.
@@ -165,36 +198,12 @@ export const authRepoSupabase = {
    * Guarantee a session exists. If one is already present (persisted), reuse it;
    * otherwise sign in anonymously. Safe to call on every app boot.
    */
-  async ensureSession(): Promise<SessionInfo> {
-    const sb = getSupabase();
-    const {
-      data: { session },
-    } = await sb.auth.getSession();
-
-    if (session?.user) {
-      return { userId: session.user.id, isAnonymous: session.user.is_anonymous ?? false };
+  ensureSession(): Promise<SessionInfo> {
+    // Startup and a directly opened booking route can both need the same guest identity.
+    if (!pendingSession) {
+      pendingSession = ensureSessionOnce().finally(() => { pendingSession = null; });
     }
-
-    // [202 F-03] Seed the locale at row creation. handle_new_user (mig 124)
-    // sets users.locale from `coalesce(raw_user_meta_data->>'locale', 'ar')`,
-    // and this call passed no metadata — so EVERY account was born 'ar' and
-    // every server-composed push ignored the language the person had chosen.
-    // Reading the persisted store here (rather than importing it, which would
-    // make the data layer depend on the store) keeps the layering intact.
-    const { data, error } = await sb.auth.signInAnonymously({
-      options: { data: { locale: await readPersistedLocale() } },
-    });
-    if (error) {
-      // Most common cause: the provider is off. Make that obvious.
-      const hint =
-        error.message?.toLowerCase().includes('anonymous') || error.status === 422
-          ? ' — enable Authentication → Providers → Anonymous in the Supabase dashboard.'
-          : '';
-      throw new Error(`Could not start a session${hint} (${error.message})`);
-    }
-    const user = data.user;
-    if (!user) throw new Error('Anonymous sign-in returned no user.');
-    return { userId: user.id, isAnonymous: true };
+    return pendingSession;
   },
 
   /**
