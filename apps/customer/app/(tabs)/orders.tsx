@@ -4,6 +4,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { font, radius, shadow, type Palette } from '../../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../../src/themeProvider';
+import { KitchenBookingLink } from '../../src/components/KitchenServiceLinks';
 import { EmptyState } from '../../src/components/EmptyState';
 import { db } from '../../src/data';
 import type { Order, OrderStatus } from '../../src/data/types';
@@ -244,6 +245,7 @@ export default function OrdersTab() {
       </View>
 
       <FlatList
+        ListHeaderComponent={<KitchenBookingLink />}
         data={data}
         keyExtractor={(it, i) => (it.kind === 'order' ? it.order.id : `h-${i}`)}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}

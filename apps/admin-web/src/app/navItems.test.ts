@@ -32,6 +32,7 @@ describe('visibleNavItems — fails closed', () => {
     expect(hrefs).toContain('/security');
     expect(hrefs).not.toContain('/finance');
     expect(hrefs).not.toContain('/kyc');
+    expect(hrefs).not.toContain('/kitchen-providers');
   });
 
   it('gives an admin every destination', () => {

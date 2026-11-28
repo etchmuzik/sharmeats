@@ -6,7 +6,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { BackButton } from '../src/components/BackButton';
 import { PrimaryButton } from '../src/components/PrimaryButton';
 import { StatusBarSpacer } from '../src/components/StatusBarSpacer';
@@ -28,6 +28,8 @@ export default function SignIn() {
   const colors = useThemeColors();
   const styles = useStyles();
   const router = useRouter();
+  const { returnTo } = useLocalSearchParams<{ returnTo?: string }>();
+  const fromKitchen = returnTo === 'kitchen-provider';
   const t = useT();
   const [phone, setPhone] = useState('+20 100 ');
   const [sending, setSending] = useState(false);
@@ -41,7 +43,7 @@ export default function SignIn() {
     setError(null);
     try {
       await db.auth.sendOtp(e164);
-      router.replace(`/otp?phone=${encodeURIComponent(e164)}`);
+      router.replace({ pathname: '/otp', params: { phone: e164, ...(fromKitchen ? { returnTo: 'kitchen-provider' } : {}) } });
     } catch (e) {
       captureError(e, { where: 'signin.sendOtp' });
       setError(t(customerErrorKey(e, 'sendOtp')));
@@ -57,7 +59,7 @@ export default function SignIn() {
       <ThemedStatusBar />
       <StatusBarSpacer />
       <View style={{ paddingHorizontal: 20, paddingTop: 6 }}>
-        <BackButton onPress={() => router.replace('/onboarding')} />
+        <BackButton onPress={() => router.replace(fromKitchen ? '/kitchens/provider' : '/onboarding')} />
       </View>
 
       <View style={styles.top}>

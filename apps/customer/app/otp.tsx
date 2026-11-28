@@ -30,7 +30,9 @@ export default function Otp() {
   const router = useRouter();
   const t = useT();
   const locale = useSession((s) => s.locale);
-  const params = useLocalSearchParams<{ phone?: string }>();
+  const params = useLocalSearchParams<{ phone?: string; returnTo?: string }>();
+  const fromKitchen = params.returnTo === 'kitchen-provider';
+  const signInRoute = fromKitchen ? '/signin?returnTo=kitchen-provider' : '/signin';
   const signIn = useSession((s) => s.signIn);
   const phoneDisplay = params.phone ?? '+20 100 123 4567';
 
@@ -78,7 +80,7 @@ export default function Otp() {
       syncFavoritesFromServer();
       // Best-effort: ask for push permission now there's an account to notify.
       registerForPush();
-      router.replace('/(tabs)/home');
+      router.replace(fromKitchen ? '/kitchens/provider' : '/(tabs)/home');
     } catch (e) {
       captureError(e, { where: 'otp.verify' });
       setError(t(customerErrorKey(e, 'verifyOtp')));
@@ -107,7 +109,7 @@ export default function Otp() {
       <ThemedStatusBar />
       <StatusBarSpacer />
       <View style={{ paddingHorizontal: 20, paddingTop: 6 }}>
-        <BackButton onPress={() => router.replace('/signin')} />
+        <BackButton onPress={() => router.replace(signInRoute)} />
       </View>
 
       <View style={styles.top}>
@@ -118,7 +120,7 @@ export default function Otp() {
             <Text style={styles.phone}>{phoneDisplay}</Text>
             <Text style={styles.phoneSeparator}>·</Text>
             <Pressable
-              onPress={() => router.replace('/signin')}
+              onPress={() => router.replace(signInRoute)}
               accessibilityRole="button"
               accessibilityLabel={t('otp.edit')}>
               <Text style={styles.edit}>
