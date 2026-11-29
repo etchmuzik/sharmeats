@@ -18,21 +18,7 @@ import { Icon } from './Icon';
 import { cardEnter, listReflow } from './motion';
 import { tapLight } from '../lib/haptics';
 import { useI18n } from '../i18n-context';
-import type { TranslationKey } from '../i18n';
-
-function statusKey(s: Job['status']): TranslationKey {
-  return {
-    placed: 'job.status.placed',
-    accepted: 'job.status.accepted',
-    preparing: 'job.status.preparing',
-    ready: 'job.status.ready',
-    picked_up: 'job.status.pickedUp',
-    out_for_delivery: 'job.status.outForDelivery',
-    delivered: 'job.status.delivered',
-    cancelled: 'job.status.cancelled',
-    rejected: 'job.status.rejected',
-  }[s] as TranslationKey;
-}
+import { deliveryStatusKey } from '../i18n';
 
 type Props = {
   job: Job;
@@ -100,7 +86,7 @@ export function ActiveJobCard({ job, unreadMsgs, onOpen, onOpenChat }: Props) {
           </Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
             <Text style={{ color: colors.harborMuted, fontSize: font.sizes.sm }}>
-              {t(statusKey(job.status))}
+              {t(deliveryStatusKey(job.status))}
             </Text>
             <Text style={{ color: colors.harborMuted, fontSize: font.sizes.sm }}>
               · {t('job.continue')}
