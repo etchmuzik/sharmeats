@@ -1,5 +1,86 @@
 # Production database release runbook
 
+## APPLIED 2026-11-29 — role capabilities, round 1 (migrations 225–228)
+
+Round 1 of the approved role plan (role cards per side: restaurant
+owner/manager/Kitchen, ops owner/admin/dispatcher/support/finance/onboarding,
+driver, customer). This round is **non-breaking**: 225 only closes NULL-role
+paths, and 226–228 are additive. No existing policy or client path reads the
+new objects yet.
+
+| Migration | What | Ledger md5 = file md5 |
+|---|---|---|
+| `225_role_checks_fail_closed` | `record_cash_handin` and `restaurant_scorecard` refuse a caller with no `public.users` row (the only two fail-open negated `auth_role()` guards in public+private, out of 1013 functions and 113 policies) | `cc7f6fd33fbcd551cc741fb4dd6f237d` |
+| `226_capability_vocabulary_add` | 8 grantable ops keys (`view_orders`, `dispatch_orders`, `handle_support`, `issue_credits`, `review_onboarding`, `manage_catalog`, `manage_finance`, `view_analytics`) added to the capability CHECK and to `grant_platform_capability`'s whitelist. All 10 old keys kept, including the 5 never-granted ones | `7c1c3caf8bad868292a2d9f216dbe204` |
+| `227_merchant_capability_foundation` | `merchant_capability_keys`, `merchant_role_has`, `merchant_can`, `private.merchant_staff_with`, `my_merchant_capabilities`, `my_restaurant_tiers`, plus audit tables `private.merchant_staff_events` and `private.merchant_payout_change_events` | `363afa84d402403576ae6bad0b062b11` |
+| `228_ops_and_field_foundation` | `ops_can`, `my_ops_access`, `my_driver_state`, private helpers (`ops_mfa_satisfied`, `require_ops_capability`, `driver_can_work`, `driver_has_live_job`, vocabulary), `private.ops_role_presets` (dispatcher, support, finance, onboarding), and audit tables `ops_member_events`, `platform_setting_events`, `account_state_events` | `9a18c37547621a7348f0ddec9db5b4d2` |
+
+Each file was applied through the Supabase MCP `apply_migration` under its
+filename. Every ledger entry is byte-identical to the repo file.
+
+**Rehearsal.** Each migration ran first against prod inside `BEGIN`, followed by
+its rehearsal script. Each script's last statement always raises
+`REHEARSAL_PASSED`, so nothing could survive. After each rehearsal, the
+pre-change bodies and the absence of the new objects were confirmed before
+applying. Highlights:
+- **225:** 6 NULL-role probes were allowed before and refused after. 24
+  admin/owner/customer/dispatcher probes were identical before and after.
+- **226:** all 18 keys are accepted and unknown or virtual keys are rejected,
+  in both the CHECK and the whitelist. A non-owner admin and anon are refused.
+- **227:** 617 checks. Across 11 identities,
+  `merchant_can(r,'manage_menu') = is_merchant_manager(r)` and
+  `merchant_can(r,'view_orders') = is_merchant_staff(r)` at both venues.
+  Blocked users get nothing. Kitchen gets no tier row, and commission is masked
+  for managers.
+- **228:**
+  - `ops_can` is true only at aal2 with a verified factor. Every real admin or
+    owner without a factor gets no ops key.
+  - Admins never get the owner-only keys. Dispatchers get granted keys only.
+  - `my_driver_state` matches the live rows.
+  - Audit FKs SET NULL on account delete.
+
+**Security advisors after apply:**
+- No new ERROR. The two existing ERRORs are the `public_drivers` view and
+  PostGIS `spatial_ref_sys`.
+- None of the new functions is anon-executable.
+- The 7 new client RPCs appear under
+  `authenticated_security_definer_function_executable`, which is intended: the
+  gate is inside each one.
+- The 6 new private tables appear under `rls_enabled_no_policy`, which is also
+  intended: they have no client access.
+
+**Types.** `npm run db:types` was regenerated. The diff is additive only: the
+new RPCs, plus 11 `kitchen_*` RPCs from 224 that had never been regenerated.
+
+**Deferred file amended.**
+- `20260815044226_enforce_admin_mfa_authority.sql` has never been applied to
+  prod. Its guard aborted unless it found the legacy line exactly once, and 225
+  rewrites that line.
+- It now skips a function that already carries the fixed line exactly once, and
+  still aborts on any other body.
+- `scripts/test-security-migrations.sh` passes with the change.
+
+**Same-day data changes (approved by the owner, not migrations):**
+- Driver-role test accounts were demoted to customer, and their `drivers` rows
+  (plus the owner's own test `drivers` row) were deactivated. Prod now has
+  **0 active drivers**: provision a real rider before relying on driver
+  dispatch.
+- The platform-owner account was given role `admin`. It must enrol TOTP before
+  the ops-MFA step.
+- A never-used admin was demoted to customer.
+- Unlinked `.test` restaurant-staff accounts were reverted to customer.
+- The `.test` owner link on Koshary Zaman was removed. Re-link it with
+  `admin_link_merchant_staff` when a real owner exists.
+
+**Rollback** (only if needed; nothing reads 226–228 yet):
+- **227 / 228:** drop the new functions and tables.
+- **226:** restore the 10-key CHECK and whitelist, but only while no row holds
+  a new key.
+- **225:** do not roll back, because it would re-open the NULL-role path.
+
+**Next (gated, not started):** `order_and_thread_authority`. It needs the
+owner's TOTP, a real rider account, and one live smoke-test order.
+
 ## APPLIED 2026-09-03 — editorial "featured" split from Gold tier (migration 222)
 
 `222_featured_merchandising_and_trigger_acl.sql` was applied via the Supabase
