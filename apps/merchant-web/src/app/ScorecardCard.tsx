@@ -102,7 +102,7 @@ export function ScorecardCard({ restaurantId }: { restaurantId: string }) {
   if (state === 'failed') {
     return (
       <div className="rounded-2xl border border-line bg-white p-4 shadow-sm">
-        <div className="text-sm font-bold uppercase tracking-wide text-ink3">Your scorecard</div>
+        <div className="text-sm font-bold text-ink">Your scorecard</div>
         <p className="mt-2 text-sm text-ink2">Couldn&apos;t load your scorecard just now.</p>
       </div>
     );
@@ -117,7 +117,7 @@ export function ScorecardCard({ restaurantId }: { restaurantId: string }) {
   return (
     <div className="rounded-2xl border border-line bg-white p-4 shadow-sm">
       <div className="flex items-baseline justify-between">
-        <h2 className="text-sm font-bold uppercase tracking-wide text-ink3">Your scorecard</h2>
+        <h2 className="text-sm font-bold text-ink">Your scorecard</h2>
         <span className="text-xs text-ink3">last {WINDOW_DAYS} days</span>
       </div>
 

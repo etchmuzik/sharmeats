@@ -147,7 +147,7 @@ export default function Menu() {
     <View style={{ flex: 1, backgroundColor: colors.bg, direction }}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ padding: spacing.lg, paddingBottom: insets.bottom + spacing.xxl, gap: spacing.sm }}
+        contentContainerStyle={{ width: '100%', maxWidth: 840, alignSelf: 'center', padding: spacing.lg, paddingBottom: insets.bottom + spacing.xxl, gap: spacing.sm }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.accent} />}
       >
         {brands.length > 0 && (
@@ -166,11 +166,12 @@ export default function Menu() {
                     paddingVertical: spacing.sm,
                     borderRadius: radius.lg,
                     borderWidth: 1,
-                    borderColor: active ? colors.ink : colors.line,
-                    backgroundColor: active ? colors.ink : colors.white,
+                    minHeight: 48, justifyContent: 'center',
+                    borderColor: active ? colors.accent : colors.line,
+                    backgroundColor: active ? colors.accent : colors.surface,
                   }}
                 >
-                  <Text style={{ fontSize: font.sizes.xs, fontWeight: '800', color: active ? colors.white : colors.ink, writingDirection: 'ltr' }}>
+                  <Text style={{ fontSize: font.sizes.xs, fontWeight: '800', color: active ? colors.onAccent : colors.ink, writingDirection: 'ltr' }}>
                     {b.shortName}
                   </Text>
                 </Pressable>
@@ -179,17 +180,21 @@ export default function Menu() {
           </View>
         )}
 
-        <Text style={{ fontSize: font.sizes.xs, color: colors.ink3 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginVertical: spacing.sm }}>
+          <Icon name={outCount ? 'alert' : 'check'} size={20} color={outCount ? colors.amberText : colors.greenText} />
+          <Text style={{ flex: 1, fontSize: font.sizes.lg, fontWeight: '700', color: colors.ink, writingDirection: direction }}>
           {outCount === 0
             ? t('menu.allAvailable')
             : outCount === 1
               ? t('menu.outCountOne')
               : t('menu.outCountMany', { count: outCount })}
-        </Text>
+          </Text>
+        </View>
 
         <TextInput
           value={query}
           onChangeText={setQuery}
+          accessibilityLabel={t('menu.search')}
           placeholder={t('menu.search')}
           placeholderTextColor={colors.ink3}
           style={{
@@ -197,6 +202,8 @@ export default function Menu() {
             borderColor: colors.line,
             borderRadius: radius.lg,
             paddingHorizontal: spacing.md,
+            minHeight: 48,
+            marginBottom: spacing.sm,
             paddingVertical: spacing.sm,
             backgroundColor: colors.surface,
             color: colors.ink,
@@ -214,47 +221,47 @@ export default function Menu() {
             </Text>
           </View>
         ) : (
-          filtered.map((item) => (
-            <View
-              key={item.id}
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: spacing.md,
-                borderWidth: 1,
-                borderColor: colors.line,
-                borderRadius: radius.lg,
-                backgroundColor: colors.surface,
-                paddingHorizontal: spacing.lg,
-                paddingVertical: spacing.md,
-                opacity: item.is_available ? 1 : 0.7,
-              }}
-            >
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: font.sizes.base, fontWeight: '700', color: colors.ink }} numberOfLines={1}>
-                  {item.name}
-                </Text>
-                <Text style={{ fontSize: font.sizes.xs, color: item.is_available ? colors.ink3 : colors.red, fontWeight: item.is_available ? '400' : '700' }}>
-                  <Text style={{ writingDirection: 'ltr' }}>{item.price_egp} EGP</Text>
-                  {' · '}
-                  {item.is_available ? t('menu.available') : t('menu.outOfStock')}
-                </Text>
+          <View style={{ borderWidth: 1, borderColor: colors.line, borderRadius: radius.xl, backgroundColor: colors.surface, overflow: 'hidden' }}>
+            {filtered.map((item, index) => (
+              <View
+                key={item.id}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: spacing.md,
+                  borderTopWidth: index > 0 ? 1 : 0,
+                  borderColor: colors.line,
+                  paddingHorizontal: spacing.lg,
+                  paddingVertical: spacing.md,
+                  minHeight: 72,
+                }}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: font.sizes.lg, fontWeight: '700', color: colors.ink, writingDirection: direction }}>
+                    {item.name}
+                  </Text>
+                  <Text style={{ marginTop: 3, fontSize: font.sizes.sm, color: item.is_available ? colors.ink3 : colors.redText, fontWeight: item.is_available ? '400' : '700' }}>
+                    <Text style={{ writingDirection: 'ltr' }}>{item.price_egp} EGP</Text>
+                    {' · '}
+                    {item.is_available ? t('menu.available') : t('menu.outOfStock')}
+                  </Text>
+                </View>
+                <Switch
+                  value={item.is_available}
+                  onValueChange={() => toggle(item)}
+                  disabled={busyIds.has(item.id)}
+                  trackColor={{ true: colors.green, false: colors.line }}
+                  // Literal white: the thumb rides a coloured track, not a surface,
+                  // so it should stay white on both themes like a native switch.
+                  thumbColor={colors.white}
+                  accessibilityLabel={t('menu.itemAvailabilityA11y', {
+                    item: item.name,
+                    availability: item.is_available ? t('menu.available') : t('menu.outOfStock'),
+                  })}
+                />
               </View>
-              <Switch
-                value={item.is_available}
-                onValueChange={() => toggle(item)}
-                disabled={busyIds.has(item.id)}
-                trackColor={{ true: colors.green, false: colors.line }}
-                // Literal white: the thumb rides a coloured track, not a surface,
-                // so it should stay white on both themes like a native switch.
-                thumbColor={colors.white}
-                accessibilityLabel={t('menu.itemAvailabilityA11y', {
-                  item: item.name,
-                  availability: item.is_available ? t('menu.available') : t('menu.outOfStock'),
-                })}
-              />
-            </View>
-          ))
+            ))}
+          </View>
         )}
       </ScrollView>
     </View>

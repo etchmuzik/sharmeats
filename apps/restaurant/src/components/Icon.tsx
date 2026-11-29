@@ -12,6 +12,11 @@ export type IconName =
   | 'cart'
   | 'card'
   | 'cash'
+  | 'document'
+  | 'tier'
+  | 'mail'
+  | 'lock'
+  | 'language'
   | 'receipt'
   | 'calendar'
   | 'warning'
@@ -45,6 +50,11 @@ const MAP: Record<IconName, keyof typeof Ionicons.glyphMap> = {
   cart: 'bag-handle-outline',
   card: 'card-outline',
   cash: 'cash-outline',
+  document: 'document-text-outline',
+  tier: 'ribbon-outline',
+  mail: 'mail-outline',
+  lock: 'lock-closed-outline',
+  language: 'language-outline',
   receipt: 'receipt-outline',
   calendar: 'calendar-outline',
   warning: 'warning-outline',

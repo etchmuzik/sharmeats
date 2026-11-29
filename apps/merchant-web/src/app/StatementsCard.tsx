@@ -78,7 +78,7 @@ export function StatementsCard() {
       ) : (
         <div className="space-y-2">
           {statements.map((s) => (
-            <div key={s.id} className="flex items-center justify-between rounded-lg border border-line px-3 py-2.5">
+            <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line px-3 py-2.5">
               <div>
                 <div className="text-sm font-semibold">
                   {s.period_start} → {s.period_end}
@@ -90,7 +90,7 @@ export function StatementsCard() {
               <div className="flex items-center gap-3">
                 <div className="text-right">
                   <div className="text-base font-extrabold">{money(s.net_payable_egp)}</div>
-                  {s.paid_reference && <div className="text-xs text-ink3">{s.paid_reference}</div>}
+                  {s.paid_reference && <div className="break-all text-xs text-ink3">{s.paid_reference}</div>}
                 </div>
                 <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${STATUS_STYLE[s.status]}`}>
                   {STATUS_LABEL[s.status]}

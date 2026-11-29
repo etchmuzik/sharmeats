@@ -8,25 +8,25 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        bg: '#F6F5F2',
-        bgsoft: '#EFEDE9',
-        sand: '#EBE9E4',
-        ink: '#161616',
-        ink2: '#8B8984',
-        ink3: '#B0ADA6',
-        line: '#EAE8E3',
-        accent: '#F05A1F',
-        accentdark: '#C4552D',
-        accentsoft: '#FDEEE7',
-        sea: '#0E7C91',
+        bg: '#faf9f6',
+        bgsoft: '#f2efea',
+        sand: '#eee8de',
+        ink: '#231d19',
+        ink2: '#554f49',
+        ink3: '#706a64',
+        line: '#e4ded3',
+        accent: '#b74730',
+        accentdark: '#963222',
+        accentsoft: '#fbeae4',
+        sea: '#09697a',
         // Brand hues keep their flat names via DEFAULT (bg-green, text-red/10, ...)
         // while spreading Tailwind's scale back in so numbered variants
         // (bg-green-600, text-red-600, ...) still resolve.
-        green: { ...colors.green, DEFAULT: '#2e8a5d' },
+        green: { ...colors.green, DEFAULT: '#266b4a' },
         greensoft: '#e2f1ea',
-        red: { ...colors.red, DEFAULT: '#c8412a' },
+        red: { ...colors.red, DEFAULT: '#ad352a' },
         redsoft: '#ffe2dc',
-        amber: { ...colors.amber, DEFAULT: '#b8791a' },
+        amber: { ...colors.amber, DEFAULT: '#815610' },
         star: '#e8a317',
       },
       borderRadius: {

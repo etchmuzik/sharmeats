@@ -47,7 +47,7 @@ describe('palettes satisfy the same token contract', () => {
  * The accent split is the load-bearing decision in this palette, so it gets
  * tests rather than just a comment. `accent` is a FILL carrying 14–16px bold
  * white labels (4.5:1 required, not the 3:1 large-text allowance), which is why
- * it does NOT lighten for dark mode; `accentText` is the value for violet as
+ * it does NOT lighten for dark mode; `accentText` is the value for the accent as
  * text. Collapsing the two would silently fail one role or the other.
  */
 describe('accent stays a fill; accentText carries the text role', () => {
@@ -69,7 +69,7 @@ describe('accent stays a fill; accentText carries the text role', () => {
 
   // accentDark is a TEXT color everywhere in this app (never a fill), mostly on
   // an accentSoft chip. Carrying its light value into dark would put a deep
-  // violet on a near-black violet chip. This is the regression the palette pair
+  // hue on a near-black chip. This is the regression the palette pair
   // exists to prevent, so assert the inversion rather than trusting the comment.
   it('inverts accentDark instead of carrying the light value over', () => {
     expect(darkColors.accentDark).not.toBe(lightColors.accentDark);

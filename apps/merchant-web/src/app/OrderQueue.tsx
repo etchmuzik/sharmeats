@@ -244,7 +244,7 @@ export function OrderQueue({
   const ready = orders.filter((o) => ['ready', 'picked_up', 'out_for_delivery'].includes(o.status));
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6">
+    <section aria-label="Active order queue" className="merchant-queue">
       {realtimeState !== 'connected' && (
         <div
           role="status"
@@ -271,18 +271,10 @@ export function OrderQueue({
         </div>
       )}
       {notifyPerm === 'default' && (
-        <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-line bg-white px-4 py-3">
-          <div className="text-sm text-ink2">
-            <span className="font-semibold text-ink">Turn on order alerts</span> — get a system
-            notification the moment an order arrives, even when this tab isn&apos;t in front.
-          </div>
-          <button
-            type="button"
-            onClick={enableAlerts}
-            className="shrink-0 rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-white hover:opacity-90"
-          >
-            Enable alerts
-          </button>
+        <div className="merchant-alerts">
+          <Icon name="bell" size={19} />
+          <span>Get notified when new orders arrive, even in another tab.</span>
+          <button type="button" onClick={enableAlerts}>Enable alerts</button>
         </div>
       )}
       {notifyPerm === 'denied' && (
@@ -291,94 +283,82 @@ export function OrderQueue({
           allow notifications for this site in your browser settings.
         </div>
       )}
-      {orders.length === 0 ? (
-        <div className="mt-24 flex flex-col items-center text-center text-ink3">
-          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-sand text-ink2">
-            <Icon name="utensils" size={28} />
-          </div>
-          <p className="mt-4 text-lg">Waiting for orders…</p>
-          <p className="text-sm">New orders appear here instantly with a sound alert.</p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-          <Column title="New" count={incoming.length} accent>
-            {incoming.map((o) => (
-              <OrderCard
-                key={o.id}
-                order={o}
-                isNew={newIds.has(o.id)}
-                nowMs={nowMs}
-                onAccept={() => advance(o.id, 'accepted')}
-                onReject={(reason) => advance(o.id, 'rejected', reason)}
-              />
-            ))}
-          </Column>
+      <div className="merchant-lanes">
+        <Column title="New orders" count={incoming.length} kind="new">
+          {incoming.map((o) => (
+            <OrderCard
+              key={o.id}
+              order={o}
+              isNew={newIds.has(o.id)}
+              nowMs={nowMs}
+              onAccept={() => advance(o.id, 'accepted')}
+              onReject={(reason) => advance(o.id, 'rejected', reason)}
+            />
+          ))}
+        </Column>
 
-          <Column title="In kitchen" count={inKitchen.length}>
-            {inKitchen.map((o) => (
-              <OrderCard
-                key={o.id}
-                order={o}
-                onPrimary={
-                  o.status === 'accepted'
-                    ? { label: 'Start preparing', run: () => advance(o.id, 'preparing') }
-                    : { label: 'Mark ready', run: () => advance(o.id, 'ready') }
-                }
-              />
-            ))}
-          </Column>
+        <Column title="In kitchen" count={inKitchen.length} kind="kitchen">
+          {inKitchen.map((o) => (
+            <OrderCard
+              key={o.id}
+              order={o}
+              onPrimary={
+                o.status === 'accepted'
+                  ? { label: 'Start preparing', run: () => advance(o.id, 'preparing') }
+                  : { label: 'Mark ready', run: () => advance(o.id, 'ready') }
+              }
+            />
+          ))}
+        </Column>
 
-          <Column title="Ready / out" count={ready.length}>
-            {ready.map((o) => (
-              <OrderCard
-                key={o.id}
-                order={o}
-                onPrimary={
-                  // Self-delivery follows the same state machine as driver dispatch:
-                  // ready -> picked_up -> out_for_delivery -> delivered. Skipping
-                  // straight to out_for_delivery is an ILLEGAL_TRANSITION in
-                  // advance_order_status, so the order would stall at 'ready' forever.
-                  o.fulfillment_type === 'self_delivery' && o.status === 'ready'
-                    ? { label: 'Picked up', run: () => advance(o.id, 'picked_up') }
-                    : o.fulfillment_type === 'self_delivery' && o.status === 'picked_up'
-                      ? { label: 'Out for delivery', run: () => advance(o.id, 'out_for_delivery') }
-                      : o.fulfillment_type === 'self_delivery' && o.status === 'out_for_delivery'
-                        ? { label: 'Mark delivered', run: () => advance(o.id, 'delivered') }
-                        : undefined
-                }
-              />
-            ))}
-          </Column>
-        </div>
-      )}
-    </div>
+        <Column title="Ready / out" count={ready.length} kind="ready">
+          {ready.map((o) => (
+            <OrderCard
+              key={o.id}
+              order={o}
+              onPrimary={
+                // Self-delivery follows the same state machine as driver dispatch:
+                // ready -> picked_up -> out_for_delivery -> delivered. Skipping
+                // straight to out_for_delivery is an ILLEGAL_TRANSITION in
+                // advance_order_status, so the order would stall at 'ready' forever.
+                o.fulfillment_type === 'self_delivery' && o.status === 'ready'
+                  ? { label: 'Picked up', run: () => advance(o.id, 'picked_up') }
+                  : o.fulfillment_type === 'self_delivery' && o.status === 'picked_up'
+                    ? { label: 'Out for delivery', run: () => advance(o.id, 'out_for_delivery') }
+                    : o.fulfillment_type === 'self_delivery' && o.status === 'out_for_delivery'
+                      ? { label: 'Mark delivered', run: () => advance(o.id, 'delivered') }
+                      : undefined
+              }
+            />
+          ))}
+        </Column>
+      </div>
+    </section>
   );
 }
 
-function Column({
-  title,
-  count,
-  accent,
-  children,
-}: {
+const laneDetails = {
+  new: { icon: 'tray', empty: 'No new orders' },
+  kitchen: { icon: 'pot', empty: 'No orders in preparation' },
+  ready: { icon: 'scooter', empty: 'No orders ready or out' },
+} as const;
+
+function Column({ title, count, kind, children }: {
   title: string;
   count: number;
-  accent?: boolean;
+  kind: keyof typeof laneDetails;
   children: React.ReactNode;
 }) {
+  const { icon, empty } = laneDetails[kind];
   return (
-    <section>
-      <div className="mb-3 flex items-center gap-2">
-        <h2 className="text-sm font-bold uppercase tracking-wide text-ink2">{title}</h2>
-        <span
-          className={`rounded-full px-2 py-0.5 text-xs font-bold ${
-            accent ? 'bg-accent text-white' : 'bg-sand text-ink2'
-          }`}
-        >
-          {count}
-        </span>
+    <section className={`merchant-lane lane-${kind}`}>
+      <div className="merchant-lane-head">
+        <span className="lane-symbol"><Icon name={icon} size={19} /></span>
+        <h2>{title}</h2>
+        <span className="lane-count">{count}</span>
       </div>
-      <div className="space-y-3">{children}</div>
+      {count ? <div className="space-y-3">{children}</div> :
+        <p className="lane-empty">{empty}</p>}
     </section>
   );
 }

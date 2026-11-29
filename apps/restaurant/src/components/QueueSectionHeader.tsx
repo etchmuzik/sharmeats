@@ -15,7 +15,7 @@ type Props = {
 
 export function QueueSectionHeader({ title, count, accent }: Props) {
   const colors = useThemeColors();
-  const { direction, isRtl } = useLocale();
+  const { direction } = useLocale();
   return (
     <View
       style={{
@@ -37,11 +37,10 @@ export function QueueSectionHeader({ title, count, accent }: Props) {
       <Text
         accessibilityRole="header"
         style={{
-          fontSize: font.sizes.sm,
-          fontWeight: '800',
-          letterSpacing: isRtl ? 0 : 1,
-          textTransform: isRtl ? 'none' : 'uppercase',
-          color: accent ? colors.accent : colors.ink2,
+          fontSize: font.sizes.lg,
+          fontWeight: '700',
+          color: accent ? colors.accentText : colors.ink2,
+          writingDirection: direction,
         }}
       >
         {title}
@@ -67,6 +66,7 @@ export function QueueSectionHeader({ title, count, accent }: Props) {
           {count}
         </Text>
       </View>
+      <View style={{ flex: 1, height: 1, backgroundColor: colors.line }} />
     </View>
   );
 }

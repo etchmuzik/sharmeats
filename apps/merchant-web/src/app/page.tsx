@@ -3,13 +3,13 @@
 import { safeDisplayError } from '@/lib/displayError';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
+import { MerchantShell } from './MerchantShell';
 import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import type { MerchantContext, MerchantOrder } from '@/lib/types';
 import { OrderQueue } from './OrderQueue';
 import { SignOutButton } from './SignOutButton';
-import { Skeleton, OrderQueueSkeleton } from './Skeleton';
+import { OrderQueueSkeleton } from './Skeleton';
 import { TierStatusCard } from './TierStatusCard';
 import { StatementsCard } from './StatementsCard';
 import { TodayStrip } from './TodayStrip';
@@ -155,17 +155,7 @@ export default function DashboardPage() {
     };
   }, [router, reloadKey]);
 
-  if (phase.state === 'loading') {
-    return (
-      <main className="min-h-screen bg-bg">
-        <header className="flex items-center justify-between border-b border-line bg-white px-6 py-4">
-          <Skeleton className="h-5 w-40" />
-          <Skeleton className="h-8 w-20" />
-        </header>
-        <OrderQueueSkeleton />
-      </main>
-    );
-  }
+  if (phase.state === 'loading') return <OrderQueueSkeleton />;
 
   if (phase.state === 'error') {
     return (
@@ -239,60 +229,45 @@ export default function DashboardPage() {
   const mayToggleOpen = canToggleOpen(ctx.staffRole);
 
   return (
-    <main className="min-h-screen bg-bg">
-      <header className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-white/90 px-6 py-4 backdrop-blur">
-        <div>
-          <div className="text-lg font-extrabold">{ctx.restaurantName}</div>
-          <div className="text-xs text-ink3">Merchant dashboard · {staffRoleLabel(ctx.staffRole)}</div>
-        </div>
-        <div className="flex items-center gap-3">
-          {/* Staff tier gets the same status at a glance, without a control that
-              the database would silently refuse (mig 136). */}
-          {mayToggleOpen ? (
-            <button
-              type="button"
-              onClick={toggleOpen}
-              disabled={togglingOpen}
-              aria-pressed={isOpen}
-              title={isOpen ? 'Tap to stop accepting new orders' : 'Tap to start accepting orders'}
-              className={`rounded-full px-3 py-1 text-xs font-semibold transition disabled:opacity-60 ${
-                isOpen ? 'bg-greensoft text-green hover:bg-green hover:text-white' : 'bg-redsoft text-red hover:bg-red hover:text-white'
-              }`}
-            >
-              {togglingOpen ? '…' : isOpen ? 'Open · tap to pause' : 'Closed · tap to open'}
-            </button>
-          ) : (
-            <span
-              title="Only an owner or manager can pause or reopen the storefront"
-              className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                isOpen ? 'bg-greensoft text-green' : 'bg-redsoft text-red'
-              }`}
-            >
-              {isOpen ? 'Open' : 'Closed'}
-            </span>
-          )}
-          <Link className="rounded-lg border px-3 py-1 text-sm font-bold" href="/menu">Menu</Link>
-          <SignOutButton />
-        </div>
-      </header>
-
-      {/* Live orders first — on a phone mid-shift the queue must be the first
-          thing staff see; tier/payout cards moved below it. */}
-      <div className="mx-auto max-w-6xl px-4 pt-4">
+    <MerchantShell
+      name={ctx.restaurantName}
+      role={staffRoleLabel(ctx.staffRole)}
+      page="orders"
+      action={mayToggleOpen ? (
+        <button
+          type="button"
+          onClick={toggleOpen}
+          disabled={togglingOpen}
+          aria-pressed={isOpen}
+          title={isOpen ? 'Tap to stop accepting new orders' : 'Tap to start accepting orders'}
+          className={`intake-control ${isOpen ? 'intake-open' : 'intake-closed'}`}
+        >
+          {togglingOpen ? '…' : isOpen ? 'Open · tap to pause' : 'Closed · tap to open'}
+        </button>
+      ) : (
+        <span
+          title="Only an owner or manager can pause or reopen the storefront"
+          className={`intake-control ${isOpen ? 'intake-open' : 'intake-closed'}`}
+        >
+          {isOpen ? 'Open' : 'Closed'}
+        </span>
+      )}
+    >
+      <div className="merchant-title-row">
+        <h1>Order board</h1>
         <TodayStrip restaurantId={ctx.restaurantId} />
       </div>
-
       <OrderQueue context={ctx} initialOrders={initialOrders} />
 
-      <div className="grid gap-4 px-6 pb-4 md:grid-cols-2">
+      <div className="merchant-reports" aria-label="Restaurant reports">
         <ScorecardCard restaurantId={ctx.restaurantId} />
         <TierStatusCard />
         <StatementsCard />
       </div>
 
-      <footer className="border-t border-line px-6 py-6">
+      <footer className="merchant-footer">
         <LegalLinks />
       </footer>
-    </main>
+    </MerchantShell>
   );
 }

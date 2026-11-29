@@ -9,9 +9,16 @@
  * Stroke icons use currentColor, so set color via the parent's text color.
  */
 // 'plus' | 'trash' | 'edit' — mirrored from admin-web (menu/MenuManager port, Task 8)
-type IconName = 'location' | 'scooter' | 'star' | 'check' | 'x' | 'clock' | 'utensils' | 'plus' | 'trash' | 'edit';
+type IconName = 'location' | 'scooter' | 'star' | 'check' | 'x' | 'clock' | 'utensils' | 'plus' | 'trash' | 'edit' | 'store' | 'board' | 'menu' | 'bell' | 'exit' | 'tray' | 'pot';
 
 const PATHS: Record<IconName, React.ReactNode> = {
+  store: <><path d="M3 9l2-5h14l2 5v2a2.2 2.2 0 0 1-4 1 3 3 0 0 1-5 0 3 3 0 0 1-5 0 2.2 2.2 0 0 1-4-1V9ZM5 14v6h14v-6M9 20v-5h4v5" /></>,
+  board: <><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M9 4v16M15 4v16" /></>,
+  menu: <><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h4" /></>,
+  bell: <><path d="M5 16h14c-2-2-2-3-2-7A5 5 0 0 0 7 9c0 4 0 5-2 7ZM10 20h4" /></>,
+  exit: <><path d="M10 4H5v16h5m-1-8h12m-4-4 4 4-4 4" /></>,
+  tray: <><path d="M3 17h18M5 15a7 7 0 0 1 14 0M12 6v2M4 20h16" /></>,
+  pot: <><path d="M3 10h18M6 11v5a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3v-5M8 7c-1-2 1-2 0-4m5 4c-1-2 1-2 0-4m4 4c-1-2 1-2 0-4" /></>,
   location: (
     <>
       <path d="M12 21s-6-5.4-6-10a6 6 0 1 1 12 0c0 4.6-6 10-6 10Z" />

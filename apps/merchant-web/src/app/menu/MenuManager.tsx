@@ -82,9 +82,9 @@ export function MenuManager({
   };
 
   return (
-    <section className="space-y-4 rounded-2xl border border-line bg-white p-5">
+    <section className="merchant-menu space-y-4 rounded-2xl border border-line bg-white p-5">
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-bold uppercase tracking-wide text-ink3">Menu</h2>
+        <h2 className="font-bold text-ink">Menu sections</h2>
         {editable && (
           <button
             onClick={addSection}
@@ -175,7 +175,8 @@ function SectionBlock({
             value={name}
             onChange={(e) => setName(e.target.value)}
             onBlur={renameSection}
-            className="flex-1 bg-transparent text-sm font-bold outline-none"
+            aria-label="Section name"
+            className="min-w-0 flex-1 bg-transparent text-sm font-bold outline-none"
           />
         ) : (
           <span className="flex-1 text-sm font-bold">{section.name}</span>

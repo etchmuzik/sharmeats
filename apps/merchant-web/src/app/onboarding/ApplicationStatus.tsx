@@ -14,7 +14,7 @@ import type { StaffOnboardingRow } from '@/lib/onboarding';
 import {
   type KycDocument, RESTAURANT_DOC_TYPES, listMyKycDocuments, uploadKycDocument,
 } from '@/lib/kyc';
-import { SignOutButton } from '../SignOutButton';
+import { MerchantApplication } from '../MerchantShell';
 
 export function ApplicationStatus({
   staff, phase,
@@ -71,10 +71,9 @@ export function ApplicationStatus({
   }
 
   return (
-    <main className="mx-auto flex max-w-lg flex-col gap-4 p-6">
+    <MerchantApplication signOut>
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-extrabold">{staff.restaurants.name}</h1>
-        <SignOutButton />
       </div>
 
       {phase === 'rejected' && (
@@ -87,12 +86,12 @@ export function ApplicationStatus({
 
       <ol className="flex flex-col gap-3">
         <li className="rounded-xl border border-line p-4 text-sm">
-          ✅ <span className="font-bold">Application submitted</span> — we&apos;ve got your details.
+          <span className="font-bold">Application submitted.</span> we&apos;ve got your details.
         </li>
 
         <li className="rounded-xl border border-line p-4 text-sm">
           <p className="font-bold">
-            {approvedCount === 3 ? '✅' : '⬜'} Business documents ({approvedCount}/3 approved)
+            Business documents ({approvedCount}/3 approved)
           </p>
           {docs === null ? (
             <p className="mt-2 text-ink2">Loading…</p>
@@ -104,16 +103,16 @@ export function ApplicationStatus({
                   <li key={t.key} className="flex items-center justify-between gap-2">
                     <span>
                       {t.label} <span className="text-ink2">({t.hint})</span>
-                      {doc?.status === 'approved' && ' ✅'}
-                      {doc?.status === 'pending' && ' ⏳ under review'}
+                      {doc?.status === 'approved' && ' · approved'}
+                      {doc?.status === 'pending' && ' · under review'}
                       {doc?.status === 'rejected' && (
-                        <span className="text-red"> ❌ {doc.review_note ?? 'rejected — re-upload'}</span>
+                        <span className="text-red"> · {doc.review_note ?? 'rejected — re-upload'}</span>
                       )}
                     </span>
                     {doc?.status !== 'approved' && (
-                      <label className="shrink-0 cursor-pointer rounded-lg border border-line px-3 py-1 font-bold">
+                      <label className="shrink-0 cursor-pointer rounded-lg border border-line px-3 py-2 font-bold focus-within:outline focus-within:outline-2 focus-within:outline-sea">
                         {uploading === t.key ? 'Uploading…' : doc ? 'Re-upload' : 'Upload'}
-                        <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden"
+                        <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only"
                           disabled={uploading !== null}
                           onChange={(e) => onPick(t.key, e.target.files?.[0])} />
                       </label>
@@ -126,17 +125,17 @@ export function ApplicationStatus({
         </li>
 
         <li className="rounded-xl border border-line p-4 text-sm">
-          ⬜ <span className="font-bold">Menu setup</span> — our team builds your menu with you
+          <span className="font-bold">Menu setup</span> — our team builds your menu with you
           after document review. Have your menu (with prices) ready.
         </li>
 
         <li className="rounded-xl border border-line p-4 text-sm">
-          ⬜ <span className="font-bold">Go live</span> — once approved, you&apos;ll manage orders
+          <span className="font-bold">Go live</span> — once approved, you&apos;ll manage orders
           right here and flip yourself Open when ready.
         </li>
       </ol>
 
       {error && <p className="rounded-lg bg-redsoft px-3 py-2 text-sm text-red">{error}</p>}
-    </main>
+    </MerchantApplication>
   );
 }

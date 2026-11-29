@@ -1,5 +1,5 @@
 /**
- * Tiny inline-SVG icon set for the merchant dashboard.
+ * Tiny inline-SVG icon set for the operations dashboard.
  *
  * Replaces emoji-as-UI (📍🛵⭐ …) which renders inconsistently across
  * platforms and reads poorly to screen readers. Zero dependency (no icon
@@ -8,7 +8,10 @@
  *
  * Stroke icons use currentColor, so set color via the parent's text color.
  */
-type IconName =
+export type IconName =
+  | 'queue' | 'headset' | 'verify' | 'door' | 'kitchen' | 'book' | 'announce'
+  | 'chart' | 'wallet' | 'payout' | 'cash' | 'rates' | 'lock' | 'logout' | 'menu'
+  | 'users' | 'layers' | 'signal'
   | 'location'
   | 'scooter'
   | 'star'
@@ -24,6 +27,24 @@ type IconName =
   | 'image';
 
 const PATHS: Record<IconName, React.ReactNode> = {
+  queue: <><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></>,
+  headset: <><path d="M4 14v-3a8 8 0 0 1 16 0v5c0 3-2 5-5 5h-2" /><rect x="3" y="10" width="4" height="7" rx="2" /><rect x="17" y="10" width="4" height="7" rx="2" /></>,
+  verify: <><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="11" r="2" /><path d="M6 16c1-3 5-3 6 0m2-5 2 2 3-4" /></>,
+  door: <><path d="M12 4h7v16h-7M3 12h11m-4-4 4 4-4 4" /></>,
+  kitchen: <><path d="M6 14a4 4 0 0 1-1-8 5 5 0 0 1 8-2 4 4 0 0 1 6 2 4 4 0 0 1-1 8v6H6zM7 16h10" /></>,
+  book: <><path d="M4 4h7a3 3 0 0 1 2 1 3 3 0 0 1 2-1h5v15h-6l-1 1-2-1H4zM13 5v14" /></>,
+  announce: <><path d="m4 10 14-5v14L4 14zM6 15l2 5h3l-2-4M21 10v4" /></>,
+  chart: <><path d="M4 3v17h17M8 15v-3m5 3V7m5 8v-5" /></>,
+  wallet: <><rect x="3" y="6" width="18" height="14" rx="2" /><path d="M4 6 16 3l1 3m4 5h-5v4h5" /></>,
+  payout: <><path d="M3 7h16m-4-4 4 4-4 4M21 17H5m4-4-4 4 4 4" /></>,
+  cash: <><rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /><path d="M5 12h1m12 0h1" /></>,
+  rates: <><path d="m6 18 12-12" /><circle cx="7" cy="7" r="2.5" /><circle cx="17" cy="17" r="2.5" /></>,
+  lock: <><rect x="5" y="10" width="14" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2" /></>,
+  logout: <><path d="M11 4H5v16h6m2-13 5 5-5 5m-5-5h11" /></>,
+  menu: <path d="M4 6h16M4 12h16M4 18h16" />,
+  users: <><circle cx="9" cy="8" r="3" /><path d="M3 20v-2a6 6 0 0 1 12 0v2m0-15a3 3 0 0 1 0 6m2 3a5 5 0 0 1 4 5" /></>,
+  layers: <><path d="m3 7 9-4 9 4-9 4zm0 5 9 4 9-4m-18 5 9 4 9-4" /></>,
+  signal: <><circle cx="12" cy="12" r="1.5" /><path d="M8 8a6 6 0 0 0 0 8m8-8a6 6 0 0 1 0 8M5 5a10 10 0 0 0 0 14m14-14a10 10 0 0 1 0 14" /></>,
   location: (
     <>
       <path d="M12 21s-6-5.4-6-10a6 6 0 1 1 12 0c0 4.6-6 10-6 10Z" />
@@ -95,7 +116,7 @@ export function Icon({
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={2}
+      strokeWidth={1.7}
       strokeLinecap="round"
       strokeLinejoin="round"
       className={className}

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { OpsEntry } from '../OpsEntry';
 import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { safeDisplayError } from '@/lib/displayError';
@@ -141,97 +142,91 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-bg px-4">
-      <div className="w-full max-w-sm rounded-2xl border border-line bg-white p-8 shadow-sm">
-        <div className="mb-6 text-center">
-          <div className="text-2xl font-extrabold">
-            Sharm Eats <span className="text-accent">Ops</span>
-          </div>
-          <div className="text-sm text-ink2">Operations dashboard</div>
+    <OpsEntry title={challenge ? 'Verify your sign-in' : 'Staff sign-in'}>
+      {/* Two steps, never both at once: showing a spent password field beside
+          a code prompt invites re-typing the password when the code fails. */}
+      {challenge ? (
+        <div className="space-y-3">
+          <label htmlFor="ops-code" className="block text-sm font-medium text-ink2">Authenticator code</label>
+          <input
+            id="ops-code"
+            type="text"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            autoFocus
+            value={totpCode}
+            onChange={(e) => setTotpCode(normalizeTotpCode(e.target.value))}
+            placeholder="123456"
+            aria-label="Six-digit authenticator code"
+            className="w-full rounded-xl border border-line px-4 py-3 text-center text-2xl font-bold tracking-[0.3em] outline-none focus:border-accent"
+            onKeyDown={(e) => e.key === 'Enter' && !busy && isCompleteTotpCode(totpCode) && verifyCode()}
+          />
+          <p className="text-sm text-ink2">
+            Open your authenticator app and enter the current six-digit code for Sharm Eats Ops.
+          </p>
+          <button
+            disabled={busy || !isCompleteTotpCode(totpCode)}
+            onClick={verifyCode}
+            className="w-full rounded-xl bg-accent py-3 font-semibold text-white disabled:opacity-50"
+          >
+            {busy ? 'Verifying…' : 'Verify'}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={cancelChallenge}
+            className="w-full text-center text-sm font-medium text-ink2 hover:text-accent disabled:opacity-50"
+          >
+            Cancel and sign out
+          </button>
         </div>
+      ) : (
+        <div className="space-y-3">
+          <label htmlFor="ops-email" className="block text-sm font-medium text-ink2">Email</label>
+          <input
+            id="ops-email"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="admin@sharmeats.online"
+            autoComplete="username"
+            className="w-full rounded-xl border border-line px-4 py-3 outline-none focus:border-accent"
+          />
+          <label htmlFor="ops-password" className="block text-sm font-medium text-ink2">Password</label>
+          <input
+            id="ops-password"
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="••••••••"
+            autoComplete="current-password"
+            className="w-full rounded-xl border border-line px-4 py-3 outline-none focus:border-accent"
+            onKeyDown={(e) => e.key === 'Enter' && !busy && email && password && signIn()}
+          />
+          <button
+            disabled={busy || !email || !password}
+            onClick={signIn}
+            className="w-full rounded-xl bg-accent py-3 font-semibold text-white disabled:opacity-50"
+          >
+            {busy ? 'Signing in…' : 'Sign in'}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={sendReset}
+            className="w-full text-center text-sm font-medium text-ink2 hover:text-accent disabled:opacity-50"
+          >
+            Forgot password?
+          </button>
+        </div>
+      )}
 
-        {/* Two steps, never both at once: showing a spent password field beside
-            a code prompt invites re-typing the password when the code fails. */}
-        {challenge ? (
-          <div className="space-y-3">
-            <label className="block text-sm font-medium text-ink2">Authenticator code</label>
-            <input
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              autoFocus
-              value={totpCode}
-              onChange={(e) => setTotpCode(normalizeTotpCode(e.target.value))}
-              placeholder="123456"
-              aria-label="Six-digit authenticator code"
-              className="w-full rounded-xl border border-line px-4 py-3 text-center text-2xl font-bold tracking-[0.3em] outline-none focus:border-accent"
-              onKeyDown={(e) => e.key === 'Enter' && isCompleteTotpCode(totpCode) && verifyCode()}
-            />
-            <p className="text-sm text-ink2">
-              Open your authenticator app and enter the current six-digit code for Sharm Eats Ops.
-            </p>
-            <button
-              disabled={busy || !isCompleteTotpCode(totpCode)}
-              onClick={verifyCode}
-              className="w-full rounded-xl bg-accent py-3 font-semibold text-white disabled:opacity-50"
-            >
-              {busy ? 'Verifying…' : 'Verify'}
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={cancelChallenge}
-              className="w-full text-center text-sm font-medium text-ink2 hover:text-accent disabled:opacity-50"
-            >
-              Cancel and sign out
-            </button>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            <label className="block text-sm font-medium text-ink2">Email</label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="admin@sharmeats.online"
-              autoComplete="username"
-              className="w-full rounded-xl border border-line px-4 py-3 outline-none focus:border-accent"
-            />
-            <label className="block text-sm font-medium text-ink2">Password</label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              autoComplete="current-password"
-              className="w-full rounded-xl border border-line px-4 py-3 outline-none focus:border-accent"
-              onKeyDown={(e) => e.key === 'Enter' && email && password && signIn()}
-            />
-            <button
-              disabled={busy || !email || !password}
-              onClick={signIn}
-              className="w-full rounded-xl bg-accent py-3 font-semibold text-white disabled:opacity-50"
-            >
-              {busy ? 'Signing in…' : 'Sign in'}
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={sendReset}
-              className="w-full text-center text-sm font-medium text-ink2 hover:text-accent disabled:opacity-50"
-            >
-              Forgot password?
-            </button>
-          </div>
-        )}
+      {error && <p role="alert" className="mt-4 rounded-lg bg-redsoft px-3 py-2 text-sm text-red">{error}</p>}
+      {notice && (
+        <p role="status" className="mt-4 rounded-lg bg-greensoft px-3 py-2 text-sm text-green">{notice}</p>
+      )}
 
-        {error && <p className="mt-4 rounded-lg bg-redsoft px-3 py-2 text-sm text-red">{error}</p>}
-        {notice && (
-          <p className="mt-4 rounded-lg bg-greensoft px-3 py-2 text-sm text-green">{notice}</p>
-        )}
-
-        <LegalLinks className="mt-6" />
-      </div>
-    </main>
+      <LegalLinks className="mt-6" />
+    </OpsEntry>
   );
 }

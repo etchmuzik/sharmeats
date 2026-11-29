@@ -74,15 +74,10 @@ export function TodayStrip({ restaurantId }: { restaurantId: string }) {
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-2xl border border-line bg-white px-4 py-2.5 text-sm shadow-sm">
-      <span className="font-bold uppercase tracking-wide text-ink2">Today</span>
-      <span className="text-ink3">·</span>
-      <span className="font-semibold">{today.count} delivered</span>
-      <span className="text-ink3">·</span>
-      <span>
-        <span className="font-extrabold">EGP {today.foodEgp.toLocaleString('en-US')}</span>{' '}
-        <span className="text-ink3">food sales</span>
-      </span>
+    <div className="merchant-today" aria-label="Today's delivered orders and food sales">
+      <span className="today-label">Today</span>
+      <span><strong>{today.count}</strong> delivered</span>
+      <span><strong>EGP {today.foodEgp.toLocaleString('en-US')}</strong> food sales</span>
     </div>
   );
 }

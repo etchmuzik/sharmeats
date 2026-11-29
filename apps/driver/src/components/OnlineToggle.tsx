@@ -1,15 +1,8 @@
-/**
- * The online/offline switch — the driver's single most consequential control:
- * offline means no income, online means committing to answer offers.
- *
- * An unverified driver sees the control disabled with an explicit reason rather
- * than a dead switch, because "nothing happens when I tap" reads as a bug and
- * generates a support call.
- */
-import { Switch, Text, View } from 'react-native';
+import { Platform, Switch, Text, View } from 'react-native';
 import { font, radius, spacing } from '../theme';
 import { useThemeColors } from '../themeProvider';
 import { useI18n } from '../i18n-context';
+import { Icon } from './Icon';
 
 type Props = {
   online: boolean;
@@ -19,64 +12,43 @@ type Props = {
 
 export function OnlineToggle({ online, verified, onToggle }: Props) {
   const colors = useThemeColors();
-  const { t } = useI18n();
+  const { direction, t } = useI18n();
+  const align = { textAlign: direction.textAlign, writingDirection: direction.writingDirection };
 
   return (
-    <View
-      style={{
-        margin: spacing.xl,
-        backgroundColor: online ? colors.accentSoft : colors.surface,
-        borderRadius: radius.xl,
-        borderCurve: 'continuous',
-        borderWidth: online ? 2 : 1,
-        borderColor: online ? colors.accent : colors.line,
-        padding: spacing.xl,
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        gap: spacing.md,
-        boxShadow: online
-          ? '0 2px 12px rgba(14, 124, 145, 0.15)'
-          : '0 1px 3px rgba(10, 10, 12, 0.05)',
-      }}
-    >
-      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        {/* Deliberately NOT an Animated.Text with a changing `key`. Remounting
-            on every toggle re-runs the entering animation, and on iOS the text
-            can settle invisible — verified on a simulator, where the heading was
-            simply absent while the subtitle below rendered. The status line is
-            the whole point of this card; it must never depend on an animation
-            completing to be readable. */}
-        <Text
-          style={{
-            fontSize: font.sizes.xl,
-            fontWeight: '700',
-            color: online ? colors.accentDark : colors.ink,
-          }}
-        >
-          {online ? t('home.online') : t('home.offline')}
+    <View style={{
+      marginHorizontal: spacing.xl, marginBottom: spacing.xxl, padding: spacing.xl,
+      backgroundColor: colors.harbor, borderRadius: radius.xxl, borderCurve: 'continuous', gap: spacing.md,
+    }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+        <Icon name="compass" size={18} color={colors.harborMuted} />
+        <Text style={[align, { flex: 1, color: colors.harborMuted, fontSize: font.sizes.base, fontWeight: '600' }]}>
+          {t('home.shiftStatus')}
         </Text>
-        <Text style={{ color: colors.ink2, fontSize: font.sizes.sm }}>
-          {!verified
-            ? t('home.verifyToReceive')
-            : online
-              ? t('home.receivingOffers')
-              : t('home.goOnlineToReceive')}
+        <View style={{ direction: 'ltr', minHeight: 44, justifyContent: 'center' }}>
+          <Switch
+            value={online}
+            onValueChange={onToggle}
+            trackColor={{ true: colors.accent, false: '#526f70' }}
+            thumbColor={colors.onHarbor}
+            {...(Platform.OS === 'web' && { activeThumbColor: colors.onHarbor })}
+            hitSlop={6}
+            ios_backgroundColor="#526f70"
+            disabled={!verified}
+            accessibilityLabel={t('home.receiveOffersA11y')}
+            accessibilityHint={t(verified ? 'home.toggleHint' : 'home.toggleVerifyHint')}
+            accessibilityState={{ checked: online, disabled: !verified }}
+          />
+        </View>
+      </View>
+      <View style={{ gap: spacing.xs }}>
+        <Text style={[align, { fontSize: 30, letterSpacing: -0.6, fontWeight: '800', color: colors.onHarbor }]}>
+          {t(online ? 'home.online' : 'home.offline')}
+        </Text>
+        <Text style={[align, { color: colors.harborMuted, fontSize: font.sizes.base }]}>
+          {t(!verified ? 'home.verifyToReceive' : online ? 'home.receivingOffers' : 'home.goOnlineToReceive')}
         </Text>
       </View>
-      <Switch
-        value={online}
-        onValueChange={onToggle}
-        trackColor={{ true: colors.accent, false: colors.line }}
-        disabled={!verified}
-        accessibilityLabel={t('home.receiveOffersA11y')}
-        accessibilityHint={
-          verified
-            ? t('home.toggleHint')
-            : t('home.toggleVerifyHint')
-        }
-        accessibilityState={{ checked: online, disabled: !verified }}
-      />
     </View>
   );
 }

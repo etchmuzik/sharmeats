@@ -6,7 +6,7 @@ import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import type { OpsDriver, OpsOrder } from '@/lib/types';
 import { DispatchBoard } from './DispatchBoard';
 import { SignOutButton } from './SignOutButton';
-import { Skeleton, DispatchBoardSkeleton } from './Skeleton';
+import { DispatchBoardSkeleton } from './Skeleton';
 import { LegalLinks } from './LegalLinks';
 import { resolveOpsAccess, resolveOpsDashboardData } from '@/lib/webState';
 
@@ -16,7 +16,6 @@ type Phase =
   | { state: 'error' }
   | {
       state: 'ready';
-      displayName: string;
       orders: OpsOrder[];
       drivers: OpsDriver[];
       maxPingAgeSeconds: number;
@@ -117,7 +116,6 @@ export default function OpsPage() {
       }
       setPhase({
         state: 'ready',
-        displayName: access.displayName,
         orders: dashboard.orders,
         drivers: dashboard.drivers,
         maxPingAgeSeconds: dashboard.maxPingAgeSeconds,
@@ -132,9 +130,6 @@ export default function OpsPage() {
   if (phase.state === 'loading') {
     return (
       <main className="min-h-screen bg-bg">
-        <header className="flex items-center justify-between border-b border-line bg-white px-6 py-4">
-          <Skeleton className="h-5 w-32" />
-        </header>
         <DispatchBoardSkeleton />
       </main>
     );
@@ -182,15 +177,6 @@ export default function OpsPage() {
 
   return (
     <main className="min-h-screen bg-bg">
-      <header className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-white/90 px-6 py-4 backdrop-blur">
-        <div>
-          <div className="text-lg font-extrabold">
-            Dispatch
-          </div>
-          <div className="text-xs text-ink3">Dispatch board · {phase.displayName}</div>
-        </div>
-      </header>
-
       <DispatchBoard
         initialOrders={phase.orders}
         initialDrivers={phase.drivers}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { safeDisplayError } from '@/lib/displayError';
 import type { OpsDriver, OpsOrder } from '@/lib/types';
@@ -10,7 +10,7 @@ import {
   isPingStale,
   lastSeenLabel,
 } from '@/lib/dispatch';
-import { Icon } from './Icon';
+import { Icon, type IconName } from './Icon';
 import { useToast } from './Toast';
 import { realtimeStatusAction, uniqueRealtimeChannelName } from '@/lib/webState';
 
@@ -53,6 +53,7 @@ export function DispatchBoard({
    */
   maxPingAgeSeconds?: number;
 }) {
+  const rosterHeading = useRef<HTMLHeadingElement>(null);
   const supabase = createSupabaseBrowserClient();
   const { toast } = useToast();
   const [orders, setOrders] = useState<OpsOrder[]>(initialOrders);
@@ -236,177 +237,127 @@ export function DispatchBoard({
 
   const driverName = (id: string | null) => drivers.find((d) => d.id === id)?.name ?? '—';
 
+  const selected = needsDispatch.find((order) => order.id === selectedOrder);
+  const roster = [...drivers].sort((a, b) =>
+    Number(isDispatchable(b, nowMs, maxPingAgeSeconds)) - Number(isDispatchable(a, nowMs, maxPingAgeSeconds))
+    || a.status.localeCompare(b.status) || a.name.localeCompare(b.name)
+  );
+  const date = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Africa/Cairo', weekday: 'short', day: 'numeric', month: 'short',
+  }).format(nowMs);
+
+  function chooseOrder(orderId: string) {
+    if (selected?.id === orderId) {
+      setSelectedOrder(null);
+      return;
+    }
+    setSelectedOrder(orderId);
+    rosterHeading.current?.focus();
+  }
+
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6">
+    <div className="dispatch-board">
+      <header className="dispatch-head">
+        <div>
+          <div className="dispatch-location"><Icon name="location" size={14} />Sharm el-Sheikh</div>
+          <h1>Dispatch board</h1>
+        </div>
+        <div className="dispatch-session">
+          <span>{date}</span>
+          {realtimeState === 'connected' && <span className="live-label"><i aria-hidden />Live updates</span>}
+        </div>
+      </header>
+
       {realtimeState !== 'connected' && (
-        <div
-          role="status"
-          className={`mb-4 flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${
-            realtimeState === 'error'
-              ? 'border-red bg-redsoft text-red'
-              : 'border-amber/40 bg-amber/10 text-ink2'
-          }`}
-        >
-          <span>
-            {realtimeState === 'error'
-              ? 'Dispatch could not resync. Existing rows remain visible, but current orders and drivers are not verified.'
-              : 'Reconnecting live dispatch updates…'}
-          </span>
+        <div role="status" className={`dispatch-notice ${realtimeState === 'error' ? 'is-error' : ''}`}>
+          <Icon name="signal" size={17} />
+          <span>{realtimeState === 'error'
+            ? 'Dispatch could not resync. Existing rows remain visible, but current orders and drivers are not verified.'
+            : realtimeState === 'connecting' ? 'Connecting to live dispatch…' : 'Reconnecting live dispatch updates…'}</span>
           {realtimeState === 'error' && (
-            <button
-              type="button"
-              onClick={() => setRealtimeRetryKey((key) => key + 1)}
-              className="shrink-0 rounded-lg border border-red px-3 py-1.5 font-semibold"
-            >
-              Retry
-            </button>
+            <button type="button" onClick={() => setRealtimeRetryKey((key) => key + 1)}>Retry</button>
           )}
         </div>
       )}
-      {/* Stat strip */}
-      <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Needs dispatch" value={needsDispatch.length} accent />
-        <Stat label="Assigned / en route" value={assigned.length} />
-        <Stat label="Drivers online" value={onlineDrivers.length} />
-        <Stat label="Active orders" value={orders.length} />
-      </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        {/* Needs dispatch */}
-        <section className="lg:col-span-2">
-          <h2 className="mb-3 text-sm font-bold uppercase tracking-wide text-ink2">
-            Needs a driver
-          </h2>
-          {needsDispatch.length === 0 ? (
-            <EmptyHint>All caught up — no platform orders waiting for a driver.</EmptyHint>
-          ) : (
-            <div className="space-y-3">
-              {needsDispatch.map((o) => (
-                <div
-                  key={o.id}
-                  className={`rounded-2xl border bg-white p-4 ${
-                    selectedOrder === o.id ? 'border-accent ring-2 ring-accent/30' : 'border-line'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <span className="font-bold">{o.short_code}</span>
-                      <span className="ml-2 text-sm text-ink2">{o.restaurant_name}</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <ElapsedChip placedAt={o.placed_at} nowMs={nowMs} />
-                      <span className="rounded-full bg-sand px-2 py-0.5 text-xs font-semibold">
-                        {o.status}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="mt-1 text-xs text-ink3">
-                    {o.zone ?? 'zone ?'} · {o.payment_method === 'cash_on_delivery' ? 'COD' : 'card'}{' '}
-                    · {o.total_egp} EGP
-                  </div>
-                  <div className="mt-3 flex gap-2">
-                    <button
-                      onClick={() => setSelectedOrder(selectedOrder === o.id ? null : o.id)}
-                      className="flex-1 rounded-xl bg-accent py-2 text-sm font-semibold text-white"
-                    >
-                      {selectedOrder === o.id ? 'Choose a driver →' : 'Assign driver'}
-                    </button>
-                    <button
-                      onClick={() => setCancelling(o)}
-                      className="rounded-xl border border-red px-3 py-2 text-sm font-semibold text-red hover:bg-redsoft"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              ))}
+      <dl aria-label="Dispatch totals" className="dispatch-totals">
+        <Stat label="Needs dispatch" value={needsDispatch.length} icon="clock" emphasis={needsDispatch.length > 0} />
+        <Stat label="Assigned / en route" value={assigned.length} icon="scooter" />
+        <Stat label="Drivers online" value={onlineDrivers.length} icon="users" />
+        <Stat label="Active orders" value={orders.length} icon="layers" />
+      </dl>
+
+      <div className="dispatch-columns">
+        <div className="dispatch-orders">
+          <section className="board-panel">
+            <div className="panel-heading">
+              <h2>Needs a driver</h2><span className="section-count">{needsDispatch.length}</span>
             </div>
-          )}
-
-          {/* Assigned list */}
-          {assigned.length > 0 && (
-            <>
-              <h2 className="mb-3 mt-8 text-sm font-bold uppercase tracking-wide text-ink2">
-                In progress
-              </h2>
-              <div className="space-y-2">
-                {assigned.map((o) => (
-                  <div
-                    key={o.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-line bg-white px-4 py-2 text-sm"
-                  >
-                    <span className="font-semibold">{o.short_code}</span>
-                    <span className="text-ink2">{o.restaurant_name}</span>
-                    <span className="rounded bg-sand px-2 py-0.5 text-xs">{o.status}</span>
-                    <span className="flex items-center gap-1 text-xs text-sea">
-                      <Icon name="scooter" size={13} />
-                      {driverName(o.assigned_driver_id)}
-                    </span>
-                    <button
-                      onClick={() => setCancelling(o)}
-                      className="rounded-lg border border-red px-2 py-1 text-xs font-semibold text-red hover:bg-redsoft"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-        </section>
-
-        {/* Drivers panel */}
-        <section>
-          <h2 className="mb-3 text-sm font-bold uppercase tracking-wide text-ink2">
-            Drivers {selectedOrder && <span className="text-accent">· pick one to assign</span>}
-          </h2>
-          <div className="space-y-2">
-            {drivers
-              .slice()
-              .sort((a, b) => a.status.localeCompare(b.status))
-              .map((d) => {
-                // Stale = flagged online but the app has stopped reporting.
-                // Shown rather than hidden: two drivers sat "online" from 4 June
-                // to 31 July precisely because nothing surfaced the drift. But
-                // NOT assignable — nearest_drivers will not offer to them, and a
-                // manual assign would only burn a dispatch cycle on a phone that
-                // is not listening.
-                const stale = d.status === 'online' && isPingStale(d.last_ping_at, nowMs, maxPingAgeSeconds);
-                const assignable = Boolean(selectedOrder) && isDispatchable(d, nowMs, maxPingAgeSeconds);
-                return (
-                  <button
-                    key={d.id}
-                    disabled={!assignable || busy}
-                    onClick={() => selectedOrder && assign(selectedOrder, d.id)}
-                    title={stale ? `No ping since ${lastSeenLabel(d.last_ping_at, nowMs)} — dispatch skips this driver` : undefined}
-                    className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left ${
-                      assignable
-                        ? 'border-accent bg-accentsoft hover:bg-accent hover:text-white'
-                        : stale
-                          ? 'border-line bg-white opacity-60'
-                          : 'border-line bg-white opacity-90'
-                    }`}
-                  >
-                    <div>
-                      <div className="text-sm font-semibold">{d.name}</div>
-                      <div className="flex items-center gap-1 text-xs text-ink3">
-                        {d.vehicle} ·
-                        <Icon name="star" size={11} className="text-star" /> {d.rating} ·{' '}
-                        {d.home_zone ?? 'zone ?'}
-                      </div>
-                    </div>
-                    {stale ? (
-                      <span className="flex items-center gap-1 text-xs font-medium text-amber">
-                        <span className="h-2 w-2 rounded-full bg-amber" />
-                        no signal · {lastSeenLabel(d.last_ping_at, nowMs)}
-                      </span>
-                    ) : (
-                      <StatusDot status={d.status} />
-                    )}
+            {needsDispatch.length === 0 ? (
+              <EmptyHint icon="check">No orders waiting for a driver.</EmptyHint>
+            ) : needsDispatch.map((order) => (
+              <article key={order.id} className={`order-ticket ${selected?.id === order.id ? 'is-selected' : ''}`}>
+                <div className="ticket-top">
+                  <span className="ticket-code">{order.short_code}</span>
+                  <div className="ticket-state"><ElapsedChip placedAt={order.placed_at} nowMs={nowMs} /><span className="stage-tag">{readable(order.status)}</span></div>
+                </div>
+                <h3>{order.restaurant_name}</h3>
+                <div className="ticket-meta">
+                  {order.zone && <span><Icon name="location" size={14} />{readable(order.zone)}</span>}
+                  <span>{order.payment_method === 'cash_on_delivery' ? 'Cash on delivery' : 'Card'}</span>
+                  <strong>{order.total_egp} EGP</strong>
+                </div>
+                <div className="ticket-actions">
+                  <button type="button" className="assign-button" onClick={() => chooseOrder(order.id)}
+                    aria-pressed={selected?.id === order.id} aria-controls="driver-roster">
+                    {selected?.id === order.id ? 'Choose a driver' : 'Assign driver'} <Icon name="chevronRight" size={15} />
                   </button>
-                );
-              })}
-          </div>
+                  <button className="cancel-link" onClick={() => setCancelling(order)} aria-label={`Cancel order ${order.short_code}`}>Cancel</button>
+                </div>
+              </article>
+            ))}
+          </section>
+
+          {assigned.length > 0 && (
+            <section className="board-panel">
+              <div className="panel-heading"><h2>In progress</h2><span className="section-count">{assigned.length}</span></div>
+              {assigned.map((order) => (
+                <article className="assigned-ticket" key={order.id}>
+                  <div className="assigned-main"><span className="ticket-code">{order.short_code}</span><h3>{order.restaurant_name}</h3></div>
+                  <div className="assigned-progress"><span className="stage-tag">{readable(order.status)}</span>
+                    <span className="assigned-rider"><Icon name="scooter" size={15} />{driverName(order.assigned_driver_id)}</span></div>
+                  <button className="cancel-link" onClick={() => setCancelling(order)} aria-label={`Cancel order ${order.short_code}`}>Cancel</button>
+                </article>
+              ))}
+            </section>
+          )}
+        </div>
+
+        <section className="board-panel roster" id="driver-roster">
+          <div className="panel-heading"><h2 ref={rosterHeading} tabIndex={-1}>Driver roster</h2><span className="section-count">{roster.length}</span></div>
+          {selected && <p role="status" className="roster-prompt">Choose an available driver for <strong>{selected.short_code}</strong>.</p>}
+          {!roster.length && <EmptyHint icon="users">No active drivers on the roster.</EmptyHint>}
+          {roster.map((driver) => {
+            const stale = driver.status === 'online' && isPingStale(driver.last_ping_at, nowMs, maxPingAgeSeconds);
+            const assignable = Boolean(selected) && isDispatchable(driver, nowMs, maxPingAgeSeconds);
+            return (
+              <button type="button" key={driver.id} disabled={!assignable || busy}
+                onClick={() => selected && assign(selected.id, driver.id)}
+                title={stale ? `Last seen ${lastSeenLabel(driver.last_ping_at, nowMs)}` : undefined}
+                className={`driver-row ${assignable ? 'is-available' : ''}`}>
+                <span className="driver-avatar" aria-hidden>{driver.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('')}</span>
+                <span className="driver-content">
+                  <strong>{driver.name}</strong>
+                  <span className="driver-details">{readable(driver.vehicle)}{driver.home_zone && ' · ' + readable(driver.home_zone)}</span>
+                  <span className="driver-rating"><Icon name="star" size={12} /> {driver.rating}</span>
+                </span>
+                <span className={`driver-state ${stale ? 'stale' : driver.status}`}>
+                  <i aria-hidden />{stale ? 'No signal' : driver.status === 'on_job' ? 'On job' : readable(driver.status)}
+                  {stale && <small>{lastSeenLabel(driver.last_ping_at, nowMs)}</small>}
+                </span>
+              </button>
+            );
+          })}
         </section>
       </div>
 
@@ -441,63 +392,73 @@ function CancelDialog({
 }) {
   const [reason, setReason] = useState<CancelReason | ''>('');
 
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => element?.close();
+  }, []);
+
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Cancel order ${order.short_code}`}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-      onClick={onClose}
+    <dialog
+      ref={dialog}
+      aria-labelledby="cancel-order-title"
+      className="cancel-dialog w-full max-w-sm rounded-2xl border border-line bg-white p-5 shadow-lg"
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!busy) onClose();
+      }}
+      onClick={(event) => {
+        if (busy || event.target !== event.currentTarget) return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose();
+      }}
     >
-      <div
-        className="w-full max-w-sm rounded-2xl border border-line bg-white p-5 shadow-lg"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h3 className="text-base font-bold text-ink">
-          Cancel {order.short_code}?
-        </h3>
-        <p className="mt-1 text-sm text-ink2">
-          {order.restaurant_name} · {order.total_egp} EGP. This cannot be undone.
-          {order.assigned_driver_id && ' Any assigned driver is freed automatically.'}
-        </p>
+      <h3 id="cancel-order-title" className="text-base font-bold text-ink">
+        Cancel {order.short_code}?
+      </h3>
+      <p className="mt-1 text-sm text-ink2">
+        {order.restaurant_name} · {order.total_egp} EGP. This cannot be undone.
+        {order.assigned_driver_id && ' Any assigned driver is freed automatically.'}
+      </p>
 
-        <label className="mt-4 block">
-          <span className="mb-1 block text-sm font-semibold text-ink2">Reason</span>
-          <select
-            value={reason}
-            onChange={(e) => setReason(e.target.value as CancelReason)}
-            disabled={busy}
-            className="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm outline-none focus:border-accent"
-          >
-            <option value="" disabled>
-              Select a reason…
+      <label className="mt-4 block">
+        <span className="mb-1 block text-sm font-semibold text-ink2">Reason</span>
+        <select
+          value={reason}
+          onChange={(e) => setReason(e.target.value as CancelReason)}
+          disabled={busy}
+          className="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm outline-none focus:border-accent"
+        >
+          <option value="" disabled>
+            Select a reason…
+          </option>
+          {CANCEL_REASONS.map((r) => (
+            <option key={r} value={r}>
+              {r}
             </option>
-            {CANCEL_REASONS.map((r) => (
-              <option key={r} value={r}>
-                {r}
-              </option>
-            ))}
-          </select>
-        </label>
+          ))}
+        </select>
+      </label>
 
-        <div className="mt-5 flex gap-2">
-          <button
-            onClick={onClose}
-            disabled={busy}
-            className="flex-1 rounded-xl border border-line py-2 text-sm font-semibold text-ink2 hover:bg-sand disabled:opacity-50"
-          >
-            Keep order
-          </button>
-          <button
-            onClick={() => reason && onConfirm(reason)}
-            disabled={!reason || busy}
-            className="flex-1 rounded-xl bg-red py-2 text-sm font-semibold text-white disabled:opacity-50"
-          >
-            {busy ? 'Cancelling…' : 'Cancel order'}
-          </button>
-        </div>
+      <div className="mt-5 flex gap-2">
+        <button
+          onClick={onClose}
+          disabled={busy}
+          className="flex-1 rounded-xl border border-line py-2 text-sm font-semibold text-ink2 hover:bg-sand disabled:opacity-50"
+        >
+          Keep order
+        </button>
+        <button
+          onClick={() => reason && onConfirm(reason)}
+          disabled={!reason || busy}
+          className="flex-1 rounded-xl bg-red py-2 text-sm font-semibold text-white disabled:opacity-50"
+        >
+          {busy ? 'Cancelling…' : 'Cancel order'}
+        </button>
       </div>
-    </div>
+    </dialog>
   );
 }
 
@@ -512,33 +473,20 @@ function ElapsedChip({ placedAt, nowMs }: { placedAt: string; nowMs: number }) {
   return <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${style}`}>{mins}m</span>;
 }
 
-function Stat({ label, value, accent }: { label: string; value: number; accent?: boolean }) {
+function readable(value: string) {
+  const words = value.replaceAll('_', ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+function Stat({ label, value, icon, emphasis }: { label: string; value: number; icon: IconName; emphasis?: boolean }) {
   return (
-    <div className={`rounded-2xl border p-4 ${accent ? 'border-accent bg-accentsoft' : 'border-line bg-white'}`}>
-      <div className={`text-2xl font-extrabold ${accent ? 'text-accentdark' : 'text-ink'}`}>{value}</div>
-      <div className="text-xs text-ink2">{label}</div>
+    <div className={emphasis ? 'needs-attention' : undefined}>
+      <dt><Icon name={icon} size={16} />{label}</dt>
+      <dd>{value}</dd>
     </div>
   );
 }
 
-function StatusDot({ status }: { status: OpsDriver['status'] }) {
-  const map = {
-    online: 'bg-green',
-    on_job: 'bg-amber',
-    offline: 'bg-ink3',
-  } as const;
-  return (
-    <span className="flex items-center gap-1 text-xs text-ink2">
-      <span className={`h-2 w-2 rounded-full ${map[status]}`} />
-      {status}
-    </span>
-  );
-}
-
-function EmptyHint({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="rounded-2xl border border-dashed border-line bg-white p-8 text-center text-ink3">
-      {children}
-    </div>
-  );
+function EmptyHint({ children, icon }: { children: React.ReactNode; icon: IconName }) {
+  return <div className="board-empty"><span><Icon name={icon} size={23} /></span><p>{children}</p></div>;
 }

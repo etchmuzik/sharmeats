@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { MerchantOrder } from '@/lib/types';
 import { Icon } from './Icon';
 
@@ -29,6 +29,7 @@ export function OrderCard({
   // disabled in webviews and halts the whole queue).
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
+  const reasonId = useId();
   const addr = order.address_snapshot;
   const addrLine =
     addr?.kind === 'hotel'
@@ -40,15 +41,15 @@ export function OrderCard({
           : (addr?.label ?? 'Address');
 
   return (
-    <div
-      className={`rounded-2xl border bg-white p-4 shadow-sm ${
+    <article aria-label={`Order ${order.short_code}`}
+      className={`merchant-ticket ${
         isNew ? 'pulse-new border-accent' : 'border-line'
       }`}
     >
-      <div className="flex items-start justify-between">
+      <div className="ticket-top">
         <div>
-          <div className="flex items-center gap-2">
-            <div className="font-bold">{order.short_code}</div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <h3 className="ticket-code">{order.short_code}</h3>
             {nowMs !== undefined && <ElapsedChip placedAt={order.placed_at} nowMs={nowMs} />}
           </div>
           <div className="text-xs text-ink3">
@@ -67,15 +68,15 @@ export function OrderCard({
           </div>
         </div>
         <div className="text-right">
-          <div className="font-extrabold">{order.total_egp} EGP</div>
+          <div className="ticket-total">{order.total_egp.toLocaleString('en-US')} <small>EGP</small></div>
           <PaymentBadge order={order} />
         </div>
       </div>
 
-      <div className="mt-3 space-y-1">
+      <div className="ticket-items">
         {order.items?.map((it, i) => (
           <div key={i} className="text-sm">
-            <span className="font-semibold">{it.quantity}×</span> {it.name}
+            <span className="ticket-qty">{it.quantity}×</span> {it.name}
             {it.modifierChoices && it.modifierChoices.length > 0 && (
               <span className="text-ink3">
                 {' '}
@@ -93,10 +94,10 @@ export function OrderCard({
         </div>
       )}
 
-      <div className="mt-3 flex items-center gap-1.5 border-t border-line pt-2 text-xs text-ink2">
+      <div className="ticket-address">
         <Icon name="location" size={13} className="shrink-0 text-ink3" />
-        <span className="min-w-0 truncate">{addrLine}</span>
-        <span className="ml-auto shrink-0 rounded bg-sand px-1.5 py-0.5 text-[10px] uppercase">
+        <span className="min-w-0 break-words">{addrLine}</span>
+        <span className="ticket-fleet">
           {order.fulfillment_type === 'self_delivery' ? 'self-delivery' : 'platform fleet'}
         </span>
       </div>
@@ -104,8 +105,9 @@ export function OrderCard({
       {/* Inline reject reason — progressive disclosure, no blocking prompt. */}
       {rejecting && onReject ? (
         <div className="mt-3 rounded-xl border border-red/40 bg-redsoft/40 p-3">
-          <label className="text-xs font-semibold text-red">Reason for rejecting (optional)</label>
+          <label htmlFor={reasonId} className="text-xs font-semibold text-red">Reason for rejecting (optional)</label>
           <input
+            id={reasonId}
             autoFocus
             value={reason}
             onChange={(e) => setReason(e.target.value)}
@@ -137,7 +139,7 @@ export function OrderCard({
             {onReject && (
               <button
                 onClick={() => setRejecting(true)}
-                className="flex-1 rounded-xl border border-line py-2 text-sm font-semibold text-red"
+                className="ticket-action secondary"
               >
                 Reject
               </button>
@@ -145,7 +147,7 @@ export function OrderCard({
             {onAccept && (
               <button
                 onClick={onAccept}
-                className="flex-1 rounded-xl bg-green py-2 text-sm font-semibold text-white"
+                className="ticket-action accept"
               >
                 Accept
               </button>
@@ -153,7 +155,7 @@ export function OrderCard({
             {onPrimary && (
               <button
                 onClick={onPrimary.run}
-                className="flex-1 rounded-xl bg-accent py-2 text-sm font-semibold text-white"
+                className="ticket-action primary"
               >
                 {onPrimary.label}
               </button>
@@ -161,7 +163,7 @@ export function OrderCard({
           </div>
         )
       )}
-    </div>
+    </article>
   );
 }
 

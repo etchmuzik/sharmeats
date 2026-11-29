@@ -51,13 +51,13 @@ export function ActiveJobCard({ job, unreadMsgs, onOpen, onOpenChat }: Props) {
         style={{
           marginHorizontal: spacing.xl,
           marginBottom: spacing.lg,
-          backgroundColor: colors.ink,
-          borderRadius: radius.xl,
+          backgroundColor: colors.harbor,
+          borderRadius: radius.xxl,
           borderCurve: 'continuous',
           padding: spacing.xl,
           gap: 4,
           direction: direction.direction,
-          boxShadow: '0 4px 16px rgba(10, 10, 12, 0.22)',
+
         }}
       >
         <Pressable
@@ -77,7 +77,7 @@ export function ActiveJobCard({ job, unreadMsgs, onOpen, onOpenChat }: Props) {
         >
           <Text
             style={{
-              color: colors.accentSoft,
+              color: colors.harborMuted,
               fontSize: font.sizes.xs,
               fontWeight: '700',
               textTransform: 'uppercase',
@@ -86,14 +86,10 @@ export function ActiveJobCard({ job, unreadMsgs, onOpen, onOpenChat }: Props) {
           >
             {t('job.active')}
           </Text>
-          {/* onInk*, not white/hardcoded greys: this slab is filled with `ink`,
-              which is near-white on the dark theme — a fixed light label would
-              vanish on it. The two greys below were literal hexes for the same
-              reason and are now tokens that invert with the slab. */}
           <Text
             style={{
-              color: colors.onInk,
-              fontSize: font.sizes.xl,
+              color: colors.onHarbor,
+              fontSize: font.sizes.xxl,
               fontWeight: '700',
               textAlign: direction.textAlign,
             }}
@@ -102,17 +98,17 @@ export function ActiveJobCard({ job, unreadMsgs, onOpen, onOpenChat }: Props) {
             <Text style={{ writingDirection: 'ltr' }}>{job.short_code}</Text> ·{' '}
             {job.restaurant_name}
           </Text>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Text style={{ color: colors.onInkMuted, fontSize: font.sizes.sm }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+            <Text style={{ color: colors.harborMuted, fontSize: font.sizes.sm }}>
               {t(statusKey(job.status))}
             </Text>
-            <Text style={{ color: colors.onInkFaint, fontSize: font.sizes.sm }}>
+            <Text style={{ color: colors.harborMuted, fontSize: font.sizes.sm }}>
               · {t('job.continue')}
             </Text>
             <Icon
               name={direction.direction === 'rtl' ? 'chevronBack' : 'chevronForward'}
               size={13}
-              color={colors.onInkFaint}
+              color={colors.harborMuted}
             />
           </View>
         </Pressable>

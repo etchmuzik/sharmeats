@@ -13,6 +13,7 @@
  * 48pt minimum: pressed with wet or gloved fingers on a counter tablet.
  */
 import { Pressable, Text } from 'react-native';
+import { Icon } from './Icon';
 import { useLocale } from '../locale';
 import { selection } from '../lib/haptics';
 import { font, radius, spacing } from '../theme';
@@ -42,15 +43,15 @@ export function LanguageToggle() {
         alignItems: 'center',
         justifyContent: 'center',
         borderWidth: 1,
-        // Literal translucent white: the gate's hero is filled with `accent`,
-        // which is identical in both themes, so a palette token here would
-        // invert against a ground that never does.
-        borderColor: 'rgba(255,255,255,0.6)',
-        backgroundColor: 'rgba(255,255,255,0.12)',
+        flexDirection: 'row',
+        gap: 6,
+        borderColor: colors.line,
+        backgroundColor: colors.surface,
         opacity: pressed ? 0.7 : 1,
       })}
     >
-      <Text style={{ fontSize: font.sizes.sm, fontWeight: '700', color: colors.onAccent }}>
+      <Icon name="language" size={16} color={colors.ink2} />
+      <Text style={{ fontSize: font.sizes.sm, fontWeight: '700', color: colors.ink }}>
         {targetIsArabic ? t('locale.labelArabic') : t('locale.labelEnglish')}
       </Text>
     </Pressable>

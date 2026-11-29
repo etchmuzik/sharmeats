@@ -70,7 +70,8 @@ const en = {
   'home.noRestaurantTitle': 'No restaurant linked',
   'home.noRestaurantBody':
     "This account isn't linked to a restaurant yet. Ask the Sharm Eats team to add you as staff.",
-  'queue.new': 'New',
+  'queue.title': 'Order queue',
+  'queue.new': 'New orders',
   'queue.inKitchen': 'In kitchen',
   'queue.ready': 'Ready / picked up',
   'queue.startPreparing': 'Start preparing',
@@ -172,9 +173,9 @@ const en = {
   // Sign-in screen. Staff use the same credentials as the merchant web
   // dashboard, so the wording deliberately matches it.
   'signin.brand': 'Sharm Eats',
-  'signin.role': 'Restaurant',
+  'signin.role': 'Restaurant workspace',
   'signin.title': 'Sign in',
-  'signin.subtitle': 'Use your restaurant email and password (same as the web dashboard).',
+  'signin.subtitle': 'Use the same email and password as your restaurant dashboard.',
   'signin.emailLabel': 'Restaurant email',
   'signin.passwordLabel': 'Password',
   'signin.passwordPlaceholder': 'Password',
@@ -308,6 +309,7 @@ const ar: Record<TranslationKey, string> = {
   'home.noRestaurantTitle': 'لا يوجد مطعم مرتبط',
   'home.noRestaurantBody':
     'هذا الحساب غير مرتبط بمطعم بعد. اطلب من فريق شارم إيتس إضافتك كموظف.',
+  'queue.title': 'طلبات المطعم',
   'queue.new': 'جديد',
   'queue.inKitchen': 'قيد التحضير',
   'queue.ready': 'جاهز / تم الاستلام',
@@ -406,9 +408,9 @@ const ar: Record<TranslationKey, string> = {
   'theme.hint': 'التبديل إلى {{next}}',
 
   'signin.brand': 'شارم إيتس',
-  'signin.role': 'مطعم',
+  'signin.role': 'مساحة عمل المطعم',
   'signin.title': 'تسجيل الدخول',
-  'signin.subtitle': 'استخدم بريد المطعم وكلمة المرور (نفس بيانات لوحة التحكم).',
+  'signin.subtitle': 'استخدم البريد الإلكتروني وكلمة المرور الخاصة بلوحة تحكّم مطعمك.',
   'signin.emailLabel': 'بريد المطعم الإلكتروني',
   'signin.passwordLabel': 'كلمة المرور',
   'signin.passwordPlaceholder': 'كلمة المرور',

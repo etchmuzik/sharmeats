@@ -3,7 +3,7 @@
  * customer app + packages/tokens). The driver app leans on `sea` (teal) as its
  * primary accent to visually distinguish it from the customer app's coral.
  *
- * Two palettes, one contract: `lightColors` is the original v1 look, unchanged.
+ * Two palettes, one contract: `lightColors` uses the shared coastal neutrals.
  * `darkColors` is its counterpart. Anything that RENDERS must read the active
  * palette through `useThemeColors()` / `makeStyles()` from ./themeProvider —
  * see the note on `colors` at the bottom for why importing that directly pins a
@@ -39,6 +39,10 @@ export function resolveScheme(mode: ThemeMode, system: string | null | undefined
 
 /** The token contract both palettes satisfy. */
 export interface Palette {
+  /** Fixed deep-sea background and its high-contrast labels for driver identity and shift controls. */
+  harbor: string;
+  onHarbor: string;
+  harborMuted: string;
   bg: string;
   bgSoft: string;
   sand: string;
@@ -120,12 +124,15 @@ export interface Palette {
 }
 
 export const lightColors: Palette = {
-  bg: '#fafaf7',
-  bgSoft: '#f5f0e1',
-  sand: '#f3ead7',
-  ink: '#0a0a0c',
-  ink2: '#5b5b66',
-  ink3: '#6b6770',
+  harbor: '#103f43',
+  onHarbor: '#fffdfa',
+  harborMuted: '#cee2de',
+  bg: '#faf9f6',
+  bgSoft: '#f2efea',
+  sand: '#eee8de',
+  ink: '#141210',
+  ink2: '#554f49',
+  ink3: '#706a64',
   line: '#e8e3d4',
   accent: '#0e7c91', // sea teal — driver primary
   accentDark: '#0a5f70',
@@ -173,6 +180,9 @@ export const lightColors: Palette = {
  * what defines the panel edge. A stronger lift reads as grey plastic.
  */
 export const darkColors: Palette = {
+  harbor: '#143e42',
+  onHarbor: '#fffdfa',
+  harborMuted: '#cee2de',
   bg: '#100F0E',
   bgSoft: '#171615',
   sand: '#232120',
