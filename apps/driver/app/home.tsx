@@ -29,6 +29,7 @@ import * as Notifications from 'expo-notifications';
 import {
   isStreaming,
   pingOnce,
+  refreshLocationOnResume,
   startIdleHeartbeat,
   stopIdleHeartbeat,
   stopStreaming,
@@ -126,7 +127,7 @@ export default function Home() {
     const sub = AppState.addEventListener('change', (state: AppStateStatus) => {
       if (state === 'active') {
         // Re-seed current_geo (status preserved — pass nothing).
-        pingOnce().catch(() => {});
+        refreshLocationOnResume().catch(() => {});
         // If a delivery stream is active, refresh the active-job view so any
         // status change (or reassignment) while backgrounded is reflected.
         if (isStreaming()) load();
@@ -211,7 +212,7 @@ export default function Home() {
     try {
       if (next) {
         // Prove we can maintain presence before advertising availability.
-        await startIdleHeartbeat();
+        await startIdleHeartbeat('request');
         await setOnline(true);
         await pingOnce('online');
       } else {

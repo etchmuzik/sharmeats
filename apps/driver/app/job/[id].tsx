@@ -121,7 +121,7 @@ export default function JobScreen() {
           );
           if (!accepted) return;
           try {
-            await startStreaming(id);
+            await startStreaming(id, 'request');
           } catch (error) {
             captureError(error, {
               where: 'driver.job.startLocation',

@@ -6,6 +6,9 @@ const h = vi.hoisted(() => ({
   startLocation: vi.fn(),
   stopLocation: vi.fn(),
   foregroundPermission: vi.fn(),
+  requestForeground: vi.fn(),
+  requestBackground: vi.fn(),
+  currentPosition: vi.fn(),
   backgroundPermission: vi.fn(),
   rpc: vi.fn(),
 }));
@@ -25,11 +28,11 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 vi.mock('expo-location', () => ({
   Accuracy: { Balanced: 3, Low: 1 },
   ActivityType: { AutomotiveNavigation: 1, OtherNavigation: 2 },
-  requestForegroundPermissionsAsync: h.foregroundPermission,
-  requestBackgroundPermissionsAsync: h.backgroundPermission,
-  getCurrentPositionAsync: vi.fn(async () => ({
-    coords: { longitude: 34.3, latitude: 27.9 },
-  })),
+  getForegroundPermissionsAsync: h.foregroundPermission,
+  getBackgroundPermissionsAsync: h.backgroundPermission,
+  requestForegroundPermissionsAsync: h.requestForeground,
+  requestBackgroundPermissionsAsync: h.requestBackground,
+  getCurrentPositionAsync: h.currentPosition,
   hasStartedLocationUpdatesAsync: vi.fn(async () => h.taskStarted),
   startLocationUpdatesAsync: h.startLocation.mockImplementation(async () => {
     h.taskStarted = true;
@@ -57,6 +60,7 @@ vi.mock('./i18n', () => ({
 
 import {
   isIdleHeartbeatRunning,
+  refreshLocationOnResume,
   startIdleHeartbeat,
   startStreaming,
   stopIdleHeartbeat,
@@ -72,6 +76,9 @@ describe('driver idle presence', () => {
     h.stopLocation.mockClear();
     h.foregroundPermission.mockReset().mockResolvedValue({ status: 'granted' });
     h.backgroundPermission.mockReset().mockResolvedValue({ status: 'granted' });
+    h.requestForeground.mockReset().mockResolvedValue({ status: 'granted' });
+    h.requestBackground.mockReset().mockResolvedValue({ status: 'granted' });
+    h.currentPosition.mockReset().mockResolvedValue({ coords: { longitude: 34.3, latitude: 27.9 } });
     h.rpc.mockReset().mockResolvedValue({ error: null });
   });
 
@@ -137,6 +144,55 @@ describe('driver idle presence', () => {
       p_lat: 27.9,
       p_status: '',
     });
+  });
+
+  it('does not touch location when Android resumes an offline driver', async () => {
+    await refreshLocationOnResume();
+
+    expect(h.foregroundPermission).not.toHaveBeenCalled();
+    expect(h.currentPosition).not.toHaveBeenCalled();
+    expect(h.requestForeground).not.toHaveBeenCalled();
+  });
+
+  it('does not re-enter location setup when returning from a permission dialog', async () => {
+    h.foregroundPermission.mockResolvedValueOnce({ status: 'undetermined' });
+    h.backgroundPermission.mockResolvedValueOnce({ status: 'undetermined' });
+    h.requestBackground.mockImplementation(async () => {
+      await refreshLocationOnResume();
+      expect(h.currentPosition).not.toHaveBeenCalled();
+      return { status: 'granted' };
+    });
+
+    await startIdleHeartbeat('request');
+
+    expect(h.requestForeground).toHaveBeenCalledTimes(1);
+    expect(h.requestBackground).toHaveBeenCalledTimes(1);
+    expect(h.currentPosition).toHaveBeenCalledTimes(1);
+    expect(h.startLocation).toHaveBeenCalledTimes(1);
+  });
+
+  it('reuses granted permissions across online and active-delivery resumes', async () => {
+    await startIdleHeartbeat('request');
+    h.rpc.mockClear();
+    await refreshLocationOnResume();
+    expect(h.rpc).toHaveBeenCalledTimes(1);
+
+    await startStreaming('order-1', 'request');
+    h.rpc.mockClear();
+    await refreshLocationOnResume();
+    expect(h.rpc).toHaveBeenCalledTimes(1);
+    expect(h.requestForeground).not.toHaveBeenCalled();
+    expect(h.requestBackground).not.toHaveBeenCalled();
+    await stopStreaming();
+  });
+
+  it('does not request revoked grants on automatic tracking recovery', async () => {
+    h.backgroundPermission.mockResolvedValue({ status: 'denied' });
+
+    await expect(startIdleHeartbeat()).rejects.toThrow('Background location is required');
+    await expect(startStreaming('order-1')).rejects.toThrow('Background location is required');
+    expect(h.requestBackground).not.toHaveBeenCalled();
+    expect(h.startLocation).not.toHaveBeenCalled();
   });
 
   it('rolls back initial availability when foreground location permission is denied', async () => {
