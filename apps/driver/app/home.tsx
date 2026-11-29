@@ -44,6 +44,8 @@ import { OfferCard } from '../src/components/OfferCard';
 import { OnlineToggle } from '../src/components/OnlineToggle';
 import { ActiveJobCard } from '../src/components/ActiveJobCard';
 import { EarningsGrid } from '../src/components/EarningsGrid';
+import { DriverBrand } from '../src/components/DriverBrand';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AvatarButton } from '../src/components/AvatarButton';
 import { ThemeToggle } from '../src/components/ThemeToggle';
 import { notifyError, notifySuccess, tapLight, tapMedium } from '../src/lib/haptics';
@@ -56,6 +58,7 @@ import { ensurePresenceDisclosure } from '../src/presenceDisclosure';
 export default function Home() {
   const colors = useThemeColors();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { signOut } = useAuth();
   const { toast } = useToast();
   const { direction, errorMessage, t } = useI18n();
@@ -321,8 +324,8 @@ export default function Home() {
   if (!driver && loadError) {
     return (
       <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xxl, gap: spacing.sm }}
+        contentInsetAdjustmentBehavior="never"
+        contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xxl, paddingTop: insets.top + spacing.xxl, paddingBottom: insets.bottom + spacing.xxl, gap: spacing.sm }}
         style={{ flex: 1, backgroundColor: colors.bg }}
       >
         <Text style={{ fontSize: font.sizes.xl, fontWeight: '700', color: colors.ink, textAlign: 'center', writingDirection: direction.writingDirection }}>
@@ -352,8 +355,8 @@ export default function Home() {
   if (!driver) {
     return (
       <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xxl, gap: spacing.sm }}
+        contentInsetAdjustmentBehavior="never"
+        contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xxl, paddingTop: insets.top + spacing.xxl, paddingBottom: insets.bottom + spacing.xxl, gap: spacing.sm }}
         style={{ flex: 1, backgroundColor: colors.bg }}
       >
         <Text style={{ fontSize: font.sizes.xl, fontWeight: '700', color: colors.ink, textAlign: 'center', writingDirection: direction.writingDirection }}>
@@ -372,9 +375,10 @@ export default function Home() {
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.bg }}
-      contentInsetAdjustmentBehavior="automatic"
+      contentInsetAdjustmentBehavior="never"
       contentContainerStyle={{
-        paddingBottom: spacing.xxxl,
+        width: '100%', maxWidth: 680, alignSelf: 'center',
+        paddingTop: insets.top + spacing.md, paddingBottom: insets.bottom + spacing.xxxl,
         direction: direction.direction,
       }}
       refreshControl={
@@ -389,43 +393,30 @@ export default function Home() {
         />
       }
     >
-      {/* Identity strip. The screen TITLE lives in the native header, but the
-          driver's own name must stay on screen: these devices are shared between
-          riders, and earnings plus COD liability are per-driver. "Whose account
-          is this?" has to be answerable without opening a menu. */}
-      <View style={{ paddingHorizontal: spacing.xl, flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+      <View style={{ paddingHorizontal: spacing.xl, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm }}>
+        <DriverBrand />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+          <LanguageToggle />
+          <ThemeToggle />
+        </View>
+      </View>
+      <Text accessibilityRole="header" style={{ marginHorizontal: spacing.xl, marginTop: spacing.xl, fontSize: font.sizes.huge, fontWeight: '800', letterSpacing: -1.3, color: colors.ink, textAlign: direction.textAlign }}>
+        {t('nav.deliveries')}
+      </Text>
+      <View style={{ marginHorizontal: spacing.xl, marginVertical: spacing.lg, flexDirection: 'row', gap: spacing.md, alignItems: 'center' }}>
         <AvatarButton name={driver.name} />
-        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <Text selectable style={{ fontSize: font.sizes.xxl, fontWeight: '800', color: colors.ink, textAlign: direction.textAlign, writingDirection: direction.writingDirection }}>
-            {driver.name?.split(' ')[0] ?? t('common.driver')}
+        <View style={{ flex: 1, minWidth: 0, gap: spacing.xs }}>
+          <Text selectable style={{ color: colors.ink, fontSize: font.sizes.lg, fontWeight: '700', textAlign: direction.textAlign }}>
+            {driver.name || t('common.driver')}
           </Text>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Text style={{ color: colors.ink2, fontSize: font.sizes.sm }}>{driver.vehicle} ·</Text>
-            <Icon name="star" size={12} color={colors.star} />
-            <Text style={{ color: colors.ink2, fontSize: font.sizes.sm }}>
-              {driver.rating}
-              {!driver.is_verified && `  · ${t('home.pendingVerification')}`}
-            </Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5, alignItems: 'center' }}>
+            {!!driver.vehicle && <Text style={{ color: colors.ink2, fontSize: font.sizes.sm }}>{driver.vehicle}</Text>}
+            {driver.rating != null && <><Icon name="star" size={13} color={colors.star} /><Text style={{ color: colors.ink2, fontSize: font.sizes.sm }}>{driver.rating}</Text></>}
+            {!driver.is_verified && <Text style={{ color: colors.amberText, fontSize: font.sizes.sm }}>{t('home.pendingVerification')}</Text>}
           </View>
         </View>
-        <LanguageToggle />
-        {/* Appearance override lives here rather than behind a menu: a shift
-            spans full sun to full dark, and neither theme is readable in both. */}
-        <ThemeToggle />
       </View>
-
       <OnlineToggle online={online} verified={driver.is_verified} onToggle={toggleOnline} />
-
-      {earnings && (
-        <>
-          <EarningsGrid earnings={earnings} />
-          <View style={{ paddingHorizontal: spacing.xl, marginTop: spacing.md, marginBottom: spacing.lg, gap: spacing.xs }}>
-            <QuickLink icon="receipt" label={t('home.deliveryHistory')} onPress={() => router.push('/history')} />
-            <QuickLink icon="trophy" label={t('home.myTier')} onPress={() => router.push('/tier')} />
-            <QuickLink icon="person" label={t('home.verificationDocuments')} onPress={() => router.push('/kyc')} />
-          </View>
-        </>
-      )}
 
       {activeJob && (
         <ActiveJobCard
@@ -438,47 +429,26 @@ export default function Home() {
 
       {/* Offers */}
       <View style={{ paddingHorizontal: spacing.xl }}>
-        <Text style={{ fontSize: font.sizes.sm, fontWeight: '700', color: colors.ink2, textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: spacing.md }}>
-          {offers.length > 0
-            ? t('home.newOffers', { count: offers.length })
-            : online
-              ? t('home.waitingOffers')
-              : t('home.offersPaused')}
+        <Text accessibilityRole="header" style={{ fontSize: font.sizes.xxl, fontWeight: '700', color: colors.ink, marginBottom: spacing.md, textAlign: direction.textAlign }}>
+          {offers.length > 0 ? t('home.newOffers', { count: offers.length }) : t('home.deliveryOffers')}
         </Text>
-        {/* A plain View, not Animated. Twice now an entering/layout animation
-            has left content INVISIBLE on iOS rather than fading it in — this
-            card and the OnlineToggle heading, both verified on a simulator.
-            An empty state is the only thing on screen when it shows; it must
-            never depend on an animation completing in order to be readable.
-            Motion stays on the offer cards, where arrival genuinely needs
-            explaining. */}
         {offers.length === 0 && (
           <View
-            accessibilityLabel={
-              online
-                ? t('home.onlineEmptyA11y')
-                : t('home.offlineEmptyA11y')
-            }
-            style={{
-              minHeight: 128,
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: colors.surface,
-              borderWidth: 1,
-              borderColor: colors.line,
-              borderRadius: radius.xl,
-              borderCurve: 'continuous',
-              padding: spacing.xl,
-              gap: spacing.xs,
-            }}
+            accessible
+            accessibilityLabel={t(online ? 'home.onlineEmptyA11y' : 'home.offlineEmptyA11y')}
+            style={{ padding: spacing.lg, backgroundColor: colors.bgSoft, borderRadius: radius.xl, flexDirection: 'row', gap: spacing.md, alignItems: 'center' }}
           >
-            <Icon name={online ? 'bell' : 'quiet'} size={28} color={online ? colors.accent : colors.ink3} />
-            <Text style={{ marginTop: spacing.xs, color: colors.ink, fontSize: font.sizes.base, fontWeight: '700', textAlign: 'center' }}>
-              {online ? t('home.onlineEmptyTitle') : t('home.offlineEmptyTitle')}
-            </Text>
-            <Text style={{ color: colors.ink2, fontSize: font.sizes.sm, textAlign: 'center' }}>
-              {online ? t('home.onlineEmptyBody') : t('home.offlineEmptyBody')}
-            </Text>
+            <View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: online ? colors.accentSoft : colors.sand, alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name={online ? 'bell' : 'quiet'} size={20} color={online ? colors.accentDark : colors.ink2} />
+            </View>
+            <View style={{ flex: 1, gap: spacing.xs }}>
+              <Text style={{ color: colors.ink, fontSize: font.sizes.lg, fontWeight: '700', textAlign: direction.textAlign }}>
+                {t(online ? 'home.waitingOffers' : 'home.offersPaused')}
+              </Text>
+              <Text style={{ color: colors.ink2, fontSize: font.sizes.base, textAlign: direction.textAlign }}>
+                {t(online ? 'home.onlineEmptyBody' : 'home.offlineEmptyBody')}
+              </Text>
+            </View>
           </View>
         )}
         {offers.map((o) => (
@@ -491,6 +461,14 @@ export default function Home() {
             onExpire={() => dismissOffer(o.id)}
           />
         ))}
+      </View>
+
+      {earnings && <EarningsGrid earnings={earnings} />}
+      <View style={{ marginHorizontal: spacing.xl, marginTop: spacing.xxl }}>
+        <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: font.sizes.xxl, fontWeight: '700', marginBottom: spacing.sm, textAlign: direction.textAlign }}>{t('home.account')}</Text>
+        <QuickLink icon="receipt" label={t('home.deliveryHistory')} onPress={() => router.push('/history')} />
+        <QuickLink icon="trophy" label={t('home.myTier')} onPress={() => router.push('/tier')} />
+        <QuickLink icon="person" label={t('home.verificationDocuments')} onPress={() => router.push('/kyc')} />
       </View>
 
       {/* Legal */}
@@ -556,12 +534,13 @@ function QuickLink({
         flexDirection: 'row',
         alignItems: 'center',
         gap: spacing.sm,
-        minHeight: 48,
+        minHeight: 52,
+        borderBottomWidth: 1, borderBottomColor: colors.line,
         opacity: pressed ? 0.6 : 1,
       })}
     >
-      <Icon name={icon} size={16} color={colors.accentText} />
-      <Text style={{ flex: 1, color: colors.accentText, fontWeight: '600', fontSize: font.sizes.base, textAlign: direction.textAlign }}>
+      <Icon name={icon} size={20} color={colors.accentDark} />
+      <Text style={{ flex: 1, color: colors.ink, fontWeight: '600', fontSize: font.sizes.lg, textAlign: direction.textAlign }}>
         {label}
       </Text>
       <Icon name={direction.direction === 'rtl' ? 'chevronBack' : 'chevronForward'} size={14} color={colors.accentText} />

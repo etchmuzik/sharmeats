@@ -1,5 +1,6 @@
 'use client';
 
+import { MerchantAuth } from '../MerchantShell';
 import { safeDisplayError } from '@/lib/displayError';
 
 import { useState } from 'react';
@@ -35,57 +36,54 @@ export default function SignupPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-bg px-4">
-      <div className="w-full max-w-sm rounded-2xl border border-line bg-white p-8 shadow-sm">
-        <div className="mb-6 text-center">
-          <div className="text-2xl font-extrabold text-accent">Sharm Eats</div>
-          <div className="text-sm text-ink2">Partner with Sharm Eats</div>
-        </div>
+    <MerchantAuth title="Partner with Sharm Eats">
+      <p className="mb-4 text-sm text-ink2">
+        Create your account, tell us about your restaurant, and start selling after a quick review.
+      </p>
 
-        <p className="mb-4 text-sm text-ink2">
-          Create your account, tell us about your restaurant, and start selling after a quick review.
-        </p>
+      <form className="merchant-fields" onSubmit={(event) => { event.preventDefault(); if (!busy) void signUp(); }}>
+        <label htmlFor="email" className="block text-sm font-medium text-ink2">Email</label>
+        <input
+          type="email"
+          required
+          id="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="Business email"
+          autoComplete="email"
+          className="w-full rounded-xl border border-line px-4 py-3 outline-none focus:border-accent"
+        />
+        <label htmlFor="password" className="block text-sm font-medium text-ink2">Password</label>
+        <input
+          type="password"
+          required
+          minLength={8}
+          id="password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          placeholder="Password (8+ characters)"
+          autoComplete="new-password"
+          className="w-full rounded-xl border border-line px-4 py-3 outline-none focus:border-accent"
+        />
+        <button
+          disabled={busy || !email || password.length < 8}
+          type="submit"
+          className="w-full rounded-xl bg-accent py-3 font-semibold text-white disabled:opacity-50"
+        >
+          {busy ? 'Creating account…' : 'Create account'}
+        </button>
+      </form>
 
-        <div className="space-y-3">
-          <label className="block text-sm font-medium text-ink2">Email</label>
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="Business email"
-            autoComplete="email"
-            className="w-full rounded-xl border border-line px-4 py-3 outline-none focus:border-accent"
-          />
-          <label className="block text-sm font-medium text-ink2">Password</label>
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Password (8+ characters)"
-            autoComplete="new-password"
-            className="w-full rounded-xl border border-line px-4 py-3 outline-none focus:border-accent"
-            onKeyDown={(e) => e.key === 'Enter' && email && password.length >= 8 && signUp()}
-          />
-          <button
-            disabled={busy || !email || password.length < 8}
-            onClick={signUp}
-            className="w-full rounded-xl bg-accent py-3 font-semibold text-white disabled:opacity-50"
-          >
-            {busy ? 'Creating account…' : 'Create account'}
-          </button>
-        </div>
+      {error && <p role="alert" className="mt-4 rounded-lg bg-redsoft px-3 py-2 text-sm text-red">{error}</p>}
+      {notice && (
+        <p role="status" className="mt-4 rounded-lg bg-greensoft px-3 py-2 text-sm text-green">{notice}</p>
+      )}
 
-        {error && <p className="mt-4 rounded-lg bg-redsoft px-3 py-2 text-sm text-red">{error}</p>}
-        {notice && (
-          <p className="mt-4 rounded-lg bg-greensoft px-3 py-2 text-sm text-green">{notice}</p>
-        )}
+      <p className="mt-6 text-center text-sm text-ink2">
+        Already a partner? <Link className="font-medium text-accent hover:underline" href="/login">Log in</Link>
+      </p>
 
-        <p className="mt-6 text-center text-sm text-ink2">
-          Already a partner? <Link className="font-medium text-accent hover:underline" href="/login">Log in</Link>
-        </p>
-
-        <LegalLinks className="mt-6" />
-      </div>
-    </main>
+      <LegalLinks className="mt-6" />
+    </MerchantAuth>
   );
 }

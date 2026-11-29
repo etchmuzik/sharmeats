@@ -6,6 +6,7 @@ import { RESTAURANT_DOC_TYPES, listMyKycDocuments, uploadKycDocument, type KycDo
 import { font, radius, spacing, type Palette } from '../src/theme';
 import { useThemeColors } from '../src/themeProvider';
 import { useLocale } from '../src/locale';
+import type { TranslationKey } from '../src/i18n';
 
 /**
  * Takes the palette rather than baking it in at import time. These are TEXT
@@ -19,10 +20,21 @@ function statusColor(status: KycDocument['status'], colors: Palette): string {
     pending: colors.amberText,
   }[status];
 }
-const STATUS_LABEL: Record<KycDocument['status'], string> = {
-  approved: 'Approved',
-  rejected: 'Rejected — re-upload',
-  pending: 'Under review',
+// Keys, not strings: this sits at module scope, where t() is unavailable, so the
+// label is resolved at render time in the active locale.
+const STATUS_LABEL_KEY: Record<KycDocument['status'], TranslationKey> = {
+  approved: 'kyc.statusApproved',
+  rejected: 'kyc.statusRejected',
+  pending: 'kyc.statusPending',
+};
+
+// RESTAURANT_DOC_TYPES also drives upload validation, so its English `label`
+// stays as data and is used as the fallback for any document type added later
+// without a key — that degrades to English instead of showing a raw key.
+const DOC_LABEL_KEY: Record<string, TranslationKey> = {
+  commercial_reg: 'kyc.docCommercialReg',
+  tax_card: 'kyc.docTaxCard',
+  food_license: 'kyc.docFoodLicense',
 };
 
 /**
@@ -116,10 +128,12 @@ export default function RestaurantKyc() {
                 }}
               >
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <Text style={{ fontSize: font.sizes.base, fontWeight: '700', color: colors.ink }}>{label}</Text>
+                  <Text style={{ fontSize: font.sizes.base, fontWeight: '700', color: colors.ink }}>
+                    {DOC_LABEL_KEY[key] ? t(DOC_LABEL_KEY[key]) : label}
+                  </Text>
                   {doc && (
                     <Text style={{ fontSize: font.sizes.sm, fontWeight: '700', color: statusColor(doc.status, colors) }}>
-                      {STATUS_LABEL[doc.status]}
+                      {t(STATUS_LABEL_KEY[doc.status])}
                     </Text>
                   )}
                 </View>
@@ -148,7 +162,7 @@ export default function RestaurantKyc() {
                         fontSize: font.sizes.base,
                       }}
                     >
-                      {doc ? 'Replace photo' : 'Upload photo'}
+                      {doc ? t('kyc.replacePhoto') : t('kyc.uploadPhoto')}
                     </Text>
                   )}
                 </Pressable>

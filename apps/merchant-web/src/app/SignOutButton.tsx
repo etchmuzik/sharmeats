@@ -1,5 +1,6 @@
 'use client';
 
+import { Icon } from './Icon';
 import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 
@@ -13,9 +14,9 @@ export function SignOutButton() {
         router.replace('/login');
         router.refresh();
       }}
-      className="rounded-lg border border-line px-3 py-1.5 text-sm text-ink2 hover:bg-sand"
+      className="merchant-signout"
     >
-      Sign out
+      <Icon name="exit" /> Sign out
     </button>
   );
 }

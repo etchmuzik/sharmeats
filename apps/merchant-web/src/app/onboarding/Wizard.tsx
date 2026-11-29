@@ -1,5 +1,7 @@
 'use client';
 
+import { MerchantApplication } from '../MerchantShell';
+
 import { safeDisplayError } from '@/lib/displayError';
 
 /**
@@ -94,9 +96,10 @@ export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center gap-4 p-6">
+    <MerchantApplication>
       <h1 className="text-2xl font-extrabold text-ink">Tell us about your restaurant</h1>
       <p className="text-sm text-ink2">Step {step} of 4</p>
+      <progress aria-label="Application progress" max={4} value={step} />
 
       {step === 1 && (
         <section className="flex flex-col gap-3">
@@ -218,6 +221,6 @@ export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
           </button>
         )}
       </div>
-    </main>
+    </MerchantApplication>
   );
 }

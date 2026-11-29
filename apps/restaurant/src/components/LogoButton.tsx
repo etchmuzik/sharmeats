@@ -101,10 +101,10 @@ export function LogoButton({ restaurantId, name }: Props) {
       style={({ pressed }) => ({
         width: SIZE,
         height: SIZE,
-        borderRadius: SIZE / 2,
+        borderRadius: 14,
         backgroundColor: colors.accentSoft,
-        borderWidth: 2,
-        borderColor: colors.accent,
+        borderWidth: 1,
+        borderColor: colors.accentSoft,
         alignItems: 'center',
         justifyContent: 'center',
         overflow: 'hidden',

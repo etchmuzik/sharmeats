@@ -1,13 +1,6 @@
 /**
- * Restaurant app design tokens. Same Sharm Eats palette as the customer/driver
- * apps, but leans on `accent` = violet to visually distinguish the restaurant
- * surface (customer = coral, driver = teal, restaurant = violet).
- *
- * Two palettes, one contract: `lightColors` is the original look, unchanged.
- * `darkColors` is its counterpart. Anything that RENDERS must read the active
- * palette through `useThemeColors()` / `makeStyles()` from ./themeProvider —
- * see the note on `colors` at the bottom for why importing that directly pins a
- * component to light mode forever.
+ * Kitchen surfaces use warm paper, terracotta controls and a dark espresso masthead.
+ * Read the active palette from themeProvider for both counter and night shifts.
  */
 
 /**
@@ -46,32 +39,16 @@ export interface Palette {
   ink2: string;
   ink3: string;
   line: string;
-  /**
-   * Violet FILL. Deliberately identical in both themes: it backs buttons and
-   * chat bubbles carrying a white label at 14–16px bold — small text by WCAG,
-   * so 4.5:1 is required rather than the 3:1 large-text allowance. White holds
-   * 5.28:1 on this violet either way. For violet as TEXT, use `accentText`.
-   */
+  /** Terracotta fill carries a light label in either theme. */
   accent: string;
-  /**
-   * The DEEPER violet for text and icons, mostly on an `accentSoft` chip — the
-   * unread-messages count, the brand-filter chip, the logo monogram. Despite
-   * the name it is never a fill anywhere in this app.
-   *
-   * It therefore has to INVERT: "deeper than accent" means darker on a pale
-   * chip and BRIGHTER on a dark one. The dark value is chosen to land on the
-   * contrast it has today (6.55:1 light → 6.65:1 dark).
-   */
+  /** For text and icons on the tinted surface or canvas. */
   accentDark: string;
   accentSoft: string;
-  /**
-   * Violet as ordinary TEXT or an ICON on the canvas / a card. Same split, and
-   * same reason, as the greenText / redText / amberText trio below.
-   *
-   * Light: identical to `accent`, which already passes at 5.13:1 on the canvas,
-   * so the existing light design is unchanged. Dark: 5.09:1 on the canvas.
-   */
   accentText: string;
+  /** Fixed masthead pairing for restaurant identity and system chrome. */
+  masthead: string;
+  mastheadText: string;
+  mastheadMuted: string;
   sea: string;
   coral: string;
   green: string;
@@ -111,20 +88,23 @@ export interface Palette {
 }
 
 export const lightColors: Palette = {
-  bg: '#fafaf7',
-  bgSoft: '#f5f0e1',
-  sand: '#f3ead7',
-  ink: '#0a0a0c',
-  ink2: '#5b5b66',
-  ink3: '#6b6770',
-  line: '#e8e3d4',
-  accent: '#7a3cff', // violet — restaurant primary
-  accentDark: '#5b26cc',
-  accentSoft: '#ece3ff',
-  accentText: '#7a3cff', // 5.13:1 on bg — the fill value already passes in light
-  sea: '#0e7c91',
+  bg: '#f7f4ee',
+  bgSoft: '#f0ece4',
+  sand: '#eee5d8',
+  ink: '#241f1a',
+  ink2: '#574f46',
+  ink3: '#6f655c',
+  line: '#dfd8cc',
+  accent: '#a6442e',
+  accentDark: '#873824',
+  accentSoft: '#f7e5d9',
+  accentText: '#a6442e',
+  masthead: '#30241e',
+  mastheadText: '#fff8ee',
+  mastheadMuted: '#decbb8',
+  sea: '#246a70',
   coral: '#ff5a3c',
-  green: '#2e8a5d',
+  green: '#216445',
   greenSoft: '#e2f1ea',
   red: '#c8412a',
   redSoft: '#ffe2dc',
@@ -140,34 +120,7 @@ export const lightColors: Palette = {
   onInk: '#fffdfa',
 };
 
-/**
- * Dark palette. Warm-neutral rather than blue-grey, so the brand's sand/violet
- * identity survives the inversion instead of turning into a generic slate app.
- * Canvas and neutrals are shared with the customer and driver dark palettes so
- * the three surfaces still look like one product.
- *
- * A NOTE ON WHY A KITCHEN TABLET GETS A DARK THEME AT ALL: this app also runs
- * on a phone in a back office, and a wall-mounted tablet in a dim prep area at
- * 2am is the case staff complain about. It follows the OS by default and the
- * header control overrides it per device, so a bright galley can pin Light and
- * never see this palette.
- *
- * Contrast, measured against `bg` (#100F0E):
- *   ink #F4F1EC 17.0:1   ink2 #B5AFA7 8.8:1   ink3 #8B847C 5.19:1
- *   accentText #9366FF 5.09:1   accentDark #B08CFF 7.33:1
- *   sea #4FC3D9 9.25:1   coral #FF7A5C 7.47:1   star #E8A317 8.83:1
- *
- * The semantic trio INVERTS its light-mode relationship. In light, the *Text
- * variants are DARKENED to carry contrast on a pale soft background; here the
- * soft backgrounds are dark, so they are LIGHTENED instead:
- *   greenText #63CE96 on greenSoft 7.93:1
- *   redText   #FF9179 on redSoft   7.53:1
- *   amberText #E8B45C on amberSoft 8.14:1
- *
- * `surface` sits only 1.08:1 off the canvas — a deliberately subtle lift. Cards
- * here all carry a 1px `line` border, and that border, not the fill, defines
- * the panel edge. A stronger lift reads as grey plastic.
- */
+/** Night shift surfaces lift off a warm charcoal canvas. */
 export const darkColors: Palette = {
   bg: '#100F0E',
   bgSoft: '#171615',
@@ -176,10 +129,13 @@ export const darkColors: Palette = {
   ink2: '#B5AFA7',
   ink3: '#8B847C',
   line: '#2A2726',
-  accent: '#7a3cff', // unchanged: see the note on Palette.accent
-  accentDark: '#B08CFF', // inverted: 6.65:1 on accentSoft, matching light's 6.55:1
-  accentSoft: '#1E1436',
-  accentText: '#9366FF', // 5.09:1 on bg, 4.71:1 on surface, 4.62:1 on accentSoft
+  accent: '#a6442e',
+  accentDark: '#ffbc9d',
+  accentSoft: '#37251f',
+  accentText: '#f6ac89',
+  masthead: '#30241e',
+  mastheadText: '#fff8ee',
+  mastheadMuted: '#decbb8',
   sea: '#4FC3D9',
   coral: '#FF7A5C',
   green: '#4FBF85',

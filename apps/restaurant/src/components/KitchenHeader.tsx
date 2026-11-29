@@ -15,7 +15,7 @@
  *
  * All targets are 44pt minimum — these are pressed with wet or gloved fingers.
  */
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { KitchenContext } from '../orders';
 import { parseStaffRole } from '../capabilities';
 import { font, radius, spacing } from '../theme';
@@ -50,7 +50,6 @@ type Props = {
   orders: { restaurant_id: string }[];
   brandFilter: 'all' | string;
   onBrandFilter: (next: 'all' | string) => void;
-  compact: boolean;
   onNavigate: (path: '/menu' | '/kyc' | '/tier') => void;
 };
 
@@ -66,7 +65,6 @@ export function KitchenHeader({
   orders,
   brandFilter,
   onBrandFilter,
-  compact,
   onNavigate,
 }: Props) {
   const colors = useThemeColors();
@@ -84,217 +82,100 @@ export function KitchenHeader({
         ? t('header.openPause')
         : t('header.closedOpen');
 
+  const statusColor = isOpen ? colors.greenText : colors.redText;
+  const openContents = (
+    <>
+      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: statusColor }} />
+      <Text style={{ flexShrink: 1, fontSize: font.sizes.sm, fontWeight: '700', color: statusColor }}>
+        {mayToggleOpen ? openLabel : isOpen ? t('header.open') : t('header.closed')}
+      </Text>
+    </>
+  );
+  const statusStyle = [
+    CONTROL_BASE,
+    headerStyles.status,
+    { backgroundColor: isOpen ? colors.greenSoft : colors.redSoft },
+  ];
+
   return (
-    <View
-      style={{
-        paddingHorizontal: spacing.lg,
-        paddingBottom: spacing.md,
-        backgroundColor: colors.surface,
-        borderBottomWidth: 1,
-        borderBottomColor: colors.line,
-        gap: spacing.sm,
-        direction,
-      }}
-    >
-      <View
-        style={{
-          width: '100%',
-          maxWidth: 840,
-          alignSelf: 'center',
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: spacing.sm,
-        }}
-      >
-        {/* Logo is single-brand only: a cloud kitchen would need one per brand,
-            and a header can honestly represent only one. Multi-brand logo
-            management belongs in a per-brand screen when that exists. */}
-        {!kitchen.isMultiBrand && kitchen.brands[0] && (
-          <LogoButton
-            restaurantId={kitchen.brands[0].restaurantId}
-            name={kitchen.brands[0].name}
-          />
-        )}
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text
-            selectable
-            numberOfLines={2}
-            style={{ fontSize: font.sizes.xl, fontWeight: '800', color: colors.ink }}
-          >
-            {kitchen.isMultiBrand
-              ? t('header.kitchenBrandCount', { count: kitchen.brands.length })
-              : kitchen.brands[0]?.name}
-          </Text>
-          <Text style={{ marginTop: 2, fontSize: font.sizes.xs, color: colors.ink3 }}>
-            {kitchen.isMultiBrand
-              ? kitchen.brands.map((b) => b.shortName).join(' · ')
-              : t('header.restaurantRole', { role: roleLabel })}
-          </Text>
-        </View>
-        {unreadMsgs > 0 && (
-          <View
-            accessibilityLabel={t('header.unreadMessages', { count: unreadMsgs })}
-            style={{
-              minWidth: 44,
-              minHeight: 44,
-              paddingHorizontal: spacing.sm,
-              borderRadius: radius.pill,
-              backgroundColor: colors.accentSoft,
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 4,
-            }}
-          >
-            <Icon name="chat" size={16} color={colors.accentDark} />
-            <Text style={{ fontSize: font.sizes.sm, fontWeight: '800', color: colors.accentDark }}>
-              {unreadMsgs}
+    <View style={{ backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.line, direction }}>
+      <View style={{ paddingHorizontal: spacing.lg, backgroundColor: colors.masthead }}>
+        <View style={[headerStyles.frame, headerStyles.identity]}>
+          {!kitchen.isMultiBrand && kitchen.brands[0] ? (
+            <LogoButton restaurantId={kitchen.brands[0].restaurantId} name={kitchen.brands[0].name} />
+          ) : (
+            <View style={[headerStyles.brandMark, { backgroundColor: colors.accent }]}>
+              <Icon name="restaurant" size={22} color={colors.onAccent} />
+            </View>
+          )}
+          <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+            <Text selectable numberOfLines={2} style={{
+              fontSize: font.sizes.xl, fontWeight: '800', color: colors.mastheadText, writingDirection: direction,
+            }}>
+              {kitchen.isMultiBrand
+                ? t('header.kitchenBrandCount', { count: kitchen.brands.length })
+                : kitchen.brands[0]?.name}
+            </Text>
+            <Text style={{ fontSize: font.sizes.sm, color: colors.mastheadMuted, writingDirection: direction }}>
+              {kitchen.isMultiBrand
+                ? kitchen.brands.map((b) => b.shortName).join(' · ')
+                : t('header.restaurantRole', { role: roleLabel })}
             </Text>
           </View>
-        )}
-        <Pressable
-          onPress={() => {
-            selection();
-            toggleLocale();
-          }}
-          accessibilityRole="button"
-          accessibilityLabel={
-            locale === 'en' ? t('locale.switchToArabic') : t('locale.switchToEnglish')
-          }
-          style={[
-            CONTROL_BASE,
-            {
-              minWidth: 64,
-              borderWidth: 1,
-              borderColor: colors.line,
-              backgroundColor: colors.bgSoft,
-            },
-          ]}
-        >
-          <Text
-            style={{
-              fontSize: font.sizes.sm,
-              fontWeight: '800',
-              color: colors.accentDark,
-              writingDirection: locale === 'en' ? 'rtl' : 'ltr',
-            }}
-          >
-            {locale === 'en' ? 'العربية' : 'English'}
-          </Text>
-        </Pressable>
-      </View>
-
-      <View
-        style={{
-          width: '100%',
-          maxWidth: 840,
-          alignSelf: 'center',
-          flexDirection: 'row',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          gap: spacing.sm,
-        }}
-      >
-        {mayToggleOpen ? (
           <Pressable
-            onPress={() => {
-              tapMedium();
-              onToggleOpen();
-            }}
-            disabled={togglingOpen}
-            accessibilityRole="switch"
-            accessibilityLabel={
-              kitchen.isMultiBrand
-                ? t('header.acceptingAllA11y')
-                : t('header.acceptingRestaurantA11y')
-            }
-            accessibilityState={{ checked: isOpen, disabled: togglingOpen, busy: togglingOpen }}
-            style={[
-              CONTROL_BASE,
-              { backgroundColor: isOpen ? colors.greenSoft : colors.redSoft },
-              compact && { flexGrow: 1, flexBasis: '46%' },
-            ]}
+            onPress={() => { selection(); toggleLocale(); }}
+            accessibilityRole="button"
+            accessibilityLabel={locale === 'en' ? t('locale.switchToArabic') : t('locale.switchToEnglish')}
+            style={({ pressed }) => [headerStyles.language, pressed && { opacity: 0.7 }]}
           >
-            <Text
-              style={{
-                fontSize: font.sizes.sm,
-                fontWeight: '700',
-                color: isOpen ? colors.greenText : colors.redText,
-              }}
-            >
-              {openLabel}
+            <Text style={{ color: colors.mastheadText, fontSize: font.sizes.base, fontWeight: '700' }}>
+              {locale === 'en' ? t('locale.labelArabic') : t('locale.labelEnglish')}
             </Text>
           </Pressable>
-        ) : (
-          <View
-            accessibilityRole="text"
-            accessibilityLabel={
-              isOpen
-                ? t('header.openRestricted')
-                : t('header.closedRestricted')
-            }
-            style={[
-              CONTROL_BASE,
-              { backgroundColor: isOpen ? colors.greenSoft : colors.redSoft },
-              compact && { flexGrow: 1, flexBasis: '46%' },
-            ]}
+        </View>
+      </View>
+
+      <View style={{ paddingHorizontal: spacing.lg }}>
+        <View style={[headerStyles.frame, headerStyles.statusRow]}>
+          {mayToggleOpen ? (
+            <Pressable
+              onPress={() => { tapMedium(); onToggleOpen(); }}
+              disabled={togglingOpen}
+              accessibilityRole="switch"
+              accessibilityLabel={t(kitchen.isMultiBrand ? 'header.acceptingAllA11y' : 'header.acceptingRestaurantA11y')}
+              accessibilityState={{ checked: isOpen, disabled: togglingOpen, busy: togglingOpen }}
+              style={statusStyle}
+            >{openContents}</Pressable>
+          ) : (
+            <View accessibilityRole="text" accessibilityLabel={t(isOpen ? 'header.openRestricted' : 'header.closedRestricted')} style={statusStyle}>
+              {openContents}
+            </View>
+          )}
+          <Pressable
+            onPress={() => { selection(); onToggleMuted(); }}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: muted }}
+            accessibilityLabel={t(muted ? 'header.soundOffA11y' : 'header.soundOnA11y')}
+            style={[CONTROL_BASE, headerStyles.status, { backgroundColor: muted ? colors.redSoft : colors.bgSoft }]}
           >
-            <Text
-              style={{
-                fontSize: font.sizes.sm,
-                fontWeight: '700',
-                color: isOpen ? colors.greenText : colors.redText,
-              }}
-            >
-              {isOpen ? t('header.open') : t('header.closed')}
+            <Icon name={muted ? 'mute' : 'sound'} size={16} color={muted ? colors.redText : colors.ink2} />
+            <Text style={{ fontSize: font.sizes.sm, fontWeight: '700', color: muted ? colors.redText : colors.ink2 }}>
+              {t(muted ? 'header.muted' : 'header.sound')}
             </Text>
-          </View>
-        )}
-
-        {/* [H-REST3] Mute the new-order chime (and its repeat). Distinct muted
-            state so staff can see at a glance the counter is silent. */}
-        <Pressable
-          onPress={() => {
-            selection();
-            onToggleMuted();
-          }}
-          accessibilityRole="switch"
-          accessibilityState={{ checked: muted }}
-          accessibilityLabel={
-            muted
-              ? t('header.soundOffA11y')
-              : t('header.soundOnA11y')
-          }
-          style={[
-            CONTROL_BASE,
-            {
-              flexDirection: 'row',
-              gap: 5,
-              backgroundColor: muted ? colors.redSoft : colors.greenSoft,
-            },
-            compact && { flexGrow: 1, flexBasis: '46%' },
-          ]}
-        >
-          <Icon name={muted ? 'mute' : 'sound'} size={14} color={muted ? colors.redText : colors.greenText} />
-          <Text
-            style={{
-              fontSize: font.sizes.sm,
-              fontWeight: '700',
-              color: muted ? colors.redText : colors.greenText,
-            }}
-          >
-            {muted ? t('header.muted') : t('header.sound')}
-          </Text>
-        </Pressable>
-
-        {/* Appearance, sat next to the chime because it is the same KIND of
-            setting: per-device, set once by whoever runs this counter, and not
-            worth a trip into a Settings screen this app does not have. */}
-        <ThemeControl compact={compact} />
-
-        <NavControl label={t('nav.menu')} a11y={t('header.menuA11y')} compact={compact} onPress={() => onNavigate('/menu')} />
-        <NavControl label={t('header.docs')} a11y={t('header.docsA11y')} compact={compact} onPress={() => onNavigate('/kyc')} />
-        <NavControl label={t('nav.tier')} a11y={t('header.tierA11y')} compact={compact} onPress={() => onNavigate('/tier')} />
+          </Pressable>
+          <ThemeControl />
+          {unreadMsgs > 0 && (
+            <View accessibilityLabel={t('header.unreadMessages', { count: unreadMsgs })} style={headerStyles.status}>
+              <Icon name="chat" size={16} color={colors.accentText} />
+              <Text style={{ color: colors.accentText, fontWeight: '700' }}>{unreadMsgs}</Text>
+            </View>
+          )}
+        </View>
+        <View style={[headerStyles.frame, headerStyles.tools, { borderTopColor: colors.line }]}>
+          <NavControl icon="restaurant" label={t('nav.menu')} a11y={t('header.menuA11y')} onPress={() => onNavigate('/menu')} />
+          <NavControl icon="document" label={t('header.docs')} a11y={t('header.docsA11y')} onPress={() => onNavigate('/kyc')} />
+          <NavControl icon="tier" label={t('nav.tier')} a11y={t('header.tierA11y')} onPress={() => onNavigate('/tier')} />
+        </View>
       </View>
 
       {kitchen.isMultiBrand && (
@@ -307,7 +188,8 @@ export function KitchenHeader({
             flexWrap: 'wrap',
             alignItems: 'center',
             gap: spacing.sm,
-            marginTop: spacing.sm,
+            paddingHorizontal: spacing.lg,
+            marginVertical: spacing.sm,
           }}
         >
           <BrandChip
@@ -353,7 +235,7 @@ export function KitchenHeader({
  * this app to host one. The icon plus label carries the state; the accessibility
  * label states the current mode and what tapping does.
  */
-function ThemeControl({ compact }: { compact: boolean }) {
+function ThemeControl() {
   const colors = useThemeColors();
   const { t } = useLocale();
   const { mode, cycleMode } = useThemeMode();
@@ -373,12 +255,11 @@ function ThemeControl({ compact }: { compact: boolean }) {
       })}
       style={[
         CONTROL_BASE,
-        { flexDirection: 'row', gap: 5, backgroundColor: colors.accentSoft },
-        compact && { flexGrow: 1, flexBasis: '46%' },
+        { flexDirection: 'row', gap: 6, backgroundColor: colors.bgSoft },
       ]}
     >
-      <Icon name={current.icon} size={14} color={colors.accentDark} />
-      <Text style={{ fontSize: font.sizes.sm, fontWeight: '700', color: colors.accentDark }}>
+      <Icon name={current.icon} size={16} color={colors.ink2} />
+      <Text style={{ fontSize: font.sizes.sm, fontWeight: '700', color: colors.ink2 }}>
         {label}
       </Text>
     </Pressable>
@@ -398,33 +279,24 @@ const THEME_NEXT: Record<ThemeMode, ThemeMode> = {
   dark: 'system',
 };
 
-function NavControl({
-  label,
-  a11y,
-  compact,
-  onPress,
-}: {
+function NavControl({ icon, label, a11y, onPress }: {
+  icon: IconName;
   label: string;
   a11y: string;
-  compact: boolean;
   onPress: () => void;
 }) {
   const colors = useThemeColors();
   return (
     <Pressable
-      onPress={() => {
-        selection();
-        onPress();
-      }}
+      onPress={() => { selection(); onPress(); }}
       accessibilityRole="button"
       accessibilityLabel={a11y}
-      style={[
-        CONTROL_BASE,
-        { borderWidth: 1, borderColor: colors.line, backgroundColor: colors.bgSoft },
-        compact && { flexGrow: 1, flexBasis: '28%' },
+      style={({ pressed }) => [
+        headerStyles.nav, { backgroundColor: pressed ? colors.accentSoft : colors.surface },
       ]}
     >
-      <Text style={{ fontSize: font.sizes.sm, fontWeight: '700', color: colors.accentText }}>{label}</Text>
+      <Icon name={icon} size={17} color={colors.accentText} />
+      <Text style={{ flexShrink: 1, color: colors.ink, fontSize: font.sizes.sm, fontWeight: '700' }}>{label}</Text>
     </Pressable>
   );
 }
@@ -474,3 +346,14 @@ function BrandChip({
     </Pressable>
   );
 }
+
+const headerStyles = StyleSheet.create({
+  frame: { width: '100%', maxWidth: 840, alignSelf: 'center' },
+  identity: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
+  brandMark: { width: 48, height: 48, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
+  language: { minHeight: 48, minWidth: 48, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 6 },
+  statusRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, paddingVertical: spacing.sm },
+  status: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  tools: { flexDirection: 'row', borderTopWidth: 1, alignItems: 'stretch' },
+  nav: { flex: 1, minWidth: 0, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+});

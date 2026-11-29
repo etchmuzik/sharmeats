@@ -15,6 +15,12 @@ const en = {
   'nav.chat': 'Chat',
   'locale.switchToArabic': 'Switch to Arabic',
   'locale.switchToEnglish': 'Switch to English',
+  // The switch shows the language it switches TO, written in that language —
+  // a staffer who cannot read the current UI still recognises their own. These
+  // are deliberately identical in both tables: a language endonym is not
+  // translated. The full sentences above remain the accessibility labels.
+  'locale.labelArabic': 'العربية',
+  'locale.labelEnglish': 'English',
   'header.kitchenBrandCount': 'Kitchen · {{count}} brands',
   'header.restaurantRole': 'Restaurant · {{role}}',
   'role.owner': 'Owner',
@@ -64,7 +70,8 @@ const en = {
   'home.noRestaurantTitle': 'No restaurant linked',
   'home.noRestaurantBody':
     "This account isn't linked to a restaurant yet. Ask the Sharm Eats team to add you as staff.",
-  'queue.new': 'New',
+  'queue.title': 'Order queue',
+  'queue.new': 'New orders',
   'queue.inKitchen': 'In kitchen',
   'queue.ready': 'Ready / picked up',
   'queue.startPreparing': 'Start preparing',
@@ -166,15 +173,19 @@ const en = {
   // Sign-in screen. Staff use the same credentials as the merchant web
   // dashboard, so the wording deliberately matches it.
   'signin.brand': 'Sharm Eats',
-  'signin.role': 'Restaurant',
+  'signin.role': 'Restaurant workspace',
   'signin.title': 'Sign in',
-  'signin.subtitle': 'Use your restaurant email and password (same as the web dashboard).',
+  'signin.subtitle': 'Use the same email and password as your restaurant dashboard.',
   'signin.emailLabel': 'Restaurant email',
   'signin.passwordLabel': 'Password',
   'signin.passwordPlaceholder': 'Password',
   'signin.submit': 'Sign in',
   'signin.forgotLink': 'Forgot your password? Reset it on the dashboard',
   'signin.forgotA11y': 'Reset your password on the merchant dashboard',
+  // Was a hardcoded English literal in signin.tsx, invisible until the language
+  // switch existed — then it rendered as half-English, half-Arabic. Wording
+  // matches the driver app's key of the same name.
+  'signin.agreementPrefix': 'By continuing you agree to our',
   'signin.terms': 'Terms of Service',
   'signin.privacy': 'Privacy Policy',
   // Tier screen. Commission percentages and tier names are interpolated so the
@@ -217,6 +228,23 @@ const en = {
   'kyc.uploadFailed': 'Upload failed',
   'kyc.permissionBody': 'Allow photo access to upload your document.',
   'kyc.uploadRetry': 'Please try again.',
+  // Status, button and document names on the verification screen were English
+  // literals; harmless while the app was English-only, broken once Arabic
+  // became reachable. Document keys map from RESTAURANT_DOC_TYPES[].key.
+  'kyc.statusApproved': 'Approved',
+  'kyc.statusRejected': 'Rejected — re-upload',
+  'kyc.statusPending': 'Under review',
+  'kyc.uploadPhoto': 'Upload photo',
+  'kyc.replacePhoto': 'Replace photo',
+  'kyc.docCommercialReg': 'Commercial registration',
+  'kyc.docTaxCard': 'Tax card',
+  'kyc.docFoodLicense': 'Food licence',
+  // Read through useOptionalLocale(), never useLocale(): the boundary can mount
+  // ABOVE LocaleProvider, where it must fall back to English rather than throw.
+  'errorBoundary.title': 'Something went wrong',
+  'errorBoundary.body': 'Your order queue is safe. Retry this screen or return home.',
+  'errorBoundary.retry': 'Retry',
+  'errorBoundary.home': 'Home',
 } as const;
 
 export type TranslationKey = keyof typeof en;
@@ -229,6 +257,9 @@ const ar: Record<TranslationKey, string> = {
   'nav.chat': 'المحادثة',
   'locale.switchToArabic': 'التبديل إلى العربية',
   'locale.switchToEnglish': 'التبديل إلى الإنجليزية',
+  // Endonyms — identical to the English table on purpose. See the note there.
+  'locale.labelArabic': 'العربية',
+  'locale.labelEnglish': 'English',
   'header.kitchenBrandCount': 'المطبخ · {{count}} علامات',
   'header.restaurantRole': 'المطعم · {{role}}',
   'role.owner': 'المالك',
@@ -278,6 +309,7 @@ const ar: Record<TranslationKey, string> = {
   'home.noRestaurantTitle': 'لا يوجد مطعم مرتبط',
   'home.noRestaurantBody':
     'هذا الحساب غير مرتبط بمطعم بعد. اطلب من فريق شارم إيتس إضافتك كموظف.',
+  'queue.title': 'طلبات المطعم',
   'queue.new': 'جديد',
   'queue.inKitchen': 'قيد التحضير',
   'queue.ready': 'جاهز / تم الاستلام',
@@ -376,15 +408,16 @@ const ar: Record<TranslationKey, string> = {
   'theme.hint': 'التبديل إلى {{next}}',
 
   'signin.brand': 'شارم إيتس',
-  'signin.role': 'مطعم',
+  'signin.role': 'مساحة عمل المطعم',
   'signin.title': 'تسجيل الدخول',
-  'signin.subtitle': 'استخدم بريد المطعم وكلمة المرور (نفس بيانات لوحة التحكم).',
+  'signin.subtitle': 'استخدم البريد الإلكتروني وكلمة المرور الخاصة بلوحة تحكّم مطعمك.',
   'signin.emailLabel': 'بريد المطعم الإلكتروني',
   'signin.passwordLabel': 'كلمة المرور',
   'signin.passwordPlaceholder': 'كلمة المرور',
   'signin.submit': 'تسجيل الدخول',
   'signin.forgotLink': 'نسيت كلمة المرور؟ أعد تعيينها من لوحة التحكم',
   'signin.forgotA11y': 'إعادة تعيين كلمة المرور من لوحة تحكم التاجر',
+  'signin.agreementPrefix': 'بالمتابعة، أنت توافق على',
   'signin.terms': 'شروط الخدمة',
   'signin.privacy': 'سياسة الخصوصية',
   'tier.progressA11y': 'تقدم الطلبات المسلّمة نحو المستوى التالي',
@@ -422,6 +455,18 @@ const ar: Record<TranslationKey, string> = {
   'kyc.uploadFailed': 'فشل الرفع',
   'kyc.permissionBody': 'اسمح بالوصول إلى الصور لرفع مستندك.',
   'kyc.uploadRetry': 'يرجى المحاولة مرة أخرى.',
+  'kyc.statusApproved': 'تمت الموافقة',
+  'kyc.statusRejected': 'مرفوض — أعد الرفع',
+  'kyc.statusPending': 'قيد المراجعة',
+  'kyc.uploadPhoto': 'رفع صورة',
+  'kyc.replacePhoto': 'استبدال الصورة',
+  'kyc.docCommercialReg': 'السجل التجاري',
+  'kyc.docTaxCard': 'البطاقة الضريبية',
+  'kyc.docFoodLicense': 'رخصة الأغذية',
+  'errorBoundary.title': 'حدث خطأ ما',
+  'errorBoundary.body': 'قائمة طلباتك بأمان. أعد محاولة هذه الشاشة أو ارجع إلى الرئيسية.',
+  'errorBoundary.retry': 'إعادة المحاولة',
+  'errorBoundary.home': 'الرئيسية',
 };
 
 export const dictionaries = { en, ar } as const;

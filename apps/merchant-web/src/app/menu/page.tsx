@@ -12,15 +12,16 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { resolveOnboardingPhase, type StaffOnboardingRow } from '@/lib/onboarding';
-import { canEditMenu } from '@/lib/capabilities';
+import { canEditMenu, staffRoleLabel } from '@/lib/capabilities';
 import { MenuManager } from './MenuManager';
+import { MerchantShell } from '../MerchantShell';
 import { Skeleton } from '../Skeleton';
 
 type Phase =
   | { state: 'loading' }
   | { state: 'blocked' }
   | { state: 'error' } // [M2] transient fetch failure — retry, not "not approved"
-  | { state: 'ready'; restaurantId: string; name: string; editable: boolean };
+  | { state: 'ready'; restaurantId: string; name: string; role: string; editable: boolean };
 
 export default function MerchantMenuPage() {
   const router = useRouter();
@@ -62,6 +63,7 @@ export default function MerchantMenuPage() {
         state: 'ready',
         restaurantId: staff.restaurant_id,
         name: staff.restaurants.name,
+        role: staffRoleLabel(staff.staff_role),
         editable: canEditMenu(staff.staff_role),
       });
     })();
@@ -100,11 +102,8 @@ export default function MerchantMenuPage() {
     );
   }
   return (
-    <main className="mx-auto max-w-3xl p-6">
-      <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-2xl font-extrabold">{phase.name} — Menu</h1>
-        <Link className="underline" href="/">Dashboard</Link>
-      </div>
+    <MerchantShell name={phase.name} role={phase.role} page="menu">
+      <div className="merchant-title-row"><h1>Menu</h1></div>
       {!phase.editable && (
         <p className="mb-4 rounded-xl border border-line bg-white px-4 py-3 text-sm text-ink2">
           You can mark items in or out of stock. Editing prices, adding items and changing sections
@@ -112,6 +111,6 @@ export default function MerchantMenuPage() {
         </p>
       )}
       <MenuManager restaurantId={phase.restaurantId} editable={phase.editable} />
-    </main>
+    </MerchantShell>
   );
 }

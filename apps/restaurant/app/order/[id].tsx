@@ -13,7 +13,7 @@ import {
   type RestaurantOrder,
 } from '../../src/orders';
 import { font, radius, spacing } from '../../src/theme';
-import { useThemeColors } from '../../src/themeProvider';
+import { makeStyles, useThemeColors } from '../../src/themeProvider';
 import { useLocale } from '../../src/locale';
 import type { TranslationKey, TranslationParams } from '../../src/i18n';
 import { captureError } from '../../src/lib/crash';
@@ -44,11 +44,12 @@ function addressLine(order: RestaurantOrder, t: Translate): string {
  */
 export default function OrderDetail() {
   const colors = useThemeColors();
+  const styles = useDetailStyles();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { toast } = useToast();
-  const { direction, isRtl, t } = useLocale();
+  const { direction, t } = useLocale();
 
   const [order, setOrder] = useState<RestaurantOrder | null>(null);
   const [brandTag, setBrandTag] = useState<string | undefined>(undefined);
@@ -130,67 +131,40 @@ export default function OrderDetail() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg, direction }}>
-      {/* Live order summary */}
-      <View
-        style={{
-          paddingTop: spacing.md,
-          paddingHorizontal: spacing.lg,
-          paddingBottom: spacing.md,
-          backgroundColor: colors.surface,
-          borderBottomWidth: 1,
-          borderBottomColor: colors.line,
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: spacing.sm,
-        }}
-      >
-        <View style={{ flex: 1 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-            <Text style={{ fontSize: font.sizes.lg, fontWeight: '800', color: colors.ink, writingDirection: 'ltr' }}>{order.short_code}</Text>
-            {brandTag ? (
-              // [P06 Stage 3] Brand identity rides on the ticket DETAIL too —
-              // the queue already tags tickets, but the cook works from this
-              // screen, and in a multi-brand kitchen "which brand's packaging
-              // and station" is part of the order, not decoration.
-              <View
-                accessibilityLabel={t('order.brandA11y', { brand: brandTag })}
-                style={{
-                  backgroundColor: colors.ink,
-                  borderRadius: radius.sm,
-                  paddingHorizontal: 6,
-                  paddingVertical: 2,
-                }}
-              >
-                <Text style={{ fontSize: font.sizes.xs, fontWeight: '800', color: colors.white }}>
-                  {brandTag}
-                </Text>
+      <View style={{ backgroundColor: colors.masthead }}>
+        <View style={styles.ticketHeader}>
+          <View style={styles.ticketIdentity}>
+            {brandTag && (
+              <View accessibilityLabel={t('order.brandA11y', { brand: brandTag })} style={styles.brandTag}>
+                <Text style={{ color: colors.accentDark, fontSize: font.sizes.sm, fontWeight: '700' }}>{brandTag}</Text>
               </View>
-            ) : null}
+            )}
+            <Text accessibilityRole="header" selectable style={styles.code}>{order.short_code}</Text>
+            <Text style={[styles.metadata, { writingDirection: direction }]}>
+              {new Date(order.placed_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              {' · '}{t(`status.${order.status}`)}
+            </Text>
           </View>
-          <Text style={{ fontSize: font.sizes.xs, color: colors.ink3 }}>
-            {new Date(order.placed_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} ·{' '}
-            {t(`status.${order.status}`)}
-          </Text>
+          <Text selectable style={styles.total}>{order.total_egp} EGP</Text>
         </View>
-        <Text style={{ fontSize: font.sizes.lg, fontWeight: '800', color: colors.ink, writingDirection: 'ltr' }}>{order.total_egp} EGP</Text>
       </View>
 
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ padding: spacing.lg, paddingBottom: insets.bottom + spacing.xxl, gap: spacing.lg }}
+        contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + spacing.xxl }]}
       >
         {/* Allergy briefing — first, so it can't be missed. */}
         <AllergenBanner allergens={order.aggregate_allergens} />
 
         {/* Items */}
         <View style={{ borderWidth: 1, borderColor: colors.line, borderRadius: radius.xl, backgroundColor: colors.surface, padding: spacing.lg, gap: spacing.md }}>
-          <Text style={{ fontSize: font.sizes.sm, fontWeight: '800', letterSpacing: isRtl ? 0 : 1, textTransform: isRtl ? 'none' : 'uppercase', color: colors.ink2 }}>
+          <Text accessibilityRole="header" style={[styles.sectionTitle, { writingDirection: direction }]}>
             {t('detail.items')}
           </Text>
           {order.items?.map((it, i) => (
-            <View key={i} style={{ gap: 2 }}>
-              <Text style={{ fontSize: font.sizes.base, color: colors.ink }}>
-                <Text style={{ fontWeight: '800' }}>{it.quantity}× </Text>
+            <View key={i} style={[styles.item, i > 0 && styles.divider]}>
+              <Text selectable style={{ fontSize: font.sizes.lg, fontWeight: '600', color: colors.ink, writingDirection: direction }}>
+                <Text style={{ color: colors.accentText, fontWeight: '800' }}>{it.quantity}× </Text>
                 {it.name}
               </Text>
               {it.modifierChoices && it.modifierChoices.length > 0 ? (
@@ -235,7 +209,7 @@ export default function OrderDetail() {
 
         {/* Delivery */}
         <View style={{ borderWidth: 1, borderColor: colors.line, borderRadius: radius.xl, backgroundColor: colors.surface, padding: spacing.lg, gap: spacing.sm }}>
-          <Text style={{ fontSize: font.sizes.sm, fontWeight: '800', letterSpacing: isRtl ? 0 : 1, textTransform: isRtl ? 'none' : 'uppercase', color: colors.ink2 }}>
+          <Text accessibilityRole="header" style={[styles.sectionTitle, { writingDirection: direction }]}>
             {t('detail.delivery')}
           </Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -257,7 +231,7 @@ export default function OrderDetail() {
 
         {/* Contact */}
         <View style={{ gap: spacing.sm }}>
-          <Text style={{ fontSize: font.sizes.sm, fontWeight: '800', letterSpacing: isRtl ? 0 : 1, textTransform: isRtl ? 'none' : 'uppercase', color: colors.ink2 }}>
+          <Text accessibilityRole="header" style={[styles.sectionTitle, { writingDirection: direction }]}>
             {t('detail.contact')}
           </Text>
           <ContactButtons orderId={order.id} customerPhone={order.customer_phone} />
@@ -266,3 +240,26 @@ export default function OrderDetail() {
     </View>
   );
 }
+
+const useDetailStyles = makeStyles((colors) => ({
+  ticketHeader: {
+    width: '100%', maxWidth: 840, alignSelf: 'center', flexDirection: 'row',
+    alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.md,
+    paddingVertical: spacing.lg, paddingHorizontal: spacing.xl,
+  },
+  ticketIdentity: { flex: 1, minWidth: 0, gap: spacing.xs },
+  brandTag: {
+    alignSelf: 'flex-start', borderRadius: radius.sm, backgroundColor: colors.accentSoft,
+    paddingHorizontal: spacing.sm, paddingVertical: spacing.xs,
+  },
+  code: { fontSize: font.sizes.xxxl, fontWeight: '800', color: colors.mastheadText, writingDirection: 'ltr' },
+  total: {
+    maxWidth: '43%', color: colors.mastheadText, fontSize: font.sizes.xxl, fontWeight: '700',
+    fontVariant: ['tabular-nums'], writingDirection: 'ltr',
+  },
+  metadata: { fontSize: font.sizes.base, color: colors.mastheadMuted },
+  body: { width: '100%', maxWidth: 840, alignSelf: 'center', padding: spacing.lg, gap: spacing.lg },
+  sectionTitle: { fontSize: font.sizes.lg, fontWeight: '700', color: colors.ink },
+  item: { gap: spacing.xs },
+  divider: { paddingTop: spacing.md, borderTopWidth: 1, borderTopColor: colors.line },
+}));

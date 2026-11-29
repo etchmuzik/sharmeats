@@ -6,6 +6,18 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev", "--prefix", "landing"],
       "port": 3000
+    },
+    {
+      "name": "driver-metro",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "cd apps/driver && npx expo start --port 8081"],
+      "port": 8081
+    },
+    {
+      "name": "restaurant-metro",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "cd apps/restaurant && npx expo start --port 8082"],
+      "port": 8082
     }
   ]
 }

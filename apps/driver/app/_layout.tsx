@@ -59,13 +59,8 @@ export default function RootLayout() {
  * be passed in rather than styled by a child. Left in light, it would sit as a
  * bright slab above every dark screen.
  *
- * Native headers (large titles + native back) rather than hand-rolled ones:
- * they give correct safe-area handling for free via
- * `contentInsetAdjustmentBehavior="automatic"` on each screen's scroller, and a
- * back gesture drivers already know.
- *
- * `index` and `signin` stay chrome-less — they are full-bleed gates, not
- * destinations you navigate back from.
+ * Detail screens use native headers and back gestures. The sign-in gate and
+ * the home screen draw their own headers and account for safe-area insets.
  */
 function DriverStack() {
   const colors = useThemeColors();
@@ -89,7 +84,7 @@ function DriverStack() {
         // accentText, not accent: the back button is a tinted LABEL, and the
         // fill-tuned teal fails AA as small text on the dark canvas.
         headerTintColor: colors.accentText,
-        headerTitleStyle: { color: colors.ink },
+        headerTitleStyle: { color: colors.ink, fontWeight: '700' },
         // Native-stack does not expose a safe right-aligned title on iOS.
         // Centering Arabic keeps the title visually balanced on Android and
         // preserves native title/back gestures without forceRTL or a restart.
@@ -107,8 +102,7 @@ function DriverStack() {
           name="home"
           options={{
             title: t('nav.deliveries'),
-            headerLargeTitle: true,
-            headerBackVisible: false,
+            headerShown: false,
           }}
         />
         <Stack.Screen name="job/[id]" options={{ title: t('nav.delivery') }} />

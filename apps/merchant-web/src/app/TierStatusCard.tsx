@@ -70,7 +70,7 @@ export function TierStatusCard() {
   return (
     <div className="rounded-2xl border border-line bg-white p-4 shadow-sm">
       <div className="flex items-center justify-between">
-        <span className="text-sm font-semibold text-ink">{TIER_LABEL[status.tier]} tier</span>
+        <h2 className="text-sm font-semibold text-ink">{TIER_LABEL[status.tier]} tier</h2>
         {status.featured && (
           <span className="rounded-full bg-accent/10 px-3 py-1 text-xs font-semibold text-accent">Featured</span>
         )}

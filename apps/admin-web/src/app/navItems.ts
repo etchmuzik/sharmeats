@@ -1,3 +1,5 @@
+import type { IconName } from './Icon';
+
 /**
  * The ops dashboard's destinations, in one list.
  *
@@ -20,6 +22,7 @@ export type OpsRole = 'admin' | 'dispatcher';
 export interface NavItem {
   href: string;
   label: string;
+  icon: IconName;
   /** Roles that may open this page, matching the page's own on-mount gate. */
   roles: readonly OpsRole[];
   /** Grouping heading in the sidebar. */
@@ -31,21 +34,21 @@ export interface NavItem {
  * the destination agree. Order within a group is roughly daily-use frequency.
  */
 export const NAV_ITEMS: readonly NavItem[] = [
-  { href: '/', label: 'Dispatch', roles: ['admin', 'dispatcher'], group: 'Operations' },
-  { href: '/support', label: 'Support', roles: ['admin'], group: 'Operations' },
-  { href: '/kyc', label: 'KYC', roles: ['admin'], group: 'Operations' },
-  { href: '/onboarding', label: 'Onboarding', roles: ['admin'], group: 'Operations' },
-  { href: '/kitchen-providers', label: 'Cooks and chefs', roles: ['admin'], group: 'Operations' },
-  { href: '/menu', label: 'Menu', roles: ['admin'], group: 'Catalogue' },
-  { href: '/campaigns', label: 'Campaigns', roles: ['admin'], group: 'Catalogue' },
-  { href: '/scorecards', label: 'Scorecards', roles: ['admin'], group: 'Catalogue' },
-  { href: '/finance', label: 'Finance', roles: ['admin'], group: 'Money' },
-  { href: '/driver-finance', label: 'Driver payouts', roles: ['admin'], group: 'Money' },
-  { href: '/cash', label: 'Cash', roles: ['admin'], group: 'Money' },
-  { href: '/founding-rates', label: 'Founding rates', roles: ['admin'], group: 'Money' },
+  { href: '/', label: 'Dispatch', icon: 'queue', roles: ['admin', 'dispatcher'], group: 'Operations' },
+  { href: '/support', label: 'Support', icon: 'headset', roles: ['admin'], group: 'Operations' },
+  { href: '/kyc', label: 'KYC', icon: 'verify', roles: ['admin'], group: 'Operations' },
+  { href: '/onboarding', label: 'Onboarding', icon: 'door', roles: ['admin'], group: 'Operations' },
+  { href: '/kitchen-providers', label: 'Cooks and chefs', icon: 'kitchen', roles: ['admin'], group: 'Operations' },
+  { href: '/menu', label: 'Menu', icon: 'book', roles: ['admin'], group: 'Catalogue' },
+  { href: '/campaigns', label: 'Campaigns', icon: 'announce', roles: ['admin'], group: 'Catalogue' },
+  { href: '/scorecards', label: 'Scorecards', icon: 'chart', roles: ['admin'], group: 'Catalogue' },
+  { href: '/finance', label: 'Finance', icon: 'wallet', roles: ['admin'], group: 'Money' },
+  { href: '/driver-finance', label: 'Driver payouts', icon: 'payout', roles: ['admin'], group: 'Money' },
+  { href: '/cash', label: 'Cash', icon: 'cash', roles: ['admin'], group: 'Money' },
+  { href: '/founding-rates', label: 'Founding rates', icon: 'rates', roles: ['admin'], group: 'Money' },
   // Both roles: securing your own account is never something to withhold, and
   // the page only ever shows the signed-in user their own factors.
-  { href: '/security', label: 'Security', roles: ['admin', 'dispatcher'], group: 'Operations' },
+  { href: '/security', label: 'Security', icon: 'lock', roles: ['admin', 'dispatcher'], group: 'Operations' },
 ];
 
 /** Group order in the sidebar. Derived from NAV_ITEMS would lose the intended order. */

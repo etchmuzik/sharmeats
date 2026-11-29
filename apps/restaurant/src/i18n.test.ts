@@ -95,4 +95,50 @@ describe('restaurant operational translations', () => {
       expect(translate('ar', key)).not.toBe(translate('en', key));
     }
   });
+
+  it('localizes the copy that was still hardcoded English', () => {
+    // Found 2026-11-29 while adding a language switch to the sign-in gate: these
+    // literals bypassed t(), so a staffer who chose Arabic (via the header's
+    // switch) still got English islands on the gate, the KYC screen and the
+    // crash screen. The parity test above cannot see a literal that never
+    // entered the table, so pin that each now has a real Arabic value.
+    for (const key of [
+      'signin.agreementPrefix',
+      'kyc.statusApproved',
+      'kyc.statusRejected',
+      'kyc.statusPending',
+      'kyc.uploadPhoto',
+      'kyc.replacePhoto',
+      'kyc.docCommercialReg',
+      'kyc.docTaxCard',
+      'kyc.docFoodLicense',
+      'errorBoundary.title',
+      'errorBoundary.body',
+      'errorBoundary.retry',
+      'errorBoundary.home',
+    ] as const) {
+      expect(translate('ar', key)).not.toBe(translate('en', key));
+    }
+  });
+
+  it('labels the language switch with endonyms, identical in both locales', () => {
+    // The OPPOSITE of the test above, on purpose. The switch names the language
+    // it switches TO, in that language's own script. The case that matters is a
+    // staffer who cannot read Arabic stuck in the Arabic UI: they must see
+    // "English" to get out. Translating it to "الإنجليزية" would strand exactly
+    // the person the switch exists for, so these must never be "translated".
+    expect(translate('en', 'locale.labelArabic')).toBe('العربية');
+    expect(translate('ar', 'locale.labelArabic')).toBe('العربية');
+    expect(translate('en', 'locale.labelEnglish')).toBe('English');
+    expect(translate('ar', 'locale.labelEnglish')).toBe('English');
+  });
+
+  it("falls back to English for the error boundary's copy", () => {
+    // The root ErrorBoundary can mount above LocaleProvider, where it resolves
+    // strings with translate('en', ...) instead of throwing from useLocale().
+    // Pin the fallback text so that path never renders a raw key or blank.
+    expect(translate('en', 'errorBoundary.title')).toBe('Something went wrong');
+    expect(translate('en', 'errorBoundary.retry')).toBe('Retry');
+    expect(translate('en', 'errorBoundary.home')).toBe('Home');
+  });
 });

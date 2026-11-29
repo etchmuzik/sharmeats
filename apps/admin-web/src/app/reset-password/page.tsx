@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { OpsEntry } from '../OpsEntry';
 import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { safeDisplayError } from '@/lib/displayError';
@@ -55,57 +56,50 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-bg px-4">
-      <div className="w-full max-w-sm rounded-2xl border border-line bg-white p-8 shadow-sm">
-        <div className="mb-6 text-center">
-          <div className="text-2xl font-extrabold">
-            Sharm Eats <span className="text-accent">Ops</span>
-          </div>
-          <div className="text-sm text-ink2">Set a new password</div>
+    <OpsEntry title={'Set a new password'}>
+      {done ? (
+        <p className="rounded-lg bg-greensoft px-3 py-3 text-center text-sm font-semibold text-green">
+          Password updated. Signing you in…
+        </p>
+      ) : !ready ? (
+        <p className="text-center text-sm text-ink2">
+          Open this page from the reset link in your email. Waiting for a valid
+          recovery session…
+        </p>
+      ) : (
+        <div className="space-y-3">
+          <label htmlFor="ops-new-password" className="block text-sm font-medium text-ink2">New password</label>
+          <input
+            id="ops-new-password"
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="••••••••"
+            autoComplete="new-password"
+            className="w-full rounded-xl border border-line px-4 py-3 outline-none focus:border-accent"
+          />
+          <label htmlFor="ops-confirm-password" className="block text-sm font-medium text-ink2">Confirm password</label>
+          <input
+            id="ops-confirm-password"
+            type="password"
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            placeholder="••••••••"
+            autoComplete="new-password"
+            className="w-full rounded-xl border border-line px-4 py-3 outline-none focus:border-accent"
+            onKeyDown={(e) => e.key === 'Enter' && !busy && submit()}
+          />
+          <button
+            disabled={busy || !password || !confirm}
+            onClick={submit}
+            className="w-full rounded-xl bg-accent py-3 font-semibold text-white disabled:opacity-50"
+          >
+            {busy ? 'Saving…' : 'Set new password'}
+          </button>
         </div>
+      )}
 
-        {done ? (
-          <p className="rounded-lg bg-greensoft px-3 py-3 text-center text-sm font-semibold text-green">
-            Password updated. Signing you in…
-          </p>
-        ) : !ready ? (
-          <p className="text-center text-sm text-ink2">
-            Open this page from the reset link in your email. Waiting for a valid
-            recovery session…
-          </p>
-        ) : (
-          <div className="space-y-3">
-            <label className="block text-sm font-medium text-ink2">New password</label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              autoComplete="new-password"
-              className="w-full rounded-xl border border-line px-4 py-3 outline-none focus:border-accent"
-            />
-            <label className="block text-sm font-medium text-ink2">Confirm password</label>
-            <input
-              type="password"
-              value={confirm}
-              onChange={(e) => setConfirm(e.target.value)}
-              placeholder="••••••••"
-              autoComplete="new-password"
-              className="w-full rounded-xl border border-line px-4 py-3 outline-none focus:border-accent"
-              onKeyDown={(e) => e.key === 'Enter' && submit()}
-            />
-            <button
-              disabled={busy || !password || !confirm}
-              onClick={submit}
-              className="w-full rounded-xl bg-accent py-3 font-semibold text-white disabled:opacity-50"
-            >
-              {busy ? 'Saving…' : 'Set new password'}
-            </button>
-          </div>
-        )}
-
-        {error && <p className="mt-4 rounded-lg bg-redsoft px-3 py-2 text-sm text-red">{error}</p>}
-      </div>
-    </main>
+      {error && <p role="alert" className="mt-4 rounded-lg bg-redsoft px-3 py-2 text-sm text-red">{error}</p>}
+    </OpsEntry>
   );
 }

@@ -1,74 +1,39 @@
-/**
- * Today's earnings at a glance: total, delivery count, tips, and COD owed.
- *
- * COD owed is the one figure that can be *bad news* — it is money the driver is
- * holding on the platform's behalf and will have to settle. It gets amber
- * treatment plus an explicit label rather than sitting silently among the
- * positive numbers.
- */
 import { Text, View } from 'react-native';
 import type { EarningsSummary } from '../jobs';
-import { font, radius, spacing } from '../theme';
+import { font, spacing } from '../theme';
 import { useThemeColors } from '../themeProvider';
 import { useI18n } from '../i18n-context';
 
-function Stat({ label, value, warn }: { label: string; value: string; warn?: boolean }) {
-  const colors = useThemeColors();
-  return (
-    <View
-      style={{
-        flexGrow: 1,
-        flexBasis: '46%',
-        backgroundColor: colors.surface,
-        borderWidth: 1,
-        borderColor: warn ? colors.amber : colors.line,
-        borderRadius: radius.lg,
-        borderCurve: 'continuous',
-        padding: spacing.md,
-        gap: 2,
-      }}
-    >
-      <Text
-        selectable
-        style={{
-          fontSize: font.sizes.xl,
-          fontWeight: '800',
-          color: warn ? colors.amberText : colors.ink,
-          fontVariant: ['tabular-nums'],
-        }}
-      >
-        {value}
-      </Text>
-      <Text style={{ fontSize: font.sizes.xs, color: colors.ink2 }}>{label}</Text>
-    </View>
-  );
-}
-
 export function EarningsGrid({ earnings }: { earnings: EarningsSummary }) {
-  const { t } = useI18n();
+  const colors = useThemeColors();
+  const { direction, locale, t } = useI18n();
+  const number = new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-EG');
+  const currency = (amount: number) => `${number.format(amount)} ${t('common.egp')}`;
+  const align = { textAlign: direction.textAlign, writingDirection: direction.writingDirection };
+  const details = [
+    { label: t('earnings.deliveries'), value: number.format(earnings.todayCount) },
+    { label: t('earnings.tips'), value: currency(earnings.todayTips) },
+    { label: t(earnings.codOwed !== 0 ? 'earnings.cashToSettle' : 'earnings.codOwed'), value: currency(earnings.codOwed), warn: earnings.codOwed !== 0 },
+  ];
 
   return (
-    <View
-      style={{
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        gap: spacing.md,
-        paddingHorizontal: spacing.xl,
-      }}
-    >
-      <Stat label={t('earnings.today')} value={`${earnings.todayTotal} ${t('common.egp')}`} />
-      <Stat label={t('earnings.deliveries')} value={`${earnings.todayCount}`} />
-      <Stat label={t('earnings.tips')} value={`${earnings.todayTips} ${t('common.egp')}`} />
-      {/* Any NON-ZERO balance is an outstanding cash position and gets the amber
-          treatment. Testing `> 0` alone was wrong: a negative figure (seen on a
-          real account as "-810 EGP") is still money to reconcile, and it
-          rendered in plain ink — the one number on this screen that can be bad
-          news, styled as though it were routine. */}
-      <Stat
-        label={earnings.codOwed !== 0 ? t('earnings.cashToSettle') : t('earnings.codOwed')}
-        value={`${earnings.codOwed} ${t('common.egp')}`}
-        warn={earnings.codOwed !== 0}
-      />
+    <View style={{ marginHorizontal: spacing.xl, marginTop: spacing.xxl, gap: spacing.md }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.sm }}>
+        <Text accessibilityRole="header" style={[align, { fontSize: font.sizes.xxl, fontWeight: '700', color: colors.ink }]}>
+          {t('earnings.today')}
+        </Text>
+        <Text selectable style={[align, { fontSize: font.sizes.xxl, fontWeight: '800', fontVariant: ['tabular-nums'], color: colors.accentDark }]}>
+          {currency(earnings.todayTotal)}
+        </Text>
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', paddingVertical: spacing.md, columnGap: spacing.md, rowGap: spacing.lg, borderColor: colors.line, borderTopWidth: 1, borderBottomWidth: 1 }}>
+        {details.map(({ label, value, warn }) => (
+          <View key={label} style={{ minWidth: 80, flexBasis: '24%', flexGrow: 1, gap: spacing.xs }}>
+            <Text style={[align, { color: colors.ink2, fontSize: font.sizes.sm }]}>{label}</Text>
+            <Text selectable style={[align, { color: warn ? colors.amberText : colors.ink, fontSize: font.sizes.lg, fontWeight: '700', fontVariant: ['tabular-nums'] }]}>{value}</Text>
+          </View>
+        ))}
+      </View>
     </View>
   );
 }

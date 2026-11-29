@@ -4,11 +4,11 @@ import {
   Pressable,
   RefreshControl,
   SectionList,
-  StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Notifications from 'expo-notifications';
@@ -38,7 +38,7 @@ import {
   permissionDeniedMessage,
 } from '../src/capabilities';
 import { font, radius, spacing } from '../src/theme';
-import { makeStyles, useThemeColors } from '../src/themeProvider';
+import { makeStyles, useThemeColors, useThemeScheme } from '../src/themeProvider';
 import { OrderRow } from '../src/components/OrderRow';
 import { KitchenHeader } from '../src/components/KitchenHeader';
 import { QueueSectionHeader } from '../src/components/QueueSectionHeader';
@@ -58,9 +58,10 @@ const MUTE_KEY = 'chime:muted';
 export default function Home() {
   const colors = useThemeColors();
   const homeStyles = useHomeStyles();
+  const scheme = useThemeScheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { height, fontScale } = useWindowDimensions();
   const { signOut } = useAuth();
   const { toast } = useToast();
   const { direction, t } = useLocale();
@@ -394,7 +395,7 @@ export default function Home() {
     () => visibleOrders.filter((o) => ['ready', 'picked_up', 'out_for_delivery'].includes(o.status)),
     [visibleOrders],
   );
-  const compactHeader = width < 560;
+  const scrollHeader = height < 600 || fontScale >= 1.5;
   const queueSections = useMemo(
     () =>
       [
@@ -465,30 +466,32 @@ export default function Home() {
     );
   }
 
+  const header = kitchen && (
+    <KitchenHeader
+      kitchen={kitchen}
+      isOpen={isOpen}
+      mayToggleOpen={mayToggleOpen}
+      togglingOpen={togglingOpen}
+      onToggleOpen={toggleOpen}
+      muted={muted}
+      onToggleMuted={toggleMuted}
+      unreadMsgs={unreadMsgs}
+      orders={orders}
+      brandFilter={brandFilter}
+      onBrandFilter={setBrandFilter}
+      onNavigate={(path) => router.push(path)}
+    />
+  );
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg, direction }}>
-      {kitchen && (
-        <KitchenHeader
-          kitchen={kitchen}
-          isOpen={isOpen}
-          mayToggleOpen={mayToggleOpen}
-          togglingOpen={togglingOpen}
-          onToggleOpen={toggleOpen}
-          muted={muted}
-          onToggleMuted={toggleMuted}
-          unreadMsgs={unreadMsgs}
-          orders={orders}
-          brandFilter={brandFilter}
-          onBrandFilter={setBrandFilter}
-          compact={compactHeader}
-          onNavigate={(path) => router.push(path)}
-        />
-      )}
-
+      <StatusBar style={scrollHeader && scheme === 'light' ? 'dark' : 'light'} />
+      <View style={{ height: insets.top, backgroundColor: scrollHeader ? colors.bg : colors.masthead }} />
+      {!scrollHeader && header}
       <SectionList
         sections={queueSections}
         keyExtractor={(item) => item.id}
-        contentInsetAdjustmentBehavior="automatic"
+        contentInsetAdjustmentBehavior="never"
         stickySectionHeadersEnabled={false}
         initialNumToRender={8}
         maxToRenderPerBatch={8}
@@ -499,6 +502,14 @@ export default function Home() {
           flexGrow: orders.length === 0 ? 1 : undefined,
         }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.accent} />}
+        ListHeaderComponent={
+          <>
+            {scrollHeader && <View style={{ marginHorizontal: -spacing.lg, marginTop: -spacing.lg }}>{header}</View>}
+            <Text accessibilityRole="header" style={[homeStyles.queueTitle, { writingDirection: direction }]}>
+              {t('queue.title')}
+            </Text>
+          </>
+        }
         renderSectionHeader={({ section }) => (
           <QueueSectionHeader title={section.title} count={section.data.length} accent={section.accent} />
         )}
@@ -551,7 +562,9 @@ export default function Home() {
         }}
         ListEmptyComponent={
           <View style={homeStyles.emptyQueue}>
-            <Icon name="bell" size={40} color={colors.ink3} accessibilityLabel={t('queue.noOrdersA11y')} />
+            <View style={homeStyles.emptyIcon}>
+              <Icon name="receipt" size={28} color={colors.accentText} accessibilityLabel={t('queue.noOrdersA11y')} />
+            </View>
             <Text style={{ fontSize: font.sizes.lg, fontWeight: '700', color: colors.ink }}>
               {t('queue.emptyTitle')}
             </Text>
@@ -583,7 +596,7 @@ export default function Home() {
               <Text style={{ flex: 1, color: colors.ink, fontSize: font.sizes.lg, fontWeight: '600' }}>
                 {t('home.terms')}
               </Text>
-              <Icon name="chevronForward" size={16} color={colors.ink3} />
+              <Icon name={direction === 'rtl' ? 'chevronBack' : 'chevronForward'} size={16} color={colors.ink3} />
             </Pressable>
             <View style={{ height: 1, backgroundColor: colors.line }} />
             <Pressable
@@ -595,7 +608,7 @@ export default function Home() {
               <Text style={{ flex: 1, color: colors.ink, fontSize: font.sizes.lg, fontWeight: '600' }}>
                 {t('home.privacy')}
               </Text>
-              <Icon name="chevronForward" size={16} color={colors.ink3} />
+              <Icon name={direction === 'rtl' ? 'chevronBack' : 'chevronForward'} size={16} color={colors.ink3} />
             </Pressable>
             <Pressable
               onPress={handleSignOut}
@@ -627,6 +640,13 @@ const useHomeStyles = makeStyles((colors) => ({
     minHeight: 48,
     justifyContent: 'center',
     paddingHorizontal: spacing.md,
+  },
+  queueTitle: {
+    alignSelf: 'center', width: '100%', maxWidth: 840, marginTop: spacing.sm, color: colors.ink,
+    fontSize: font.sizes.xxxl, fontWeight: '800',
+  },
+  emptyIcon: {
+    padding: spacing.lg, borderRadius: radius.xxl, backgroundColor: colors.accentSoft,
   },
   orderItem: {
     width: '100%',

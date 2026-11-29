@@ -196,12 +196,12 @@ export function OrderRow({
           borderCurve: 'continuous',
           backgroundColor: colors.surface,
           padding: spacing.lg,
-          gap: spacing.sm,
+          gap: spacing.md,
           direction,
           boxShadow:
             waiting === 'critical'
               ? '0 4px 16px rgba(200, 65, 42, 0.18)'
-              : '0 1px 3px rgba(10, 10, 12, 0.06)',
+              : '0 2px 5px rgba(45, 32, 19, 0.05)',
         },
         pulseStyle,
       ]}
@@ -231,12 +231,16 @@ export function OrderRow({
           flexDirection: 'row',
           justifyContent: 'space-between',
           alignItems: 'flex-start',
+          gap: spacing.sm,
+          borderBottomWidth: 1,
+          borderBottomColor: colors.line,
+          paddingBottom: spacing.md,
           // Without this the row is only as tall as its text (~36-40pt) and it
           // is the sole route into the order detail. 48pt for gloved hands.
           minHeight: onOpenDetail ? 48 : undefined,
         }}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, flex: 1, minWidth: 0 }}>
           {brandTag ? (
             <View
               accessibilityLabel={t('order.brandA11y', { brand: brandTag })}
@@ -258,7 +262,7 @@ export function OrderRow({
               selectable
               style={{
                 fontWeight: '800',
-                fontSize: font.sizes.lg,
+                fontSize: font.sizes.xxl,
                 color: colors.ink,
                 writingDirection: 'ltr',
               }}
@@ -283,9 +287,9 @@ export function OrderRow({
                 : ''}
             </Text>
           </View>
-          {onOpenDetail ? <Icon name="chevronForward" size={16} color={colors.ink3} /> : null}
+          {onOpenDetail ? <Icon name={isRtl ? 'chevronBack' : 'chevronForward'} size={16} color={colors.ink3} /> : null}
         </View>
-        <View style={{ alignItems: 'flex-end' }}>
+        <View style={{ maxWidth: '43%', alignItems: 'flex-end' }}>
           <Text
             selectable
             style={{
@@ -351,11 +355,11 @@ export function OrderRow({
       <AllergenBanner allergens={order.aggregate_allergens} />
 
       {/* Items */}
-      <View style={{ gap: 2 }}>
+      <View style={{ gap: spacing.xs }}>
         {order.items?.map((it, i) => (
           <View key={i}>
-            <Text selectable style={{ fontSize: font.sizes.base, color: colors.ink }}>
-              <Text style={{ fontWeight: '700' }}>{it.quantity}× </Text>
+            <Text selectable style={{ fontSize: font.sizes.lg, color: colors.ink, fontWeight: '600', writingDirection: direction }}>
+              <Text style={{ fontWeight: '800', color: colors.accentText }}>{it.quantity}× </Text>
               {it.name}
               {it.modifierChoices && it.modifierChoices.length > 0 ? (
                 <Text style={{ color: colors.ink3 }}>

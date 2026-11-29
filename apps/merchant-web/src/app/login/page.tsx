@@ -1,5 +1,6 @@
 'use client';
 
+import { MerchantAuth } from '../MerchantShell';
 import { safeDisplayError } from '@/lib/displayError';
 
 import { useState } from 'react';
@@ -51,64 +52,60 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-bg px-4">
-      <div className="w-full max-w-sm rounded-2xl border border-line bg-white p-8 shadow-sm">
-        <div className="mb-6 text-center">
-          <div className="text-2xl font-extrabold text-accent">Sharm Eats</div>
-          <div className="text-sm text-ink2">Merchant dashboard</div>
-        </div>
+    <MerchantAuth title="Sign in to your kitchen">
+      <form className="merchant-fields" onSubmit={(event) => { event.preventDefault(); if (!busy) void signIn(); }}>
+        <label htmlFor="email" className="block text-sm font-medium text-ink2">Email</label>
+        <input
+          type="email"
+          required
+          id="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="owner@restaurant.com"
+          autoComplete="username"
+          className="w-full rounded-xl border border-line px-4 py-3 outline-none focus:border-accent"
+        />
+        <label htmlFor="password" className="block text-sm font-medium text-ink2">Password</label>
+        <input
+          type="password"
+          required
+          id="password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          placeholder="••••••••"
+          autoComplete="current-password"
+          className="w-full rounded-xl border border-line px-4 py-3 outline-none focus:border-accent"
+        />
+        <button
+          disabled={busy || !email || !password}
+          type="submit"
+          className="w-full rounded-xl bg-accent py-3 font-semibold text-white disabled:opacity-50"
+        >
+          {busy ? 'Signing in…' : 'Sign in'}
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={sendReset}
+          className="w-full text-center text-sm font-medium text-ink2 hover:text-accent disabled:opacity-50"
+        >
+          Forgot password?
+        </button>
+      </form>
 
-        <div className="space-y-3">
-          <label className="block text-sm font-medium text-ink2">Email</label>
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="owner@restaurant.com"
-            autoComplete="username"
-            className="w-full rounded-xl border border-line px-4 py-3 outline-none focus:border-accent"
-          />
-          <label className="block text-sm font-medium text-ink2">Password</label>
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="••••••••"
-            autoComplete="current-password"
-            className="w-full rounded-xl border border-line px-4 py-3 outline-none focus:border-accent"
-            onKeyDown={(e) => e.key === 'Enter' && email && password && signIn()}
-          />
-          <button
-            disabled={busy || !email || !password}
-            onClick={signIn}
-            className="w-full rounded-xl bg-accent py-3 font-semibold text-white disabled:opacity-50"
-          >
-            {busy ? 'Signing in…' : 'Sign in'}
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={sendReset}
-            className="w-full text-center text-sm font-medium text-ink2 hover:text-accent disabled:opacity-50"
-          >
-            Forgot password?
-          </button>
-        </div>
+      {error && <p role="alert" className="mt-4 rounded-lg bg-redsoft px-3 py-2 text-sm text-red">{error}</p>}
+      {notice && (
+        <p role="status" className="mt-4 rounded-lg bg-greensoft px-3 py-2 text-sm text-green">{notice}</p>
+      )}
 
-        {error && <p className="mt-4 rounded-lg bg-redsoft px-3 py-2 text-sm text-red">{error}</p>}
-        {notice && (
-          <p className="mt-4 rounded-lg bg-greensoft px-3 py-2 text-sm text-green">{notice}</p>
-        )}
+      <p className="mt-4 text-center text-sm text-ink2">
+        New restaurant?{' '}
+        <Link className="underline" href="/signup">
+          Partner with Sharm Eats
+        </Link>
+      </p>
 
-        <p className="mt-4 text-center text-sm text-ink2">
-          New restaurant?{' '}
-          <Link className="underline" href="/signup">
-            Partner with Sharm Eats
-          </Link>
-        </p>
-
-        <LegalLinks className="mt-6" />
-      </div>
-    </main>
+      <LegalLinks className="mt-6" />
+    </MerchantAuth>
   );
 }

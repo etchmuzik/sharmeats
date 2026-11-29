@@ -51,7 +51,8 @@ export function ContactButtons({
             gap: 6,
             borderWidth: 1,
             borderColor: colors.line,
-            borderRadius: radius.lg,
+            borderRadius: radius.md,
+            minHeight: 48,
             paddingVertical: spacing.sm,
           }}
         >
@@ -73,11 +74,12 @@ export function ContactButtons({
           gap: 6,
           borderWidth: 1,
           borderColor: colors.line,
-          borderRadius: radius.lg,
+          borderRadius: radius.md,
+          minHeight: 48,
           paddingVertical: spacing.sm,
         }}
       >
-        <Icon name="chat" size={16} color={colors.accent} />
+        <Icon name="chat" size={16} color={colors.accentText} />
         <Text style={{ fontSize: font.sizes.sm, fontWeight: '700', color: colors.accentText }}>
           {t('contact.message')}
         </Text>

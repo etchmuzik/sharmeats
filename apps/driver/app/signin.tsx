@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Linking,
   Platform,
@@ -17,6 +18,7 @@ import { useAuth } from '../src/auth';
 import { font, radius, spacing } from '../src/theme';
 import { makeStyles, useThemeColors } from '../src/themeProvider';
 import { LEGAL_URLS, openLegal } from '../src/legal';
+import { DriverBrand } from '../src/components/DriverBrand';
 import { LanguageToggle } from '../src/components/LanguageToggle';
 import { useI18n } from '../src/i18n-context';
 import { captureError } from '../src/lib/crash';
@@ -50,66 +52,25 @@ export default function SignIn() {
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={{ flex: 1, backgroundColor: colors.accent }}
+      style={{ flex: 1, backgroundColor: colors.bg }}
     >
-      {/* Deliberately NOT ThemedStatusBar: this gate is a full-bleed teal
-          hero in BOTH themes (`accent` does not invert), so the glyphs above it
-          must stay light either way. */}
       <StatusBar style="light" />
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{
-          flexGrow: 1,
-          justifyContent: 'flex-end',
-          paddingTop: insets.top + 40,
-          direction: direction.direction,
-        }}
-      >
-        <View style={{ paddingHorizontal: spacing.xxl, paddingBottom: spacing.xxxl }}>
-          <LanguageToggle inverted />
-          <Text style={{ color: colors.onAccent, fontSize: font.sizes.huge, fontWeight: '800' }}>
-            Sharm Eats
-          </Text>
-          {/* onAccent, not accentSoft. This hero is filled with `accent`, which
-              is identical in both themes, so its label has to be too —
-              accentSoft inverts to a near-black teal and scored 3.09:1 here.
-              Hierarchy comes from 36px/800 vs 16px/regular; a muted tint has no
-              room to sit above 4.5:1 on this teal (white itself is only 4.80). */}
-          <Text
-            style={{
-              color: colors.onAccent,
-              fontSize: font.sizes.lg,
-              marginTop: 4,
-              textAlign: direction.textAlign,
-              writingDirection: direction.writingDirection,
-            }}
-          >
-            {t('signin.driver')}
-          </Text>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, direction: direction.direction }}>
+        <View style={{ backgroundColor: colors.harbor, paddingTop: insets.top + spacing.md }}>
+          <View style={styles.header}>
+            <DriverBrand inverted />
+            <LanguageToggle inverted />
+          </View>
+          <View style={styles.hero}>
+            <Text accessibilityRole="header" style={[styles.title, { textAlign: direction.textAlign, writingDirection: direction.writingDirection }]}>
+              {t('signin.gateTitle')}
+            </Text>
+            <Image source={require('../assets/driver-handoff.jpg')} accessible={false} resizeMode="cover" style={styles.photo} />
+          </View>
         </View>
 
-        <View
-          style={{
-            backgroundColor: colors.bg,
-            borderTopLeftRadius: 28,
-            borderTopRightRadius: 28,
-            padding: spacing.xxl,
-            paddingBottom: insets.bottom + spacing.xxl,
-            gap: spacing.md,
-          }}
-        >
-          <Text
-            style={{
-              fontSize: font.sizes.xl,
-              fontWeight: '700',
-              color: colors.ink,
-              textAlign: direction.textAlign,
-              writingDirection: direction.writingDirection,
-            }}
-          >
-            {t('signin.title')}
-          </Text>
-          <Text style={{ color: colors.ink2, textAlign: direction.textAlign, writingDirection: direction.writingDirection }}>{t('signin.subtitle')}</Text>
+        <View style={[styles.form, { paddingBottom: insets.bottom + spacing.xxl }]}>
+          <Text style={[styles.description, { textAlign: direction.textAlign, writingDirection: direction.writingDirection }]}>{t('signin.subtitle')}</Text>
           <Text style={[styles.fieldLabel, { textAlign: direction.textAlign, writingDirection: direction.writingDirection }]}>{t('signin.email')}</Text>
           <TextInput
             testID="driver-email-input"
@@ -144,12 +105,12 @@ export default function SignIn() {
             accessibilityRole="button"
             accessibilityLabel={t('signin.submit')}
             accessibilityState={{ disabled: busy || !email || !password, busy }}
-            style={[styles.btn, (busy || !email || !password) && { opacity: 0.5 }]}
+            style={({ pressed }) => [styles.btn, { opacity: pressed ? 0.8 : 1 }, (busy || !email || !password) && styles.disabledBtn]}
           >
             {busy ? (
-              <ActivityIndicator color={colors.onAccent} />
+              <ActivityIndicator color={colors.ink2} />
             ) : (
-              <Text style={styles.btnText}>{t('signin.submit')}</Text>
+              <Text style={[styles.btnText, (!email || !password) && { color: colors.ink2 }]}>{t('signin.submit')}</Text>
             )}
           </Pressable>
 
@@ -209,7 +170,27 @@ const helpLink = {
  * survive a theme switch: the palette values were copied in at import time.
  */
 const useSigninStyles = makeStyles((colors) => ({
+  header: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap',
+    width: '100%', maxWidth: 540, alignSelf: 'center', paddingHorizontal: spacing.xxl, gap: spacing.sm,
+  },
+  hero: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    gap: spacing.md, width: '100%', maxWidth: 540, minHeight: 166, marginTop: spacing.lg,
+    paddingHorizontal: spacing.xxl, alignSelf: 'center',
+  },
+  title: {
+    flex: 1, color: colors.onHarbor, fontSize: 42, fontWeight: '800', letterSpacing: -1.6,
+    paddingVertical: spacing.md,
+  },
+  photo: {
+    width: '40%', maxWidth: 154, height: 166, borderTopLeftRadius: 82, borderTopRightRadius: 82,
+  },
+  form: { width: '100%', maxWidth: 540, alignSelf: 'center', padding: spacing.xxl, gap: spacing.md },
+  description: { color: colors.ink2, fontSize: font.sizes.lg, lineHeight: 23, marginBottom: spacing.sm },
+  disabledBtn: { backgroundColor: colors.sand },
   input: {
+    minHeight: 52,
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: radius.lg,
@@ -223,7 +204,7 @@ const useSigninStyles = makeStyles((colors) => ({
     color: colors.ink,
     fontSize: font.sizes.sm,
     fontWeight: '700',
-    marginBottom: -spacing.sm,
+    marginBottom: -spacing.xs,
   },
   helpLinkText: {
     color: colors.accentDark,
@@ -231,7 +212,8 @@ const useSigninStyles = makeStyles((colors) => ({
     fontWeight: '700',
   },
   btn: {
-    backgroundColor: colors.accent,
+    backgroundColor: colors.harbor,
+    marginTop: spacing.sm,
     borderRadius: radius.lg,
     paddingVertical: spacing.lg,
     alignItems: 'center',

@@ -23,7 +23,7 @@ import { notifySuccess, tapLight } from '../lib/haptics';
 import { useI18n } from '../i18n-context';
 import { captureError } from '../lib/crash';
 
-const SIZE = 56;
+const SIZE = 44;
 
 type Props = {
   /** Driver display name — its first letter is the no-photo fallback. */
@@ -91,8 +91,8 @@ export function AvatarButton({ name }: Props) {
         height: SIZE,
         borderRadius: SIZE / 2,
         backgroundColor: colors.accentSoft,
-        borderWidth: 2,
-        borderColor: colors.accent,
+        borderWidth: 1,
+        borderColor: colors.line,
         alignItems: 'center',
         justifyContent: 'center',
         overflow: 'hidden',

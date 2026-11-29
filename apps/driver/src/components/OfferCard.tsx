@@ -142,7 +142,7 @@ type Props = {
 
 export function OfferCard({ offer, onAccept, onDecline, onExpire, responding = false }: Props) {
   const colors = useThemeColors();
-  const { direction, t } = useI18n();
+  const { direction, locale, t } = useI18n();
   const seconds = useCountdown(offer.offer_expires_at, onExpire);
   const payout = offer.delivery_fee_egp + offer.tip_egp;
   const urgency = urgencyOf(seconds);
@@ -193,7 +193,7 @@ export function OfferCard({ offer, onAccept, onDecline, onExpire, responding = f
           backgroundColor: colors.surface,
           borderWidth: urgency === 'calm' ? 1 : 2,
           borderColor: palette.border,
-          borderRadius: radius.xl,
+          borderRadius: radius.xxl,
           borderCurve: 'continuous',
           padding: spacing.lg,
           marginBottom: spacing.md,
@@ -220,7 +220,7 @@ export function OfferCard({ offer, onAccept, onDecline, onExpire, responding = f
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
           style={{
-            height: 6,
+            height: 4,
             borderRadius: radius.pill,
             backgroundColor: colors.line,
             overflow: 'hidden',
@@ -232,12 +232,12 @@ export function OfferCard({ offer, onAccept, onDecline, onExpire, responding = f
         </View>
       )}
 
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: spacing.sm }}>
         <View style={{ flex: 1 }}>
-          <Text style={{ fontSize: font.sizes.xs, fontWeight: '700', color: colors.ink2, textTransform: 'uppercase' }}>
+          <Text style={{ fontSize: font.sizes.xs, fontWeight: '700', color: colors.ink2, textTransform: 'uppercase', textAlign: direction.textAlign }}>
             {t('offer.pickup')}
           </Text>
-          <Text selectable style={{ fontWeight: '700', color: colors.ink, fontSize: font.sizes.lg, marginTop: 2 }}>
+          <Text selectable style={{ fontWeight: '700', color: colors.ink, fontSize: font.sizes.xxl, marginTop: 2, textAlign: direction.textAlign }}>
             {offer.restaurant_name}
           </Text>
         </View>
@@ -277,8 +277,8 @@ export function OfferCard({ offer, onAccept, onDecline, onExpire, responding = f
 
       {/* greenText: the payout is the figure a driver decides on, and the fill
           value sits at 4.21:1 on the card — under the small-text floor. */}
-      <Text selectable style={{ color: colors.greenText, fontSize: font.sizes.xl, fontWeight: '800' }}>
-        {t('offer.earn', { amount: payout })}
+      <Text selectable style={{ color: colors.greenText, fontSize: font.sizes.xl, fontWeight: '800', textAlign: direction.textAlign }}>
+        {t('offer.earn', { amount: new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-EG').format(payout) })}
       </Text>
 
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
@@ -289,7 +289,7 @@ export function OfferCard({ offer, onAccept, onDecline, onExpire, responding = f
             : t('offer.dropoffPending')}
         </Text>
       </View>
-      <Text style={{ color: colors.ink3, fontSize: font.sizes.xs }}>
+      <Text style={{ color: colors.ink3, fontSize: font.sizes.sm, textAlign: direction.textAlign }}>
         {t('offer.unlock')}
       </Text>
 
@@ -337,7 +337,7 @@ export function OfferCard({ offer, onAccept, onDecline, onExpire, responding = f
           style={({ pressed }) => ({
             flex: 2,
             minHeight: 52,
-            backgroundColor: expired ? colors.ink3 : colors.green,
+            backgroundColor: expired ? colors.ink3 : colors.harbor,
             borderRadius: radius.lg,
             borderCurve: 'continuous',
             alignItems: 'center',
@@ -345,11 +345,7 @@ export function OfferCard({ offer, onAccept, onDecline, onExpire, responding = f
             opacity: responding ? 0.6 : pressed ? 0.85 : 1,
           })}
         >
-          {/* onInk, not white: BOTH fills behind this label invert with the
-              theme — green and ink3 are dark in light and light in dark. A
-              white label scored 2.27:1 on the dark green Accept button, the
-              single most important control in this app. */}
-          <Text style={{ color: colors.onInk, fontWeight: '800', fontSize: font.sizes.lg }}>
+          <Text style={{ color: expired ? colors.onInk : colors.onHarbor, fontWeight: '800', fontSize: font.sizes.lg }}>
             {expired ? t('offer.expired') : t('offer.accept')}
           </Text>
         </Pressable>

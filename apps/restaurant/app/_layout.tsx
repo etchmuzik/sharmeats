@@ -78,9 +78,9 @@ function RestaurantStack() {
         contentStyle: { backgroundColor: colors.bg },
         headerStyle: { backgroundColor: colors.bg },
         // accentText, not accent: the back button is a tinted LABEL, and the
-        // fill-tuned violet fails AA as small text on the dark canvas.
+        // fill-tuned accent has lower contrast as small text on the dark canvas.
         headerTintColor: colors.accentText,
-        headerTitleStyle: { color: colors.ink },
+        headerTitleStyle: { color: colors.ink, fontWeight: '700' },
         headerShadowVisible: false,
         headerBackButtonDisplayMode: 'minimal',
       }}

@@ -5,6 +5,34 @@ Source of truth for the customer/driver apps is `apps/customer/src/theme.ts`
 the same brand colors. This file documents the system; when you change a token,
 change it in `theme.ts` (apps) or `tailwind.config` (web) too.
 
+## Source of truth
+
+Active, 29 November 2026. `PRODUCT.md` defines the audiences. The admin and merchant dashboards ship independently as Next.js apps. The driver and restaurant apps use Expo. Each surface owns its theme and bundles its local assets.
+
+## Brand
+
+Warm sand, Red Sea teal and terracotta connect the public brand to the working tools. Use the existing wordmark and local photography where there is space to introduce the workspace.
+
+## Product goals
+
+Help dispatchers match orders with reachable drivers, couriers act on the next pickup, and kitchen staff identify the next order to prepare. A useful screen makes the next action clear even when there is only one order.
+
+## Personas and jobs
+
+Dispatchers coordinate orders and drivers at a desk or on a phone. Merchants manage the queue alongside menu, staff and finance work. Kitchen staff use the restaurant app during service. Drivers work outdoors, often one-handed.
+
+## Information architecture
+
+Admin opens to dispatch. Secondary destinations are grouped by operations, catalogue and money. Merchant and restaurant tools lead with orders. The driver's shift state and current delivery take priority over earnings and account settings.
+
+## Design principles
+
+Show operational status where a person can act on it. Give queued work more visual weight than summary counts. Keep destructive actions distinct from the action that advances an order.
+
+## Visual language
+
+Use the color and typography scales below. Brand photography belongs at entry points. Keep working screens focused on order tickets, drivers and real statuses.
+
 ## Color
 
 Warm, sunlit, coastal. Sand neutrals carry the surface; coral drives appetite
@@ -71,7 +99,7 @@ Three shadow tiers in `theme.ts`, all low-opacity (soft, daylight, not heavy):
 - `shadow.accentGlow` — coral glow for the primary CTA / hero only (opacity .30).
   Use sparingly; it's a spotlight, not a default.
 
-## Components & conventions
+## Components
 
 - `PrimaryButton` (coral, pill, optional accentGlow), `BackButton` (sand circle,
   uses `useGoBack` guard), `FlagBadge` (dietary: Halal/Tourist-safe/etc.),
@@ -94,3 +122,27 @@ Three shadow tiers in `theme.ts`, all low-opacity (soft, daylight, not heavy):
 No side-stripe borders, no gradient text, no decorative glassmorphism, no
 hero-metric template, no identical-card-grid monotony, no modal-as-first-thought,
 no em dashes in copy.
+
+## Accessibility
+
+Pair icons and status colors with text. Preserve keyboard focus in web navigation and dialogs, visible control labels, touch-sized mobile actions and typed status announcements. Keep Arabic controls and long labels legible.
+
+## Responsive behavior
+
+At narrow widths, place dispatch orders and the driver roster in reading order. Use expandable navigation for admin sections. On phones, allow forms and cards to grow vertically with translated copy.
+
+## Interaction states
+
+Keep the queue, elapsed times and driver availability tied to server data. Distinguish a verified empty queue from loading or interrupted updates. Keep retry controls available where requests can fail.
+
+## Content voice
+
+Use short operational verbs and the terminology staff encounter during service. Only describe a connection as live after the subscription succeeds.
+
+## Implementation constraints
+
+Keep authentication, permissions, dispatch and payment operations on their existing paths. Treat role-sensitive screens as working surfaces during review. Use local fixtures for visual checks and review both desktop and phone layouts.
+
+## Open questions
+
+- [ ] What ticket density works best on the tablets used during service? Kitchen operators can confirm during field review.

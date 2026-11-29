@@ -352,55 +352,22 @@ export default function JobScreen() {
     <View style={{ flex: 1, backgroundColor: colors.bg, direction: direction.direction }}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ paddingTop: spacing.lg, paddingHorizontal: spacing.xl, paddingBottom: spacing.xxxl }}
+        contentContainerStyle={{ width: '100%', maxWidth: 680, alignSelf: 'center', paddingTop: spacing.lg, paddingHorizontal: spacing.xl, paddingBottom: spacing.xxxl }}
       >
-        <Text
-          accessibilityLabel={t('job.codeA11y', { code: job.short_code })}
-          style={{
-            fontSize: font.sizes.xxl,
-            fontWeight: '800',
-            color: colors.ink,
-            textAlign: direction.textAlign,
-            writingDirection: 'ltr',
-          }}
-        >
-          {job.short_code}
-        </Text>
-        <Text style={{ color: colors.ink2, fontSize: font.sizes.base, textAlign: direction.textAlign }}>{job.restaurant_name}</Text>
-
-        {/* Phase-aware countdown: "pick up by" before pickup, "deliver by" after.
-            Only while the job is active (a terminal status has no clock). */}
-        {!['delivered', 'cancelled', 'rejected'].includes(job.status) && (
-          <DeliveryCountdown etaAt={job.eta_at} beforePickup={beforePickup(job.status)} />
-        )}
-
-        {/* Status timeline */}
-        <View style={{ marginTop: spacing.xl, gap: spacing.sm }}>
-          {(['ready', 'picked_up', 'out_for_delivery', 'delivered'] as const).map((s) => {
-            const order = ['ready', 'picked_up', 'out_for_delivery', 'delivered'];
-            const done = order.indexOf(job.status) >= order.indexOf(s);
-            const label = t(stepKey(s));
-            return (
-              <View key={s} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
-                <View
-                  accessible
-                  accessibilityLabel={t('job.stepA11y', {
-                    step: label,
-                    state: done ? t('common.complete') : t('common.notComplete'),
-                  })}
-                  style={{
-                    width: 18,
-                    height: 18,
-                    borderRadius: 9,
-                    backgroundColor: done ? colors.accent : colors.line,
-                  }}
-                />
-                <Text style={{ color: done ? colors.ink : colors.ink3, fontWeight: done ? '600' : '400' }}>
-                  {label}
-                </Text>
-              </View>
-            );
-          })}
+        <View style={{ backgroundColor: colors.harbor, padding: spacing.xl, borderRadius: radius.xxl, gap: spacing.sm }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+              <Icon name="compass" color={colors.harborMuted} size={18} />
+              <Text style={{ color: colors.harborMuted, fontSize: font.sizes.base, fontWeight: '700' }}>{t(statusKey(job.status))}</Text>
+            </View>
+            <Text selectable accessibilityLabel={t('job.codeA11y', { code: job.short_code })} style={{ color: colors.harborMuted, fontWeight: '600', writingDirection: 'ltr', fontVariant: ['tabular-nums'] }}>{job.short_code}</Text>
+          </View>
+          <Text accessibilityRole="header" style={{ color: colors.onHarbor, fontSize: font.sizes.xxxl, fontWeight: '800', textAlign: direction.textAlign }}>
+            {job.restaurant_name}
+          </Text>
+          {!['delivered', 'cancelled', 'rejected'].includes(job.status) && (
+            <DeliveryCountdown etaAt={job.eta_at} beforePickup={beforePickup(job.status)} />
+          )}
         </View>
 
         {/* Navigate — destination depends on whether we've picked up yet.
@@ -422,6 +389,36 @@ export default function JobScreen() {
             )}
           </View>
         )}
+
+        {/* Status timeline */}
+        <View style={{ marginTop: spacing.lg, flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+          {(['ready', 'picked_up', 'out_for_delivery', 'delivered'] as const).map((s) => {
+            const order = ['ready', 'picked_up', 'out_for_delivery', 'delivered'];
+            const done = order.indexOf(job.status) >= order.indexOf(s);
+            const label = t(stepKey(s));
+            return (
+              <View key={s} style={{ flexBasis: '45%', flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+                <View
+                  accessible
+                  accessibilityLabel={t('job.stepA11y', {
+                    step: label,
+                    state: done ? t('common.complete') : t('common.notComplete'),
+                  })}
+                  style={{
+                    width: 16, height: 16, borderRadius: 8,
+                    alignItems: 'center', justifyContent: 'center',
+                    backgroundColor: done ? colors.accent : colors.line,
+                  }}
+                >
+                  {done && <Icon name="check" size={11} color={colors.onAccent} />}
+                </View>
+                <Text style={{ flex: 1, color: done ? colors.ink : colors.ink3, fontWeight: done ? '600' : '400', fontSize: font.sizes.base, textAlign: direction.textAlign }}>
+                  {label}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
 
         {/* Drop-off. Hotel deliveries get a dedicated handoff card (room number
             big, plain-language handoff) so the order lands with no phone call —
@@ -557,7 +554,7 @@ export default function JobScreen() {
 
         {/* Payment */}
         <View style={{ marginTop: spacing.md, backgroundColor: job.payment_method === 'cash_on_delivery' ? colors.amberSoft : colors.greenSoft, borderRadius: radius.xl, padding: spacing.lg }}>
-          <Text style={{ fontWeight: '700', color: job.payment_method === 'cash_on_delivery' ? colors.amber : colors.green }}>
+          <Text style={{ fontWeight: '700', fontSize: font.sizes.lg, textAlign: direction.textAlign, color: job.payment_method === 'cash_on_delivery' ? colors.amberText : colors.greenText }}>
             {job.payment_method === 'cash_on_delivery'
               ? t('job.collectCash', { amount: job.total_egp })
               : t('job.paidCard', { amount: job.total_egp })}
@@ -809,14 +806,14 @@ function NavButton({
         alignItems: 'center',
         justifyContent: 'center',
         gap: spacing.sm,
-        backgroundColor: colors.ink,
+        backgroundColor: colors.accentSoft,
         borderRadius: radius.lg,
+        paddingHorizontal: spacing.lg,
         paddingVertical: spacing.lg,
       }}
     >
-      {/* onInk: this button is filled with `ink`, which inverts to near-white. */}
-      <Icon name={icon} size={18} color={colors.onInk} />
-      <Text style={{ color: colors.onInk, fontWeight: '700', fontSize: font.sizes.base }}>{label}</Text>
+      <Icon name={icon} size={18} color={colors.accentDark} />
+      <Text style={{ flexShrink: 1, textAlign: 'center', color: colors.accentDark, fontWeight: '700', fontSize: font.sizes.base }}>{label}</Text>
     </Pressable>
   );
 }
