@@ -5,26 +5,19 @@ export const metadata: Metadata = {
   alternates: { canonical: 'https://sharmeats.online/privacy-driver/' },
   title: 'Driver Privacy Policy — Sharm Eats',
   description:
-    'How the Sharm Eats Driver app collects, uses, and protects driver and customer information, including live location shared while you are on a delivery and proof-of-delivery photos.',
+    'How the Sharm Eats Driver app collects, uses, and protects driver and customer information, including background location for nearby delivery offers, live tracking during a delivery, and proof-of-delivery photos.',
 };
 
 // Static "last updated" — bump by hand when the policy materially changes.
-const LAST_UPDATED = 'July 30, 2026';
+const LAST_UPDATED = 'November 29, 2026';
 
 /**
  * Privacy Policy for the Sharm Eats Driver app (eg.sharmeats.driver).
  *
- * Mirrors the Google Play Data Safety form and the in-app disclosure: the
- * driver app collects precise location only while the app is open and a
- * delivery is in progress (foreground-only — it stops when the app is closed or
- * backgrounded), and shares the driver's live position with the customer for
- * real-time tracking. It also surfaces the customer's contact and delivery
- * details to the driver solely so the assigned order can be completed. No ads,
- * no analytics SDKs, no payment-card data. Keep the three artifacts — this
- * policy, the in-app disclosure, and the Play Data Safety form — in sync:
- * Precise location = Collected + Shared (to the customer AND to anyone the
- * customer forwards a share link to), purpose = App functionality. Photos =
- * Collected, not shared, purpose = App functionality / fraud prevention.
+ * Keep the location disclosures aligned with the Driver app and Play listing.
+ * Online drivers share their latest position with dispatch. Delivery tracking
+ * switches to more frequent updates after pickup. Customer tracking links
+ * expose the assigned delivery's position only during its tracking window.
  *
  * 2026-07-30 — two additions, both of which had shipped in the database while
  * this document still described the world before them:
@@ -93,16 +86,14 @@ export default function PrivacyDriverPage() {
                 dispatch nearby orders to you, and show you to customers.
               </li>
               <li>
-                <strong>Precise location (during deliveries)</strong> — while you
-                are on an active delivery and the app is open, it collects your
-                precise GPS location so the customer can track you. Collection
-                starts when you pick up an order and stops automatically when the
-                order is delivered, cancelled, or rejected. It is{' '}
-                <em>foreground only</em>: the app does not collect your location
-                in the background when it is closed or not in use, and it does{' '}
-                <em>not</em> track you when you are offline or not handling an
-                order. See &ldquo;Live location&rdquo; below for how this is
-                shared.
+                <strong>Precise location while online.</strong> When you switch
+                online and allow background location, the app sends your current
+                GPS position to Sharm Eats so dispatch can offer you nearby orders.
+                It continues between deliveries and when you use another app or
+                lock your phone. Android shows a persistent notification while the
+                location service runs. Switching offline stops background updates.
+                With location permission, the signed-in home screen can also send
+                a single position when you return to the app or switch offline.
               </li>
               <li>
                 <strong>Proof-of-delivery photos</strong> — for drop-offs where
@@ -140,13 +131,12 @@ export default function PrivacyDriverPage() {
               Live location shared while you deliver
             </h2>
             <p className="mt-3">
-              During an active delivery, your live location is{' '}
-              <strong>shared in real time with the customer</strong> who placed
-              the order, so they can see your position on a map and know when to
-              expect you. This sharing happens only while the delivery is in
-              progress and ends as soon as the order is completed or cancelled.
-              We use your precise location for two purposes: assigning you nearby
-              deliveries, and powering real-time delivery tracking and navigation.
+              After you mark an order as picked up, the app sends more frequent
+              location updates so the customer who placed that order can follow
+              the delivery on a map. Tracking continues when you switch apps or
+              lock the phone. Customer tracking ends when the delivery is
+              completed or cancelled. If you stay online, dispatch continues to
+              receive your location for nearby offers.
               We do not use your location for advertising or cross-app tracking.
             </p>
             <p className="mt-3">
@@ -242,9 +232,9 @@ export default function PrivacyDriverPage() {
           <section>
             <h2 className="text-lg font-semibold text-ink">Data retention</h2>
             <p className="mt-3">
-              Live location points streamed to the customer are ephemeral and are
-              not stored as history; we keep only your most recent position while
-              you are active, for dispatch. We keep account, earnings, and
+              Customer tracking uses live updates. For dispatch, each new fix
+              replaces the last recorded position in your driver profile.
+              We keep account, earnings, and
               delivery records for as long as your driver account is active and as
               needed for legal, accounting, and dispute-resolution purposes, after
               which they are deleted or anonymized.
@@ -254,13 +244,13 @@ export default function PrivacyDriverPage() {
           <section>
             <h2 className="text-lg font-semibold text-ink">Your choices &amp; rights</h2>
             <p className="mt-3">
-              The app asks for the location permission before any location is
-              collected, and explains that your live location is shared while you
-              deliver — with the customer, and with anyone they forward a share
-              link to. You can manage or revoke the location permission at any
-              time in your device settings; however, location is required to
-              receive and complete deliveries, so the driver app cannot function
-              without it. The camera permission is asked for separately, the
+              When you choose to go online, the app explains how it uses
+              background location before requesting permission. You can switch
+              offline to stop background updates, or change location access in
+              your device settings. Receiving nearby offers and providing live
+              delivery tracking require location access. You can try the sample
+              shift from the sign-in screen without granting it. The camera
+              permission is requested separately the
               first time a drop-off needs a photo.
             </p>
             <p className="mt-3">
@@ -270,6 +260,23 @@ export default function PrivacyDriverPage() {
               applicable law. For legal and tax reasons we retain a record of
               completed deliveries and earnings, but we remove information that
               identifies you so the records can no longer be linked to you.
+            </p>
+          </section>
+
+          <section lang="ar" dir="rtl">
+            <h2 className="text-lg font-semibold text-ink">متى يستخدم التطبيق موقعك؟</h2>
+            <p className="mt-3">
+              عندما تختار الاتصال لاستقبال الطلبات وتسمح باستخدام الموقع في الخلفية،
+              يرسل التطبيق موقعك الدقيق إلى فريق التوصيل في شرم إيتس لعرض الطلبات القريبة منك.
+              يستمر تحديث موقعك بين الطلبات، وعند استخدام تطبيق آخر أو قفل الهاتف.
+              على أندرويد يظهر إشعار مستمر أثناء تشغيل خدمة الموقع.
+              عند إيقاف استقبال الطلبات تتوقف التحديثات في الخلفية. إذا منحت إذن الموقع،
+              يمكن للشاشة الرئيسية إرسال موقعك مرة واحدة عند العودة إلى التطبيق أو إيقاف استقبال الطلبات.
+            </p>
+            <p className="mt-3">
+              بعد استلام الطلب من المطعم، تتكرر تحديثات الموقع ليتمكن العميل من تتبع التوصيل.
+              ويمكن لمن يرسل إليه العميل رابط التتبع متابعة الطلب أيضًا. ينتهي التتبع عند إتمام الطلب أو إلغائه.
+              يمكنك تعديل إذن الموقع من إعدادات الهاتف، أو تجربة الوردية التجريبية من شاشة الدخول دون منح هذا الإذن.
             </p>
           </section>
 
