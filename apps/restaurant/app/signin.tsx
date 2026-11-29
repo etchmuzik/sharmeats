@@ -15,6 +15,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../src/auth';
 import { useLocale } from '../src/locale';
+import { LanguageToggle } from '../src/components/LanguageToggle';
 import { font, radius, spacing } from '../src/theme';
 import { makeStyles, useThemeColors } from '../src/themeProvider';
 import { LEGAL_URLS, openLegal } from '../src/legal';
@@ -25,7 +26,16 @@ export default function SignIn() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { signInWithPassword } = useAuth();
-  const { t } = useLocale();
+  const { direction, t } = useLocale();
+  // Root `direction` mirrors LAYOUT (the language pill moves right), but text
+  // alignment does not follow on its own, because I18nManager.forceRTL is
+  // deliberately off. Two different fixes, verified on the iOS simulator only
+  // (writingDirection is a TextStyleIOS prop in RN 0.86; Android is unverified):
+  //   - Text: set writingDirection, and natural alignment follows it. A
+  //     physical textAlign does NOT work here: under an RTL-direction parent
+  //     RN treats Text's 'left'/'right' as start/end, so 'right' renders LEFT.
+  //   - TextInput: takes a physical textAlign as-is, so it gets one.
+  const inputAlign = direction === 'rtl' ? 'right' : 'left';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -47,7 +57,10 @@ export default function SignIn() {
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={{ flex: 1, backgroundColor: colors.accent }}
+      // `direction` on the root, as home.tsx does: the provider deliberately
+      // avoids I18nManager.forceRTL, so each screen opts in. Without it this gate
+      // translated to Arabic but stayed laid out left-to-right.
+      style={{ flex: 1, backgroundColor: colors.accent, direction }}
     >
       {/* Deliberately NOT ThemedStatusBar: this gate is a full-bleed violet
           hero in BOTH themes (`accent` does not invert), so the glyphs above it
@@ -58,13 +71,18 @@ export default function SignIn() {
         contentContainerStyle={{ flexGrow: 1, justifyContent: 'flex-end', paddingTop: insets.top + 40 }}
       >
         <View style={{ paddingHorizontal: spacing.xxl, paddingBottom: spacing.xxxl }}>
-          <Text style={{ color: colors.onAccent, fontSize: font.sizes.huge, fontWeight: '800' }}>
+          {/* Above the brand, like the driver app's gate: a staffer who cannot
+              read this screen needs the way out before anything else on it. */}
+          <View style={{ marginBottom: spacing.lg }}>
+            <LanguageToggle />
+          </View>
+          <Text style={{ color: colors.onAccent, fontSize: font.sizes.huge, fontWeight: '800', writingDirection: direction }}>
             {t('signin.brand')}
           </Text>
           {/* onAccent, not accentSoft: this hero is filled with `accent`, identical in
               both themes, so its label must be too — accentSoft inverts to a
               near-black violet. Hierarchy comes from 36px/800 vs 16px/regular. */}
-          <Text style={{ color: colors.onAccent, fontSize: font.sizes.lg, marginTop: 4 }}>
+          <Text style={{ color: colors.onAccent, fontSize: font.sizes.lg, marginTop: 4, writingDirection: direction }}>
             {t('signin.role')}
           </Text>
         </View>
@@ -79,13 +97,13 @@ export default function SignIn() {
             gap: spacing.md,
           }}
         >
-          <Text style={{ fontSize: font.sizes.xl, fontWeight: '700', color: colors.ink }}>
+          <Text style={{ fontSize: font.sizes.xl, fontWeight: '700', color: colors.ink, writingDirection: direction }}>
             {t('signin.title')}
           </Text>
-          <Text style={{ color: colors.ink2 }}>
+          <Text style={{ color: colors.ink2, writingDirection: direction }}>
             {t('signin.subtitle')}
           </Text>
-          <Text style={styles.fieldLabel}>{t('signin.emailLabel')}</Text>
+          <Text style={[styles.fieldLabel, { writingDirection: direction }]}>{t('signin.emailLabel')}</Text>
           <TextInput
             testID="restaurant-email-input"
             value={email}
@@ -97,9 +115,11 @@ export default function SignIn() {
             placeholder="owner@restaurant.com"
             placeholderTextColor={colors.ink3}
             accessibilityLabel={t('signin.emailLabel')}
-            style={styles.input}
+            // Pinned LTR in both languages: an address is Latin data, and it
+            // must read the same way it will be typed.
+            style={[styles.input, { textAlign: 'left' }]}
           />
-          <Text style={styles.fieldLabel}>{t('signin.passwordLabel')}</Text>
+          <Text style={[styles.fieldLabel, { writingDirection: direction }]}>{t('signin.passwordLabel')}</Text>
           <TextInput
             testID="restaurant-password-input"
             value={password}
@@ -109,7 +129,7 @@ export default function SignIn() {
             placeholder={t('signin.passwordPlaceholder')}
             placeholderTextColor={colors.ink3}
             accessibilityLabel={t('signin.passwordLabel')}
-            style={styles.input}
+            style={[styles.input, { textAlign: inputAlign }]}
             onSubmitEditing={() => email && password && submit()}
           />
           <Pressable
@@ -140,7 +160,7 @@ export default function SignIn() {
           </Pressable>
 
           <Text style={{ marginTop: spacing.sm, fontSize: font.sizes.sm, color: colors.ink3, textAlign: 'center' }}>
-            By continuing you agree to our{' '}
+            {t('signin.agreementPrefix')}{' '}
             <Text
               style={{ color: colors.accentText, fontWeight: '600' }}
               onPress={() => openLegal(LEGAL_URLS.terms)}

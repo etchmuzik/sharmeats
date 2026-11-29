@@ -110,3 +110,15 @@ export function useLocale(): LocaleState {
   if (!context) throw new Error('useLocale must be used within LocaleProvider');
   return context;
 }
+
+/**
+ * Non-throwing read, for code that can mount ABOVE LocaleProvider. Today that is
+ * only the root route's ErrorBoundary: expo-router renders a layout's boundary
+ * in place of the layout, so the providers it declares are absent. Returns null
+ * there and the caller falls back to English — the same degradation
+ * useThemeColors() gets from its context default. Do not use this to dodge the
+ * provider anywhere else; useLocale()'s throw is what catches a missing one.
+ */
+export function useOptionalLocale(): LocaleState | null {
+  return useContext(LocaleContext);
+}
