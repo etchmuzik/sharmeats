@@ -45,16 +45,19 @@ function emitHealth(health: StreamHealth): void {
   healthListener?.(health);
 }
 
-export async function requestLocationPermission(): Promise<boolean> {
-  const { status } = await Location.requestForegroundPermissionsAsync();
-  return status === 'granted';
-}
+type PermissionMode = 'check' | 'request';
 
-async function requireBackgroundLocation(): Promise<void> {
-  if (!(await requestLocationPermission())) {
-    throw new Error('Location permission denied');
+async function requireBackgroundLocation(mode: PermissionMode): Promise<void> {
+  let foreground = await Location.getForegroundPermissionsAsync();
+  if (foreground.status !== 'granted' && mode === 'request') {
+    foreground = await Location.requestForegroundPermissionsAsync();
   }
-  const background = await Location.requestBackgroundPermissionsAsync();
+  if (foreground.status !== 'granted') throw new Error('Location permission denied');
+
+  let background = await Location.getBackgroundPermissionsAsync();
+  if (background.status !== 'granted' && mode === 'request') {
+    background = await Location.requestBackgroundPermissionsAsync();
+  }
   if (background.status !== 'granted') {
     throw new Error(
       'Background location is required while online. Allow location all the time in Settings.',
@@ -107,21 +110,21 @@ async function startLocationTask(mode: 'delivery' | 'presence'): Promise<void> {
   });
 }
 
-async function ensureIdleLocationTask(): Promise<void> {
+async function ensureIdleLocationTask(mode: PermissionMode = 'check'): Promise<void> {
   if (await AsyncStorage.getItem(ACTIVE_ORDER_STORAGE_KEY)) return;
   if (await taskStarted()) return;
-  await requireBackgroundLocation();
+  await requireBackgroundLocation(mode);
   await startLocationTask('presence');
 }
 
 /** Start high-frequency, background-capable tracking for an active order. */
-export async function startStreaming(orderId: string): Promise<void> {
+export async function startStreaming(orderId: string, mode: PermissionMode = 'check'): Promise<void> {
   const normalizedOrderId = orderId.trim();
   if (!normalizedOrderId) throw new Error('Order id is required for live tracking');
   if (active?.orderId === normalizedOrderId && (await taskStarted())) return;
 
   // Do not tear down working idle presence until permission is confirmed.
-  await requireBackgroundLocation();
+  await requireBackgroundLocation(mode);
   await stopLocationTask();
   await AsyncStorage.setItem(ACTIVE_ORDER_STORAGE_KEY, normalizedOrderId);
   try {
@@ -165,7 +168,8 @@ export async function pingOnce(
   status?: 'online' | 'offline' | 'on_job',
   { requireSuccess = false }: PingOptions = {},
 ): Promise<void> {
-  if (!(await requestLocationPermission())) {
+  const permission = await Location.getForegroundPermissionsAsync();
+  if (permission.status !== 'granted') {
     if (requireSuccess) throw new Error('Location permission denied');
     return;
   }
@@ -183,6 +187,12 @@ export async function pingOnce(
   }
 }
 
+// Android permission screens also resume the app. Only a running shift needs a fix.
+export async function refreshLocationOnResume(): Promise<void> {
+  if (!active && !heartbeat) return;
+  await pingOnce();
+}
+
 export function isStreaming(orderId?: string): boolean {
   if (!active) return false;
   return orderId ? active.orderId === orderId : true;
@@ -192,10 +202,10 @@ export function isStreaming(orderId?: string): boolean {
  * Keep a foreground beat for immediacy and an OS task for suspended/background
  * execution. The persisted marker is also read by the headless task.
  */
-async function startIdlePresence(): Promise<void> {
+async function startIdlePresence(mode: PermissionMode): Promise<void> {
   await AsyncStorage.setItem(DRIVER_ONLINE_STORAGE_KEY, '1');
   try {
-    await ensureIdleLocationTask();
+    await ensureIdleLocationTask(mode);
     // A running OS task only proves setup succeeded. Do not advertise the
     // driver as available until a foreground fix reached driver_ping too.
     if (!isStreaming()) await pingOnce(undefined, { requireSuccess: true });
@@ -218,9 +228,9 @@ async function startIdlePresence(): Promise<void> {
   }
 }
 
-export async function startIdleHeartbeat(): Promise<void> {
+export async function startIdleHeartbeat(mode: PermissionMode = 'check'): Promise<void> {
   if (presenceStart) return presenceStart;
-  presenceStart = startIdlePresence();
+  presenceStart = startIdlePresence(mode);
   try {
     await presenceStart;
   } finally {
