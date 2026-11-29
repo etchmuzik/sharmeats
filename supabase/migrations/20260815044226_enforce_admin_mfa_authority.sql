@@ -171,6 +171,16 @@ begin
       v_new := 'if not (coalesce(public.auth_role()::text, '''') = ''admin'' or public.is_merchant_staff(p_restaurant_id)) then';
     end if;
 
+    -- Already NULL-safe: migration role_checks_fail_closed (2026-11-29) applied
+    -- this exact rewrite to production first. Skip only when the new guard is
+    -- present exactly once and no legacy guard remains; any other body still
+    -- falls through to the strict check below and aborts.
+    if position(v_old in v_source) = 0
+       and (length(v_source) - length(replace(v_source, v_new, ''))) / length(v_new) = 1
+    then
+      continue;
+    end if;
+
     if (length(v_source) - length(replace(v_source, v_old, ''))) / length(v_old) <> 1 then
       raise exception
         '20260815044226: expected exactly one legacy NULL guard in public.%; deployed body differs',
