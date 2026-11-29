@@ -1,3 +1,5 @@
+import type { OrderStatus } from './jobs';
+
 export const SUPPORTED_LOCALES = ['en', 'ar'] as const;
 export const DRIVER_LOCALE_STORAGE_KEY = 'sharmeats.driver.locale';
 
@@ -20,6 +22,14 @@ const ENGLISH = {
   'nav.tier': 'My tier',
   'nav.verification': 'Verification',
   'signin.driver': 'Driver',
+  'demo.open': 'Try a demo shift',
+  'demo.title': 'Demo shift',
+  'demo.exit': 'Exit demo',
+  'demo.notice': 'Sample deliveries only. Your location stays private.',
+  'demo.finished': 'Demo shift finished',
+  'demo.again': 'Start another demo shift',
+  'demo.delivered': '{code} delivered',
+  'demo.cashDelivery': 'Confirm {amount} EGP sample cash and deliver',
   'signin.gateTitle': 'Driver sign-in',
   'home.shiftStatus': 'Shift status',
   'home.account': 'Driver account',
@@ -230,6 +240,20 @@ const ENGLISH = {
 
 export type TranslationKey = keyof typeof ENGLISH;
 
+export function deliveryStatusKey(status: OrderStatus): TranslationKey {
+  return ({
+    placed: 'job.status.placed',
+    accepted: 'job.status.accepted',
+    preparing: 'job.status.preparing',
+    ready: 'job.status.ready',
+    picked_up: 'job.status.pickedUp',
+    out_for_delivery: 'job.status.outForDelivery',
+    delivered: 'job.status.delivered',
+    cancelled: 'job.status.cancelled',
+    rejected: 'job.status.rejected',
+  } as const)[status];
+}
+
 const ARABIC: Record<TranslationKey, string> = {
   'language.current': 'اللغة',
   'language.switchToArabic': 'العربية',
@@ -247,6 +271,14 @@ const ARABIC: Record<TranslationKey, string> = {
   'nav.tier': 'مستواي',
   'nav.verification': 'التحقق',
   'signin.driver': 'السائق',
+  'demo.open': 'جرّب وردية تجريبية',
+  'demo.title': 'وردية تجريبية',
+  'demo.exit': 'إنهاء التجربة',
+  'demo.notice': 'طلبات تجريبية فقط. موقعك يظل خاصًا.',
+  'demo.finished': 'انتهت الوردية التجريبية',
+  'demo.again': 'ابدأ وردية تجريبية جديدة',
+  'demo.delivered': 'تم توصيل الطلب {code}',
+  'demo.cashDelivery': 'تأكيد استلام {amount} جنيه تجريبي وإتمام التوصيل',
   'signin.gateTitle': 'دخول السائقين',
   'home.shiftStatus': 'حالة الوردية',
   'home.account': 'حساب السائق',

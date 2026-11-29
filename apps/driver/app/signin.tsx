@@ -18,6 +18,7 @@ import { useAuth } from '../src/auth';
 import { font, radius, spacing } from '../src/theme';
 import { makeStyles, useThemeColors } from '../src/themeProvider';
 import { LEGAL_URLS, openLegal } from '../src/legal';
+import { DemoShiftLink } from '../src/components/DemoShiftLink';
 import { DriverBrand } from '../src/components/DriverBrand';
 import { LanguageToggle } from '../src/components/LanguageToggle';
 import { useI18n } from '../src/i18n-context';
@@ -113,6 +114,8 @@ export default function SignIn() {
               <Text style={[styles.btnText, (!email || !password) && { color: colors.ink2 }]}>{t('signin.submit')}</Text>
             )}
           </Pressable>
+
+          <DemoShiftLink />
 
           {error && (
             <View accessibilityRole="alert" style={{ backgroundColor: colors.redSoft, borderRadius: radius.md, padding: spacing.md }}>
