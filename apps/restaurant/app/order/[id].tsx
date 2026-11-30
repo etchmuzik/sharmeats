@@ -1,17 +1,22 @@
 import { EditorialTitle } from '../../src/components/CoastalType';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, AppState, Pressable, ScrollView, Text, View } from 'react-native';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useToast } from '../../src/components/Toast';
 import { Icon } from '../../src/components/Icon';
 import { ItemRecovery } from '../../src/components/ItemRecovery';
 import { HandoffRequest } from '../../src/components/HandoffRequest';
+import { kitchenStartAt } from '@sharmeats/kitchen-queue';
+import { ticketActions } from '../../src/ticketActions';
+import { useTicketActions } from '../../src/useTicketActions';
+import { TicketStatusRecovery } from '../../src/components/TicketStatusRecovery';
 import { KitchenTargets } from '../../src/components/KitchenTargets';
 import { AllergenBanner } from '../../src/components/AllergenBanner';
 import { ContactButtons } from '../../src/components/ContactButtons';
 import {
-  advanceStatus,
+  nextKitchenStep,
+  type OrderStatus,
   isVisible,
   kitchenAddress,
   kitchenChoices,
@@ -59,8 +64,22 @@ export default function OrderDetail() {
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [retry, setRetry] = useState(0);
-  const [accepting, setAccepting] = useState(false);
-  const acceptLock = useRef(false);
+  const trackReceipt = useCallback((row: RestaurantOrder) => { if (row.id === id) setOrder(row); }, [id]);
+  const phase = useTicketActions(trackReceipt, id).get(id);
+  const [now, setNow] = useState(Date.now);
+  const starts = order?.status === 'accepted' ? kitchenStartAt(order) : null;
+  useFocusEffect(useCallback(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const sync = () => {
+      clearTimeout(timer);
+      const time = Date.now();
+      setNow(time);
+      if (starts !== null && starts > time) timer = setTimeout(sync, Math.min(2_147_000_000, starts - time));
+    };
+    sync();
+    const sub = AppState.addEventListener('change', state => { if (state === 'active') sync(); });
+    return () => { clearTimeout(timer); sub.remove(); };
+  }, [starts]));
 
   useEffect(() => {
     let current = true;
@@ -82,22 +101,10 @@ export default function OrderDetail() {
     return () => { current = false; };
   }, [id, retry]);
 
-  async function accept(orderId: string) {
-    if (acceptLock.current) return;
-    acceptLock.current = true;
-    setAccepting(true);
-    try {
-      await advanceStatus(orderId, 'accepted');
-      setOrder(previous => previous?.id === orderId && previous.status === 'placed'
-        ? { ...previous, status: 'accepted' } : previous);
-    } catch (error) {
-      captureError(error, { where: 'restaurant.order.accept', orderId });
-      toast(t(operationalErrorKey('orderUpdate')), 'error');
-      setRetry(value => value + 1);
-    } finally {
-      acceptLock.current = false;
-      setAccepting(false);
-    }
+  async function advance(ticket: RestaurantOrder, target: OrderStatus) {
+    const outcome = await ticketActions.advance(ticket, target);
+    if (outcome === 'unchanged') toast(t(operationalErrorKey('orderUpdate')), 'error');
+    else if (outcome === 'changed') toast(t('queue.changed'), 'info');
   }
 
   // Keep the detail live: if the order changes (status, etc.) reflect it here.
@@ -142,6 +149,9 @@ export default function OrderDetail() {
     );
   }
 
+  const verifying = phase === 'checking' || phase === 'unconfirmed';
+  const action = order.status === 'placed' && isVisible(order)
+    ? { next: 'accepted' as const, label: 'order.acceptNow' as const } : nextKitchenStep(order, now);
   return (
     <View testID={'kitchen-detail-' + order.id} style={{ flex: 1, backgroundColor: colors.bg, direction }}>
       <View style={{ backgroundColor: colors.masthead }}>
@@ -230,11 +240,14 @@ export default function OrderDetail() {
           <HandoffRequest key={order.handoff_issue_id} orderId={order.id} issueId={order.handoff_issue_id} />}
         {['accepted', 'preparing'].includes(order.status) && <ItemRecovery order={order} />}
 
-        {order.status === 'placed' && isVisible(order) && (
-          <Pressable accessibilityRole="button" disabled={accepting}
-            accessibilityLabel={t('order.acceptA11y', { code: order.short_code })} onPress={() => accept(order.id)}
-            style={{ alignItems: 'center', backgroundColor: colors.accentDark, borderRadius: radius.md, padding: spacing.md }}>
-            <Text style={{ color: colors.onInk, fontWeight: '800' }}>{t('order.acceptNow')}</Text>
+        {verifying && <TicketStatusRecovery id={order.id} checking={phase === 'checking'} />}
+        {!verifying && action && (
+          <Pressable accessibilityRole="button" disabled={!!phase || loadFailed} accessibilityState={{ disabled: !!phase || loadFailed }}
+            accessibilityLabel={action.next === 'accepted' ? t('order.acceptA11y', { code: order.short_code })
+              : t('order.actionA11y', { action: t(action.label), code: order.short_code })}
+            onPress={() => void advance(order, action.next)}
+            style={{ minHeight: 48, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.accentDark, borderRadius: radius.md, padding: spacing.md }}>
+            <Text style={{ color: colors.onInk, fontWeight: '800' }}>{t(action.label)}</Text>
           </Pressable>
         )}
 

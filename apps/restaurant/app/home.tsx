@@ -26,7 +26,6 @@ import { merchantAlertOrderId } from '../src/orderAlert';
 import { unregisterPush } from '../src/push';
 import { initChime, playNewOrderChime, releaseChime, setChimeMuted } from '../src/chime';
 import {
-  advanceStatus,
   confirmSelfDeliveryCash,
   needsCashConfirmation,
   nextKitchenStep,
@@ -48,6 +47,10 @@ import {
 } from '../src/capabilities';
 import { font, radius, spacing } from '../src/theme';
 import { makeStyles, useThemeColors, useThemeScheme } from '../src/themeProvider';
+import { mergeOrder, reconcileKitchenQueue } from '../src/kitchenQueue';
+import { ticketActions } from '../src/ticketActions';
+import { useTicketActions } from '../src/useTicketActions';
+import { TicketStatusRecovery } from '../src/components/TicketStatusRecovery';
 import { OrderRow } from '../src/components/OrderRow';
 import { KitchenHeader } from '../src/components/KitchenHeader';
 import { QueueSectionHeader } from '../src/components/QueueSectionHeader';
@@ -89,6 +92,13 @@ export default function Home() {
   // Multi-brand: which brand's tickets to show. 'all' is the default and the
   // reset target — a filter that hides a new ticket is a bug (see the
   // brand-filter reset effect below).
+  const activeRead = useRef<{ changes: Map<string, RestaurantOrder> } | null>(null);
+  const trackReceipt = useCallback((row: RestaurantOrder) => {
+    activeRead.current?.changes.set(row.id, row);
+    setOrders(current => mergeOrder(current, row));
+  }, []);
+  const queueIds = useMemo(() => new Set(orders.map(row => row.id)), [orders]);
+  const actionStates = useTicketActions(trackReceipt, queueIds);
   const [brandFilter, setBrandFilter] = useState<'all' | string>('all');
   // Order ids whose critical-wait haptic has already fired. Owned here rather
   // than inside OrderRow because SectionList unmounts rows outside its render
@@ -106,19 +116,36 @@ export default function Home() {
     return map;
   }, [kitchen]);
 
+  const readQueue = useCallback(async (ids: string[]) => {
+    const read = { changes: new Map<string, RestaurantOrder>() };
+    activeRead.current = read;
+    try {
+      const fetched = await getActiveOrders(ids);
+      if (activeRead.current !== read) return;
+      setOrders(previous => reconcileKitchenQueue(fetched, previous, ids, ticketActions.snapshot(), read.changes.values()));
+      setLoadError(false);
+    } catch {
+      if (activeRead.current === read) setLoadError(true);
+    } finally {
+      if (activeRead.current === read) activeRead.current = null;
+    }
+  }, []);
+
   const load = useCallback(async () => {
     try {
       const k = await getMyKitchen();
       // A successful call that returns no context = genuinely not linked.
       setNoRestaurant(!k);
-      setLoadError(false);
       if (!k) {
+        activeRead.current = null;
+        setKitchen(null);
+        setOrders([]);
+        setLoadError(false);
         setLoading(false);
         return;
       }
       setKitchen(k);
-      const rows = await getActiveOrders(k.brands.map((b) => b.restaurantId));
-      setOrders(rows);
+      await readQueue(k.brands.map(b => b.restaurantId));
       // Badge is advisory — a count failure must not fail the queue load.
       setUnreadMsgs(await myUnreadMessageCount().catch(() => 0));
     } catch {
@@ -128,7 +155,7 @@ export default function Home() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [readQueue]);
 
   useFocusEffect(useCallback(() => {
     const sync = () => { setNow(Date.now()); void load(); };
@@ -189,27 +216,33 @@ export default function Home() {
       brandIds,
       'home',
       (row) => {
-        setOrders((prev) => {
-          const visible = (isVisible(row) && isActive(row.status)) || needsCashConfirmation(row);
-          if (!visible) return prev.filter((o) => o.id !== row.id);
-          const exists = prev.some((o) => o.id === row.id);
-          if (exists) return prev.map((o) => (o.id === row.id ? { ...o, ...row } : o));
-          // [H-REST1] A newly-visible order the queue hasn't seen → sound the
-          // in-app chime (independent of push, which may be denied/hiccup).
-          playNewOrderChime();
-          return [...prev, row].sort((a, b) => a.placed_at.localeCompare(b.placed_at));
+        if (!isActive(row.status) && !needsCashConfirmation(row) && ticketActions.snapshot().has(row.id)) return;
+        activeRead.current?.changes.set(row.id, row);
+        setOrders(prev => {
+          if (isVisible(row) && isActive(row.status) && !prev.some(ticket => ticket.id === row.id)) playNewOrderChime();
+          return mergeOrder(prev, row);
         });
       },
       // [H-CUST2] Refetch the active list on (re)connect so orders placed during
       // a network drop — or before the channel joined — still appear.
-      () => {
-        getActiveOrders(brandIds)
-          .then((rows) => setOrders(rows))
-          .catch(() => {});
-      },
+      () => { void readQueue(brandIds); },
     );
     return unsub;
-  }, [brandIds]);
+  }, [brandIds, readQueue]);
+
+  useFocusEffect(useCallback(() => {
+    if (!brandIds.length) return;
+    let closed = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      if (AppState.currentState !== 'background' && AppState.currentState !== 'inactive') await readQueue(brandIds);
+      if (!closed) timer = setTimeout(() => void poll(), loadError ? 10_000 : 30_000);
+    };
+    timer = setTimeout(() => void poll(), loadError ? 10_000 : 30_000);
+    const online = () => { void readQueue(brandIds); };
+    if (Platform.OS === 'web') window.addEventListener('online', online);
+    return () => { closed = true; clearTimeout(timer); if (Platform.OS === 'web') window.removeEventListener('online', online); };
+  }, [brandIds, loadError, readQueue]));
 
   // A filter that hides a new ticket is a bug: if an order arrives for a brand
   // that is currently filtered out, snap back to All so it cannot be missed.
@@ -264,27 +297,12 @@ export default function Home() {
 
   const doAdvance = useCallback(
     async (order: RestaurantOrder, next: OrderStatus, note?: string) => {
-      setBusy(order.id, true);
-      try {
-        await advanceStatus(order.id, next, note);
-        notifySuccess();
-        // Optimistic; the Realtime event will also arrive and reconcile.
-        setOrders((prev) =>
-          prev
-            .map((o) => (o.id === order.id ? { ...o, status: next } : o))
-            .filter((o) => isActive(o.status) || needsCashConfirmation(o)),
-        );
-      } catch (e) {
-        captureError(e, {
-          where: 'restaurant.home.advanceOrder',
-          orderId: order.id,
-          nextStatus: next,
-        });
+      const outcome = await ticketActions.advance(order, next, note);
+      if (outcome === 'confirmed') notifySuccess();
+      else if (outcome === 'unchanged') {
         notifyError();
         toast(t(operationalErrorKey('orderUpdate')), 'error');
-      } finally {
-        setBusy(order.id, false);
-      }
+      } else if (outcome === 'changed') toast(t('queue.changed'), 'info');
     },
     [toast, t],
   );
@@ -541,6 +559,12 @@ export default function Home() {
         ListHeaderComponent={
           <>
             {scrollHeader && <View style={{ marginHorizontal: -spacing.lg, marginTop: -spacing.lg }}>{header}</View>}
+            {loadError && kitchen && <View style={{ gap: spacing.xs }}>
+              <Text accessibilityLiveRegion="polite" style={{ color: colors.ink, writingDirection: direction }}>{t('queue.stale')}</Text>
+              <Pressable accessibilityRole="button" onPress={refresh} style={{ minHeight: 48, justifyContent: 'center' }}>
+                <Text style={{ color: colors.accentText }}>{t('home.retry')}</Text>
+              </Pressable>
+            </View>}
             <EditorialTitle accessibilityRole="header" style={[homeStyles.queueTitle, { writingDirection: direction }]}>
               {t('queue.title')}
             </EditorialTitle>
@@ -555,17 +579,20 @@ export default function Home() {
           const brandTag = kitchen?.isMultiBrand
             ? brandById.get(item.restaurant_id)?.shortName
             : undefined;
-          const next = nextKitchenStep(item, now);
+          const phase = actionStates.get(item.id);
+          const verifying = phase === 'checking' || phase === 'unconfirmed';
+          const next = !verifying && nextKitchenStep(item, now);
           const primary = next ? { label: t(next.label), run: () => doAdvance(item, next.next) }
             : needsCashConfirmation(item) ? { label: t('queue.recordCash'), run: () => askCash(item) } : undefined;
           return (
             <View testID={'kitchen-queue-' + section.key + '-' + item.id} style={homeStyles.orderItem}>
-              <OrderRow order={item} busy={busyIds.has(item.id)} brandTag={brandTag} muted={muted}
+              <OrderRow order={item} busy={loadError || busyIds.has(item.id) || !!phase} brandTag={brandTag} muted={muted}
                 warnedIds={warnedIds.current} onOpenDetail={() => router.push(`/order/${item.id}`)}
-                primary={primary}
-                onAccept={section.key === 'new' ? () => doAdvance(item, 'accepted') : undefined}
-                onReject={section.key === 'new' ? reason => doAdvance(item, 'rejected', reason) : undefined}
+                primary={verifying ? undefined : primary}
+                onAccept={!verifying && section.key === 'new' ? () => doAdvance(item, 'accepted') : undefined}
+                onReject={!verifying && section.key === 'new' ? reason => doAdvance(item, 'rejected', reason) : undefined}
               />
+              {verifying && <TicketStatusRecovery id={item.id} checking={phase === 'checking'} />}
             </View>
           );
         }}

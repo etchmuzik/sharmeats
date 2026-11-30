@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { prepareAfterLostReply } from './restaurant-ticket-action-recovery.mjs';
 import { signedApi } from './order-decision-browser.mjs';
 
 const fixtureId = n => 'e2e10000-0000-4000-8000-' + String(n).padStart(12, '0');
@@ -79,10 +80,8 @@ export async function verifyScheduledKitchen({ page, metro, locale, fixture, out
     assert.equal(await row('upcoming').count(), 0);
     assert.equal((await read()).status, 'accepted');
     report.openedWithoutNavigation = true;
-    const [advanced] = await Promise.all([page.waitForResponse(response =>
-      response.url() === fixture.url.replace(/\/$/, '') + '/rest/v1/rpc/advance_order_status' && response.request().method() === 'POST'), prepare.click()]);
-    assert.ok(advanced.ok());
-    assert.equal((await read()).status, 'preparing');
+    report.stage = 'confirm a lost preparation acknowledgement';
+    report.actionRecovery = await prepareAfterLostReply({ page, metro, api: new URL(fixture.url), order, locale, prepare, read });
     report.stage = 'hold for a customer decision';
     await row('kitchen').getByRole('button', { name: ar ? /^فتح الطلب / : /^Open order / }).click();
     await page.getByRole('button', { name: ar ? 'صنف غير متوفر' : 'Item unavailable', exact: true }).click();
