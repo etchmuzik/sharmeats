@@ -22,6 +22,8 @@ import { ThemedStatusBar, makeStyles, useThemeColors } from '../../src/themeProv
 import { Icon } from '../../src/components/Icon';
 import { LinearGradient } from 'expo-linear-gradient';
 import { db } from '../../src/data';
+import { useMenuStockRefresh } from '../../src/lib/useMenuStockRefresh';
+import { nextMenuStockRead } from '../../src/lib/menuStockRefresh';
 import type { MenuItem, MenuSection, Restaurant, Review } from '../../src/data/types';
 import { formatEgp, formatNumber, formatPrepTime } from '../../src/lib/format';
 import { useT } from '../../src/i18n';
@@ -78,14 +80,6 @@ export default function RestaurantDetail() {
       .get(id)
       .then(setRestaurant)
       .catch(() => setLoadError(true));
-    db.menus
-      .forRestaurant(id)
-      .then((m) => {
-        setSections(m.sections);
-        setItems(m.items);
-        setActiveSection(m.sections[0]?.id ?? '');
-      })
-      .catch(() => setLoadError(true));
     db.restaurants
       .reviews(id, 10)
       // Body-less ratings feed the aggregate score, not the review rail — a
@@ -93,6 +87,15 @@ export default function RestaurantDetail() {
       .then((rs) => setReviews(rs.filter((rv) => !!rv.comment?.trim())))
       .catch(() => setReviews([]));
   }, [id, reloadKey]);
+
+  const [stockStale, setStockStale] = useState(false);
+  useMenuStockRefresh(id, reloadKey, () => db.menus.forRestaurant(id), menu => {
+    setStockStale(false);
+    setSections(menu.sections);
+    setItems(menu.items);
+    setActiveSection(current => menu.sections.some(s => s.id === current) ? current : menu.sections[0]?.id ?? '');
+    return nextMenuStockRead(menu.items, Date.now());
+  }, () => setStockStale(true));
 
   const itemsBySection = useMemo(() => {
     const map = new Map<string, MenuItem[]>();
@@ -249,6 +252,9 @@ export default function RestaurantDetail() {
           )}
         </View>
 
+        {stockStale && <Pressable accessibilityRole="button" onPress={() => setReloadKey(key => key + 1)} style={styles.retryBtn}>
+          <Text style={styles.retryText}>{t('common.error')} · {t('common.retry')}</Text>
+        </Pressable>}
         <View style={styles.menuNav}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 18, paddingHorizontal: 20 }}>
             {sections.map((s) => (

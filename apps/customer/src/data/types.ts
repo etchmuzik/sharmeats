@@ -162,6 +162,7 @@ export interface ModifierOption {
   isDefault?: boolean;
   isAvailable?: boolean;
   maxQuantity?: number;
+  restockAt?: string;
   /** Optional emoji/icon for visual add-on cards (e.g. '🧀', '🥓'). */
   icon?: string;
   /** Optional thumbnail image URL for premium add-on cards. */

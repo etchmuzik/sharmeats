@@ -28,6 +28,8 @@ import { ThemedStatusBar, makeStyles, useThemeColors } from '../../src/themeProv
 import { Icon } from '../../src/components/Icon';
 import { LinearGradient } from 'expo-linear-gradient';
 import { db } from '../../src/data';
+import { useMenuStockRefresh } from '../../src/lib/useMenuStockRefresh';
+import { nextMenuStockRead, unavailableStockChoices } from '../../src/lib/menuStockRefresh';
 import {
   type AllergyKey,
   type CartItemModifierChoice,
@@ -126,48 +128,48 @@ export default function ItemModal() {
       });
   }, [editingLine]);
 
-  useEffect(() => {
-    if (!id) return;
-    setLoadError(false);
-    // Both load-bearing calls MUST .catch: on flaky hotel wifi a rejection
-    // otherwise leaves `item`/`restaurant` null forever and freezes the modal
-    // on a blank loading view with no way out. On failure we show a retry view.
-    db.menus.getItem(id).then((i) => {
+  const seededDraft = useRef<string | undefined>(undefined);
+  const [stockStale, setStockStale] = useState(false);
+  const draftId = id ? [id, lineId ?? 'new'].join('/') : undefined;
+  useMenuStockRefresh(draftId, reloadKey, () => db.menus.getItem(id), i => {
+    setStockStale(false);
+    if (!i) {
+      // Customers cannot read a sold-out dish. Keep their existing form visible and disable submission.
+      setItem(current => current?.id === id ? { ...current, isAvailable: false } : null);
+      setLoadError(true);
+    } else {
       setItem(i);
-      if (!i) {
-        // Unknown/removed item resolves null — surface the error state instead
-        // of spinning forever.
-        setLoadError(true);
-      }
-      if (i) {
-        if (editingLine) {
-          // Edit mode: rebuild selection state from saved line.
-          const initial: SelectionMap = {};
-          for (const m of i.modifiers) initial[m.id] = new Map();
-          for (const c of editingLine.modifierChoices) {
-            const group = i.modifiers.find(m => m.id === c.modifierId);
-            const option = group?.options.find(o => o.id === c.optionId && o.isAvailable !== false);
-            if (group && option) {
-              initial[group.id].set(option.id, choiceForOption(group, option, c.quantity).quantity ?? 1);
-            }
+      setLoadError(false);
+      if (seededDraft.current === draftId) return nextMenuStockRead([i], Date.now());
+      seededDraft.current = draftId;
+      if (editingLine) {
+        // Edit mode: rebuild selection state from saved line.
+        const initial: SelectionMap = {};
+        for (const m of i.modifiers) initial[m.id] = new Map();
+        for (const c of editingLine.modifierChoices) {
+          const group = i.modifiers.find(m => m.id === c.modifierId);
+          const option = group?.options.find(o => o.id === c.optionId && o.isAvailable !== false);
+          if (group && option) {
+            initial[group.id].set(option.id, choiceForOption(group, option, c.quantity).quantity ?? 1);
           }
-          setSel(initial);
-          setQty(editingLine.quantity);
-          setNotes(editableLineNote(editingLine, i.modifiers, kitchenNoteTranslations));
-          setAllergies(lineAllergens(editingLine, kitchenNoteTranslations));
-        } else {
-          // Fresh add: seed defaults.
-          const initial: SelectionMap = {};
-          for (const m of i.modifiers) {
-            initial[m.id] = new Map(m.options.filter(o => o.isDefault && o.isAvailable !== false).map(o => [o.id, 1]));
-          }
-          setSel(initial);
         }
+        setSel(initial);
+        setQty(editingLine.quantity);
+        setNotes(editableLineNote(editingLine, i.modifiers, kitchenNoteTranslations));
+        setAllergies(lineAllergens(editingLine, kitchenNoteTranslations));
+      } else {
+        // Fresh add: seed defaults.
+        const initial: SelectionMap = {};
+        for (const m of i.modifiers) {
+          initial[m.id] = new Map(m.options.filter(o => o.isDefault && o.isAvailable !== false).map(o => [o.id, 1]));
+        }
+        setSel(initial);
       }
-    }).catch(() => setLoadError(true));
-  }, [id, editingLine, reloadKey]);
+    }
+    return nextMenuStockRead(i ? [i] : [], Date.now());
+  }, () => { setStockStale(true); setLoadError(true); });
 
-  if (loadError && (!item || !restaurant)) {
+  if (loadError && (!item || item.id !== id || !restaurant || restaurant.id !== item.restaurantId)) {
     return (
       <View style={styles.loading}>
         <ThemedStatusBar />
@@ -195,7 +197,7 @@ export default function ItemModal() {
     );
   }
 
-  if (!item || !restaurant) {
+  if (!item || item.id !== id || !restaurant || restaurant.id !== item.restaurantId) {
     return (
       <View style={styles.loading}>
         <ThemedStatusBar />
@@ -242,6 +244,8 @@ export default function ItemModal() {
       }
     }
   }
+  const unavailable = unavailableStockChoices(item, sel);
+  const stockChanged = unavailable.length > 0;
   const linePrice = (item.priceEgp + extras) * qty;
   const requiredOk = item.modifiers.every(
     (m) => validModifierCount(m, choices.filter(c => c.modifierId === m.id).length),
@@ -257,7 +261,7 @@ export default function ItemModal() {
   const venueBlocksAdd = !isEditing && !restaurantOpen && restaurant.availability !== null && !scheduledOrdersEnabled();
 
   const saveLine = () => {
-    if (submitLock.current || venueBlocksAdd || !item.isAvailable || !requiredOk || blocked) return;
+    if (submitLock.current || stockStale || stockChanged || venueBlocksAdd || !item.isAvailable || !requiredOk || blocked) return;
     submitLock.current = true;
 
     const payload = {
@@ -483,6 +487,17 @@ export default function ItemModal() {
             {restaurant.availability === null && <Pressable accessibilityRole="button" onPress={() => setHoursRetry(n => n + 1)}><Text style={[styles.editLink, dir.text]}>{t('common.retry')}</Text></Pressable>}
           </View>
         )}
+        {stockStale && <Pressable accessibilityRole="button" onPress={() => setReloadKey(key => key + 1)}>
+          <Text style={styles.retryText}>{t('common.error')} · {t('common.retry')}</Text>
+        </Pressable>}
+        {stockChanged && <View>
+          <Text accessibilityLiveRegion="polite" style={styles.qtyLabel}>{t('saved.unavailable')} {unavailable.map(choice => choice.name).filter(Boolean).join(', ')}</Text>
+          <Pressable accessibilityRole="button" onPress={() => setSel(previous => {
+            const next = Object.fromEntries(Object.entries(previous).map(([group, options]) => [group, new Map(options)]));
+            for (const { groupId, optionId } of unavailable) next[groupId]?.delete(optionId);
+            return next;
+          })}><Text style={styles.retryText}>{t('modifier.remove')}</Text></Pressable>
+        </View>}
         <PrimaryButton
           testID={isEditing ? 'item-update-cart' : 'item-add-to-cart'}
           label={
@@ -493,7 +508,7 @@ export default function ItemModal() {
               : t('item.addToCart', { amount: formatEgp(linePrice, locale) })
           }
           onPress={onSubmit}
-          disabled={venueBlocksAdd || !item.isAvailable || !requiredOk || blocked || isConfirmingAdd}
+          disabled={stockStale || stockChanged || venueBlocksAdd || !item.isAvailable || !requiredOk || blocked || isConfirmingAdd}
           style={isConfirmingAdd ? styles.addConfirmation : undefined}
         />
       </View>

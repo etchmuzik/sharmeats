@@ -46,6 +46,7 @@ async function attachModifiers(items: MenuItem[]): Promise<MenuItem[]> {
       ...(o.max_quantity > 1 ? { maxQuantity: o.max_quantity } : {}),
       isDefault: o.is_default ?? undefined,
       isAvailable: o.option_in_stock === true,
+      ...(o.restock_at ? { restockAt: o.restock_at } : {}),
       // Presentation extras (mig 016) — drive add-on cards / popular badge.
       icon: o.icon ?? undefined,
       subtitle: o.subtitle ?? undefined,
@@ -91,7 +92,7 @@ export const menusRepoSupabase = {
       let query = getSupabase()
         .from('menu_items')
         .select('id,restaurant_id')
-        .eq('is_available', true)
+        .eq('item_in_stock', true)
         .contains('flags', flags);
       if (afterId) query = query.gt('id', afterId);
 
@@ -111,8 +112,8 @@ export const menusRepoSupabase = {
     // Apply the budget before limiting the result set. The joined merchant
     // and item remain subject to the same public catalogue RLS as Browse.
     let query = getSupabase().from('menu_items')
-      .select('*, restaurants!inner(vertical_id)').eq('restaurants.vertical_id', 'food')
-      .eq('is_available', true);
+      .select('*,item_in_stock,restaurants!inner(vertical_id)').eq('restaurants.vertical_id', 'food')
+      .eq('item_in_stock', true);
     query = inclusive ? query.lte('price_egp', amount) : query.lt('price_egp', amount);
     if (term) query = query.ilike('name', '%' + escapeCatalogPattern(term) + '%');
     const { data, error } = await query.order('price_egp').order('id').limit(24);
@@ -146,7 +147,7 @@ export const menusRepoSupabase = {
 
     const { data: items, error: hydrateError } = await getSupabase()
       .from('menu_items')
-      .select('*')
+      .select('*,item_in_stock')
       .in('id', ids);
     if (hydrateError) throw hydrateError;
 
@@ -168,9 +169,9 @@ export const menusRepoSupabase = {
       sb.from('menu_sections').select('*').eq('restaurant_id', restaurantId).order('sort_order'),
       sb
         .from('menu_items')
-        .select('*')
+        .select('*,item_in_stock')
         .eq('restaurant_id', restaurantId)
-        .eq('is_available', true)
+        .eq('item_in_stock', true)
         .order('sort_order'),
     ]);
     if (sectionsRes.error) throw sectionsRes.error;
@@ -179,7 +180,7 @@ export const menusRepoSupabase = {
     const items = await attachModifiers((itemsRes.data ?? []).map(rowToMenuItem));
 
     // Drop sections that have no available items. menu_items is filtered to
-    // is_available=true above but menu_sections is not, so a section whose
+    // item_in_stock=true above but menu_sections is not, so a section whose
     // items are all sold out would otherwise render as an orphan header (and a
     // dead nav tab). Filtering here keeps the section list and the items in
     // sync for both the menu body and the sticky section tabs.
@@ -194,7 +195,7 @@ export const menusRepoSupabase = {
   async getItem(itemId: string): Promise<MenuItem | null> {
     const { data, error } = await getSupabase()
       .from('menu_items')
-      .select('*')
+      .select('*,item_in_stock')
       .eq('id', itemId)
       .maybeSingle();
     if (error) throw error;

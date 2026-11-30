@@ -6,8 +6,10 @@ import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { verifyKitchenDecision } from './order-decision-browser.mjs';
+import { verifyCustomerMenuStock } from './customer-menu-stock-browser.mjs';
 import { verifyCheckoutAvailability } from './order-availability-browser.mjs';
 import { verifyRestaurantStock } from './order-restaurant-stock-browser.mjs';
+import { verifyCustomerMapRecovery } from './customer-map-tiles.mjs';
 import { verifyPortionReceipt, verifyPortionRequest, verifyPortionRows } from './order-portion-distribution.mjs';
 import { createOrderRoleBrowser } from './order-role-browser.mjs';
 import { verifyOrderSupport } from './order-support-browser.mjs';
@@ -153,6 +155,7 @@ async function customer(page, metro, result) {
   const tracking = page.getByTestId('order-tracking-screen');
   await tracking.getByText('Handoff meal', { exact: true }).first().waitFor();
   await verifyPortionRows(tracking.getByTestId(/^receipt-line-/), note, true);
+  await verifyCustomerMapRecovery({ page, orderId: receipt.id, locale: result.locale, output });
   await tracking.getByText(/2 × Cheese/).first().waitFor();
   await verifyCheckoutAvailability({ page, metro, fixture, locale: result.locale, receiptId: receipt.id,
     key: request.p_idempotency_key, basket: savedBasket, output });
@@ -264,7 +267,10 @@ try {
           await page.screenshot({ path: resolve(output, role + '-' + result.locale + '.png') });
           await verifyChatLink(page, metro, role, result);
           if (role === 'restaurant') await verifyRestaurantStock({ page, metro, api, locale: result.locale, output });
-          if (role === 'customer') await verifyKitchenDecision({ page, metro, api, fixture, locale:result.locale, output });
+          if (role === 'customer') {
+            await verifyKitchenDecision({ page, metro, api, fixture, locale:result.locale, output });
+            await verifyCustomerMenuStock({ page, metro, fixture, locale:result.locale, output });
+          }
           completed.push({ role, customerLocale: result.locale, deliveredOrderId: result.orderId,
             browserCheckoutOrderId: browserCheckouts.get(result.locale)?.browserCheckoutOrderId });
           console.log('PASS browser', role, result.locale);

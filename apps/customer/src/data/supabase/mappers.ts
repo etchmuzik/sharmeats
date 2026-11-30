@@ -279,6 +279,7 @@ interface MenuItemRow {
   image: string;
   flags: string[];
   is_available: boolean;
+  item_in_stock?: boolean;
   // Catalog identity, nullable in the database for every food row. Declared
   // optional AND nullable because this row shape is also satisfied by cached
   // payloads written before these columns were selected.
@@ -298,7 +299,7 @@ export function rowToMenuItem(i: MenuItemRow): MenuItem {
     priceEgp: i.price_egp,
     image: i.image,
     flags: i.flags as MenuItem['flags'],
-    isAvailable: i.is_available,
+    isAvailable: i.item_in_stock ?? i.is_available,
     modifiers: [],
     // Catalog identity. The menu query already selects '*', so these arrived
     // from the database all along and were simply dropped here -- which is why
