@@ -4,7 +4,7 @@ import { kitchenChoices, type OrderItem, type RestaurantOrder } from './orders';
 type Mode = 'replace' | 'cancel_reorder';
 export type ItemRecoveryRequest = {
   id: string; order_id: string; line_index: number; status: 'pending' | 'approved' | 'expired' | 'cancelled' | 'superseded';
-  mode: Mode; original_line: OrderItem; replacement_line: OrderItem | null; expires_at: string;
+  mode: Mode; order_total_egp: number; original_line: OrderItem; replacement_line: OrderItem | null; expires_at: string;
 };
 export type RecoveryPreview = {
   order_id: string; line_index: number; mode: Mode;
@@ -61,7 +61,7 @@ export function canSubmitPreview(order: RestaurantOrder, line: number, replaceme
 
 export function matchesSubmittedPreview(current: ItemRecoveryRequest | null, preview: RecoveryPreview): current is ItemRecoveryRequest {
   return !!current && current.id !== preview.previous_id && current.order_id === preview.order_id && current.line_index === preview.line_index
-    && current.mode === preview.mode && sameSnapshot(current.original_line, preview.original_line)
+    && current.mode === preview.mode && current.order_total_egp === preview.order_total_egp && sameSnapshot(current.original_line, preview.original_line)
     && sameSnapshot(current.replacement_line, preview.replacement_line);
 }
 

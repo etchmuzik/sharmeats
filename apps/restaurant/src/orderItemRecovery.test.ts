@@ -6,17 +6,17 @@ vi.mock('./supabase', () => ({ getSupabase: () => ({ rpc }) }));
 
 const plain = { itemId: 'pizza', name: 'Pizza', quantity: 2, basePriceEgp: 50, lineTotalEgp: 100 };
 const special = { ...plain, quantity: 1, notes: 'Separate box', modifierChoices: [
-  { modifierName: 'Remove', optionName: 'Onions' }, { modifierName: 'Extra', optionName: 'Cheese' }, { modifierName: 'Extra', optionName: 'Cheese' }] };
+  { modifierName: 'Remove', optionName: 'Onions' }, { modifierName: 'Extra', optionName: '2 × Cheese', quantity: 2 }] };
 const order = normalizeRestaurantOrder({ id: 'ticket', status: 'preparing', items: [plain, special], total_egp: 150 });
 const preview: RecoveryPreview = { order_id: 'ticket', line_index: 1, mode: 'cancel_reorder', reason: 'cancel_requested',
   order_total_egp: 150, original_line: special, replacement_id: null, replacement_line: null, previous_id: 'previous' };
-const receipt = { id: 'new', order_id: 'ticket', line_index: 1, mode: 'cancel_reorder' as const, status: 'pending' as const,
+const receipt = { id: 'new', order_id: 'ticket', line_index: 1, order_total_egp: 150, mode: 'cancel_reorder' as const, status: 'pending' as const,
   original_line: special, replacement_line: null, expires_at: '2026-11-30T07:20:00Z' };
 beforeEach(() => rpc.mockReset());
 
 it('labels two recipes of the same menu item separately including their groups and instructions', () => {
   expect(recipeLabel(plain, 0, 'en')).toBe('1. 2× Pizza');
-  expect(recipeLabel(special, 1, 'ar')).toBe('٢. ١× Pizza · Remove: Onions · Extra: Cheese · Extra: Cheese · Separate box');
+  expect(recipeLabel(special, 1, 'ar')).toBe('٢. ١× Pizza · Remove: Onions · Extra: 2 × Cheese · Separate box');
 });
 it('previews the unaltered receipt including keys omitted on older tickets', async () => {
   const older: RecoveryPreview = { ...preview, line_index: 0, original_line: plain };
@@ -44,7 +44,7 @@ it('reads back a dropped committed response without resending a request or losin
   expect(nextKitchenStep({ ...order, item_recovery_id: receipt.id })).toBeUndefined();
 });
 it('refuses to attribute a different recipe, request, or recorded replacement to a failed send', async () => {
-  for (const other of [{ ...receipt, line_index: 0 }, { ...receipt, original_line: plain }, { ...receipt, id: 'previous' },
+  for (const other of [{ ...receipt, line_index: 0 }, { ...receipt, original_line: plain }, { ...receipt, id: 'previous' }, { ...receipt, order_total_egp: 139 },
     { ...receipt, replacement_line: { ...plain, itemId: 'other' } }]) expect(matchesSubmittedPreview(other, preview)).toBe(false);
   rpc.mockResolvedValueOnce({ error: new Error('No response') }).mockResolvedValueOnce({ data: { ...receipt, line_index: 0 } });
   expect(await sendReviewedItemRecovery(order, preview)).toBeNull();
