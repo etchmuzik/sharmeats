@@ -295,30 +295,26 @@ export const userRepoSupabase = {
   },
 
   /** Saved restaurants (owner-scoped by RLS). Returns restaurant ids, newest first. */
-  async listFavorites(): Promise<string[]> {
-    const { data, error } = await getSupabase()
-      .from('favorites')
-      .select('restaurant_id')
-      .order('created_at', { ascending: false });
+  async listFavorites(ownerId?: string): Promise<string[]> {
+    let query = getSupabase().from('favorites').select('restaurant_id');
+    if (ownerId) query = query.eq('user_id', ownerId);
+    const { data, error } = await query.order('created_at', { ascending: false });
     if (error) throw error;
     return (data ?? []).map((r: { restaurant_id: string }) => r.restaurant_id);
   },
 
-  async setFavorite(restaurantId: string, on: boolean): Promise<void> {
+  async setFavorite(restaurantId: string, on: boolean, ownerId?: string): Promise<void> {
     const sb = getSupabase();
-    const { data: { user } } = await sb.auth.getUser();
-    if (!user) throw new Error('Not authenticated');
+    const uid = ownerId ?? (await sb.auth.getUser()).data.user?.id;
+    if (!uid) throw new Error('Not authenticated');
     if (on) {
-      const { error } = await sb
-        .from('favorites')
-        .upsert({ user_id: user.id, restaurant_id: restaurantId });
+      const { error } = await sb.from('favorites').upsert(
+        { user_id: uid, restaurant_id: restaurantId },
+        { onConflict: 'user_id,restaurant_id', ignoreDuplicates: true },
+      );
       if (error) throw error;
     } else {
-      const { error } = await sb
-        .from('favorites')
-        .delete()
-        .eq('user_id', user.id)
-        .eq('restaurant_id', restaurantId);
+      const { error } = await sb.from('favorites').delete().eq('user_id', uid).eq('restaurant_id', restaurantId);
       if (error) throw error;
     }
   },

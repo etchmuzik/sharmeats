@@ -12,7 +12,7 @@ import { captureError, identifyUser, initAnalytics, track, setAnalyticsContext }
 import { hydrateFxRates, refreshFxRates } from '../src/currency/rates';
 import { claimAcquisition, initAcquisition } from '../src/lib/acquisition';
 import { configureNotificationHandler, registerForPush, useNotificationRouting } from '../src/lib/push';
-import { syncFavoriteItemsFromServer, syncFavoritesFromServer } from '../src/lib/favorites';
+import { syncFavoriteItemsFromServer, syncFavoriteRestaurantsFromServer, syncFavoritesFromServer } from '../src/lib/favorites';
 import { ScreenErrorBoundary } from '../src/components/ScreenErrorBoundary';
 import { ThemeProvider, useThemeColors } from '../src/themeProvider';
 
@@ -113,28 +113,31 @@ export default function RootLayout() {
     // above the root layout, would crash the app on launch).
     if (!isBackendLive || !isSupabaseConfigured()) return;
     const sb = getSupabase();
-    const retryDishes = () => {
+    const retryFavorites = () => {
       const state = useSession.getState();
+      if (state.pendingFavoriteRemovals.length || state.favoriteIds.some(id => !state.syncedFavoriteIds.includes(id))) {
+        void syncFavoriteRestaurantsFromServer();
+      }
       if (state.pendingFavoriteItemRemovals.length || state.favoriteItemIds.some(id => !state.syncedFavoriteItemIds.includes(id))) {
         void syncFavoriteItemsFromServer();
       }
     };
     // React Native can reconnect while this screen stays foregrounded.
     const retryTimer = setInterval(() => {
-      if (AppState.currentState === 'active') retryDishes();
+      if (AppState.currentState === 'active') retryFavorites();
     }, 60_000);
-    if (typeof window !== 'undefined') window.addEventListener?.('online', retryDishes);
+    if (typeof window !== 'undefined') window.addEventListener?.('online', retryFavorites);
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
         sb.auth.startAutoRefresh();
-        retryDishes();
+        retryFavorites();
       } else sb.auth.stopAutoRefresh();
     });
     if (AppState.currentState === 'active') sb.auth.startAutoRefresh();
     return () => {
       sub.remove();
       clearInterval(retryTimer);
-      if (typeof window !== 'undefined') window.removeEventListener?.('online', retryDishes);
+      if (typeof window !== 'undefined') window.removeEventListener?.('online', retryFavorites);
     };
   }, []);
 
