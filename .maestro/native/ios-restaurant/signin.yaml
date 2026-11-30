@@ -25,12 +25,12 @@ name: Sign in to the native restaurant queue on iOS
 - tapOn:
     id: restaurant-signin-button
     enabled: true
-- extendedWaitUntil:
-    visible: 'Simulator Test Kitchen'
-    timeout: 30000
 # iOS may present the Passwords system sheet after authentication. Dismiss
 # this disposable-account prompt before the next app launch.
 - tapOn:
-    text: 'Not Now'
+    text: '^Not Now$'
     optional: true
 - assertNotVisible: 'Save Password\?'
+- extendedWaitUntil:
+    visible: 'Simulator Test Kitchen'
+    timeout: 30000

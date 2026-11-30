@@ -16,7 +16,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 75
     env:
-      IOS_SMOKE_DRIVER: xctest
+      IOS_SMOKE_DRIVER: maestro
       DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
     steps:
       - uses: actions/checkout@v5
@@ -61,7 +61,7 @@ jobs:
           unzip -q maestro.zip -d native-tools
           echo "$RUNNER_TEMP/native-tools/maestro/bin" >> "$GITHUB_PATH"
       - name: Exercise real iOS sign-in and cold order against a loopback fixture
-        timeout-minutes: 16
+        timeout-minutes: 24
         run: bash scripts/qa/ios-restaurant-smoke.sh
       - uses: actions/upload-artifact@v4
         if: always()

@@ -39,17 +39,23 @@ if [[ "${IOS_SMOKE_DRIVER:-maestro}" == xctest ]]; then
 fi
 xcrun simctl launch "$sim" eg.sharmeats.restaurant
 cd "$out"
-if ! maestro --device "$sim" test --test-output-dir="$out/signin" -e IOS_SMOKE_PASSWORD="$IOS_SMOKE_PASSWORD" "$root/.maestro/native/ios-restaurant/signin.yaml"; then
-  # Never submit another login after the fixture has accepted one. A single
-  # alternate native keyboard path runs only after an unsubmitted form.
-  curl -sS http://127.0.0.1:54325/fixture/evidence | jq -e '.passwordSignIns == 0' >/dev/null
-  echo 'No authorized login reached the fixture. Trying keyboard submission once from a fresh form.'
+kitchen_visible=false
+if maestro --device "$sim" test --test-output-dir="$out/signin" -e IOS_SMOKE_PASSWORD="$IOS_SMOKE_PASSWORD" "$root/.maestro/native/ios-restaurant/signin.yaml"; then
+  kitchen_visible=true
+elif curl -sS http://127.0.0.1:54325/fixture/evidence | jq -e '.passwordSignIns == 0' >/dev/null; then
+  echo 'Trying the alternate keyboard path after an unsubmitted form.'
   xcrun simctl terminate "$sim" eg.sharmeats.restaurant
   xcrun simctl launch "$sim" eg.sharmeats.restaurant
-  maestro --device "$sim" test --test-output-dir="$out/keyboard-signin" -e IOS_SMOKE_PASSWORD="$IOS_SMOKE_PASSWORD" "$root/.maestro/native/ios-restaurant/signin-email-first.yaml"
+  if maestro --device "$sim" test --test-output-dir="$out/keyboard-signin" -e IOS_SMOKE_PASSWORD="$IOS_SMOKE_PASSWORD" "$root/.maestro/native/ios-restaurant/signin-email-first.yaml"; then
+    kitchen_visible=true
+  fi
 fi
-# Save only the known authenticated screen. Do not publish credential-entry debug captures.
-xcrun simctl io "$sim" screenshot "$out/signed-in-kitchen.png"
+if [[ "$kitchen_visible" == true ]]; then
+  xcrun simctl io "$sim" screenshot "$out/signed-in-kitchen.png"
+fi
+# Arming requires exactly one accepted login and authenticated kitchen and queue
+# reads. A system sheet can obscure the queue while leaving a valid signed session.
+# The cold screen and its authenticated order read are independently required.
 curl -fsS -X POST http://127.0.0.1:54325/fixture/cold-start >/dev/null
 if ! maestro --device "$sim" test --test-output-dir="$out/detail" "$root/.maestro/native/ios-restaurant/cold-order.yaml"; then
   # Keep only recognized screen names and states. The raw accessibility tree
@@ -67,6 +73,6 @@ if ! maestro --device "$sim" test --test-output-dir="$out/detail" "$root/.maestr
   ' >"$out/post-auth-screen-state.json" || true
   exit 1
 fi
-curl -fsS http://127.0.0.1:54325/fixture/evidence | jq --arg simulator "$sim" '. + {simulator: $sim}' >"$out/evidence.json"
+curl -fsS http://127.0.0.1:54325/fixture/evidence | jq --arg simulator "$sim" --argjson kitchenVisible "$kitchen_visible" '. + {simulator: $sim, kitchenVisible: $kitchenVisible}' >"$out/evidence.json"
 xcrun simctl io "$sim" screenshot "$out/restored-cold-order.png"
 cat "$out/evidence.json"

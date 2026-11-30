@@ -21,12 +21,12 @@ name: Sign in using the secure field's native Return action
 # The actual password TextInput's onSubmitEditing calls submit() when both
 # fields are nonempty, permitting the normal iOS keyboard submission path.
 - pressKey: enter
-- extendedWaitUntil:
-    visible: 'Simulator Test Kitchen'
-    timeout: 30000
 # iOS may present the Passwords system sheet after authentication. Dismiss
 # this disposable-account prompt before the next app launch.
 - tapOn:
-    text: 'Not Now'
+    text: '^Not Now$'
     optional: true
 - assertNotVisible: 'Save Password\?'
+- extendedWaitUntil:
+    visible: 'Simulator Test Kitchen'
+    timeout: 30000
