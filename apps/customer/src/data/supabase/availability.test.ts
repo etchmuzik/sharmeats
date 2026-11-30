@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { availabilityLabel, cairoTime, checkoutTimeAvailable, confirmedDeliveryTime, deliveryTimeLabels, effectiveIsOpen, upcomingSlots } from '../../lib/openHours';
+import { availabilityLabel, cairoTime, checkoutTimeAvailable, confirmedDeliveryTime, deliveryTimeLabels, emptyDeliverySlotsLabel, effectiveIsOpen, upcomingSlots } from '../../lib/openHours';
 import { PUBLIC_RESTAURANTS } from '../mock/restaurants';
-import { availabilitySlots, withAvailability } from './availability';
+import { availabilitySlots, checkoutDeliverySlots, withAvailability } from './availability';
 
 const rpc = vi.hoisted(() => vi.fn());
 vi.mock('./client', () => ({ getSupabase: () => ({ rpc }) }));
@@ -85,4 +85,36 @@ it('retires a previous selection when the restaurant disappears or the database 
   const [afterSlot] = await withAvailability([base]);
   expect(checkoutTimeAvailable(afterSlot, time, [time])).toBe(false);
   expect(checkoutTimeAvailable(afterSlot, null, [])).toBe(true);
+});
+
+it('quotes a selected address and accepts only requested delivery times with a coherent kitchen and pickup window', async () => {
+  const [early, good, other, invalid] = upcomingSlots(friday);
+  const iso = (value: number) => new Date(value).toISOString();
+  const open = { delivery_at: iso(good), available: true, reason: 'open',
+    prep_start_at: iso(good - 30 * 60_000), pickup_at: iso(good - 5 * 60_000) };
+  const closed = { delivery_at: iso(early), available: false, reason: 'paused', prep_start_at: null, pickup_at: null };
+  rpc.mockResolvedValueOnce({ data: [open, closed, { ...open, delivery_at: iso(other) },
+    { ...open, delivery_at: iso(invalid), prep_start_at: iso(invalid + 60_000) },
+    { ...open, delivery_at: iso(invalid), reason: 'route_unverified' }] });
+  const result = await checkoutDeliverySlots('venue', 'chosen-address', [good, early, invalid, good]);
+  expect(rpc).toHaveBeenCalledWith('get_checkout_delivery_slots', { p_restaurant_id: 'venue', p_address_id: 'chosen-address',
+    p_times: [good, early, invalid].map(iso) });
+  expect(result).toEqual([
+    { deliveryAt: good, available: true, reason: 'open', prepStartAt: good - 30 * 60_000, pickupAt: good - 5 * 60_000 },
+    { deliveryAt: early, available: false, reason: 'paused', prepStartAt: null, pickupAt: null },
+  ]);
+  await expect(checkoutDeliverySlots('venue', '', [good])).rejects.toThrow();
+  await expect(checkoutDeliverySlots('venue', 'a', Array.from({length: 17}, (_, i) => i))).rejects.toThrow();
+  rpc.mockRejectedValueOnce(new Error('ADDRESS_NOT_FOUND'));
+  await expect(checkoutDeliverySlots('venue', 'removed-address', [good])).rejects.toThrow('ADDRESS_NOT_FOUND');
+});
+
+it('distinguishes missing route information, unavailable hours and a failed estimate', () => {
+  const row = { deliveryAt: friday, prepStartAt: null, pickupAt: null, available: false, reason: 'route_unverified' } as const;
+  expect(emptyDeliverySlotsLabel(true, true, [row])).toBe('checkout.slotRouteUnverified');
+  expect(emptyDeliverySlotsLabel(true, true, [row, { ...row, reason: 'paused' }])).toBe('checkout.noAvailableSlots');
+  expect(emptyDeliverySlotsLabel(true, true, [{ ...row, reason: 'out_of_range' }])).toBe('error.outOfRange');
+  expect(emptyDeliverySlotsLabel(true, true, [{ ...row, reason: 'scheduling_disabled' }])).toBe('checkout.schedulingDisabled');
+  expect(emptyDeliverySlotsLabel(true, false, null)).toBe('checkout.slotsUnverified');
+  expect(emptyDeliverySlotsLabel(false, false, null)).toBe('address.chooseAddress');
 });

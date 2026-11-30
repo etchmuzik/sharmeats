@@ -20,6 +20,7 @@ import type { OrderRecoveryStage, OrderSyncStatus } from '../types';
  */
 import { modifierQuantities } from '../../lib/itemCustomization';
 import { getSupabase } from './client';
+import { checkoutDeliverySlots } from './availability';
 import { rowToOrder } from './mappers';
 import { isTrustedPaymobCheckoutUrl, toOrderPaymentMethod } from '../../lib/payments';
 import type {
@@ -62,6 +63,7 @@ export interface DriverLocation {
 }
 
 export const ordersRepoSupabase = {
+  checkoutDeliverySlots,
   async findCheckoutReceipt(checkoutKey: string): Promise<string | null> {
     const client = getSupabase();
     const { data: { user }, error: authError } = await client.auth.getUser();

@@ -8,6 +8,10 @@ export type CustomerErrorContext = 'sendOtp' | 'verifyOtp' | 'resendOtp' | 'plac
 
 export type CustomerErrorKey =
   | 'common.error'
+  | 'checkout.slotUnavailable'
+  | 'checkout.slotTooSoon'
+  | 'checkout.slotRouteUnverified'
+  | 'checkout.schedulingDisabled'
   | 'error.addressNotFound'
   | 'error.authRequired'
   | 'error.belowMinOrder'
@@ -38,6 +42,10 @@ const checkoutErrorKeys: Record<string, CustomerErrorKey> = {
   MODIFIER_UNAVAILABLE: 'error.modifierInvalid',
   EMPTY_CART: 'error.emptyCart',
   MERCHANT_CLOSED: 'error.merchantClosed',
+  SCHEDULED_SLOT_UNAVAILABLE: 'checkout.slotUnavailable',
+  SCHEDULED_TOO_SOON: 'checkout.slotTooSoon',
+  SCHEDULED_ROUTE_UNVERIFIED: 'checkout.slotRouteUnverified',
+  SCHEDULED_ORDERS_DISABLED: 'checkout.schedulingDisabled',
   MERCHANT_NOT_FOUND: 'error.merchantNotFound',
   CASH_NOT_ACCEPTED: 'error.cashNotAccepted',
   CARD_NOT_ACCEPTED: 'error.cardNotAccepted',

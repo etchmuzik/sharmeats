@@ -11,11 +11,14 @@ export async function verifyCheckoutAvailability({ page, metro, fixture, locale,
   const restaurant = { p_restaurant_id: basket.restaurantId };
   const manager = await signedApi(fixture, fixture.users.cook);
   const original = await manager('rpc/get_restaurant_service_settings', restaurant);
-  const pauseUntil = new Date(Date.now() + 45 * 60_000).toISOString();
+  // Always put a candidate arrival one minute after reopening. Its kitchen would have to start during the pause.
+  const halfHour = 30 * 60_000;
+  const impossibleArrival = (Math.floor(Date.now() / halfHour) + 2) * halfHour;
+  const pauseUntil = new Date(impossibleArrival - 60_000).toISOString();
   const paused = await manager('rpc/set_restaurant_service_settings', {
     ...restaurant, p_weekly_hours: original.weekly_hours, p_paused_until: pauseUntil, p_expected_revision: original.revision,
   });
-  const slotsUrl = api.origin + '/rest/v1/rpc/get_restaurant_availability_slots';
+  const slotsUrl = api.origin + '/rest/v1/rpc/get_checkout_delivery_slots';
   const hoursUrl = api.origin + '/rest/v1/rpc/get_restaurant_availability';
   const placeUrl = api.origin + '/rest/v1/rpc/place_order';
   let newPlacementCalls = 0;
@@ -34,7 +37,14 @@ export async function verifyCheckoutAvailability({ page, metro, fixture, locale,
     assert.equal(slotResponse.status(), 200);
     const rows = await slotResponse.json();
     assert.equal(rows.length, 8);
-    const closed = rows.filter(slot => !slot.is_open), open = rows.filter(slot => slot.is_open);
+    const chosenAddress = await page.evaluate(() => JSON.parse(localStorage.getItem('@sharmeats:session:v1')).selectedAddressId);
+    assert.equal(slotResponse.request().postDataJSON().p_address_id, chosenAddress);
+    const closed = rows.filter(slot => !slot.available), open = rows.filter(slot => slot.available);
+    assert.ok(closed.some(slot => Date.parse(slot.delivery_at) === impossibleArrival), 'An arrival one minute after reopening leaves no time to prepare');
+    for (const slot of open) {
+      assert.ok(Date.parse(slot.prep_start_at) >= Date.parse(pauseUntil));
+      assert.ok(Date.parse(slot.prep_start_at) <= Date.parse(slot.pickup_at) && Date.parse(slot.pickup_at) <= Date.parse(slot.delivery_at));
+    }
     assert.ok(closed.length > 0 && open.length > 0);
     await page.getByText(labels['restaurant.ordersPaused'], { exact: true }).waitFor();
     const place = page.getByTestId('checkout-place-order');
@@ -42,7 +52,7 @@ export async function verifyCheckoutAvailability({ page, metro, fixture, locale,
     const asap = page.getByRole('radio', { name: labels['checkout.timingAsap'], exact: true });
     assert.equal(await asap.isDisabled(), true);
     assert.equal(await asap.isChecked(), false);
-    const chip = row => page.getByTestId('checkout-slot-' + Date.parse(row.evaluated_at));
+    const chip = row => page.getByTestId('checkout-slot-' + Date.parse(row.delivery_at));
     for (const row of closed) assert.equal(await chip(row).count(), 0);
     for (const row of open) await chip(row).waitFor();
     const contact = page.getByRole('textbox', { name: labels['checkout.contactTitle'], exact: true });
@@ -88,7 +98,7 @@ export async function verifyCheckoutAvailability({ page, metro, fixture, locale,
     await page.getByTestId('order-tracking-screen').waitFor();
     assert.equal(newPlacementCalls, 0, 'Checking a previous order must only read the receipt');
     writeFileSync(join(output, 'checkout-hours-' + locale + '.json'), JSON.stringify({
-      locale, receiptId, unavailableSlots: closed.length, availableSlots: open.length, recoveredDuringPause: true, newPlacementCalls,
+      locale, receiptId, unavailableSlots: closed.length, availableSlots: open.length, nearOpeningRejected: true, recoveredDuringPause: true, newPlacementCalls,
     }, null, 2) + '\n');
   } finally {
     page.off('request', onRequest);

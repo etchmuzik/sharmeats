@@ -13,6 +13,10 @@ describe('customerErrorKey', () => {
   it.each([
     ['EMPTY_CART', 'error.emptyCart'],
     ['MERCHANT_CLOSED', 'error.merchantClosed'],
+    ['SCHEDULED_SLOT_UNAVAILABLE', 'checkout.slotUnavailable'],
+    ['SCHEDULED_TOO_SOON', 'checkout.slotTooSoon'],
+    ['SCHEDULED_ROUTE_UNVERIFIED', 'checkout.slotRouteUnverified'],
+    ['SCHEDULED_ORDERS_DISABLED', 'checkout.schedulingDisabled'],
     ['MERCHANT_NOT_FOUND', 'error.merchantNotFound'],
     ['CASH_NOT_ACCEPTED', 'error.cashNotAccepted'],
     ['CARD_NOT_ACCEPTED', 'error.cardNotAccepted'],

@@ -36,7 +36,7 @@ import { customerErrorKey } from '../src/lib/customerError';
 import { radioAccessibilityState } from '../src/lib/accessibility';
 import { LEGAL_URLS, openLegal } from '../src/legal';
 import { scheduledOrdersEnabled } from '../src/lib/scheduledOrders';
-import { availabilityLabel, cairoTime, checkoutTimeAvailable, deliveryTimeLabels, effectiveIsOpen } from '../src/lib/openHours';
+import { availabilityLabel, cairoTime, checkoutTimeAvailable, deliveryTimeLabels, emptyDeliverySlotsLabel, effectiveIsOpen } from '../src/lib/openHours';
 import { useCheckoutAvailability } from '../src/lib/useCheckoutAvailability';
 import {
   cashTenderForTotal,
@@ -87,7 +87,7 @@ export default function Checkout() {
   const currentAddress = addressRead?.id === selectedAddressId ? addressRead : null;
   const address = currentAddress?.value ?? null;
   const [payment, setPayment] = useState<PaymentMethod | null>(null);
-  const availability = useCheckoutAvailability(restaurantId, canSchedule);
+  const availability = useCheckoutAvailability(restaurantId, address?.id ?? null, canSchedule);
   const restaurant = availability.restaurant;
   const checkoutKey = useCart(s => s.checkoutKey);
   const [findingReceipt, setFindingReceipt] = useState(false);
@@ -105,6 +105,7 @@ export default function Checkout() {
   const [cashTenderInput, setCashTenderInput] = useState('');
   const [editedContactPhone, setEditedContactPhone] = useState<string | null>(null);
   const [scheduledFor, setScheduledFor] = useState<number | null>(null);
+  const [rejectedSlot, setRejectedSlot] = useState<number | null>(null);
   // Guest consent gate. A guest reaches checkout via startAsGuest() without ever
   // seeing the consent sentence a signed-in user accepts, so we require an
   // explicit tick here before the order can be placed. Signed-in users already
@@ -150,9 +151,17 @@ export default function Checkout() {
 
   const openNow = !!restaurant && effectiveIsOpen(restaurant);
   const asapSelected = openNow && scheduledFor === null;
-  const scheduleSlots = useMemo(() => (availability.slots ?? []).filter(slot => slot.isOpen).map(slot => slot.evaluatedAt), [availability.slots]);
+  const scheduleSlots = useMemo(() => (availability.slots ?? []).filter(slot => slot.available).map(slot => slot.deliveryAt), [availability.slots]);
+  const noSlotsLabel = emptyDeliverySlotsLabel(!!address, availability.slotsComplete, availability.slots);
   const slotLabels = useMemo(() => deliveryTimeLabels(scheduleSlots, locale), [scheduleSlots, locale]);
-  const timingConfirmed = checkoutTimeAvailable(restaurant, effectiveScheduledFor, scheduleSlots);
+  const timingConfirmed = (effectiveScheduledFor === null || rejectedSlot !== effectiveScheduledFor)
+    && checkoutTimeAvailable(restaurant, effectiveScheduledFor, scheduleSlots);
+  function chooseDeliveryTime(at: number | null) {
+    selection();
+    setScheduledFor(at);
+    setRejectedSlot(null);
+    setPaymentError(null);
+  }
 
   const findReceipt = async (key: string) => {
     if (receiptInFlight.current) return false;
@@ -453,7 +462,12 @@ export default function Checkout() {
         if (key === 'error.placeOrderFailed' && idempotencyKey && await findReceipt(idempotencyKey)) return;
         checkoutMetrics.rejected(e);
         setPaymentError(t(key));
-        if (key === 'error.merchantClosed') availability.retry();
+        if (['error.merchantClosed', 'checkout.slotUnavailable', 'checkout.slotTooSoon',
+          'checkout.slotRouteUnverified', 'checkout.schedulingDisabled', 'error.outOfRange'].includes(key)) {
+          setRejectedSlot(effectiveScheduledFor);
+          availability.retry();
+        }
+        if (key === 'error.addressNotFound') setAddressRevision(n => n + 1);
         if (['error.orderSelectionChanged', 'error.orderPriceChanged', 'error.modifierInvalid', 'error.modifierSelection',
           'error.itemNotFound', 'error.itemUnavailable', 'error.belowMinOrder'].includes(key)) setReviewRequired(true);
       }
@@ -619,7 +633,7 @@ export default function Checkout() {
 
         {restaurantId && !availability.checked && <Text style={dir.text}>{t('common.loading')}</Text>}
         {availability.checked && !timingConfirmed && (
-          <View style={styles.card} accessibilityRole="alert">
+          <View testID="checkout-timing-recovery" style={styles.card} accessibilityRole="alert">
             <Text style={[styles.cardTitle, dir.text]}>{effectiveScheduledFor !== null
               ? t('checkout.slotUnavailable')
               : t(restaurant ? availabilityLabel(restaurant) : 'restaurant.availabilityUnknown')}</Text>
@@ -645,10 +659,7 @@ export default function Checkout() {
             <Text style={dir.text}>{t('checkout.sharmTime')}</Text>
             <View style={styles.timingRow}>
               <Pressable
-                onPress={() => {
-                  selection();
-                  setScheduledFor(null);
-                }}
+                onPress={() => chooseDeliveryTime(null)}
                 accessibilityRole="radio"
                 disabled={!openNow}
                 accessibilityLabel={t('checkout.timingAsap')}
@@ -665,10 +676,7 @@ export default function Checkout() {
                   <Pressable
                     key={slot}
                     testID={`checkout-slot-${slot}`}
-                    onPress={() => {
-                      selection();
-                      setScheduledFor(slot);
-                    }}
+                    onPress={() => chooseDeliveryTime(slot)}
                     accessibilityRole="radio"
                     accessibilityLabel={slotLabels.get(slot)}
                     accessibilityState={radioAccessibilityState(isSel)}
@@ -683,8 +691,8 @@ export default function Checkout() {
             {availability.slotsPending && !scheduleSlots.length && <Text style={dir.text}>{t('common.loading')}</Text>}
             {availability.checked && !availability.slotsPending && !scheduleSlots.length && (
               <View>
-                <Text style={dir.text}>{t(availability.slotsComplete ? 'checkout.noAvailableSlots' : 'checkout.slotsUnverified')}</Text>
-                {!availability.slotsComplete && timingConfirmed && <Pressable accessibilityRole="button" onPress={availability.retry}>
+                <Text style={dir.text}>{t(noSlotsLabel)}</Text>
+                {!!address && !availability.slotsComplete && timingConfirmed && <Pressable accessibilityRole="button" onPress={availability.retry}>
                   <Text style={[styles.cardTitle, dir.text]}>{t('common.retry')}</Text>
                 </Pressable>}
               </View>
@@ -939,7 +947,7 @@ export default function Checkout() {
 
       <View style={[styles.bottom, { paddingBottom: 24 + insets.bottom }]}>
         {paymentError && (
-          <View accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.payErr}>
+          <View testID="checkout-placement-error" accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.payErr}>
             <Text style={styles.payErrText}>{paymentError}</Text>
           </View>
         )}

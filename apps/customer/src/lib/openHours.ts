@@ -1,4 +1,4 @@
-import type { Restaurant, RestaurantAvailability } from '../data/types';
+import type { CheckoutDeliverySlot, Restaurant, RestaurantAvailability } from '../data/types';
 import type { Locale } from '../store/session';
 
 export function effectiveIsOpen(r: Restaurant): boolean {
@@ -14,6 +14,19 @@ export function checkoutTimeAvailable(restaurant: Restaurant | null, selected: n
   if (selected === null) return effectiveIsOpen(restaurant);
   const now = restaurant.availability?.evaluatedAt ?? Date.now();
   return selected > now && openSlots.includes(selected);
+}
+
+export function emptyDeliverySlotsLabel(hasAddress: boolean, complete: boolean, slots: CheckoutDeliverySlot[] | null) {
+  if (!hasAddress) return 'address.chooseAddress';
+  if (!complete) return 'checkout.slotsUnverified';
+  const reason = slots?.[0]?.reason;
+  if (slots?.some(slot => slot.reason !== reason)) return 'checkout.noAvailableSlots';
+  switch (reason) {
+    case 'route_unverified': return 'checkout.slotRouteUnverified';
+    case 'scheduling_disabled': return 'checkout.schedulingDisabled';
+    case 'out_of_range': return 'error.outOfRange';
+    default: return 'checkout.noAvailableSlots';
+  }
 }
 
 export function availabilityLabel(r: Restaurant): 'restaurant.availabilityUnknown' | 'restaurant.ordersPaused' | 'restaurant.closed' {

@@ -11,6 +11,7 @@ import { verifyCheckoutAvailability, verifySavedAddressRecovery } from './order-
 import { verifyScheduledKitchen } from './restaurant-scheduled-kitchen.mjs';
 import { verifyRestaurantStock } from './order-restaurant-stock-browser.mjs';
 import { verifyCustomerMapRecovery } from './customer-map-tiles.mjs';
+import { verifyChangedDeliveryWindow } from './customer-scheduled-recovery.mjs';
 import { verifyPortionReceipt, verifyPortionRequest, verifyPortionRows } from './order-portion-distribution.mjs';
 import { createOrderRoleBrowser } from './order-role-browser.mjs';
 import { verifyOrderSupport } from './order-support-browser.mjs';
@@ -232,6 +233,9 @@ async function verifyCustomer(browser, metro, user, result) {
       await verifyPortionRows(tracking.getByTestId(/^receipt-line-/), locale === 'ar' ? 'الصوص لوحده' : 'Sauce on the side', true);
       await tracking.getByText(/2 × Cheese/).first().waitFor();
     });
+    await check('scheduled-window-recovery', page => verifyChangedDeliveryWindow({
+      page, metro, fixture, locale, output, ...checkout,
+    }));
     await check('address-recovery', async page => {
       await page.goto(metro.url + '/order/' + checkout.receiptId, { waitUntil: 'domcontentloaded' });
       await page.getByTestId('order-tracking-screen').waitFor();
@@ -244,7 +248,7 @@ async function verifyCustomer(browser, metro, user, result) {
       await verifyCheckoutAvailability({ page, metro, fixture, locale, output, ...checkout });
     });
   } else {
-    for (const name of ['customized-receipt', 'address-recovery', 'availability']) {
+    for (const name of ['customized-receipt', 'scheduled-window-recovery', 'address-recovery', 'availability']) {
       customerChecks.push({ locale, check: name, status: 'blocked', prerequisite: 'checkout' });
     }
   }

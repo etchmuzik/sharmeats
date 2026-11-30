@@ -1,6 +1,7 @@
 import type { ItemDecision, ItemRecovery } from '../orderItemRecovery';
 import { DEFAULT_USER } from '../mock/user';
 import { pickRandomRider } from '../mock/riders';
+import { userRepo } from './user';
 import { restaurantsRepo } from './restaurants';
 import { menusRepo } from './menus';
 import { serviceFeeEgp } from '../../lib/serviceFee';
@@ -10,6 +11,7 @@ import type {
   Address,
   AllergyKey,
   CartItem,
+  CheckoutDeliverySlot,
   CheckoutQuote,
   DropoffPreference,
   Order,
@@ -118,7 +120,22 @@ export interface CreateOrderInput {
   idempotencyKey?: string;
 }
 
+const mockDeliveryMinutes = 30;
+const mockTravelMinutes = 5;
+
 export const ordersRepo = {
+  async checkoutDeliverySlots(restaurantId: string, addressId: string, times: number[]): Promise<CheckoutDeliverySlot[]> {
+    const [restaurant, addresses] = await Promise.all([restaurantsRepo.get(restaurantId), userRepo.listAddresses()]);
+    if (!restaurant) throw new Error('MERCHANT_NOT_FOUND');
+    if (!addresses.some(address => address.id === addressId)) throw new Error('ADDRESS_NOT_FOUND');
+    const now = Date.now();
+    return times.map(deliveryAt => {
+      const prepStartAt = deliveryAt - mockDeliveryMinutes * 60_000;
+      const pickupAt = deliveryAt - mockTravelMinutes * 60_000;
+      const reason = !restaurant.isOpen ? 'manual_closed' : prepStartAt < now ? 'too_soon' : 'open';
+      return { deliveryAt, prepStartAt, pickupAt, available: reason === 'open', reason };
+    });
+  },
   async itemRecovery(_orderId: string): Promise<ItemRecovery | null> { return null; },
   async decideItemRecovery(_id: string, _decision: ItemDecision): Promise<ItemRecovery> { throw new Error('No pending kitchen request'); },
   async getRecovery(_orderId: string): Promise<null> { return null; },
@@ -138,6 +155,10 @@ export const ordersRepo = {
     const prior = receipt ? orders.get(receipt) : null;
     if (prior) return prior;
     if (restaurant && !restaurant.isOpen) throw new Error('MERCHANT_CLOSED');
+    if (input.scheduledFor !== undefined) {
+      const [slot] = await this.checkoutDeliverySlots(input.restaurantId, input.address.id, [input.scheduledFor]);
+      if (!slot?.available) throw new Error(slot?.reason === 'too_soon' ? 'SCHEDULED_TOO_SOON' : 'SCHEDULED_SLOT_UNAVAILABLE');
+    }
     const restaurantVerticalId = restaurant?.verticalId ?? 'food';
     const subtotal = input.items.reduce((acc, ci) => {
       const mods = ci.modifierChoices.reduce((m, c) => m + c.priceDeltaEgp, 0);
@@ -153,7 +174,7 @@ export const ordersRepo = {
     if (input.expectedTotalEgp !== undefined && total !== input.expectedTotalEgp) throw new Error('ORDER_PRICE_CHANGED');
     const id = makeId();
     const placedAt = Date.now();
-    const slaMinutes = 30;
+    const slaMinutes = mockDeliveryMinutes;
     const o: Order = {
       id,
       // Mock mirrors mig 157: the vertical is SNAPSHOTTED at placement, taken
@@ -183,7 +204,7 @@ export const ordersRepo = {
       status: 'placed',
       history: [{ status: 'placed', at: placedAt }],
       placedAt,
-      etaAt: placedAt + slaMinutes * 60_000,
+      etaAt: input.scheduledFor ?? (placedAt + slaMinutes * 60_000),
       slaMinutes,
       rider: pickRandomRider(),
       kitchenNotes: input.kitchenNotes,
@@ -243,7 +264,7 @@ export const ordersRepo = {
     _restaurantId: string,
     _addressId: string,
   ): Promise<{ inRange: boolean; etaMinutes: number | null }> {
-    return delay({ inRange: true, etaMinutes: null });
+    return delay({ inRange: true, etaMinutes: mockDeliveryMinutes });
   },
 
   /**

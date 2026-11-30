@@ -1,4 +1,4 @@
-import type { Restaurant, RestaurantAvailability } from '../types';
+import type { CheckoutDeliverySlot, DeliverySlotReason, Restaurant, RestaurantAvailability } from '../types';
 import { getSupabase } from './client';
 
 function parseAvailability(raw: unknown): { id: string; availability: RestaurantAvailability } | null {
@@ -56,4 +56,36 @@ export async function availabilitySlots(id: string, times: number[]): Promise<Re
     if (row?.id === id && requested.includes(row.availability.evaluatedAt)) result.set(row.availability.evaluatedAt, row.availability);
   }
   return requested.flatMap(time => result.get(time) ?? []);
+}
+
+
+const slotReasons = new Set<DeliverySlotReason>([
+  'open', 'manual_closed', 'paused', 'outside_hours', 'too_soon', 'out_of_range', 'route_unverified', 'scheduling_disabled',
+]);
+
+function readSlotTime(value: unknown): number | null {
+  return typeof value === 'string' ? Date.parse(value) : null;
+}
+
+export async function checkoutDeliverySlots(restaurantId: string, addressId: string, times: number[]): Promise<CheckoutDeliverySlot[]> {
+  const requested = [...new Set(times)];
+  if (!requested.length) return [];
+  if (!addressId || requested.length > 16 || requested.some(at => !Number.isFinite(new Date(at).getTime()))) {
+    throw new Error('INVALID_CHECKOUT_DELIVERY_SLOTS');
+  }
+  const { data, error } = await getSupabase().rpc('get_checkout_delivery_slots', {
+    p_restaurant_id: restaurantId, p_address_id: addressId, p_times: requested.map(at => new Date(at).toISOString()),
+  });
+  if (error) throw error;
+  const rows = new Map<number, CheckoutDeliverySlot>();
+  for (const row of Array.isArray(data) ? data : []) {
+    if (!row || !slotReasons.has(row.reason) || row.available !== (row.reason === 'open')) continue;
+    const deliveryAt = readSlotTime(row.delivery_at);
+    if (deliveryAt === null || !requested.includes(deliveryAt)) continue;
+    const prepStartAt = readSlotTime(row.prep_start_at), pickupAt = readSlotTime(row.pickup_at);
+    if ((row.prep_start_at !== null && !Number.isFinite(prepStartAt)) || (row.pickup_at !== null && !Number.isFinite(pickupAt))) continue;
+    if (row.available && (prepStartAt === null || pickupAt === null || pickupAt < prepStartAt || deliveryAt < pickupAt)) continue;
+    rows.set(deliveryAt, { deliveryAt, available: row.available, reason: row.reason, prepStartAt, pickupAt });
+  }
+  return requested.flatMap(at => rows.get(at) ?? []);
 }

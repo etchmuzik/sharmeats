@@ -108,6 +108,17 @@ export interface Vertical {
   icon?: string;
 }
 
+export type DeliverySlotReason = 'open' | 'manual_closed' | 'paused' | 'outside_hours' | 'too_soon'
+  | 'out_of_range' | 'route_unverified' | 'scheduling_disabled';
+
+export interface CheckoutDeliverySlot {
+  deliveryAt: number;
+  available: boolean;
+  reason: DeliverySlotReason;
+  prepStartAt: number | null;
+  pickupAt: number | null;
+}
+
 export interface RestaurantAvailability {
   isOpen: boolean;
   reason: 'open' | 'manual_closed' | 'paused' | 'outside_hours';
