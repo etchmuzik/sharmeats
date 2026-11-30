@@ -1,3 +1,4 @@
+import type { ItemDecision, ItemRecovery } from '../orderItemRecovery';
 import type { OrderRecoveryStage, OrderSyncStatus } from '../types';
 /**
  * Supabase orders adapter — RPC-backed (server authority).
@@ -243,6 +244,23 @@ export const ordersRepoSupabase = {
     });
     if (error) throw error;
     return typeof data === 'number' ? data : 0;
+  },
+
+  async itemRecovery(orderId: string): Promise<ItemRecovery | null> {
+    const { data, error } = await getSupabase().rpc('get_order_item_recovery', { p_order_id: orderId });
+    if (error) throw error;
+    if (data === null) return null;
+    const proposal = data as ItemRecovery;
+    if (proposal.order_id !== orderId || !proposal.id) throw new Error('Unexpected kitchen request');
+    return proposal;
+  },
+
+  async decideItemRecovery(id: string, decision: ItemDecision): Promise<ItemRecovery> {
+    const { data, error } = await getSupabase().rpc('decide_order_item_recovery', { p_proposal_id: id, p_decision: decision });
+    if (error) throw error;
+    const proposal = data as ItemRecovery | null;
+    if (proposal?.id !== id) throw new Error('Kitchen decision unconfirmed');
+    return proposal;
   },
 
   async getRecovery(orderId: string): Promise<OrderRecoveryStage | null> {

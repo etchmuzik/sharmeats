@@ -54,3 +54,16 @@ it('reads only recognized recovery stages and surfaces a network failure', async
   await expect(ordersRepoSupabase.getRecovery('order')).rejects.toThrow('offline');
   expect(harness.rpc).toHaveBeenCalledWith('get_my_order_recovery', { p_order_id: 'order' });
 });
+
+it('binds kitchen requests and customer decisions to their exact identities', async () => {
+  const proposal = { id: 'p', order_id: 'o', status: 'pending' };
+  harness.rpc.mockResolvedValueOnce({ data: { ...proposal, order_id: 'another' } })
+    .mockResolvedValueOnce({ data: proposal })
+    .mockResolvedValueOnce({ data: { ...proposal, id: 'earlier', status: 'approved' } })
+    .mockResolvedValueOnce({ data: { ...proposal, status: 'approved' } });
+  await expect(ordersRepoSupabase.itemRecovery('o')).rejects.toThrow('Unexpected kitchen request');
+  expect(await ordersRepoSupabase.itemRecovery('o')).toEqual(proposal);
+  await expect(ordersRepoSupabase.decideItemRecovery('p', 'approve')).rejects.toThrow('unconfirmed');
+  expect(await ordersRepoSupabase.decideItemRecovery('p', 'approve')).toMatchObject({ id: 'p', status: 'approved' });
+  expect(harness.rpc).toHaveBeenCalledWith('decide_order_item_recovery', { p_proposal_id: 'p', p_decision: 'approve' });
+});

@@ -1,3 +1,4 @@
+import type { ItemDecision, ItemRecovery } from '../orderItemRecovery';
 import { DEFAULT_USER } from '../mock/user';
 import { pickRandomRider } from '../mock/riders';
 import { restaurantsRepo } from './restaurants';
@@ -117,6 +118,8 @@ export interface CreateOrderInput {
 }
 
 export const ordersRepo = {
+  async itemRecovery(_orderId: string): Promise<ItemRecovery | null> { return null; },
+  async decideItemRecovery(_id: string, _decision: ItemDecision): Promise<ItemRecovery> { throw new Error('No pending kitchen request'); },
   async getRecovery(_orderId: string): Promise<null> { return null; },
   async create(input: CreateOrderInput): Promise<Order> {
     // Keep mock mode subject to the same launch policy as the live adapter.

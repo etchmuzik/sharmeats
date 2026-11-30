@@ -1,6 +1,6 @@
+import { useOrderAlert } from '../../src/components/OrderAlert';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Alert,
   FlatList,
   Image,
   Pressable,
@@ -95,6 +95,7 @@ export default function HomeTab() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const t = useT();
+  const showAlert = useOrderAlert();
   const locale = useSession((s) => s.locale);
   const dir = useDirection();
   const phone = useSession((s) => s.phone);
@@ -231,7 +232,7 @@ export default function HomeTab() {
       });
 
       if (allGone) {
-        Alert.alert(t('orders.reorderTitle'), t('orders.reorderAllGone'), [
+        showAlert(t('orders.reorderTitle'), t('orders.reorderAllGone'), [
           { text: t('common.cancel'), style: 'cancel' },
           {
             text: t('orders.reorderOpenMenu'),
@@ -251,7 +252,7 @@ export default function HomeTab() {
         return;
       }
 
-      Alert.alert(
+      showAlert(
         t('orders.reorderChangesTitle'),
         describeReorderChanges(changes, t, (amount) => formatEgp(amount, locale)),
         [
@@ -261,10 +262,10 @@ export default function HomeTab() {
       );
     } catch (e) {
       if (isVerticalDenial(e)) {
-        Alert.alert(t('orders.reorderTitle'), t('orders.reorderUnavailableNow'));
+        showAlert(t('orders.reorderTitle'), t('orders.reorderUnavailableNow'));
         return;
       }
-      Alert.alert(t('orders.reorderTitle'), t('orders.reorderCheckFailed'), [
+      showAlert(t('orders.reorderTitle'), t('orders.reorderCheckFailed'), [
         { text: t('common.cancel'), style: 'cancel' },
         { text: t('common.retry'), onPress: () => void openSavedWithCheck(s) },
       ]);
@@ -279,7 +280,7 @@ export default function HomeTab() {
   };
 
   const removeSaved = (s: SavedOrder) => {
-    Alert.alert(t('savedOrder.removeConfirm'), '', [
+    showAlert(t('savedOrder.removeConfirm'), '', [
       { text: t('common.cancel'), style: 'cancel' },
       {
         text: t('savedOrder.remove'),

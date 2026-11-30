@@ -1,12 +1,14 @@
+import { useOrderAlert } from '../../src/components/OrderAlert';
 import type { OrderRecoveryStage, OrderSyncStatus } from '../../src/data/types';
 import { receiptAmounts, receiptLineTotal, receiptPaymentKey } from '../../src/lib/orderReceipt';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Image, Linking, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, Linking, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 import MapView, { Marker } from 'react-native-maps';
 import { BackButton } from '../../src/components/BackButton';
+import { KitchenRequestCard } from '../../src/components/KitchenRequestCard';
 import { GlassSurface } from '../../src/components/GlassSurface';
 import { Icon } from '../../src/components/Icon';
 import { shareUrlFor } from '../../src/lib/shareLink';
@@ -64,6 +66,7 @@ export default function OrderTracking() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const t = useT();
+  const showAlert = useOrderAlert();
   const dir = useDirection();
   const locale = useSession((s) => s.locale);
   const [order, setOrder] = useState<Order | null>(null);
@@ -332,11 +335,11 @@ export default function OrderTracking() {
       await Share.share({ message: t('order.shareMessage', { url: shareUrlFor(token) }) });
       track('order_share_created', {});
     } catch {
-      Alert.alert(t('order.shareTitle'), t('order.shareFailed'));
+      showAlert(t('order.shareTitle'), t('order.shareFailed'));
     } finally {
       setSharing(false);
     }
-  }, [id, sharing, t]);
+  }, [id, sharing, t, showAlert]);
 
   const stopSharing = useCallback(async () => {
     if (!id || sharing) return;
@@ -346,11 +349,11 @@ export default function OrderTracking() {
       setShareToken(null);
       track('order_share_revoked', {});
     } catch {
-      Alert.alert(t('order.shareTitle'), t('order.shareFailed'));
+      showAlert(t('order.shareTitle'), t('order.shareFailed'));
     } finally {
       setSharing(false);
     }
-  }, [id, sharing, t]);
+  }, [id, sharing, t, showAlert]);
 
   // ---- Hooks end here. Everything below runs only with a loaded order. ------
   if (!order) {
@@ -420,7 +423,7 @@ export default function OrderTracking() {
 
   const confirmCancel = () => {
     tap();
-    Alert.alert(t('order.cancelConfirmTitle'), t('order.cancelConfirmBody'), [
+    showAlert(t('order.cancelConfirmTitle'), t('order.cancelConfirmBody'), [
       { text: t('order.cancelKeep'), style: 'cancel' },
       {
         text: t('order.cancelConfirmYes'),
@@ -433,7 +436,7 @@ export default function OrderTracking() {
             const fresh = await db.orders.get(order.id);
             if (fresh) setOrder(fresh);
           } catch {
-            Alert.alert(t('order.cancelFailed'));
+            showAlert(t('order.cancelFailed'));
           } finally {
             setCancelling(false);
           }
@@ -504,6 +507,10 @@ export default function OrderTracking() {
       <ScrollView
         style={styles.sheet}
         contentContainerStyle={{ padding: 20, paddingBottom: 60 + insets.bottom }}>
+        {['placed','accepted','preparing','ready','cancelled','rejected'].includes(order.status) && (
+          <KitchenRequestCard key={order.id} orderId={order.id} restaurantId={order.restaurantId}
+            status={order.status} now={now} onChanged={() => setReloadKey(value => value + 1)} />
+        )}
         {recovery && (
           <View style={{ gap: 8, paddingBottom: 16 }}>
             <Text accessibilityLiveRegion="polite" style={[dir.text, { color: colors.ink }]}>
@@ -673,9 +680,9 @@ export default function OrderTracking() {
                     setSaveDone(true);
                   } catch (e) {
                     if (e instanceof SavedOrdersCapError) {
-                      Alert.alert(t('order.saveOrderTitle'), t('order.saveOrderCapMsg'));
+                      showAlert(t('order.saveOrderTitle'), t('order.saveOrderCapMsg'));
                     } else {
-                      Alert.alert(t('order.saveOrderTitle'), t('common.retry'));
+                      showAlert(t('order.saveOrderTitle'), t('common.retry'));
                     }
                   } finally {
                     setSaving(false);

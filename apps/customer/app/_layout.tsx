@@ -1,3 +1,4 @@
+import { OrderAlertProvider } from '../src/components/OrderAlert';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { Stack } from 'expo-router';
@@ -123,7 +124,7 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <ThemeProvider>
-          <RootNavigator />
+          <OrderAlertProvider><RootNavigator /></OrderAlertProvider>
         </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

@@ -1,5 +1,6 @@
+import { useOrderAlert } from '../src/components/OrderAlert';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 // expo-crypto is imported lazily inside makeIdempotencyKey so a native-module
@@ -58,6 +59,7 @@ export default function Checkout() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const t = useT();
+  const showAlert = useOrderAlert();
   const dir = useDirection();
   const lines = useCart((s) => s.lines);
   const restaurantId = useCart((s) => s.restaurantId);
@@ -287,7 +289,7 @@ export default function Checkout() {
       const prepared = await prepareReorder(restaurant.id, lines, async () => (await db.menus.forRestaurant(restaurant.id)).items);
       if (useCart.getState().lines !== lines) return;
       if (prepared.allGone) {
-        Alert.alert(t('orders.reorderChangesTitle'), t('orders.reorderAllGone'), [
+        showAlert(t('orders.reorderChangesTitle'), t('orders.reorderAllGone'), [
           { text: t('common.cancel'), style: 'cancel' },
           { text: t('orders.reorderOpenMenu'), onPress: () => router.push(`/restaurant/${restaurant.id}`) },
         ]);
@@ -301,7 +303,7 @@ export default function Checkout() {
         setPaymentError(null);
       };
       if (prepared.changes.length) {
-        Alert.alert(t('orders.reorderChangesTitle'),
+        showAlert(t('orders.reorderChangesTitle'),
           describeReorderChanges(prepared.changes, t, amount => formatEgp(amount, locale)), [
             { text: t('common.cancel'), style: 'cancel' },
             { text: t('checkout.reviewChanges'), onPress: accept },

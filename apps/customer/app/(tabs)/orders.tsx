@@ -1,5 +1,6 @@
+import { useOrderAlert } from '../../src/components/OrderAlert';
 import { useEffect, useMemo, useState, useCallback } from 'react';
-import { Alert, FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { font, radius, shadow, type Palette } from '../../src/theme';
@@ -52,6 +53,7 @@ export default function OrdersTab() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const t = useT();
+  const showAlert = useOrderAlert();
   const locale = useSession((s) => s.locale);
   const dir = useDirection();
   const [active, setActive] = useState<Order[]>([]);
@@ -72,7 +74,7 @@ export default function OrdersTab() {
       (it.modifierChoices ?? []).some((c) => !c.optionId),
     );
     if (hasUnresolvableMods) {
-      Alert.alert(t('orders.reorderTitle'), t('orders.reorderNeedsRebuild'), [
+      showAlert(t('orders.reorderTitle'), t('orders.reorderNeedsRebuild'), [
         { text: t('common.cancel'), style: 'cancel' },
         {
           text: t('orders.reorderOpenMenu'),
@@ -115,7 +117,7 @@ export default function OrdersTab() {
       });
 
       if (allGone) {
-        Alert.alert(t('orders.reorderTitle'), t('orders.reorderAllGone'), [
+        showAlert(t('orders.reorderTitle'), t('orders.reorderAllGone'), [
           { text: t('common.cancel'), style: 'cancel' },
           {
             text: t('orders.reorderOpenMenu'),
@@ -140,7 +142,7 @@ export default function OrdersTab() {
         return;
       }
 
-      Alert.alert(
+      showAlert(
         t('orders.reorderChangesTitle'),
         describeReorderChanges(changes, t, (amount) => formatEgp(amount, locale)),
         [
@@ -150,10 +152,10 @@ export default function OrdersTab() {
       );
     } catch (e) {
       if (isVerticalDenial(e)) {
-        Alert.alert(t('orders.reorderTitle'), t('orders.reorderUnavailableNow'));
+        showAlert(t('orders.reorderTitle'), t('orders.reorderUnavailableNow'));
         return;
       }
-      Alert.alert(t('orders.reorderTitle'), t('orders.reorderCheckFailed'), [
+      showAlert(t('orders.reorderTitle'), t('orders.reorderCheckFailed'), [
         { text: t('common.cancel'), style: 'cancel' },
         { text: t('common.retry'), onPress: () => void reorderWithCheck(o) },
       ]);

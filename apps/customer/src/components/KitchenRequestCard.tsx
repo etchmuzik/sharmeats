@@ -1,0 +1,138 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { db } from '../data';
+import { allowedItemDecisions, type ItemDecision, type ItemRecovery, type RecoveryLine } from '../data/orderItemRecovery';
+import { useT } from '../i18n';
+import { useDirection } from '../lib/direction';
+import { formatEgp, formatNumber, formatTime } from '../lib/format';
+import { useSession } from '../store/session';
+import { font, radius } from '../theme';
+import { makeStyles } from '../themeProvider';
+
+export function KitchenRequestCard({ orderId, restaurantId, now, status, onChanged }: {
+  orderId: string; restaurantId: string; now: number; status: string; onChanged: () => void;
+}) {
+  const t = useT();
+  const dir = useDirection();
+  const locale = useSession(s => s.locale);
+  const router = useRouter();
+  const styles = useStyles();
+  const [proposal, setProposal] = useState<ItemRecovery | null>(null);
+  const [error, setError] = useState(false);
+  const [confirm, setConfirm] = useState<{ id: string; decision: ItemDecision } | null>(null);
+  const [sending, setSending] = useState(false);
+  const sequence = useRef(0);
+  const busy = useRef(false);
+  const mounted = useRef(false);
+
+  const refresh = useCallback(async () => {
+    if (busy.current) return;
+    const version = ++sequence.current;
+    try {
+      const current = await db.orders.itemRecovery(orderId);
+      if (!mounted.current || version !== sequence.current) return;
+      setProposal(current);
+      setError(false);
+      setConfirm(selected => selected?.id === current?.id ? selected : null);
+    } catch {
+      if (mounted.current && version === sequence.current) setError(true);
+    }
+  }, [orderId]);
+
+  useEffect(() => {
+    mounted.current = true;
+    void refresh();
+    const timer = setInterval(() => void refresh(), 30_000);
+    return () => { mounted.current = false; sequence.current++; clearInterval(timer); };
+  }, [refresh, status]);
+
+  const submit = async () => {
+    if (busy.current || !proposal || confirm?.id !== proposal.id
+      || !allowedItemDecisions(proposal, Date.now()).includes(confirm.decision)) return;
+    busy.current = true;
+    ++sequence.current;
+    setSending(true);
+    setError(false);
+    try {
+      const saved = await db.orders.decideItemRecovery(proposal.id, confirm.decision);
+      if (!mounted.current || saved.order_id !== orderId) return;
+      setProposal(saved);
+      setConfirm(null);
+      onChanged();
+    } catch {
+      if (mounted.current) setError(true);
+    } finally {
+      busy.current = false;
+      if (mounted.current) setSending(false);
+    }
+  };
+
+  if (!proposal && !error) return null;
+  const actions = proposal ? allowedItemDecisions(proposal, now) : [];
+  const pending = proposal?.status === 'pending';
+  const expired = proposal?.status === 'expired' || (pending && Date.parse(proposal.expires_at) <= now);
+  const selected = confirm && actions.includes(confirm.decision) && confirm.id === proposal?.id ? confirm.decision : null;
+  const button = (label: string, onPress: () => void, primary = false) => (
+    <Pressable onPress={onPress} disabled={sending} accessibilityRole="button" accessibilityLabel={label}
+      style={[styles.action, primary && styles.primary]}><Text style={[styles.label, primary && styles.primaryLabel, dir.text]}>{label}</Text></Pressable>
+  );
+  const line = (heading: string, value: RecoveryLine) => (
+    <View style={styles.line}><Text style={[styles.caption, dir.text]}>{heading}</Text>
+      <Text style={[styles.text, dir.text]}>{formatNumber(value.quantity, locale)} × {value.name}</Text>
+      {!!value.description && <Text style={[styles.text, dir.text]}>{value.description}</Text>}
+      {!!value.flags?.length && <Text style={[styles.text, dir.text]}>{value.flags.map(flag => t('flag.' + flag)).join(' · ')}</Text>}
+      {(value.modifierChoices ?? []).map((choice, index) => (
+        <Text key={index} style={[styles.text, dir.text]}>{choice.modifierName} · {choice.optionName}</Text>
+      ))}
+      {!!value.notes && <Text style={[styles.text, dir.text]}>{value.notes}</Text>}
+    </View>
+  );
+
+  return <View testID="order-kitchen-request" style={styles.card}>
+    <Text accessibilityRole="header" style={[styles.heading, dir.text]}>{t('substitution.title')}</Text>
+    {error && <View accessibilityLiveRegion="polite">
+      <Text style={[styles.text, dir.text]}>{t('substitution.syncError')}</Text>
+      {button(t('common.retry'), () => void refresh())}
+    </View>}
+    {proposal && <>
+      <Text accessibilityLiveRegion="polite" style={[styles.text, dir.text]}>{t(
+        proposal.status === 'approved' ? 'substitution.approved' : proposal.status === 'cancelled' ? 'substitution.cancelled'
+        : expired ? 'substitution.expired' : proposal.mode === 'replace' ? 'substitution.pending' : 'substitution.unavailable'
+      )}</Text>
+      {line(t('substitution.original'), proposal.original_line)}
+      {proposal.replacement_line && line(t('substitution.suggested'), proposal.replacement_line)}
+      <Text style={[styles.text, dir.text]}>{t('substitution.originalTotal', { total: formatEgp(proposal.order_total_egp, locale) })}</Text>
+      {proposal.mode === 'replace' && proposal.proposed_total_egp !== null && (
+        <Text style={[styles.label, dir.text]}>{t('substitution.newTotal', { total: formatEgp(proposal.proposed_total_egp, locale) })}</Text>
+      )}
+      {pending && !expired && <Text style={[styles.caption, dir.text]}>
+        {t('substitution.deadline', { time: formatTime(new Date(proposal.expires_at), locale) })}
+      </Text>}
+      {proposal.refund_status !== 'not_needed' && <Text style={[styles.text, dir.text]}>
+        {t(proposal.refund_status === 'refunded' ? 'substitution.refunded' : 'substitution.refundReview')}
+      </Text>}
+      {selected ? <>
+        <Text style={[styles.text, dir.text]}>{t(selected === 'approve' ? 'substitution.confirmApproval' : 'substitution.confirmCancellation')}</Text>
+        {button(t(selected === 'approve' ? 'substitution.approve' : 'substitution.cancel'), () => void submit(), true)}
+        {button(t('common.back'), () => setConfirm(null))}
+      </> : <>
+        {actions.includes('approve') && button(t('substitution.reviewReplacement'), () => setConfirm({ id: proposal.id, decision: 'approve' }), true)}
+        {actions.includes('cancel_order') && button(t('substitution.reviewCancellation'), () => setConfirm({ id: proposal.id, decision: 'cancel_order' }))}
+      </>}
+      {proposal.status === 'cancelled' && button(t('orders.reorderOpenMenu'), () => router.push(`/restaurant/${restaurantId}`))}
+    </>}
+  </View>;
+}
+
+const useStyles = makeStyles(colors => ({
+  card: { padding: 16, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, marginBottom: 14, gap: 8 },
+  line: { paddingVertical: 6, gap: 2 },
+  heading: { color: colors.ink, fontSize: font.sizes.xl, fontWeight: font.weights.bold },
+  text: { color: colors.ink, fontSize: font.sizes.base },
+  caption: { color: colors.ink2, fontSize: font.sizes.sm },
+  action: { minHeight: 44, paddingHorizontal: 12, justifyContent: 'center', borderWidth: 1, borderColor: colors.line, borderRadius: radius.md },
+  primary: { backgroundColor: colors.ink },
+  label: { color: colors.ink, fontWeight: font.weights.bold },
+  primaryLabel: { color: colors.onInk },
+}));
