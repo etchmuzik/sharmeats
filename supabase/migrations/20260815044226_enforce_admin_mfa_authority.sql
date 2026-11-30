@@ -171,6 +171,15 @@ begin
       v_new := 'if not (coalesce(public.auth_role()::text, '''') = ''admin'' or public.is_merchant_staff(p_restaurant_id)) then';
     end if;
 
+    -- The staged-ledger rollout may install 254 before enabling global MFA.
+    -- Its existing NULL-safe guard already consumes the effective auth_role().
+    if v_name = 'restaurant_scorecard' and strpos(v_source, $guard$begin
+ if auth.uid() is null or not(coalesce(public.auth_role()::text,'')='admin' or coalesce(public.is_merchant_staff(p_restaurant_id),false)) then
+   raise exception 'NOT_AUTHORIZED' using errcode='23514';end if;
+ return query$guard$) > 0 then
+      continue;
+    end if;
+
     if (length(v_source) - length(replace(v_source, v_old, ''))) / length(v_old) <> 1 then
       raise exception
         '20260815044226: expected exactly one legacy NULL guard in public.%; deployed body differs',

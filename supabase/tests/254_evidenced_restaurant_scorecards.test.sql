@@ -8,6 +8,7 @@ create table public.orders(id uuid primary key,restaurant_id uuid,status text,pl
 create table public.order_status_events(order_id uuid,status text,created_at timestamptz,actor_role public.app_role,actor_id uuid);
 \ir ../migrations/077_restaurant_scorecards.sql
 \ir ../migrations/254_evidenced_restaurant_scorecards.sql
+\ir ../migrations/256_fleet_scorecard_order.sql
 insert into public.restaurants values('40000000-0000-0000-0000-000000000001','Cooking fixture',true),
  ('40000000-0000-0000-0000-000000000002','Other kitchen',true);
 create temporary table cohort(kind text primary key,id uuid default gen_random_uuid());
@@ -63,5 +64,28 @@ do $$declare blank record;begin
  select * into strict blank from restaurant_scorecard('40000000-0000-0000-0000-000000000002',30);
  assert blank.orders=0 and blank.acceptance_rate is null and blank.avg_prep_minutes is null and blank.on_time_rate is null;
 end $$;
+reset role;
+-- An unrated kitchen can have observed failures. Missing observations never
+-- create a flag. Identical metrics and identical display names still sort stably.
+insert into public.restaurants (id,name) values
+ ('40000000-0000-0000-0000-000000000003','Low rating'),
+ ('40000000-0000-0000-0000-000000000004','No observations'),
+ ('40000000-0000-0000-0000-000000000005','Same name'),
+ ('40000000-0000-0000-0000-000000000006','Same name'),
+ ('40000000-0000-0000-0000-000000000007','Unrated with rejection');
+insert into public.orders (id,restaurant_id,placed_at,status,rating_food)
+ select gen_random_uuid(),r.id,now()-interval '1 day',
+        case when right(r.id::text,1)='7' then 'rejected' else 'placed' end,
+        case right(r.id::text,1) when '3' then 3 when '5' then 5 when '6' then 5 end
+ from public.restaurants r where right(r.id::text,1) in ('3','4','5','6','7');
+set local role authenticated;
+do $ranking$
+declare ids text[];
+begin
+ select array_agg(right(restaurant_id::text,1) order by ordinal) into ids
+ from all_restaurant_scorecards(30) with ordinality as fleet(
+   restaurant_id,restaurant_name,orders,acceptance_rate,reject_rate,cancel_rate,on_time_rate,avg_prep_minutes,avg_food_rating,ordinal);
+ assert ids = array['1','7','3','5','6','4'],ids::text;
+end $ranking$;
 reset role;
 rollback;

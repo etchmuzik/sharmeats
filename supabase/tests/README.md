@@ -75,6 +75,22 @@ roles and an `auth.uid()` stub.
 - `136_staff_role_fixture.sql` / `136_staff_role_assertions.sql` — a fixture and
   assertion pair the harness runs together as a special case, after the loop.
 
+## Scorecards and the staged admin MFA rollout
+
+The standard disposable Supabase ledger follows the explicit exclusion in
+`scripts/staging-local-up.sh`. The dashboard acceptance signs in a synthetic
+admin through GoTrue, enrolls TOTP, verifies the challenge, and reads both a
+single restaurant and the fleet using that AAL2 session. Its
+`scorecard-authority.json` records the signed counts against order events,
+merchant access to the assigned restaurant, and denied foreign or customer
+reads. It does not attest that every admin RPC on the standard ledger requires MFA.
+
+The isolated PostgreSQL tests for 254 and 256 also install the optional global
+MFA authority migration, in each supported order relative to 254. They check
+first-factor denial, verified admin access, merchant scope and retention of the
+existing access rules. The late-rollout fixture also checks an AAL2 token after
+factor removal. Running these tests does not alter the standard migration plan.
+
 ## Running locally
 
 ```bash

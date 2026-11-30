@@ -1,3 +1,4 @@
+import { verifyScorecardAuthority } from './scorecard-authority.mjs';
 import { verifyOperatorOfferRecovery } from './operator-offer-recovery-browser.mjs';
 import { verifyScheduledDispatch } from './order-scheduled-dispatch-browser.mjs';
 // Check the same two browser-placed orders through both Next.js dashboards,
@@ -159,6 +160,8 @@ try {
   }
   try {
     const admin = await signedDashboardAdmin(fixture);
+    try { await verifyScorecardAuthority({ fixture, output, admin }); }
+    catch (error) { failures.push(error); }
     try { checked.push(...await verifyOperatorSupportRun({ browser, origin: sites.ops.origin, fixture, output, admin })); }
     catch (error) { failures.push(error); }
     try { await verifyScorecards({ browser: phoneBrowser, origin: sites.ops.origin, fixture, output, session: admin.session }); }
