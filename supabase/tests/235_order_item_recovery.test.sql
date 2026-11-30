@@ -23,11 +23,12 @@ create table order_items(id uuid primary key default gen_random_uuid(),order_id 
 create table modifiers(id uuid primary key default gen_random_uuid(),item_id uuid);
 create function private.dispatch_stuck_rows() returns table(order_id uuid,shape text,age_minutes numeric) language sql as $$select null::uuid,null::text,null::numeric where false$$;
 create table fixture_pushes(event text,oid uuid,recipients uuid[],key text unique,route text);
-create function enqueue_push(p_event text,p_order_id uuid,p_recipient_user_ids uuid[],p_idempotency_key text,p_route text,p_expires_in interval) returns void language sql as $$insert into fixture_pushes values($1,$2,$3,$4,$5) on conflict do nothing$$;
+create function enqueue_push(p_event text,p_order_id uuid,p_recipient_user_ids uuid[],p_idempotency_key text,p_route text,p_expires_in interval) returns void language sql as $$insert into public.fixture_pushes values($1,$2,$3,$4,$5) on conflict do nothing$$;
 \ir ../migrations/231_order_operations_exceptions.sql
 \ir ../migrations/235_order_item_recovery.sql
+\ir ../migrations/239_pickup_hold_notifications.sql
 create table f as select gen_random_uuid() buyer, gen_random_uuid() cook, gen_random_uuid() stranger,gen_random_uuid() venue,
- gen_random_uuid() original,gen_random_uuid() alt,gen_random_uuid() pricey,gen_random_uuid() ticket,gen_random_uuid() prepaid;
+ gen_random_uuid() original,gen_random_uuid() alt,gen_random_uuid() pricey,gen_random_uuid() ticket,gen_random_uuid() prepaid,gen_random_uuid() courier,gen_random_uuid() vehicle;
 insert into users(id,role) select buyer,'customer' from f union all select cook,'merchant_staff' from f union all select stranger,'customer' from f;
 insert into restaurants(id) select venue from f;
 insert into merchant_staff select cook,venue from f;
@@ -35,6 +36,10 @@ insert into menu_items(id,restaurant_id,name,price_egp) select original,venue,'L
 insert into orders(id,restaurant_id,user_id,status,total_egp,items,payment_method,payment_status)
  select id,venue,buyer,'accepted',210,jsonb_build_array(jsonb_build_object('itemId',original,'name','Lime','quantity',2,'basePriceEgp',100,'lineTotalEgp',200,'modifierChoices','[]'::jsonb,'notes',null)),method,state
  from f cross join lateral (values(ticket,'cash_on_delivery','pending'),(prepaid,'card','paid')) o(id,method,state);
+insert into users(id,role) select courier,'driver' from f;
+insert into drivers(id,profile_id,status,is_verified,is_active) select vehicle,courier,'busy',true,true from f;
+update orders o set assigned_driver_id=f.vehicle from f where o.id=f.ticket;
+insert into order_assignments(order_id,driver_id,status) select ticket,vehicle,'accepted' from f;
 insert into order_items(order_id,catalog_item_id,name_snapshot,quantity,unit_price_snapshot,modifiers_snapshot,line_total)
  select o.id,original,'Lime',2,100,'[]',200 from orders o,f;
 create function pg_temp.login(uid uuid,role text) returns void language sql as $$select set_config('test.uid',uid::text,true),set_config('test.role',role,true)$$;
@@ -52,6 +57,11 @@ begin
  assert p->'replacement_line'->>'name'='Orange' and (p->'replacement_line'->>'quantity')::int=2;
  retry:=propose_order_item_recovery(v.ticket,0,line,v.alt); assert retry->'id'=p->'id';
  assert (select count(*)=1 from fixture_pushes where recipients=array[v.buyer] and route='/order/'||v.ticket);
+ assert (select count(*)=1 from fixture_pushes where event='driver_pickup_update' and recipients=array[v.courier]
+   and key='driver_pickup_update:'||(p->>'id')||':held' and route='/job/'||v.ticket);
+ perform pg_temp.login(v.courier,'driver');
+ assert get_order_item_recovery(v.ticket) is null;
+ perform pg_temp.login(v.cook,'merchant_staff');
  begin perform advance_order_status(v.ticket,'preparing',null); raise exception 'preparation continued';
  exception when check_violation then assert sqlerrm='CUSTOMER_ITEM_DECISION_PENDING'; end;
  begin insert into order_assignments(order_id,status) values(v.ticket,'offered'); raise exception 'offered while held';
@@ -88,6 +98,11 @@ begin
  exception when check_violation then assert sqlerrm='PROPOSAL_CHANGED'; end;
  retry:=decide_order_item_recovery((p->>'id')::uuid,'approve'); assert retry->>'status'='approved';
  assert decide_order_item_recovery((p->>'id')::uuid,'approve')->>'status'='approved';
+ assert (select count(*)=1 from fixture_pushes where event='driver_pickup_update' and recipients=array[v.courier]
+   and key='driver_pickup_update:'||(p->>'id')||':released' and route='/job/'||v.ticket);
+ assert (select count(*)=1 from fixture_pushes where event='merchant_ticket_update' and recipients=array[v.cook]
+   and route='/order/'||v.ticket);
+ assert not exists(select from fixture_pushes where event='driver_pickup_update' and oid=v.prepaid);
  assert (select items->0->>'name'='Orange' and item_recovery_id is null and total_egp=210 from orders where id=v.ticket);
  assert (select catalog_item_id=v.alt and line_total=200 from order_items where order_id=v.ticket);
  perform pg_temp.login(v.cook,'merchant_staff'); perform advance_order_status(v.ticket,'preparing',null);

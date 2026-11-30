@@ -46,6 +46,9 @@ export interface Job {
   subtotal_egp: number;
   delivery_fee_egp: number;
   tip_egp: number;
+  /** The kitchen is waiting for a decision. No proposal contents are needed on the rider's device. */
+  pickupOnHold?: boolean;
+  handoffIssueId?: string | null;
   /** Line items in the bag — lets the driver verify pickup. */
   items: JobItem[];
   /** Drop-off point as PostGIS EWKB hex (decode with parseWkbPoint). */
@@ -106,7 +109,7 @@ const JOB_SELECT =
   'id, short_code, restaurant_name, status, payment_method, payment_status, ' +
   'total_egp, subtotal_egp, delivery_fee_egp, tip_egp, items, dropoff_geo, ' +
   'address_snapshot, customer_phone, kitchen_notes, dropoff_preference, dropoff_note, ' +
-  'assigned_driver_id, eta_at, restaurants(geo)';
+  'assigned_driver_id, eta_at, item_recovery_id, handoff_issue_id, restaurants(geo)';
 
 /** Normalize a raw order row (with nested restaurants) into a Job. */
 export function normalizeJob(row: Record<string, unknown> | null): Job | null {
@@ -132,6 +135,8 @@ export function normalizeJob(row: Record<string, unknown> | null): Job | null {
     short_code: row.short_code as string,
     restaurant_name: row.restaurant_name as string,
     status: row.status as OrderStatus,
+    handoffIssueId: typeof row.handoff_issue_id === 'string' ? row.handoff_issue_id : null,
+    pickupOnHold: typeof row.item_recovery_id === 'string' && ['accepted', 'preparing', 'ready'].includes(String(row.status)),
     payment_method: row.payment_method as Job['payment_method'],
     payment_status: row.payment_status as Job['payment_status'],
     total_egp: (row.total_egp as number) ?? 0,
@@ -173,6 +178,15 @@ export interface Assignment {
   dropoff_zone: string | null;
   delivery_fee_egp: number;
   tip_egp: number;
+}
+
+/** Known transport failures can retain the last assignment in memory while the screen reconnects. */
+export function canShowLastJob(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const { status, code, message } = error as { status?: number; code?: string; message?: string };
+  if (status === 502 || status === 503 || status === 504) return true;
+  if ((status && status >= 400) || (code && code !== 'NETWORK_ERROR')) return false;
+  return status === 0 || code === 'NETWORK_ERROR' || /failed to fetch|fetch failed|network request failed|networkerror|load failed/i.test(message ?? '');
 }
 
 /** Distinguishes a genuinely-unlinked account from a transient fetch failure. */

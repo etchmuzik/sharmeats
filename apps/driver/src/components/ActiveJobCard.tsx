@@ -52,10 +52,10 @@ export function ActiveJobCard({ job, unreadMsgs, onOpen, onOpenChat }: Props) {
             onOpen();
           }}
           accessibilityRole="button"
-          accessibilityLabel={t('job.continueA11y', {
+          accessibilityLabel={[t('job.continueA11y', {
             code: job.short_code,
             restaurant: job.restaurant_name,
-          })}
+          }), job.pickupOnHold && t('job.pickupHold')].filter(Boolean).join('. ')}
           style={({ pressed }) => ({
             gap: 4,
             opacity: pressed ? 0.9 : 1,
@@ -86,7 +86,7 @@ export function ActiveJobCard({ job, unreadMsgs, onOpen, onOpenChat }: Props) {
           </Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
             <Text style={{ color: colors.harborMuted, fontSize: font.sizes.sm }}>
-              {t(deliveryStatusKey(job.status))}
+              {t(job.pickupOnHold ? 'job.pickupHold' : deliveryStatusKey(job.status))}
             </Text>
             <Text style={{ color: colors.harborMuted, fontSize: font.sizes.sm }}>
               · {t('job.continue')}

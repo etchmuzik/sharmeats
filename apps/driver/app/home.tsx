@@ -4,12 +4,14 @@ import {
   Alert,
   AppState,
   type AppStateStatus,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
   Text,
   View,
 } from 'react-native';
+import * as Notifications from 'expo-notifications';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useAuth } from '../src/auth';
 import {
@@ -26,7 +28,6 @@ import {
   type EarningsSummary,
   type Job,
 } from '../src/jobs';
-import * as Notifications from 'expo-notifications';
 import {
   pingOnce,
   refreshLocationOnResume,
@@ -35,7 +36,7 @@ import {
   stopStreaming,
 } from '../src/location';
 import { unreadCount } from '../src/messages';
-import { configureNotificationHandler, registerForPush, unregisterPush } from '../src/push';
+import { unregisterPush } from '../src/push';
 import { font, radius, spacing } from '../src/theme';
 import { useThemeColors } from '../src/themeProvider';
 import { Icon } from '../src/components/Icon';
@@ -199,19 +200,12 @@ export default function Home() {
     return () => { ++workRequest.current; stop(); };
   }, [driver?.id, refreshWork]);
 
-  // Push notifications: register this device for delivery-offer pushes (H1) and
-  // refresh the offer list when the driver taps a `new_offer` notification. Runs
-  // once on the home screen, which is only reachable post-auth (so auth.uid() is
-  // available for token registration). Best-effort — never blocks the screen.
+  // Tapping an alert when the queue is already open should refresh immediately.
   useEffect(() => {
-    configureNotificationHandler();
-    registerForPush();
-    const sub = Notifications.addNotificationResponseReceivedListener(
-      (response: Notifications.NotificationResponse) => {
-        const event = response.notification.request.content.data?.event;
-        if (event === 'new_offer') load();
-      },
-    );
+    if (Platform.OS === 'web') return;
+    const sub = Notifications.addNotificationResponseReceivedListener(response => {
+      if (response.notification.request.content.data?.event === 'new_offer') void load();
+    });
     return () => sub.remove();
   }, [load]);
 

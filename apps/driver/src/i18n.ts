@@ -190,6 +190,9 @@ const ENGLISH = {
   'job.pickedUpAction': 'Picked up from restaurant',
   'job.startDelivery': 'Start delivery',
   'job.completeDelivery': 'Complete delivery',
+  'job.staleAssignment': 'Showing the last confirmed delivery details. Reconnecting before you confirm the next step.',
+  'job.pickupHold': 'Pickup on hold',
+  'job.pickupHoldHint': 'Wait before going to the restaurant. This job will update when the kitchen can continue.',
   'job.waitingRestaurant': 'Waiting for the restaurant to finish preparing…',
   'tracking.title': 'Live delivery location',
   'tracking.body':
@@ -441,6 +444,9 @@ const ARABIC: Record<TranslationKey, string> = {
   'job.pickedUpAction': 'تم الاستلام من المطعم',
   'job.startDelivery': 'بدء التوصيل',
   'job.completeDelivery': 'إكمال التوصيل',
+  'job.staleAssignment': 'دي آخر تفاصيل مؤكدة للتوصيلة. بنحاول نرجّع الاتصال قبل ما تأكّد الخطوة الجاية.',
+  'job.pickupHold': 'الاستلام متوقف مؤقتًا',
+  'job.pickupHoldHint': 'استنى قبل ما تروح للمطعم. حالة التوصيلة هتتحدّث لما المطبخ يقدر يكمل.',
   'job.waitingRestaurant': 'في انتظار انتهاء المطعم من التحضير…',
   'tracking.title': 'موقع التوصيل المباشر',
   'tracking.body':

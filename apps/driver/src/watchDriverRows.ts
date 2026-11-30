@@ -11,7 +11,7 @@ export function watchDriverRows(
   const channel = client.channel(`driver:work:${++sequence}`);
   let closed = false;
   let connected = false;
-  let verified = false;
+  let lastVerifiedAt: number | null = null;
   let pending = false;
   let again = false;
 
@@ -26,9 +26,9 @@ export function watchDriverRows(
       again = false;
       try {
         await refresh();
-        verified = true;
+        lastVerifiedAt = Date.now();
       } catch {
-        verified = false;
+        lastVerifiedAt = null;
       }
     } while (!closed && again);
     pending = false;
@@ -44,7 +44,9 @@ export function watchDriverRows(
   // An offer normally lasts 45 seconds. A closed socket must not make
   // receiving the next offer depend on the driver leaving this screen.
   const timer = setInterval(() => {
-    if (!connected || !verified) void sync();
+    // A subscribed socket may silently miss an order update. Reconcile the
+    // assigned job and offers before even a normal 45-second offer expires.
+    if (!connected || lastVerifiedAt === null || Date.now() - lastVerifiedAt >= 36_000) void sync();
   }, 12_000);
   return () => {
     closed = true;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeAddressSnapshot, normalizeJob } from './jobs';
+import { canShowLastJob, normalizeAddressSnapshot, normalizeJob } from './jobs';
 
 describe('driver job normalization', () => {
   it('maps snake_case address snapshots without dropping hotel handoff details', () => {
@@ -58,4 +58,22 @@ it('preserves selected size, extras, removals and special instructions on the dr
     modifierChoices:[{modifierName:'Size',optionName:'Large'},{optionName:'Extra cheese'},{optionName:'No onion'}],
   }] });
   expect(order?.items[0]).toMatchObject({ quantity:2, notes:'Pack separately', choices:['Size · Large','Extra cheese','No onion'] });
+});
+
+it('exposes a pickup hold only on the active pickup and clears it after the kitchen resumes', () => {
+  const row = { id: 'o', status: 'preparing', item_recovery_id: 'proposal' };
+  expect(normalizeJob(row)?.pickupOnHold).toBe(true);
+  expect(normalizeJob(row)).not.toHaveProperty('item_recovery_id');
+  expect(normalizeJob({ ...row, item_recovery_id: null })?.pickupOnHold).toBe(false);
+  expect(normalizeJob({ ...row, status: 'cancelled' })?.pickupOnHold).toBe(false);
+  expect(normalizeJob({ status: 'ready' })?.pickupOnHold).toBe(false);
+});
+
+it('keeps the previous job only during a transport outage and clears it on an assignment or session denial', () => {
+  expect(canShowLastJob({ message: 'TypeError: Failed to fetch', code: '' })).toBe(true);
+  expect(canShowLastJob(new TypeError('Network request failed'))).toBe(true);
+  expect(canShowLastJob({ status: 503 })).toBe(true);
+  expect(canShowLastJob({ status: 401, message: 'fetch failed' })).toBe(false);
+  expect(canShowLastJob({ code: '42501', message: 'permission denied' })).toBe(false);
+  expect(canShowLastJob({ code: 'PGRST116', message: 'No rows' })).toBe(false);
 });

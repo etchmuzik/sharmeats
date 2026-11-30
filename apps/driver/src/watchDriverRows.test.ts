@@ -62,3 +62,17 @@ it('recovers a failed initial HTTP read on a healthy socket without an additiona
   expect(read).toHaveBeenCalledTimes(2);
   stop();
 });
+
+it('reconciles an accepted pickup whose hold changed without a socket event', async () => {
+  vi.useFakeTimers();
+  const net = network();
+  let held = true;
+  const seen: boolean[] = [];
+  const stop = watchDriverRows(net.client, [{ table: 'orders', filter: 'id=eq.assigned' }], async () => { seen.push(held); });
+  net.status('SUBSCRIBED');
+  await vi.advanceTimersByTimeAsync(0);
+  held = false;
+  await vi.advanceTimersByTimeAsync(36_000);
+  expect(seen).toEqual([true, false]);
+  stop();
+});

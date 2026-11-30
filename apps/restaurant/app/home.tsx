@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Pressable,
   Platform,
+  Pressable,
   RefreshControl,
   SectionList,
   Text,
@@ -11,15 +11,16 @@ import {
   View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import * as Notifications from 'expo-notifications';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import * as Notifications from 'expo-notifications';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../src/auth';
 import { useToast } from '../src/components/Toast';
 import { Icon } from '../src/components/Icon';
 import { LEGAL_URLS, openLegal } from '../src/legal';
-import { configureNotificationHandler, registerForPush, unregisterPush } from '../src/push';
+import { merchantAlertOrderId } from '../src/orderAlert';
+import { unregisterPush } from '../src/push';
 import { initChime, playNewOrderChime, releaseChime, setChimeMuted } from '../src/chime';
 import {
   advanceStatus,
@@ -51,7 +52,6 @@ import { notifyError, notifySuccess } from '../src/lib/haptics';
 import { useLocale } from '../src/locale';
 import { captureError } from '../src/lib/crash';
 import { operationalErrorKey } from '../src/operationalErrors';
-import { merchantAlertOrderId } from '../src/orderAlert';
 import { runRestaurantSignOut } from '../src/signOutFlow';
 
 // [H-REST3] Live data shows merchants miss ~2/3 of orders into the 180s
@@ -232,25 +232,14 @@ export default function Home() {
     return () => clearInterval(id);
   }, [hasUnacked, muted]);
 
-  const lastAlert = useRef<string | null>(null);
+  // Tapping an alert when the queue is already open should refresh immediately.
   useEffect(() => {
-    configureNotificationHandler();
-    void registerForPush();
     if (Platform.OS === 'web') return;
-    const openTicket = (response: Notifications.NotificationResponse | null) => {
-      if (!response) return;
-      const { identifier, content } = response.notification.request;
-      if (lastAlert.current === identifier || content.data?.event !== 'order_placed_merchant') return;
-      lastAlert.current = identifier;
-      const orderId = merchantAlertOrderId(content.data);
-      void load();
-      if (orderId) router.navigate({ pathname: '/order/[id]', params: { id: orderId } });
-      Notifications.clearLastNotificationResponse();
-    };
-    const sub = Notifications.addNotificationResponseReceivedListener(openTicket);
-    openTicket(Notifications.getLastNotificationResponse());
+    const sub = Notifications.addNotificationResponseReceivedListener(response => {
+      if (merchantAlertOrderId(response.notification.request.content.data)) void load();
+    });
     return () => sub.remove();
-  }, [load, router]);
+  }, [load]);
 
   const refresh = useCallback(async () => {
     setRefreshing(true);

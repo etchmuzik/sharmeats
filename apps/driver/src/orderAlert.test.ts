@@ -1,0 +1,13 @@
+import { expect, it } from 'vitest';
+import { driverAlertDestination } from './orderAlert';
+
+it('routes accepted pickup updates to the job and new or cancelled assignments to the work queue', () => {
+  const orderId = 'e2e10000-0000-4000-8000-000000000002';
+  for (const event of ['driver_pickup_update', 'order_ready_pickup']) {
+    expect(driverAlertDestination({ event, orderId, route: '/signin' })).toBe(`/job/${orderId}`);
+    expect(driverAlertDestination({ event, orderId: '../somewhere' })).toBeNull();
+  }
+  expect(driverAlertDestination({ event: 'order_cancelled_driver', orderId })).toBe('/home');
+  expect(driverAlertDestination({ event: 'new_offer', orderId })).toBe('/home');
+  expect(driverAlertDestination({ event: 'merchant_ticket_update', orderId })).toBeNull();
+});

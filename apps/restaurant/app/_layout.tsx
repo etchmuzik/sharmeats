@@ -1,6 +1,9 @@
-import { useEffect } from 'react';
-import { AppState } from 'react-native';
-import { Stack } from 'expo-router';
+import { useEffect, useRef } from 'react';
+import { AppState, Platform } from 'react-native';
+import { Stack, useRouter } from 'expo-router';
+import * as Notifications from 'expo-notifications';
+import { configureNotificationHandler, registerForPush } from '../src/push';
+import { merchantAlertOrderId } from '../src/orderAlert';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from '../src/auth';
@@ -71,6 +74,27 @@ function RestaurantStack() {
   const colors = useThemeColors();
   const { session } = useAuth();
   const { t } = useLocale();
+  const router = useRouter();
+  const lastNotification = useRef<string | null>(null);
+  const profileId = session?.user.id;
+  useEffect(() => {
+    if (Platform.OS === 'web' || !profileId) return;
+    configureNotificationHandler();
+    void registerForPush();
+    const openNotification = (response: Notifications.NotificationResponse | null) => {
+      if (!response) return;
+      const { identifier, content } = response.notification.request;
+      if (identifier === lastNotification.current) return;
+      const orderId = merchantAlertOrderId(content.data);
+      if (!orderId) return;
+      router.navigate({ pathname: '/order/[id]', params: { id: orderId } });
+      lastNotification.current = identifier;
+      Notifications.clearLastNotificationResponse();
+    };
+    const subscription = Notifications.addNotificationResponseReceivedListener(openNotification);
+    openNotification(Notifications.getLastNotificationResponse());
+    return () => subscription.remove();
+  }, [profileId, router]);
 
   return (
     <Stack

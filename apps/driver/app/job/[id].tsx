@@ -12,7 +12,7 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
-import { advance, collectCod, completeCodDelivery, fetchJob, subscribeJob, type Job } from '../../src/jobs';
+import { advance, canShowLastJob, collectCod, completeCodDelivery, fetchJob, subscribeJob, type Job } from '../../src/jobs';
 import { isProofRequired, recordProof } from '../../src/proofOfDelivery';
 import { isStreaming, startStreaming, stopStreaming } from '../../src/location';
 import { parseWkbPoint } from '../../src/geo';
@@ -64,6 +64,7 @@ export default function JobScreen() {
       }
     } catch (error) {
       if (request !== readRequest.current) return;
+      if (!canShowLastJob(error)) setJob(null);
       captureError(error, { where: 'driver.job.load', orderId: id });
       setLoadError(errorMessage('jobUpdate', error));
       throw error;
@@ -113,7 +114,7 @@ export default function JobScreen() {
 
   const doAdvance = useCallback(
     async (next: Job['status']) => {
-      if (!id) return;
+      if (!id || (next === 'picked_up' && job?.pickupOnHold)) return;
       setBusy(true);
       try {
         // Give the driver a prominent disclosure immediately before Android/iOS
@@ -155,7 +156,7 @@ export default function JobScreen() {
         setBusy(false);
       }
     },
-    [errorMessage, id, load, t, toast],
+    [errorMessage, id, job?.pickupOnHold, load, t, toast],
   );
 
   const capturePhoto = useCallback(async () => {
@@ -320,7 +321,7 @@ export default function JobScreen() {
       </View>
     );
   }
-  if (loadError) {
+  if (loadError && !job) {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, padding: spacing.xxl, backgroundColor: colors.bg }}>
         <Text style={{ color: colors.ink2, textAlign: 'center', writingDirection: direction.writingDirection }}>
@@ -363,7 +364,7 @@ export default function JobScreen() {
       >
         <DeliveryOverview
           job={job}
-          navigation={!['delivered', 'cancelled', 'rejected'].includes(job.status) && (
+          navigation={!job.pickupOnHold && !['delivered', 'cancelled', 'rejected'].includes(job.status) && (
             <View style={{ marginTop: spacing.xl, flexDirection: 'row', gap: spacing.md }}>
               {beforePickup(job.status) ? (
                 <NavButton
@@ -405,63 +406,74 @@ export default function JobScreen() {
 
       {/* Action bar */}
       <View style={{ padding: spacing.xl, paddingBottom: insets.bottom + spacing.md, borderTopWidth: 1, borderColor: colors.line, backgroundColor: colors.surface }}>
-        {job.status === 'ready' && (
-          <DeliveryAction label={t('job.pickedUpAction')} busy={busy} onPress={() => doAdvance('picked_up')} />
-        )}
-        {job.status === 'picked_up' && (
-          <DeliveryAction label={t('job.startDelivery')} busy={busy} onPress={() => doAdvance('out_for_delivery')} />
-        )}
-        {job.status === 'out_for_delivery' && (
+        {loadError ? (
           <View style={{ gap: spacing.md }}>
-            {/* Handoff photo. Required only where nobody is at the door to
-                receive the order — for an in-person handoff the customer is the
-                witness, and demanding a photo of them would be worse than
-                useless. isProofRequired mirrors mig 194's SQL definition. */}
-            <ProofRow
-              required={isProofRequired(job.dropoff_preference)}
-              captured={proof !== null}
-              capturing={capturing}
-              onCapture={capturePhoto}
-              onRetake={capturePhoto}
-            />
-            <DeliveryAction
-              label={t('job.completeDelivery')}
-              busy={busy}
-              disabled={isProofRequired(job.dropoff_preference) && proof === null}
-              onPress={completeDelivery}
-            />
-          </View>
-        )}
-        {['accepted', 'preparing'].includes(job.status) && (
-          <Text style={{ textAlign: 'center', color: colors.ink2 }}>
-            {t('job.waitingRestaurant')}
-          </Text>
-        )}
-        {job.status === 'delivered' &&
-        job.payment_method === 'cash_on_delivery' &&
-        job.payment_status !== 'paid' ? (
-          // Delivered but the cash settlement did not land (e.g. it failed
-          // right after the status advanced). Offer a retry rather than a
-          // terminal checkmark, so custody is never silently unledgered.
-          <View style={{ gap: spacing.md }}>
-            <Text style={{ textAlign: 'center', color: colors.ink2 }}>
-              {t('job.cashNotSettled')}
+            <Text accessibilityLiveRegion="polite" style={{ textAlign: direction.textAlign, color: colors.ink }}>
+              {t('job.staleAssignment')}
             </Text>
-            <DeliveryAction
-              label={t('job.cashCollected', { amount: job.total_egp })}
-              busy={busy}
-              onPress={settleCod}
-            />
+            <DeliveryAction label={t('common.retry')} busy={false} onPress={() => void load()} />
           </View>
         ) : (
-          ['delivered', 'cancelled', 'rejected'].includes(job.status) && (
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-              {job.status === 'delivered' && <Icon name="check" size={18} color={colors.green} />}
-              <Text style={{ textAlign: 'center', color: colors.greenText, fontWeight: '700' }}>
-                {t(deliveryStatusKey(job.status))}
+          <>
+            {job.status === 'ready' && !job.pickupOnHold && (
+              <DeliveryAction label={t('job.pickedUpAction')} busy={busy} onPress={() => doAdvance('picked_up')} />
+            )}
+            {job.status === 'picked_up' && (
+              <DeliveryAction label={t('job.startDelivery')} busy={busy} onPress={() => doAdvance('out_for_delivery')} />
+            )}
+            {job.status === 'out_for_delivery' && (
+              <View style={{ gap: spacing.md }}>
+                {/* Handoff photo. Required only where nobody is at the door to
+                    receive the order — for an in-person handoff the customer is the
+                    witness, and demanding a photo of them would be worse than
+                    useless. isProofRequired mirrors mig 194's SQL definition. */}
+                <ProofRow
+                  required={isProofRequired(job.dropoff_preference)}
+                  captured={proof !== null}
+                  capturing={capturing}
+                  onCapture={capturePhoto}
+                  onRetake={capturePhoto}
+                />
+                <DeliveryAction
+                  label={t('job.completeDelivery')}
+                  busy={busy}
+                  disabled={isProofRequired(job.dropoff_preference) && proof === null}
+                  onPress={completeDelivery}
+                />
+              </View>
+            )}
+            {(job.pickupOnHold || ['accepted', 'preparing'].includes(job.status)) && (
+              <Text accessibilityLiveRegion="polite" style={{ textAlign: 'center', color: colors.ink2 }}>
+                {t(job.pickupOnHold ? 'job.pickupHoldHint' : 'job.waitingRestaurant')}
               </Text>
-            </View>
-          )
+            )}
+            {job.status === 'delivered' &&
+            job.payment_method === 'cash_on_delivery' &&
+            job.payment_status !== 'paid' ? (
+              // Delivered but the cash settlement did not land (e.g. it failed
+              // right after the status advanced). Offer a retry rather than a
+              // terminal checkmark, so custody is never silently unledgered.
+              <View style={{ gap: spacing.md }}>
+                <Text style={{ textAlign: 'center', color: colors.ink2 }}>
+                  {t('job.cashNotSettled')}
+                </Text>
+                <DeliveryAction
+                  label={t('job.cashCollected', { amount: job.total_egp })}
+                  busy={busy}
+                  onPress={settleCod}
+                />
+              </View>
+            ) : (
+              ['delivered', 'cancelled', 'rejected'].includes(job.status) && (
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+                  {job.status === 'delivered' && <Icon name="check" size={18} color={colors.green} />}
+                  <Text style={{ textAlign: 'center', color: colors.greenText, fontWeight: '700' }}>
+                    {t(deliveryStatusKey(job.status))}
+                  </Text>
+                </View>
+              )
+            )}
+          </>
         )}
       </View>
     </View>
