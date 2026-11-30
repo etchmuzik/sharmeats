@@ -73,6 +73,6 @@ if ! maestro --device "$sim" test --test-output-dir="$out/detail" "$root/.maestr
   ' >"$out/post-auth-screen-state.json" || true
   exit 1
 fi
-curl -fsS http://127.0.0.1:54325/fixture/evidence | jq --arg simulator "$sim" --argjson kitchenVisible "$kitchen_visible" '. + {simulator: $sim, kitchenVisible: $kitchenVisible}' >"$out/evidence.json"
 xcrun simctl io "$sim" screenshot "$out/restored-cold-order.png"
+curl -fsS http://127.0.0.1:54325/fixture/evidence | jq --arg simulator "$sim" --argjson kitchenVisible "$kitchen_visible" '. + {simulator: $simulator, kitchenVisible: $kitchenVisible}' >"$out/evidence.json"
 cat "$out/evidence.json"
