@@ -89,7 +89,7 @@ export default function ItemModal() {
     db.restaurants.get(restaurantId).then(fresh => {
       if (!current) return;
       setRestaurant(fresh);
-      if (!fresh) setLoadError(true);
+      setLoadError(!fresh);
     }).catch(() => { if (current) setLoadError(true); });
     return () => { current = false; };
   }, [restaurantId, hoursRetry, reloadKey]);
@@ -130,16 +130,16 @@ export default function ItemModal() {
 
   const seededDraft = useRef<string | undefined>(undefined);
   const [stockStale, setStockStale] = useState(false);
+  const [itemMissing, setItemMissing] = useState(false);
   const draftId = id ? [id, lineId ?? 'new'].join('/') : undefined;
   useMenuStockRefresh(draftId, reloadKey, () => db.menus.getItem(id), i => {
     setStockStale(false);
+    setItemMissing(!i);
     if (!i) {
       // Customers cannot read a sold-out dish. Keep their existing form visible and disable submission.
       setItem(current => current?.id === id ? { ...current, isAvailable: false } : null);
-      setLoadError(true);
     } else {
       setItem(i);
-      setLoadError(false);
       if (seededDraft.current === draftId) return nextMenuStockRead([i], Date.now());
       seededDraft.current = draftId;
       if (editingLine) {
@@ -167,9 +167,9 @@ export default function ItemModal() {
       }
     }
     return nextMenuStockRead(i ? [i] : [], Date.now());
-  }, () => { setStockStale(true); setLoadError(true); });
+  }, () => setStockStale(true));
 
-  if (loadError && (!item || item.id !== id || !restaurant || restaurant.id !== item.restaurantId)) {
+  if ((loadError || stockStale || itemMissing) && (!item || item.id !== id || !restaurant || restaurant.id !== item.restaurantId)) {
     return (
       <View style={styles.loading}>
         <ThemedStatusBar />

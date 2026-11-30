@@ -71,6 +71,13 @@ export default function RestaurantDetail() {
 
   useEffect(() => {
     if (!id) return;
+    let current = true;
+    if (restaurant?.id !== id) {
+      setSections([]);
+      setItems([]);
+      setActiveSection('');
+      setReviews([]);
+    }
     track('restaurant_viewed', { restaurantId: id });
     setLoadError(false);
     // The two load-bearing calls MUST .catch: on flaky hotel wifi a rejection
@@ -78,14 +85,15 @@ export default function RestaurantDetail() {
     // "Loading…" with no way out. On failure we show a retry view instead.
     db.restaurants
       .get(id)
-      .then(setRestaurant)
-      .catch(() => setLoadError(true));
+      .then(fresh => { if (current) { setRestaurant(fresh); setLoadError(!fresh); } })
+      .catch(() => { if (current) setLoadError(true); });
     db.restaurants
       .reviews(id, 10)
       // Body-less ratings feed the aggregate score, not the review rail — a
       // starred card with no words reads as filler.
-      .then((rs) => setReviews(rs.filter((rv) => !!rv.comment?.trim())))
-      .catch(() => setReviews([]));
+      .then((rs) => { if (current) setReviews(rs.filter((rv) => !!rv.comment?.trim())); })
+      .catch(() => { if (current) setReviews([]); });
+    return () => { current = false; };
   }, [id, reloadKey]);
 
   const [stockStale, setStockStale] = useState(false);
@@ -104,7 +112,7 @@ export default function RestaurantDetail() {
     return map;
   }, [sections, items]);
 
-  if (loadError && !restaurant) {
+  if (loadError && restaurant?.id !== id) {
     return (
       <View style={styles.loading}>
         <ThemedStatusBar />
@@ -127,7 +135,7 @@ export default function RestaurantDetail() {
     );
   }
 
-  if (!restaurant) {
+  if (!restaurant || restaurant.id !== id) {
     return (
       <View style={styles.loading}>
         <ThemedStatusBar />
