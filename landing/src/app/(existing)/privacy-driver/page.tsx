@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 };
 
 // Static "last updated" — bump by hand when the policy materially changes.
-const LAST_UPDATED = 'November 29, 2026';
+const LAST_UPDATED = 'November 30, 2026';
 
 /**
  * Privacy Policy for the Sharm Eats Driver app (eg.sharmeats.driver).
@@ -135,8 +135,11 @@ export default function PrivacyDriverPage() {
               location updates so the customer who placed that order can follow
               the delivery on a map. Tracking continues when you switch apps or
               lock the phone. Customer tracking ends when the delivery is
-              completed or cancelled. If you stay online, dispatch continues to
-              receive your location for nearby offers.
+              completed or cancelled. Dispatch uses the updates between pickup
+              and drop-off to measure delivery distance. The distance record
+              keeps a running total and one recent GPS point. When the delivery
+              ends, we remove that point and retain the distance. If you stay
+              online, dispatch continues to receive your location for nearby offers.
               We do not use your location for advertising or cross-app tracking.
             </p>
             <p className="mt-3">
@@ -276,6 +279,8 @@ export default function PrivacyDriverPage() {
             <p className="mt-3">
               بعد استلام الطلب من المطعم، تتكرر تحديثات الموقع ليتمكن العميل من تتبع التوصيل.
               ويمكن لمن يرسل إليه العميل رابط التتبع متابعة الطلب أيضًا. ينتهي التتبع عند إتمام الطلب أو إلغائه.
+              يستخدم فريق التوصيل تحديثات الموقع من الاستلام حتى التسليم لحساب المسافة المقطوعة.
+              يحتفظ سجل المسافة بالمجموع وآخر نقطة موقع فقط. عند انتهاء التوصيل، نحذف تلك النقطة ونحتفظ بالمسافة.
               يمكنك تعديل إذن الموقع من إعدادات الهاتف، أو تجربة الوردية التجريبية من شاشة الدخول دون منح هذا الإذن.
             </p>
           </section>
