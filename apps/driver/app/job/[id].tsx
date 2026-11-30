@@ -13,10 +13,12 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { advance, canShowLastJob, collectCod, completeCodDelivery, fetchJob, subscribeJob, type Job } from '../../src/jobs';
+import { getPendingProof, putPendingProof, removePendingProof } from '../../src/pendingProofStorage';
 import { isProofRequired, recordProof } from '../../src/proofOfDelivery';
 import { isStreaming, startStreaming, stopStreaming } from '../../src/location';
 import { parseWkbPoint } from '../../src/geo';
 import { openDirections } from '../../src/navigation';
+import { confirmDriverAction } from '../../src/confirmDriverAction';
 import { dialablePhone } from '../../src/dialablePhone';
 import { font, radius, spacing } from '../../src/theme';
 import { useThemeColors } from '../../src/themeProvider';
@@ -42,12 +44,8 @@ export default function JobScreen() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // Handoff photo, held locally until the delivery is confirmed. Capture is
-  // instant and offline; the UPLOAD deliberately happens after the status
-  // advance, so a weak signal can never strand a completed delivery.
-  const [proof, setProof] = useState<{ uri: string; mime?: string | null; size?: number | null } | null>(
-    null,
-  );
+  // Captures survive restarts. Upload is eligible after the server confirms delivery.
+  const [proof, setProof] = useState<(NonNullable<Awaited<ReturnType<typeof getPendingProof>>> & { profileId: string }) | null>(null);
   const [capturing, setCapturing] = useState(false);
   const trackingErrorShown = useRef(false);
 
@@ -81,17 +79,22 @@ export default function JobScreen() {
     setLoadError(null);
     setLoading(true);
     if (!id || !profileId) return;
+    let mounted = true;
+    void getPendingProof(profileId, id).then(saved => {
+      if (mounted && saved) setProof(current => current?.profileId === profileId && current.orderId === id && current.capturedAt >= saved.capturedAt ? current : { ...saved, profileId });
+    }).catch(() => { if (mounted) toast(t('proof.restoreFailed'), 'error'); });
     void load();
     const unsubscribe = subscribeJob(id, refresh);
     const foreground = AppState.addEventListener('change', (state) => {
       if (state === 'active') void load();
     });
     return () => {
+      mounted = false;
       ++readRequest.current;
       unsubscribe();
       foreground.remove();
     };
-  }, [id, profileId, load, refresh]);
+  }, [id, profileId, load, refresh, t, toast]);
 
   // Ensure streaming matches the job state when the screen mounts/updates:
   // stream between picked_up and out_for_delivery; stop once delivered/terminal.
@@ -122,7 +125,7 @@ export default function JobScreen() {
         // asks for background access. Do not advance to picked_up if tracking
         // cannot start: the customer and dispatch would otherwise see stale GPS.
         if (next === 'picked_up') {
-          const accepted = await confirmBackgroundTracking(
+          const accepted = await confirmDriverAction(
             t('tracking.title'),
             t('tracking.body'),
             t('tracking.notNow'),
@@ -161,6 +164,7 @@ export default function JobScreen() {
   );
 
   const capturePhoto = useCallback(async () => {
+    if (!id || !profileId) return;
     setCapturing(true);
     try {
       const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -178,13 +182,16 @@ export default function JobScreen() {
       });
       if (result.canceled || !result.assets?.[0]?.uri) return;
       const asset = result.assets[0];
-      setProof({ uri: asset.uri, mime: asset.mimeType, size: asset.fileSize });
+      const saved = await putPendingProof(profileId, id, {
+        uri: asset.uri, mime: asset.mimeType, size: asset.fileSize, capturedAt: Date.now(),
+      });
+      setProof({ ...saved, profileId });
     } catch (e) {
       toast(e instanceof Error ? e.message : t('proof.cameraOpenFailed'), 'error');
     } finally {
       setCapturing(false);
     }
-  }, [toast]);
+  }, [id, profileId, t, toast]);
 
   /**
    * Index the captured photo AFTER the delivery is already recorded.
@@ -196,55 +203,37 @@ export default function JobScreen() {
    */
   const uploadProofBestEffort = useCallback(
     async (orderId: string) => {
-      if (!proof) return;
+      if (!proof || proof.profileId !== profileId || proof.orderId !== orderId) return;
       try {
-        await recordProof(orderId, proof.uri, Date.now(), proof.mime, proof.size);
+        await recordProof(orderId, proof.uri, proof.capturedAt, proof.mime, proof.size, profileId);
+        await removePendingProof(profileId, orderId, proof.capturedAt);
       } catch {
         toast(t('proof.uploadFailed'), 'error');
       }
     },
-    [proof, toast],
+    [profileId, proof, t, toast],
   );
 
   const completeDelivery = useCallback(async () => {
     if (!id || !job || job.handoffIssueId) return;
+    if (isProofRequired(job.dropoff_preference) && (proof?.orderId !== id || proof.profileId !== profileId)) return;
     // COD: confirm cash collected before marking delivered.
     if (job.payment_method === 'cash_on_delivery' && job.payment_status !== 'paid') {
-      Alert.alert(
-        t('job.collectCashTitle'),
-        t('job.collectCashBody', { amount: job.total_egp }),
-        [
-          { text: t('common.cancel'), style: 'cancel' },
-          {
-            text: t('job.cashCollected', { amount: job.total_egp }),
-            onPress: async () => {
-              setBusy(true);
-              try {
-                // Deliver first, then settle the cash — mark_cod_collected
-                // (mig 202 F-06) rejects collection on a non-delivered order.
-                // If collectCod throws after the advance, the order is correctly
-                // delivered and the row below offers a retry rather than
-                // stranding it.
-                await completeCodDelivery(id, job.total_egp);
-                // After the advance, on purpose: the photo must never gate the
-                // status change (see src/proofOfDelivery.ts).
-                await uploadProofBestEffort(id);
-                await stopStreaming();
-                router.replace('/home');
-              } catch (e) {
-                captureError(e, {
-                  where: 'driver.job.completeCod',
-                  orderId: id,
-                });
-                toast(errorMessage('jobComplete', e), 'error');
-                await load();
-              } finally {
-                setBusy(false);
-              }
-            },
-          },
-        ],
-      );
+      const confirmed = await confirmDriverAction(t('job.collectCashTitle'),
+        t('job.collectCashBody', { amount: job.total_egp }), t('common.cancel'),
+        t('job.cashCollected', { amount: job.total_egp }));
+      if (!confirmed) return;
+      setBusy(true);
+      try {
+        await completeCodDelivery(id, job.total_egp);
+        await uploadProofBestEffort(id);
+        await stopStreaming();
+        router.replace('/home');
+      } catch (error) {
+        captureError(error, { where: 'driver.job.completeCod', orderId: id });
+        toast(errorMessage('jobComplete', error), 'error');
+        await load();
+      } finally { setBusy(false); }
       return;
     }
     // Card (already paid): just deliver.
@@ -260,38 +249,30 @@ export default function JobScreen() {
         orderId: id,
       });
       toast(errorMessage('jobComplete', e), 'error');
+      await load();
     } finally {
       setBusy(false);
     }
-  }, [errorMessage, id, job, load, router, t, toast, uploadProofBestEffort]);
+  }, [errorMessage, id, job, load, profileId, proof, router, t, toast, uploadProofBestEffort]);
 
   // Recovery: the order is already delivered but the cash was never settled
   // (collectCod threw after the advance succeeded). Retry only the settlement —
   // no status change, so it is safe to repeat until the ledger is written.
   const settleCod = useCallback(async () => {
     if (!id || !job) return;
-    Alert.alert(
-      t('job.collectCashTitle'),
-      t('job.collectCashBody', { amount: job.total_egp }),
-      [
-        { text: t('common.cancel'), style: 'cancel' },
-        {
-          text: t('job.cashCollected', { amount: job.total_egp }),
-          onPress: async () => {
-            setBusy(true);
-            try {
-              await collectCod(id, job.total_egp);
-              await load();
-            } catch (e) {
-              captureError(e, { where: 'driver.job.settleCod', orderId: id });
-              toast(errorMessage('jobComplete', e), 'error');
-            } finally {
-              setBusy(false);
-            }
-          },
-        },
-      ],
-    );
+    const confirmed = await confirmDriverAction(t('job.collectCashTitle'),
+      t('job.collectCashBody', { amount: job.total_egp }), t('common.cancel'),
+      t('job.cashCollected', { amount: job.total_egp }));
+    if (!confirmed) return;
+    setBusy(true);
+    try {
+      await collectCod(id, job.total_egp);
+      await load();
+    } catch (error) {
+      captureError(error, { where: 'driver.job.settleCod', orderId: id });
+      toast(errorMessage('jobComplete', error), 'error');
+      await load();
+    } finally { setBusy(false); }
   }, [errorMessage, id, job, load, t, toast]);
 
   const navigateTo = useCallback(
@@ -356,6 +337,7 @@ export default function JobScreen() {
   }
 
   const customerDialPhone = dialablePhone(job.customer_phone);
+  const hasCurrentProof = proof?.orderId === job.id && proof.profileId === profileId;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg, direction: direction.direction }}>
@@ -431,7 +413,7 @@ export default function JobScreen() {
                     useless. isProofRequired mirrors mig 194's SQL definition. */}
                 <ProofRow
                   required={isProofRequired(job.dropoff_preference)}
-                  captured={proof !== null}
+                  captured={hasCurrentProof}
                   capturing={capturing}
                   onCapture={capturePhoto}
                   onRetake={capturePhoto}
@@ -439,7 +421,7 @@ export default function JobScreen() {
                 <DeliveryAction
                   label={t('job.completeDelivery')}
                   busy={busy}
-                  disabled={isProofRequired(job.dropoff_preference) && proof === null}
+                  disabled={isProofRequired(job.dropoff_preference) && !hasCurrentProof}
                   onPress={completeDelivery}
                 />
               </View>
@@ -481,25 +463,6 @@ export default function JobScreen() {
       </View>
     </View>
   );
-}
-
-function confirmBackgroundTracking(
-  title: string,
-  body: string,
-  cancel: string,
-  proceed: string,
-): Promise<boolean> {
-  return new Promise((resolve) => {
-    Alert.alert(
-      title,
-      body,
-      [
-        { text: cancel, style: 'cancel', onPress: () => resolve(false) },
-        { text: proceed, onPress: () => resolve(true) },
-      ],
-      { cancelable: true, onDismiss: () => resolve(false) },
-    );
-  });
 }
 
 /**

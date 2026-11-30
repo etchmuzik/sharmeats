@@ -1,3 +1,4 @@
+import { flushPendingProofs } from '../src/pendingProofs';
 import { useEffect, useRef } from 'react';
 import { AppState, Platform } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
@@ -93,6 +94,19 @@ function DriverStack() {
     openNotification(Notifications.getLastNotificationResponse());
     return () => subscription.remove();
   }, [profileId, router]);
+
+  useEffect(() => {
+    if (!profileId) return;
+    const retry = () => {
+      if (AppState.currentState !== 'background') void flushPendingProofs(profileId).catch(() => {
+        // The capture remains private and queued. A later active tick retries it.
+      });
+    };
+    retry();
+    const timer = setInterval(retry, 60_000);
+    const foreground = AppState.addEventListener('change', state => { if (state === 'active') retry(); });
+    return () => { clearInterval(timer); foreground.remove(); };
+  }, [profileId]);
 
   useEffect(() => {
     if (loading || session) return;

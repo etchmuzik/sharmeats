@@ -31,14 +31,14 @@ export function DeliveryOverview({ job, navigation, contact }: Props) {
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
             <Icon name="compass" color={colors.harborMuted} size={18} />
-            <Text style={{ color: colors.harborMuted, fontSize: font.sizes.base, fontWeight: '700' }}>{t(job.pickupOnHold ? 'job.pickupHold' : deliveryStatusKey(job.status))}</Text>
+            <Text style={{ color: colors.harborMuted, fontSize: font.sizes.base, fontWeight: '700' }}>{t(job.handoffIssueId ? 'job.handoffPaused' : job.pickupOnHold ? 'job.pickupHold' : deliveryStatusKey(job.status))}</Text>
           </View>
           <Text selectable accessibilityLabel={t('job.codeA11y', { code: job.short_code })} style={{ color: colors.harborMuted, fontWeight: '600', writingDirection: 'ltr', fontVariant: ['tabular-nums'] }}>{job.short_code}</Text>
         </View>
         <EditorialTitle accessibilityRole="header" style={{ color: colors.onHarbor, fontSize: 34, fontWeight: '800', textAlign: direction.textAlign }}>
           {job.restaurant_name}
         </EditorialTitle>
-        {!job.pickupOnHold && !['delivered', 'cancelled', 'rejected'].includes(job.status) && (
+        {!job.handoffIssueId && !job.pickupOnHold && !['delivered', 'cancelled', 'rejected'].includes(job.status) && (
           <DeliveryCountdown etaAt={job.eta_at} beforePickup={beforePickup(job.status)} />
         )}
       </View>
