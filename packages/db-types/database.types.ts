@@ -5989,6 +5989,28 @@ export type Database = {
         }
         Returns: undefined
       }
+      kitchen_admin_applications: { Args: never; Returns: Json }
+      kitchen_admin_review: {
+        Args: { p_approve: boolean; p_id: string }
+        Returns: string
+      }
+      kitchen_apply: { Args: { p_data: Json }; Returns: string }
+      kitchen_booking_action: {
+        Args: {
+          p_action: string
+          p_id: string
+          p_quote_details?: string
+          p_total_egp?: number
+        }
+        Returns: string
+      }
+      kitchen_catalog: { Args: never; Returns: Json }
+      kitchen_close_batch: { Args: { p_id: string }; Returns: string }
+      kitchen_my_bookings: { Args: never; Returns: Json }
+      kitchen_publish_batch: { Args: { p_data: Json }; Returns: string }
+      kitchen_request_chef: { Args: { p_data: Json }; Returns: string }
+      kitchen_request_meal: { Args: { p_data: Json }; Returns: string }
+      kitchen_workspace: { Args: never; Returns: Json }
       kyc_storage_path_indexed: { Args: { p_name: string }; Returns: boolean }
       lifecycle_eligible: {
         Args: { p_event: string; p_subject_id?: string; p_user_id: string }
@@ -6089,6 +6111,15 @@ export type Database = {
       }
       marketplace_integrity_sweep: { Args: never; Returns: number }
       menu_items_staff_writable_columns: { Args: never; Returns: string[] }
+      merchant_can: {
+        Args: { p_capability: string; p_restaurant_id: string }
+        Returns: boolean
+      }
+      merchant_capability_keys: { Args: never; Returns: string[] }
+      merchant_role_has: {
+        Args: { p_capability: string; p_role: string }
+        Returns: boolean
+      }
       merchant_save_modifier_group: {
         Args: {
           p_group_id: string
@@ -6146,6 +6177,13 @@ export type Database = {
           isOneToOne: false
           isSetofReturn: true
         }
+      }
+      my_driver_state: {
+        Args: never
+        Returns: {
+          has_live_job: boolean
+          state: string
+        }[]
       }
       my_driver_tier: {
         Args: never
@@ -6224,6 +6262,15 @@ export type Database = {
           tier: string
         }[]
       }
+      my_merchant_capabilities: {
+        Args: never
+        Returns: {
+          capabilities: string[]
+          restaurant_id: string
+          restaurant_name: string
+          staff_role: string
+        }[]
+      }
       my_merchant_ids: { Args: never; Returns: string[] }
       my_notification_inbox: {
         Args: {
@@ -6245,6 +6292,7 @@ export type Database = {
           vertical: string
         }[]
       }
+      my_ops_access: { Args: never; Returns: Json }
       my_referral_code: { Args: never; Returns: string }
       my_restaurant_settlements: {
         Args: { p_limit?: number }
@@ -6293,6 +6341,16 @@ export type Database = {
           tier: string
         }[]
       }
+      my_restaurant_tiers: {
+        Args: never
+        Returns: {
+          commission_pct: number
+          featured: boolean
+          orders_rolling_90d: number
+          restaurant_id: string
+          tier: string
+        }[]
+      }
       my_support_conversation: {
         Args: { p_case_id?: string | null }
         Returns: Database["public"]["Tables"]["support_messages"]["Row"][]
@@ -6320,6 +6378,7 @@ export type Database = {
         Returns: string
       }
       ops_alert: { Args: { p_text: string }; Returns: undefined }
+      ops_can: { Args: { p_capability: string }; Returns: boolean }
       ops_daily_digest: { Args: never; Returns: undefined }
       get_ops_delivery_photo_review: {
         Args: { p_order_id: string }
