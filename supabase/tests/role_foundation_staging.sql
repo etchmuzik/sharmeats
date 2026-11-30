@@ -56,6 +56,7 @@ do $$
 declare venue uuid := (select id from pg_temp.fixture_venues where kind = 'other');
 begin
   perform pg_temp.sign_in('missing_profile');
+  raise notice 'Checking scorecard access for a session without a profile';
   begin
     perform public.restaurant_scorecard(venue, 30);
     raise exception 'Missing-profile user read a scorecard';
@@ -63,6 +64,7 @@ begin
     assert sqlerrm = 'NOT_AUTHORIZED', sqlerrm;
   end;
   begin
+    raise notice 'Checking cash-hand-in access for a session without a profile';
     perform public.record_cash_handin(gen_random_uuid(), 1, 'hand_in', null);
     raise exception 'Missing-profile user passed the cash-hand-in role check';
   exception when check_violation then
