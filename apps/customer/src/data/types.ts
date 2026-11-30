@@ -458,6 +458,8 @@ export type OrderSyncStatus = 'live' | 'polling' | 'offline' | 'unavailable';
 
 export interface Order {
   id: string;
+  /** Current kitchen proposal held by the order authority. */
+  itemRecoveryId?: string | null;
   /**
    * The vertical this order was placed in, SNAPSHOTTED server-side at placement
    * (mig 157). Not a live join: reassigning a merchant must not rewrite the

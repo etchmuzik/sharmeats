@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { db } from '../data';
-import { allowedItemDecisions, type ItemDecision, type ItemRecovery, type RecoveryLine } from '../data/orderItemRecovery';
+import { allowedItemDecisions, confirmItemDecision, readCurrentItemRecovery, type ItemDecision, type ItemRecovery, type RecoveryLine } from '../data/orderItemRecovery';
 import { useT } from '../i18n';
 import { useDirection } from '../lib/direction';
 import { formatEgp, formatNumber, formatTime } from '../lib/format';
@@ -23,53 +23,72 @@ export function KitchenRequestCard({ orderId, restaurantId, now, status, onChang
   const [confirm, setConfirm] = useState<{ id: string; decision: ItemDecision } | null>(null);
   const [sending, setSending] = useState(false);
   const sequence = useRef(0);
-  const busy = useRef(false);
+  const writing = useRef<object | null>(null);
+  const consumed = useRef<typeof confirm>(null);
   const mounted = useRef(false);
 
   const refresh = useCallback(async () => {
-    if (busy.current) return;
+    if (writing.current) return;
     const version = ++sequence.current;
     try {
-      const current = await db.orders.itemRecovery(orderId);
+      const current = await readCurrentItemRecovery(db.orders, orderId);
       if (!mounted.current || version !== sequence.current) return;
       setProposal(current);
       setError(false);
       setConfirm(selected => selected?.id === current?.id ? selected : null);
     } catch {
-      if (mounted.current && version === sequence.current) setError(true);
+      if (!mounted.current || version !== sequence.current) return;
+      setProposal(null);
+      setConfirm(null);
+      setError(true);
     }
   }, [orderId]);
 
   useEffect(() => {
     mounted.current = true;
+    setProposal(null);
+    setConfirm(null);
+    setSending(false);
+    setError(false);
+    return () => { mounted.current = false; writing.current = null; sequence.current++; };
+  }, [orderId]);
+
+  useEffect(() => {
     void refresh();
     const timer = setInterval(() => void refresh(), 30_000);
-    return () => { mounted.current = false; sequence.current++; clearInterval(timer); };
+    return () => clearInterval(timer);
   }, [refresh, status]);
 
   const submit = async () => {
-    if (busy.current || !proposal || confirm?.id !== proposal.id
-      || !allowedItemDecisions(proposal, Date.now()).includes(confirm.decision)) return;
-    busy.current = true;
+    if (writing.current || !proposal || !confirm || consumed.current === confirm || confirm.id !== proposal.id
+      || proposal.order_id !== orderId || !allowedItemDecisions(proposal, Date.now()).includes(confirm.decision)) return;
+    const intent = confirm;
+    writing.current = intent;
+    consumed.current = intent;
     ++sequence.current;
     setSending(true);
     setError(false);
+    const isCurrent = () => mounted.current && writing.current === intent;
     try {
-      const saved = await db.orders.decideItemRecovery(proposal.id, confirm.decision);
-      if (!mounted.current || saved.order_id !== orderId) return;
-      setProposal(saved);
+      const result = await confirmItemDecision(db.orders, orderId, intent.id, intent.decision, isCurrent);
+      if (!isCurrent()) return;
+      setProposal(result.proposal);
       setConfirm(null);
-      onChanged();
+      setError(result.attempted && !result.confirmed && result.proposal?.id === intent.id);
+      if (result.confirmed) onChanged();
     } catch {
-      if (mounted.current) setError(true);
+      if (!isCurrent()) return;
+      setProposal(null);
+      setConfirm(null);
+      setError(true);
     } finally {
-      busy.current = false;
-      if (mounted.current) setSending(false);
+      if (isCurrent()) { writing.current = null; setSending(false); }
     }
   };
 
   if (!proposal && !error) return null;
-  const actions = proposal ? allowedItemDecisions(proposal, now) : [];
+  if (proposal && proposal.order_id !== orderId) return null;
+  const actions = proposal && !error ? allowedItemDecisions(proposal, now) : [];
   const pending = proposal?.status === 'pending';
   const expired = proposal?.status === 'expired' || (pending && Date.parse(proposal.expires_at) <= now);
   const selected = confirm && actions.includes(confirm.decision) && confirm.id === proposal?.id ? confirm.decision : null;

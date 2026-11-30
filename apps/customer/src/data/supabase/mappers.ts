@@ -366,6 +366,7 @@ interface OrderRow {
   kitchen_notes: string | null;
   dropoff_preference: Order['dropoffPreference'] | null;
   dropoff_note: string | null;
+  item_recovery_id?: string | null;
   aggregate_allergens: string[] | null;
   scheduled_for: string | null;
 }
@@ -373,6 +374,7 @@ interface OrderRow {
 export function rowToOrder(o: OrderRow): Order {
   return {
     id: o.id,
+    itemRecoveryId: o.item_recovery_id,
     // Snapshotted at placement (mig 157), never a live join.
     verticalId: ((o as { vertical_id?: string }).vertical_id ?? 'food') as Order['verticalId'],
     shortCode: o.short_code,
