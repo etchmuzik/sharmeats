@@ -1,0 +1,224 @@
+// Run against the disposable local Supabase CLI stack after its normal migrations.
+// Admin access and local psql provision synthetic accounts/fixtures. Every order,
+// ticket, offer and settlement below goes through a signed-in role's public API.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const dbUrl = 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
+const venue = fixture(1), meal = fixture(2), large = fixture(3), cheese = fixture(4), onion = fixture(5);
+const results = [];
+const attemptRun = randomUUID();
+const users = {};
+let api, anonKey, adminKey;
+
+function fixture(number) { return 'e2e10000-0000-4000-8000-' + String(number).padStart(12, '0'); }
+
+function stackSettings() {
+  // stdout contains credentials. Keep the buffer in process and never print it.
+  const provided = process.env;
+  if (provided.SUPABASE_ANON_KEY && provided.SUPABASE_SERVICE_ROLE_KEY) return {
+    url: provided.SUPABASE_URL ?? 'http://127.0.0.1:54321',
+    anon: provided.SUPABASE_ANON_KEY, service: provided.SUPABASE_SERVICE_ROLE_KEY,
+  };
+  const output = execFileSync('supabase', ['status', '-o', 'env'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  const fields = Object.fromEntries([...output.matchAll(/^(\w+)="([^"]*)"$/gm)].map(match => [match[1], match[2]]));
+  return { url: fields.API_URL, anon: fields.ANON_KEY, service: fields.SERVICE_ROLE_KEY };
+}
+
+async function request(token, path, { method = 'GET', body, discardResponse = false } = {}) {
+  const response = await fetch(new URL(path, api), {
+    method, redirect: 'error', signal: AbortSignal.timeout(15000),
+    headers: { apikey: token === adminKey ? adminKey : anonKey, Authorization: 'Bearer ' + token,
+      'Content-Type': 'application/json' },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  if (!response.ok) {
+    const payload = await response.json().catch(() => ({}));
+    // Only stable error codes/messages from the local service; no JWTs or account payloads.
+    const code = String(payload.message ?? payload.error_code ?? payload.code ?? '').match(/[A-Z][A-Z0-9_]{3,}/)?.[0];
+    throw new Error(`${method} ${path.split('?')[0]} HTTP ${response.status}${code ? ' ' + code : ''}`, { cause: code });
+  }
+  if (discardResponse) {
+    await response.body?.cancel();
+    return;
+  }
+  const text = await response.text();
+  return text ? JSON.parse(text) : null;
+}
+
+function rpc(who, name, body, discardResponse = false) {
+  return request(users[who].token, '/rest/v1/rpc/' + name, { method: 'POST', body, discardResponse });
+}
+
+function rows(who, table, filter) {
+  return request(users[who].token, '/rest/v1/' + table + '?' + new URLSearchParams(filter));
+}
+
+async function one(who, table, filter) {
+  const matches = await rows(who, table, filter);
+  assert.equal(matches.length, 1, `${who} must see one ${table} record`);
+  return matches[0];
+}
+
+async function signIn(who) {
+  const u = users[who];
+  const session = await request(anonKey, '/auth/v1/token?grant_type=password', {
+    method: 'POST', body: { email: u.email, password: u.password },
+  });
+  assert.equal(session.user.id, u.id);
+  u.token = session.access_token;
+}
+
+async function setup() {
+  for (const who of ['customer_ar', 'customer_en', 'cook', 'driver_a', 'driver_b', 'ops']) {
+    const email = who + '.' + attemptRun + '@order-handoff.example.test';
+    const password = 'Qa1!' + randomBytes(20).toString('hex');
+    const account = await request(adminKey, '/auth/v1/admin/users', {
+      method: 'POST', body: { email, password, email_confirm: true },
+    });
+    assert.match(account.id, /^[0-9a-f-]{36}$/);
+    users[who] = { email, password, id: account.id };
+  }
+  const variables = Object.entries(users).flatMap(([name, user]) => ['-v', name + '=' + user.id]);
+  execFileSync('psql', [dbUrl, '-X', '-q', '-v', 'ON_ERROR_STOP=1', ...variables,
+    '-f', 'scripts/qa/order-handoff-fixtures.sql'], { cwd: root, stdio: ['ignore', 'inherit', 'inherit'] });
+  for (const who of Object.keys(users)) await signIn(who);
+}
+
+const state = (who, id) => one(who, 'orders', { id: 'eq.' + id,
+  select: 'id,short_code,status,payment_status,payment_method,total_egp,subtotal_egp,items,rider,assigned_driver_id,address_snapshot' });
+const advance = (who, id, status) => rpc(who, 'advance_order_status', { p_order_id: id, p_new_status: status, p_note: null });
+const respond = (who, assignment, accept, discard = false) => rpc(who, 'driver_respond', { p_assignment_id: assignment, p_accept: accept }, discard);
+
+async function awaitOffer(who, driver, orderId) {
+  const end = Date.now() + 95000;
+  while (Date.now() < end) {
+    const offers = await rows(who, 'order_assignments', { order_id: 'eq.' + orderId,
+      driver_id: 'eq.' + driver, status: 'eq.offered', select: 'id,order_id,status,offer_expires_at' });
+    assert.ok(offers.length <= 1, 'Only one pending offer per driver/order');
+    if (offers[0]) return offers[0];
+    await delay(900);
+  }
+  throw new Error(`Timed out waiting for an automatic offer to ${who}`);
+}
+
+async function runCase(locale) {
+  const who = 'customer_' + locale;
+  const address = locale === 'ar' ? fixture(6) : fixture(7);
+  const addressKind = locale === 'ar' ? 'street' : 'hotel';
+  const profile = await one(who, 'users', { id: 'eq.' + users[who].id, select: 'locale' });
+  assert.equal(profile.locale, locale);
+  const destination = await one(who, 'addresses', { id: 'eq.' + address, select: 'kind' });
+  assert.equal(destination.kind, addressKind);
+  await rpc(who, 'set_notification_prefs', { p_transactional: false, p_marketing: false, p_source: 'settings' });
+  const prefs = await one(who, 'notification_prefs', { user_id: 'eq.' + users[who].id, select: 'transactional' });
+  assert.equal(prefs.transactional, false);
+
+  const notes = locale === 'ar' ? 'بدون: بصل\nالصوص لوحده' : 'No: Onion\nSauce on the side';
+  const cartLine = { item_id: meal, quantity: 2, modifier_option_ids: [large, cheese],
+    expected_base_price_egp: 100, expected_modifier_prices: { [large]: 20, [cheese]: 15 }, notes };
+  const [prepared] = await rpc(who, 'prepare_cart', { p_restaurant_id: venue, p_cart: [cartLine] });
+  assert.equal(prepared.subtotal_egp, 270);
+  assert.equal(prepared.prepared_items[0].notes, notes);
+  const [quote] = await rpc(who, 'quote_checkout', { p_restaurant_id: venue, p_address_id: address,
+    p_subtotal_egp: 270, p_tip_egp: 0, p_promo_code: null });
+  assert.equal(quote.below_minimum, false);
+  assert.equal(quote.total_egp, 270 + quote.delivery_fee_egp + quote.service_fee_egp + quote.small_order_fee_egp - quote.discount_egp);
+  const place = { p_restaurant_id: venue, p_address_id: address, p_cart: [cartLine], p_payment_method: 'cash_on_delivery',
+    p_customer_phone: '+201000000000', p_idempotency_key: randomUUID(), p_expected_total_egp: quote.total_egp };
+  await assert.rejects(rpc(who, 'place_order', { ...place, p_expected_total_egp: quote.total_egp + 1 }), /ORDER_PRICE_CHANGED/);
+  await rpc('cook', 'merchant_set_modifier_option_available', { p_option_id: cheese, p_available: false });
+  try {
+    await assert.rejects(rpc(who, 'place_order', place), /MODIFIER_UNAVAILABLE/);
+  } finally {
+    await rpc('cook', 'merchant_set_modifier_option_available', { p_option_id: cheese, p_available: true });
+  }
+
+  const [receipt] = await rpc(who, 'place_order', place);
+  const id = receipt.id;
+  assert.equal(receipt.total_egp, quote.total_egp);
+  const [retry] = await rpc(who, 'place_order', place);
+  assert.equal(retry.id, id);
+  const kitchen = await state('cook', id);
+  const [ticket] = kitchen.items;
+  assert.equal(kitchen.items.length, 1);
+  assert.equal(ticket.notes, notes);
+  assert.equal(ticket.quantity, 2);
+  assert.equal(ticket.lineTotalEgp, 270);
+  assert.deepEqual(ticket.modifierChoices.map(c => c.optionId).sort(), [large, cheese].sort());
+  assert.ok(!ticket.modifierChoices.some(c => c.optionId === onion));
+  assert.ok(ticket.modifierChoices.every(c => c.modifierName && c.optionName));
+  await advance('cook', id, 'accepted');
+  const offerA = await awaitOffer('driver_a', fixture(8), id);
+  assert.equal((await state(who, id)).rider, null);
+  await respond('driver_a', offerA.id, false);
+  await respond('driver_a', offerA.id, false);
+  const offerB = await awaitOffer('driver_b', fixture(9), id);
+  assert.equal((await state(who, id)).rider, null);
+  // Simulate a lost response body after B accepts. Use a fresh GoTrue session
+  // to reconstruct the job through the same joined query as the driver route.
+  await respond('driver_b', offerB.id, true, true);
+  await signIn('driver_b');
+  await respond('driver_b', offerB.id, true);
+  const accepted = await one('driver_b', 'order_assignments', { order_id: 'eq.' + id,
+    'drivers.profile_id': 'eq.' + users.driver_b.id, status: 'eq.accepted',
+    select: 'driver_id,drivers!inner(profile_id),orders!inner(id,assigned_driver_id)' });
+  assert.equal(accepted.orders.assigned_driver_id, fixture(9));
+  assert.equal((await state(who, id)).rider.id, fixture(9));
+  assert.equal((await state('ops', id)).assigned_driver_id, fixture(9));
+  await advance('cook', id, 'preparing');
+  await advance('cook', id, 'ready');
+  await advance('driver_b', id, 'picked_up');
+  await advance('driver_b', id, 'out_for_delivery');
+  assert.equal((await state(who, id)).status, 'out_for_delivery');
+  await advance('driver_b', id, 'delivered');
+  const collect = { p_order_id: id, p_amount: quote.total_egp };
+  await rpc('driver_b', 'mark_cod_collected', collect);
+  await rpc('driver_b', 'mark_cod_collected', collect);
+  const final = await state(who, id);
+  assert.equal(final.status, 'delivered');
+  assert.equal(final.payment_status, 'paid');
+  assert.equal(final.payment_method, 'cash_on_delivery');
+  assert.equal(final.total_egp, quote.total_egp);
+  assert.deepEqual(final.items, kitchen.items);
+  assert.equal(final.address_snapshot.kind, addressKind);
+  const posted = await one('driver_b', 'driver_cash_ledger', { ref_order_id: 'eq.' + id, select: 'driver_id,delta_egp' });
+  assert.equal(posted.driver_id, fixture(9));
+  assert.equal(posted.delta_egp, final.total_egp);
+  await one('driver_b', 'driver_earnings', { order_id: 'eq.' + id, select: 'order_id' });
+  assert.equal((await rows(who, 'orders', { idempotency_key: 'eq.' + place.p_idempotency_key, select: 'id' })).length, 1);
+  results.push({ locale, address: addressKind, orderId: id, subtotalEgp: 270,
+    totalEgp: final.total_egp, customerTracking: final.status, payment: final.payment_status,
+    pushRequested: false, driverOffers: ['declined', 'accepted'], cashEntries: 1 });
+  console.log(`PASS ${locale} ${addressKind}: a customized COD order reached one paid receipt`);
+}
+
+try {
+  const settings = stackSettings();
+  api = new URL(settings.url);
+  assert.ok(api.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(api.hostname) && api.port === '54321',
+    'The handoff fixture only runs against the local Supabase CLI gateway on port 54321');
+  assert.ok(settings.anon && settings.service, 'Local Supabase API keys required');
+  anonKey = settings.anon;
+  adminKey = settings.service;
+  await setup();
+  if (process.env.E2E_BROWSER_ACCOUNTS_PATH) {
+    // Optional, ephemeral local browser handoff. It contains only synthetic
+    // credentials and a public anon key. Never upload this file as evidence.
+    writeFileSync(process.env.E2E_BROWSER_ACCOUNTS_PATH, JSON.stringify({
+      url: api.href, anonKey, users: Object.fromEntries(Object.entries(users).map(([role, u]) =>
+        [role, { id: u.id, email: u.email, password: u.password }])),
+    }), { mode: 0o600, flag: 'wx' });
+  }
+  for (const locale of ['ar', 'en']) await runCase(locale);
+  const evidence = { scope: 'role-authenticated loopback Supabase HTTP; no device or hosted provider', results };
+  if (process.env.E2E_EVIDENCE_PATH) writeFileSync(process.env.E2E_EVIDENCE_PATH, JSON.stringify(evidence, null, 2) + '\n');
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+}

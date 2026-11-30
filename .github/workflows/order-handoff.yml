@@ -37,3 +37,13 @@ jobs:
           PGPASSWORD: postgres
         run: |
           psql -v ON_ERROR_STOP=1 -c "select 'public.quote_checkout(uuid,uuid,integer,integer,text)'::regprocedure, 'public.driver_respond(uuid,boolean)'::regprocedure;"
+      - name: Place and deliver Arabic resident and English hotel orders
+        env:
+          E2E_EVIDENCE_PATH: ${{ runner.temp }}/order-handoff.json
+        run: node scripts/qa/order-handoff.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: order-handoff-evidence
+          path: ${{ runner.temp }}/order-handoff.json
+          if-no-files-found: ignore
