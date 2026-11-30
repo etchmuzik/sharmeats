@@ -97,8 +97,8 @@ export type VerticalId = 'food' | 'grocery' | 'pharmacy';
 
 /**
  * A vertical the current account may enter, as served by the
- * verticals_public_read policy. Names come localized from the DB (en/ar);
- * other locales fall back to English.
+ * verticals_public_read policy. The server supplies English and Arabic names.
+ * The app translates known service categories into its other supported locales.
  */
 export interface Vertical {
   id: VerticalId;

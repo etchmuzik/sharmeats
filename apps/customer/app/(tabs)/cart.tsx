@@ -1,3 +1,4 @@
+import { restaurantCuisineLabel } from '../../src/lib/catalogLanguage';
 import { IconLabel } from '../../src/components/IconLabel';
 import { effectiveIsOpen } from '../../src/lib/openHours';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -269,7 +270,7 @@ export default function CartTab() {
                     router.push(`/restaurant/${r.id}` as never);
                   }}
                   accessibilityRole="button"
-                  accessibilityLabel={`${r.name}, ${r.cuisineLabel}`}
+                  accessibilityLabel={`${r.name}, ${restaurantCuisineLabel(r, locale)}`}
                   style={[styles.nearbyRow, dir.row]}>
                   <Image source={{ uri: r.coverImage }} style={styles.nearbyImg} />
                   <View style={{ flex: 1 }}>
@@ -277,7 +278,7 @@ export default function CartTab() {
                       {r.name}
                     </Text>
                     <IconLabel icon="star" size={13} style={styles.nearbySub} numberOfLines={1}>
-                      {formatNumber(r.rating, locale)} · {r.cuisineLabel}
+                      {formatNumber(r.rating, locale)} · {restaurantCuisineLabel(r, locale)}
                     </IconLabel>
                   </View>
                 </Pressable>

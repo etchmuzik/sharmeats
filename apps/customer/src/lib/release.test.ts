@@ -175,6 +175,14 @@ describe('formatReleaseLine', () => {
     expect(formatReleaseLine()).toContain('update 9f8e7d6c');
   });
 
+  it('can present a translated update status while retaining the original diagnostic identifiers', () => {
+    mockUpdates.updateId = '9f8e7d6c-1111-2222';
+    mockUpdates.isEmbeddedLaunch = false;
+    const release = getReleaseInfo();
+    expect(formatReleaseLine(release, 'تحديث 9f8e7d6c')).toBe('1.1.0 (34) · production · تحديث 9f8e7d6c');
+    expect(formatReleaseLine(release)).toBe('1.1.0 (34) · production · update 9f8e7d6c');
+  });
+
   it('never renders "undefined" when everything is unknown', () => {
     mockConstants.expoConfig = null;
     mockUpdates.throws = true;

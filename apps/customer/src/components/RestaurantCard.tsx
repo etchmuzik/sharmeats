@@ -1,3 +1,4 @@
+import { restaurantCuisineLabel, restaurantPromotionLabel } from '../lib/catalogLanguage';
 import { useState } from 'react';
 import { CuisineArtwork } from './CuisineArtwork';
 import { Icon } from './Icon';
@@ -37,6 +38,8 @@ export function RestaurantCard({
   const locale = useSession((s) => s.locale);
   const dir = useDirection();
   const open = effectiveIsOpen(restaurant);
+  const cuisineLabel = restaurantCuisineLabel(restaurant, locale);
+  const promotion = restaurantPromotionLabel(restaurant.promo, locale);
   const { isFav, toggle } = useFavorite(restaurant.id);
   return (
     <View style={[styles.card, dir.row]}>
@@ -47,7 +50,7 @@ export function RestaurantCard({
           router.push(`/restaurant/${restaurant.id}` as never);
         }}
         accessibilityRole="button"
-        accessibilityLabel={`${restaurant.name}, ${restaurant.cuisineLabel}, ${t('restaurant.ratings', { count: restaurant.ratingCount })}`}
+        accessibilityLabel={[restaurant.name, cuisineLabel, t('restaurant.ratings', { count: restaurant.ratingCount }), promotion].filter(Boolean).join(', ')}
         style={[styles.cardBody, dir.row]}>
         {restaurant.coverImage && failedCover !== restaurant.coverImage ? (
           <Image accessible={false} source={{ uri: restaurant.coverImage }} style={styles.ph}
@@ -66,7 +69,7 @@ export function RestaurantCard({
           <Text style={[styles.name, dir.text, styles.nameWithHeart]} numberOfLines={2}>
             {restaurant.name}
           </Text>
-          <Text style={[styles.cuisine, dir.text]}>{restaurant.cuisineLabel}</Text>
+          <Text style={[styles.cuisine, dir.text]}>{cuisineLabel}</Text>
           <View style={[styles.badgeRow, dir.row]}>
             {!open && (
               <View style={styles.closedPill}>
@@ -81,9 +84,9 @@ export function RestaurantCard({
               </View>
             )}
             {restaurant.isOwnBrand && <OwnBrandBadge />}
-            {restaurant.promo && (
+            {promotion && (
               <View style={styles.promoPill}>
-                <Text style={styles.promoText}>{restaurant.promo}</Text>
+                <Text style={styles.promoText}>{promotion}</Text>
               </View>
             )}
           </View>

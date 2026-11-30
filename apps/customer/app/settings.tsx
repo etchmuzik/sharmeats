@@ -65,13 +65,14 @@ export default function Settings() {
 
   // Release identity is fixed for the lifetime of the process — resolve once.
   const release = useMemo(() => getReleaseInfo(), []);
-  const releaseLine = useMemo(() => formatReleaseLine(release), [release]);
+  const updateLabel = release.isEmbedded ? t('settings.embeddedBuild') : release.updateId
+    ? t('settings.appliedUpdate', { id: release.updateId.slice(0, 8) }) : t('settings.unknownUpdate');
 
   const copyDiagnostics = useCallback(async () => {
     // The full commit, not the shortened display form: support needs the value
     // that can actually be looked up in git.
     const detail = [
-      releaseLine,
+      formatReleaseLine(release),
       release.commit ? `commit: ${release.commit}` : null,
       release.runtimeVersion ? `runtime: ${release.runtimeVersion}` : null,
       release.updateId ? `update: ${release.updateId}` : null,
@@ -82,7 +83,7 @@ export default function Settings() {
     tap();
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
-  }, [release, releaseLine]);
+  }, [release]);
 
   useFocusEffect(
     useCallback(() => {
@@ -342,7 +343,7 @@ export default function Settings() {
           style={styles.card}>
           <IconLabel icon={copied ? 'check' : 'copy'} style={styles.cardTitle}>{t('settings.buildInfo')}</IconLabel>
           <Text style={styles.buildLine} selectable>
-            {releaseLine}
+            {formatReleaseLine(release, updateLabel)}
           </Text>
           <Text style={[styles.prefHint, dir.text]}>
             {copied ? t('settings.buildInfoCopied') : t('settings.buildInfoCopyHint')}

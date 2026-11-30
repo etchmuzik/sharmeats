@@ -815,7 +815,7 @@ export default function OrderTracking() {
                 <Icon name="verified" size={16} color={colors.sea} />
               </View>
               <View style={[styles.riderMeta, dir.row]}>
-                <Text style={[styles.riderMetaText, dir.text]}>{order.rider.vehicle}</Text>
+                <Text style={[styles.riderMetaText, dir.text]}>{t('vehicle.' + order.rider.vehicle)}</Text>
                 <Text style={styles.riderMetaText}>·</Text>
                 <View style={styles.plate}>
                   <Text style={styles.plateText}>{order.rider.plate}</Text>

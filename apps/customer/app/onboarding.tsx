@@ -22,7 +22,6 @@ const illustrations = {
   hungry: require('../assets/coastal/egyptian.png'),
   coffee: require('../assets/coastal/coffee.png'),
 };
-const arabicNames: Record<Mood, string> = { beach: 'بعد البحر', hungry: 'جعان بجد', coffee: 'وقت القهوة' };
 
 const headingProps = {
   accessible: true,
@@ -133,7 +132,6 @@ export default function Onboarding() {
               </View>
               <View style={styles.choiceBody}>
                 <Text style={[styles.choiceTitle, dir.text]}>{t('mood.' + key)}</Text>
-                {session.locale !== 'ar' && <Text accessibilityLanguage="ar" style={styles.secondary}>{arabicNames[key]}</Text>}
               </View>
               <Icon name={forward} size={19} color={colors.sea} />
             </Pressable>
@@ -193,7 +191,6 @@ const useStyles = makeStyles(c => ({
   choicePhoto: { width: 46, height: 46 },
   choiceBody: { flex: 1, minWidth: 0 },
   choiceTitle: { fontSize: 17, fontWeight: '600', color: c.ink },
-  secondary: { color: c.ink2, fontSize: 14, writingDirection: 'rtl', textAlign: 'left', marginTop: 2 },
   preview: { gap: 14 },
   back: { minHeight: 44, maxWidth: '100%', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 14, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line },
   recommendation: { gap: 15, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, borderRadius: 22, padding: 15 },

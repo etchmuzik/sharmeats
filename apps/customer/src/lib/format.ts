@@ -43,6 +43,14 @@ function formatUnit(
   }).format(value);
 }
 
+/** A coarse age for a notification's enqueue time. */
+export function formatInboxAge(queuedAt: string, locale: Locale, now = Date.now()): string {
+  const elapsed = now - Date.parse(queuedAt);
+  if (!Number.isFinite(elapsed)) return '';
+  const days = Math.max(0, Math.floor(elapsed / 86_400_000));
+  return locale === 'en' ? `${days}d` : formatUnit(days, 'day', locale);
+}
+
 /**
  * Formats Egyptian pounds for the supplied display language. English remains
  * intentionally unchanged so existing one-argument callers are compatible.

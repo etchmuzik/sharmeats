@@ -1,3 +1,4 @@
+import { verticalLabel } from '../../src/lib/catalogLanguage';
 import { useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
@@ -61,7 +62,7 @@ export default function VerticalLanding() {
     };
   }, [id]);
 
-  const title = vertical ? (locale === 'ar' ? vertical.nameAr : vertical.nameEn) : '';
+  const title = vertical ? verticalLabel(vertical, locale) : '';
 
   return (
     <View style={styles.screen}>
