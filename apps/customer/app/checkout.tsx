@@ -562,7 +562,7 @@ export default function Checkout() {
         </View>
 
         {/* Cart preview */}
-        <View style={styles.card}>
+        <View testID="checkout-cart-summary" style={styles.card}>
           <Text style={styles.cardTitle}>{t('cart.from', { name: restaurantName ?? '' })}</Text>
           <View style={{ marginTop: 10, gap: 12 }}>
             {lines.map((l) => (

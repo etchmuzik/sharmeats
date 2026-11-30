@@ -172,7 +172,11 @@ async function customer(page, metro, result) {
   await page.getByTestId('item-update-cart').click();
   await page.getByTestId('cart-checkout').click();
   await page.getByTestId('checkout-place-order').waitFor();
-  await page.getByText(new RegExp(removal + '[\\s\\S]*' + note)).first().waitFor();
+  const summary = page.getByTestId('checkout-cart-summary');
+  await summary.scrollIntoViewIfNeeded();
+  await summary.getByText('Handoff meal', { exact: true }).waitFor();
+  await summary.getByText(/2 × Cheese/).waitFor();
+  await summary.getByText(new RegExp(removal + '[\\s\\S]*' + note)).waitFor();
   await page.screenshot({ path: resolve(output, 'customer-' + result.locale + '-checkout.png') });
   const [placement] = await Promise.all([
     page.waitForResponse(r => r.request().method() === 'POST' && r.url() === api.origin + '/rest/v1/rpc/place_order'),
@@ -220,8 +224,9 @@ async function customer(page, metro, result) {
   browserOrders.set(result.locale, receipt.id);
   saveProgress();
   await page.waitForURL(url => url.pathname === '/order/' + receipt.id);
-  await page.getByTestId('order-tracking-screen').getByText('Handoff meal', { exact: true }).waitFor();
-  await page.getByText(/2 × Cheese/).first().waitFor();
+  const tracking = page.getByTestId('order-tracking-screen');
+  await tracking.getByText('Handoff meal', { exact: true }).waitFor();
+  await tracking.getByText(/2 × Cheese/).first().waitFor();
   await page.goto(metro.url + '/order/' + result.orderId, { waitUntil: 'domcontentloaded' });
   await page.getByTestId('order-tracking-screen').waitFor();
   const itemName = page.getByTestId('order-tracking-screen').getByText('Handoff meal', { exact: true });
