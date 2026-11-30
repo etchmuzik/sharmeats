@@ -24,6 +24,8 @@ jobs:
           version: 2.99.0
       - name: Boot the disposable database and API
         run: |
+          # This runner pins CLI v2. The project's v3 config renamed the mail catcher.
+          sed -i 's/^\[local_smtp\]$/[inbucket]/' supabase/config.toml
           mkdir -p "$RUNNER_TEMP/handoff/supabase"
           cp supabase/config.toml "$RUNNER_TEMP/handoff/supabase/"
           supabase start --workdir "$RUNNER_TEMP/handoff" --exclude studio,imgproxy,edge-runtime,logflare,vector,supavisor,inbucket > "$RUNNER_TEMP/handoff/start.log" 2>&1 || { tail -40 "$RUNNER_TEMP/handoff/start.log"; exit 1; }
