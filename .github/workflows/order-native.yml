@@ -17,18 +17,35 @@ concurrency:
 jobs:
   android:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 60
+    env:
+      EXPO_NO_DOTENV: '1'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_USE_SUPABASE: 'false'
+      SENTRY_DISABLE_AUTO_UPLOAD: 'true'
     steps:
       - uses: actions/checkout@v5
+      - name: Identify the native build inputs
+        id: native-inputs
+        run: |
+          fingerprint=$(git rev-parse HEAD:apps/customer HEAD:packages HEAD:.nvmrc HEAD:.github/workflows/order-native.yml | sha256sum | cut -d' ' -f1)
+          echo "key=customer-api35-x86_64-$fingerprint" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: native-cache
+        with:
+          path: ${{ runner.temp }}/native-customer.apk
+          key: ${{ steps.native-inputs.outputs.key }}
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: apps/customer/package-lock.json
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
+          cache-dependency-path: apps/customer/package-lock.json
       - name: Install app and Maestro
         run: |
           (cd apps/customer && npm ci --no-audit --no-fund)
@@ -36,6 +53,23 @@ jobs:
           echo "ccc536679ed35e3a84b7e9e5c364f2371204c291fb331fec8c00e3e496dda5ff  $RUNNER_TEMP/maestro.zip" | sha256sum --check --status
           unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP/native-tools"
           echo "$RUNNER_TEMP/native-tools/maestro/bin" >> "$GITHUB_PATH"
+      - name: Build an installed app with the fixture catalog
+        if: steps.native-cache.outputs.cache-hit != 'true'
+        working-directory: apps/customer
+        run: |
+          # This runner builds a disposable emulator APK. Keep it on the
+          # embedded revision even if a real over-the-air update is available.
+          jq '.expo.updates.enabled = false' app.json > "$RUNNER_TEMP/native-app.json"
+          cp "$RUNNER_TEMP/native-app.json" app.json
+          node node_modules/expo/bin/cli prebuild --platform android --no-install
+          cd android
+          ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --max-workers=2 --console=plain
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/native-customer.apk"
+      - uses: actions/cache/save@v4
+        if: steps.native-cache.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}/native-customer.apk
+          key: ${{ steps.native-inputs.outputs.key }}
       - name: Enable hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
