@@ -24,6 +24,7 @@ import { Icon } from '../../src/components/Icon';
 import { useToast } from '../../src/components/Toast';
 import { useI18n } from '../../src/i18n-context';
 import { deliveryStatusKey } from '../../src/i18n';
+import { DriverHandoffPanel } from '../../src/components/DriverHandoffPanel';
 import { DeliveryAction } from '../../src/components/DeliveryAction';
 import { DeliveryOverview, beforePickup } from '../../src/components/DeliveryOverview';
 import { captureError } from '../../src/lib/crash';
@@ -114,7 +115,7 @@ export default function JobScreen() {
 
   const doAdvance = useCallback(
     async (next: Job['status']) => {
-      if (!id || (next === 'picked_up' && job?.pickupOnHold)) return;
+      if (!id || job?.handoffIssueId || (next === 'picked_up' && job?.pickupOnHold)) return;
       setBusy(true);
       try {
         // Give the driver a prominent disclosure immediately before Android/iOS
@@ -156,7 +157,7 @@ export default function JobScreen() {
         setBusy(false);
       }
     },
-    [errorMessage, id, job?.pickupOnHold, load, t, toast],
+    [errorMessage, id, job?.pickupOnHold, job?.handoffIssueId, load, t, toast],
   );
 
   const capturePhoto = useCallback(async () => {
@@ -206,7 +207,7 @@ export default function JobScreen() {
   );
 
   const completeDelivery = useCallback(async () => {
-    if (!id || !job) return;
+    if (!id || !job || job.handoffIssueId) return;
     // COD: confirm cash collected before marking delivered.
     if (job.payment_method === 'cash_on_delivery' && job.payment_status !== 'paid') {
       Alert.alert(
@@ -364,7 +365,7 @@ export default function JobScreen() {
       >
         <DeliveryOverview
           job={job}
-          navigation={!job.pickupOnHold && !['delivered', 'cancelled', 'rejected'].includes(job.status) && (
+          navigation={!job.pickupOnHold && !job.handoffIssueId && !['delivered', 'cancelled', 'rejected'].includes(job.status) && (
             <View style={{ marginTop: spacing.xl, flexDirection: 'row', gap: spacing.md }}>
               {beforePickup(job.status) ? (
                 <NavButton
@@ -402,6 +403,7 @@ export default function JobScreen() {
             </View>
           )}
         />
+        {profileId && <DriverHandoffPanel key={profileId + job.id} job={job} profileId={profileId} stale={Boolean(loadError)} refreshJob={refresh} />}
       </ScrollView>
 
       {/* Action bar */}
@@ -415,13 +417,13 @@ export default function JobScreen() {
           </View>
         ) : (
           <>
-            {job.status === 'ready' && !job.pickupOnHold && (
+            {job.status === 'ready' && !job.pickupOnHold && !job.handoffIssueId && (
               <DeliveryAction label={t('job.pickedUpAction')} busy={busy} onPress={() => doAdvance('picked_up')} />
             )}
             {job.status === 'picked_up' && (
               <DeliveryAction label={t('job.startDelivery')} busy={busy} onPress={() => doAdvance('out_for_delivery')} />
             )}
-            {job.status === 'out_for_delivery' && (
+            {job.status === 'out_for_delivery' && !job.handoffIssueId && (
               <View style={{ gap: spacing.md }}>
                 {/* Handoff photo. Required only where nobody is at the door to
                     receive the order — for an in-person handoff the customer is the
@@ -442,7 +444,8 @@ export default function JobScreen() {
                 />
               </View>
             )}
-            {(job.pickupOnHold || ['accepted', 'preparing'].includes(job.status)) && (
+            {job.handoffIssueId && <Text accessibilityLiveRegion="polite" style={{ textAlign: 'center', color: colors.ink2 }}>{t('job.handoffHold')}</Text>}
+            {!job.handoffIssueId && (job.pickupOnHold || ['accepted', 'preparing'].includes(job.status)) && (
               <Text accessibilityLiveRegion="polite" style={{ textAlign: 'center', color: colors.ink2 }}>
                 {t(job.pickupOnHold ? 'job.pickupHoldHint' : 'job.waitingRestaurant')}
               </Text>
