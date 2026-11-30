@@ -1,6 +1,7 @@
+import { expoTapSource, listenForNotificationTaps } from '@sharmeats/notification-taps';
 import { useEffect, useRef } from 'react';
 import { AppState, Platform } from 'react-native';
-import { Stack, useRouter } from 'expo-router';
+import { Stack, useNavigationContainerRef, useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import { configureNotificationHandler, registerForPush } from '../src/push';
 import { merchantAlertDestination } from '../src/orderAlert';
@@ -10,7 +11,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from '../src/auth';
 import { ToastProvider } from '../src/components/Toast';
 import { ThemeProvider, ThemedStatusBar, useThemeColors } from '../src/themeProvider';
-import { initCrashReporting } from '../src/lib/crash';
+import { captureError, initCrashReporting } from '../src/lib/crash';
 import { getSupabase, isSupabaseConfigured } from '../src/supabase';
 import { ScreenErrorBoundary } from '../src/components/ScreenErrorBoundary';
 import { LocaleProvider, useLocale } from '../src/locale';
@@ -78,26 +79,23 @@ function RestaurantStack() {
   const { session } = useAuth();
   const { t } = useLocale();
   const router = useRouter();
-  const lastNotification = useRef<string | null>(null);
+  const navigation = useNavigationContainerRef();
+  const handledTaps = useRef(new Set<string>());
   const profileId = session?.user.id;
   useEffect(() => {
     if (Platform.OS === 'web' || !profileId) return;
     configureNotificationHandler();
     void registerForPush();
-    const openNotification = (response: Notifications.NotificationResponse | null) => {
-      if (!response) return;
-      const { identifier, content } = response.notification.request;
-      if (identifier === lastNotification.current) return;
-      const destination = merchantAlertDestination(content.data);
-      if (!destination) return;
-      router.navigate(destination);
-      lastNotification.current = identifier;
-      Notifications.clearLastNotificationResponse();
-    };
-    const subscription = Notifications.addNotificationResponseReceivedListener(openNotification);
-    openNotification(Notifications.getLastNotificationResponse());
-    return () => subscription.remove();
-  }, [profileId, router]);
+    return listenForNotificationTaps(
+      expoTapSource(navigation, AppState, Notifications),
+      handledTaps.current,
+      data => {
+        const destination = merchantAlertDestination(data);
+        if (destination) router.navigate(destination);
+      },
+      error => captureError(error, { where: 'restaurant.notificationTap' }),
+    );
+  }, [profileId, router, navigation]);
 
   return (
     <Stack

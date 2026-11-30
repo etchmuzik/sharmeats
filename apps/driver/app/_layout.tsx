@@ -1,7 +1,8 @@
+import { expoTapSource, listenForNotificationTaps } from '@sharmeats/notification-taps';
 import { flushPendingProofs } from '../src/pendingProofs';
 import { useEffect, useRef } from 'react';
 import { AppState, Platform } from 'react-native';
-import { Stack, useRouter } from 'expo-router';
+import { Stack, useNavigationContainerRef, useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import { configureNotificationHandler, registerForPush } from '../src/push';
 import { driverAlertDestination } from '../src/orderAlert';
@@ -11,7 +12,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from '../src/auth';
 import { ToastProvider } from '../src/components/Toast';
 import { ThemeProvider, ThemedStatusBar, useThemeColors } from '../src/themeProvider';
-import { initCrashReporting } from '../src/lib/crash';
+import { captureError, initCrashReporting } from '../src/lib/crash';
 import { getSupabase, isSupabaseConfigured } from '../src/supabase';
 import { ScreenErrorBoundary } from '../src/components/ScreenErrorBoundary';
 import { LanguageProvider, useI18n } from '../src/i18n-context';
@@ -74,26 +75,23 @@ function DriverStack() {
   const { session, loading } = useAuth();
   const { locale, t } = useI18n();
   const router = useRouter();
-  const lastNotification = useRef<string | null>(null);
+  const navigation = useNavigationContainerRef();
+  const handledTaps = useRef(new Set<string>());
   const profileId = session?.user.id;
   useEffect(() => {
     if (Platform.OS === 'web' || !profileId) return;
     configureNotificationHandler();
     void registerForPush();
-    const openNotification = (response: Notifications.NotificationResponse | null) => {
-      if (!response) return;
-      const { identifier, content } = response.notification.request;
-      if (identifier === lastNotification.current) return;
-      const destination = driverAlertDestination(content.data);
-      if (!destination) return;
-      router.navigate(destination);
-      lastNotification.current = identifier;
-      Notifications.clearLastNotificationResponse();
-    };
-    const subscription = Notifications.addNotificationResponseReceivedListener(openNotification);
-    openNotification(Notifications.getLastNotificationResponse());
-    return () => subscription.remove();
-  }, [profileId, router]);
+    return listenForNotificationTaps(
+      expoTapSource(navigation, AppState, Notifications),
+      handledTaps.current,
+      data => {
+        const destination = driverAlertDestination(data);
+        if (destination) router.navigate(destination);
+      },
+      error => captureError(error, { where: 'driver.notificationTap' }),
+    );
+  }, [profileId, router, navigation]);
 
   useEffect(() => {
     if (!profileId) return;

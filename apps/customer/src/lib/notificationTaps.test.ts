@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { listenForNotificationTaps } from './notificationTaps';
+import { expoTapSource, listenForNotificationTaps } from './notificationTaps';
 
 function tap(identifier: string, date: number, data: Record<string, unknown>) {
   return { notification: { date, request: { identifier, content: { data } } } };
@@ -79,5 +79,54 @@ it('waits for the navigator and opens the latest saved tap when the startup scre
   os.ready();
   os.ready();
   expect(open.mock.calls).toEqual([[newer.notification.request.content.data]]);
+  stop();
+});
+
+
+it('recovers a live-only tap before navigation mounts and removes the Expo listeners on sign-out', () => {
+  const notice = tap('kitchen', 1, { event: 'new_message', orderId: 'sample-order' });
+  let ready = false;
+  let navReady = () => {};
+  let appChange = (_state: string) => {};
+  let deliver = (_tap: typeof notice) => {};
+  const removeReady = vi.fn();
+  const removeApp = vi.fn();
+  const removeTap = vi.fn();
+  const source = expoTapSource(
+    { isReady: () => ready, addListener: (_event, fn) => { navReady = fn; return removeReady; } },
+    { addEventListener: (_event, fn) => { appChange = fn; return { remove: removeApp }; } },
+    {
+      addNotificationResponseReceivedListener: fn => { deliver = fn; return { remove: removeTap }; },
+      getLastNotificationResponse: () => null,
+      clearLastNotificationResponse: () => { throw new Error('no saved receipt to clear'); },
+    },
+  );
+  const open = vi.fn();
+  const onError = vi.fn();
+  const stop = listenForNotificationTaps(source, new Set(), open, onError);
+  deliver(notice);
+  expect(open).not.toHaveBeenCalled();
+  ready = true;
+  navReady();
+  appChange('active');
+  deliver(notice);
+  stop();
+  deliver(tap('after-sign-out', 2, { event: 'another-message' }));
+  expect(open.mock.calls).toEqual([[notice.notification.request.content.data]]);
+  expect(onError).not.toHaveBeenCalled();
+  expect(removeReady).toHaveBeenCalledOnce();
+  expect(removeApp).toHaveBeenCalledOnce();
+  expect(removeTap).toHaveBeenCalledOnce();
+});
+
+it('retries a live-only navigation failure on foreground even if Expo has no saved response', () => {
+  const os = fixture(null);
+  const open = vi.fn().mockImplementationOnce(() => { throw new Error('navigator resetting'); });
+  const notice = tap('driver', 2, { event: 'driver_handoff_update' });
+  const stop = listenForNotificationTaps(os.source, new Set(), open, vi.fn());
+  os.deliver(notice);
+  os.ready();
+  os.ready();
+  expect(open.mock.calls).toEqual([[notice.notification.request.content.data], [notice.notification.request.content.data]]);
   stop();
 });

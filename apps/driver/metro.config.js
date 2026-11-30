@@ -6,6 +6,11 @@
 // Drop-in replacement — no behavioural change when Sentry upload is disabled.
 const { getSentryExpoConfig } = require('@sentry/react-native/metro');
 
+const path = require('node:path');
 const config = getSentryExpoConfig(__dirname);
+
+// Each app installs its own dependencies. The file dependency lives outside its Metro root.
+const sharedTaps = path.resolve(__dirname, '../../packages/notification-taps');
+config.watchFolders = [...new Set([...config.watchFolders, sharedTaps])];
 
 module.exports = config;

@@ -20,7 +20,7 @@ import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
 import { useNavigationContainerRef, useRouter } from 'expo-router';
-import { listenForNotificationTaps } from './notificationTaps';
+import { expoTapSource, listenForNotificationTaps } from './notificationTaps';
 import { db, isBackendLive } from '../data';
 import { captureError, track } from './analytics';
 import {
@@ -213,17 +213,7 @@ export function useNotificationRouting(hydrated: boolean): void {
   const handled = useRef(new Set<string>());
   useEffect(() => {
     if (Platform.OS === 'web' || !hydrated) return;
-    return listenForNotificationTaps({
-      navigationReady: () => navigation.isReady(),
-      onReadyOrForeground: resume => {
-        const stopReady = navigation.addListener('ready', resume);
-        const foreground = AppState.addEventListener('change', state => { if (state === 'active') resume(); });
-        return () => { stopReady(); foreground.remove(); };
-      },
-      subscribe: Notifications.addNotificationResponseReceivedListener,
-      last: Notifications.getLastNotificationResponse,
-      clear: Notifications.clearLastNotificationResponse,
-    }, handled.current, data => {
+    return listenForNotificationTaps(expoTapSource(navigation, AppState, Notifications), handled.current, data => {
       const route = routeForNotification(data);
       if (!route) return;
       router.navigate(route);
