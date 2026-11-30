@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { AppState, Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { db } from '../data';
 import { allowedItemDecisions, confirmItemDecision, readCurrentItemRecovery, type ItemDecision, type ItemRecovery, type RecoveryLine } from '../data/orderItemRecovery';
 import { useT } from '../i18n';
 import { useDirection } from '../lib/direction';
-import { formatEgp, formatNumber, formatTime } from '../lib/format';
+import { formatEgp, formatNumber } from '../lib/format';
+import { confirmedDeliveryTime } from '../lib/openHours';
 import { useSession } from '../store/session';
 import { font, radius } from '../theme';
 import { makeStyles } from '../themeProvider';
@@ -26,6 +27,16 @@ export function KitchenRequestCard({ orderId, restaurantId, now, status, onChang
   const writing = useRef<object | null>(null);
   const consumed = useRef<typeof confirm>(null);
   const mounted = useRef(false);
+  const lastConfirmed = useRef('');
+  const onOrderChanged = useRef(onChanged);
+  useEffect(() => { onOrderChanged.current = onChanged; }, [onChanged]);
+  const updateReceipt = useCallback((current: ItemRecovery | null) => {
+    if (current?.status !== 'approved' && current?.status !== 'cancelled') return;
+    const receipt = current.id + '/' + current.status;
+    if (lastConfirmed.current === receipt) return;
+    lastConfirmed.current = receipt;
+    onOrderChanged.current();
+  }, []);
 
   const refresh = useCallback(async () => {
     if (writing.current) return;
@@ -34,18 +45,19 @@ export function KitchenRequestCard({ orderId, restaurantId, now, status, onChang
       const current = await readCurrentItemRecovery(db.orders, orderId);
       if (!mounted.current || version !== sequence.current) return;
       setProposal(current);
+      updateReceipt(current);
       setError(false);
       setConfirm(selected => selected?.id === current?.id ? selected : null);
     } catch {
       if (!mounted.current || version !== sequence.current) return;
-      setProposal(null);
       setConfirm(null);
       setError(true);
     }
-  }, [orderId]);
+  }, [orderId, updateReceipt]);
 
   useEffect(() => {
     mounted.current = true;
+    lastConfirmed.current = '';
     setProposal(null);
     setConfirm(null);
     setSending(false);
@@ -55,8 +67,15 @@ export function KitchenRequestCard({ orderId, restaurantId, now, status, onChang
 
   useEffect(() => {
     void refresh();
-    const timer = setInterval(() => void refresh(), 30_000);
-    return () => clearInterval(timer);
+    const resume = () => { if (AppState.currentState !== 'background' && AppState.currentState !== 'inactive') void refresh(); };
+    const timer = setInterval(resume, 30_000);
+    const state = AppState.addEventListener('change', value => { if (value === 'active') void refresh(); });
+    if (typeof window !== 'undefined') window.addEventListener?.('online', resume);
+    return () => {
+      clearInterval(timer);
+      state.remove();
+      if (typeof window !== 'undefined') window.removeEventListener?.('online', resume);
+    };
   }, [refresh, status]);
 
   const submit = async () => {
@@ -75,10 +94,9 @@ export function KitchenRequestCard({ orderId, restaurantId, now, status, onChang
       setProposal(result.proposal);
       setConfirm(null);
       setError(result.attempted && !result.confirmed && result.proposal?.id === intent.id);
-      if (result.confirmed) onChanged();
+      if (result.confirmed) updateReceipt(result.proposal);
     } catch {
       if (!isCurrent()) return;
-      setProposal(null);
       setConfirm(null);
       setError(true);
     } finally {
@@ -115,20 +133,20 @@ export function KitchenRequestCard({ orderId, restaurantId, now, status, onChang
       {button(t('common.retry'), () => void refresh())}
     </View>}
     {proposal && <>
-      <Text accessibilityLiveRegion="polite" style={[styles.text, dir.text]}>{t(
+      {!error && <Text accessibilityLiveRegion="polite" style={[styles.text, dir.text]}>{t(
         proposal.status === 'approved' ? 'substitution.approved' : proposal.status === 'cancelled' ? 'substitution.cancelled'
         : expired ? 'substitution.expired' : proposal.mode === 'replace' ? 'substitution.pending' : 'substitution.unavailable'
-      )}</Text>
+      )}</Text>}
       {line(t('substitution.original'), proposal.original_line)}
-      {proposal.replacement_line && line(t('substitution.suggested'), proposal.replacement_line)}
+      {proposal.mode === 'replace' && proposal.replacement_line && line(t('substitution.suggested'), proposal.replacement_line)}
       <Text style={[styles.text, dir.text]}>{t('substitution.originalTotal', { total: formatEgp(proposal.order_total_egp, locale) })}</Text>
       {proposal.mode === 'replace' && proposal.proposed_total_egp !== null && (
         <Text style={[styles.label, dir.text]}>{t('substitution.newTotal', { total: formatEgp(proposal.proposed_total_egp, locale) })}</Text>
       )}
-      {pending && !expired && <Text style={[styles.caption, dir.text]}>
-        {t('substitution.deadline', { time: formatTime(new Date(proposal.expires_at), locale) })}
+      {!error && pending && !expired && <Text style={[styles.caption, dir.text]}>
+        {t('substitution.deadline', { time: confirmedDeliveryTime(Date.parse(proposal.expires_at), locale) })}
       </Text>}
-      {proposal.refund_status !== 'not_needed' && <Text style={[styles.text, dir.text]}>
+      {!error && proposal.refund_status !== 'not_needed' && <Text style={[styles.text, dir.text]}>
         {t(proposal.refund_status === 'refunded' ? 'substitution.refunded' : proposal.refund_status === 'processing' ? 'substitution.refundProcessing' : 'substitution.refundReview')}
       </Text>}
       {selected ? <>
@@ -139,7 +157,7 @@ export function KitchenRequestCard({ orderId, restaurantId, now, status, onChang
         {actions.includes('approve') && button(t('substitution.reviewReplacement'), () => setConfirm({ id: proposal.id, decision: 'approve' }), true)}
         {actions.includes('cancel_order') && button(t('substitution.reviewCancellation'), () => setConfirm({ id: proposal.id, decision: 'cancel_order' }))}
       </>}
-      {proposal.status === 'cancelled' && button(t('orders.reorderOpenMenu'), () => router.push(`/restaurant/${restaurantId}`))}
+      {!error && proposal.status === 'cancelled' && button(t('orders.reorderOpenMenu'), () => router.push(`/restaurant/${restaurantId}`))}
     </>}
   </View>;
 }

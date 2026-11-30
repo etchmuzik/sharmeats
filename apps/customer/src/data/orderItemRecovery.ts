@@ -1,4 +1,4 @@
-import type { ItemFlag, Order } from './types';
+import type { CartItemModifierChoice, ItemFlag, Order } from './types';
 
 export type ItemDecision = 'approve' | 'cancel_order';
 type ItemRecoveryStatus = 'pending' | 'approved' | 'cancelled' | 'expired';
@@ -9,7 +9,9 @@ export interface RecoveryLine {
   quantity: number;
   description?: string | null;
   flags?: ItemFlag[] | null;
-  modifierChoices: { modifierName: string; optionName: string }[];
+  basePriceEgp?: number;
+  lineTotalEgp?: number;
+  modifierChoices?: (Pick<CartItemModifierChoice,'modifierName' | 'optionName'> & Partial<CartItemModifierChoice>)[];
   notes?: string | null;
 }
 
@@ -37,13 +39,28 @@ export function allowedItemDecisions(proposal: ItemRecovery, now: number): ItemD
 }
 
 type DecisionOrder = Pick<Order, 'id' | 'status' | 'totalEgp' | 'itemRecoveryId'> & {
-  items: ReadonlyArray<Pick<RecoveryLine, 'itemId' | 'name' | 'quantity'>>;
+  items: readonly RecoveryLine[];
 };
 
 interface ItemDecisionSource {
   get: (orderId: string) => Promise<DecisionOrder | null>;
   itemRecovery: (orderId: string) => Promise<ItemRecovery | null>;
   decideItemRecovery: (id: string, decision: ItemDecision) => Promise<ItemRecovery>;
+}
+
+function matchesRecipe(line: RecoveryLine, expected: RecoveryLine): boolean {
+  if (line.itemId !== expected.itemId || line.name !== expected.name || line.quantity !== expected.quantity ||
+      (line.notes ?? '') !== (expected.notes ?? '') || line.basePriceEgp !== expected.basePriceEgp ||
+      line.lineTotalEgp !== expected.lineTotalEgp) return false;
+  const actual = line.modifierChoices ?? [];
+  const choices = expected.modifierChoices ?? [];
+  return actual.length === choices.length && choices.every((choice, index) => {
+    const current = actual[index];
+    return current.modifierId === choice.modifierId && current.optionId === choice.optionId &&
+      current.modifierName === choice.modifierName && current.optionName === choice.optionName &&
+      (current.quantity ?? 1) === (choice.quantity ?? 1) && current.priceDeltaEgp === choice.priceDeltaEgp &&
+      current.unitPriceDeltaEgp === choice.unitPriceDeltaEgp;
+  });
 }
 
 /** A proposal read and its order can straddle a transaction. Only expose
@@ -63,8 +80,7 @@ export async function readCurrentItemRecovery(source: ItemDecisionSource, orderI
   const approved = proposal.status === 'approved';
   const line = order.items[proposal.line_index];
   const expected = approved ? proposal.replacement_line : proposal.original_line;
-  if (!expected?.itemId || !line || line.itemId !== expected.itemId || line.name !== expected.name
-      || line.quantity !== expected.quantity) throw new Error('Kitchen order line changed');
+  if (!expected?.itemId || !line || !matchesRecipe(line, expected)) throw new Error('Kitchen order line changed');
   if (approved) {
     if (order.itemRecoveryId) throw new Error('Kitchen approval unconfirmed');
   } else if (order.itemRecoveryId !== proposal.id || (order.status !== 'accepted' && order.status !== 'preparing')) {

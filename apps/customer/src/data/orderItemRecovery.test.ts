@@ -107,3 +107,18 @@ it('honors an explicit cancellation after expiry and reads the paid order’s re
   expect(result).toEqual({proposal:cancelled,confirmed:true,attempted:true});
   expect(source.decideItemRecovery).toHaveBeenCalledExactlyOnceWith(proposal.id,'cancel_order');
 });
+
+it('requires identical portions, preparation notes, and recorded price for the selected meal', async () => {
+  const {source,approve} = scenario();
+  const cheese = {modifierId:'extra',modifierName:'Extras',optionId:'cheese',optionName:'Cheese',quantity:2,priceDeltaEgp:30,unitPriceDeltaEgp:15};
+  const original = {...line,modifierChoices:[cheese],notes:'Sauce on the side',basePriceEgp:100,lineTotalEgp:130};
+  source.itemRecovery.mockResolvedValue({...proposal,original_line:original});
+  for (const changed of [{...original,notes:'No onion'},{...original,modifierChoices:[{...cheese,quantity:1}]},
+    {...original,modifierChoices:[{...cheese,modifierName:'Remove'}]},{...original,lineTotalEgp:120}]) {
+    source.get.mockResolvedValue({id:'order',status:'accepted',totalEgp:68,itemRecoveryId:'prop',items:[changed]});
+    await expect(approve()).rejects.toThrow('Kitchen order line changed');
+  }
+  expect(source.decideItemRecovery).not.toHaveBeenCalled();
+  source.get.mockResolvedValue({id:'order',status:'accepted',totalEgp:68,itemRecoveryId:'prop',items:[original]});
+  await expect(readCurrentItemRecovery(source,'order')).resolves.toMatchObject({id:'prop'});
+});

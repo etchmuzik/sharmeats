@@ -9,6 +9,7 @@ import { verifyPhoneBoards } from './order-handoff-phone.mjs';
 import { verifyMerchantScorecards, verifyScorecards } from './scorecards-browser.mjs';
 import { signedDashboardAdmin, verifyOperatorSupportRun } from './operator-support-browser.mjs';
 import { verifyBrowserDeliveries } from './order-browser-deliveries.mjs';
+import { verifyMerchantItemReview } from './merchant-item-review-browser.mjs';
 import { verifyMerchantHours } from './merchant-service-hours.mjs';
 import { verifyMerchantDishStock } from './merchant-dish-stock.mjs';
 import { spawn } from 'node:child_process';
@@ -173,6 +174,8 @@ try {
     try { await verifyBrowserDeliveries({ browser, sites, openBoard, fixture, orders: readyOrders, output, api }); }
     catch (error) { failures.push(error); }
   }
+  try { await verifyMerchantItemReview({ browser: phoneBrowser, origin: sites.merchant.origin, openBoard, api, fixture, output }); }
+  catch (error) { failures.push(error); }
   try { await verifyMerchantHours({ browser: phoneBrowser, origin: sites.merchant.origin, openBoard, api, fixture, output }); }
   catch (error) { failures.push(error); }
   try { await verifyMerchantDishStock({ browser: phoneBrowser, origin: sites.merchant.origin, openBoard, api, fixture, output }); }

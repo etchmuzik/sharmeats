@@ -31,7 +31,7 @@ export async function signedApi(fixture, account) {
   };
 }
 
-async function prepareCase(fixture, locale) {
+export async function prepareDecisionTicket(fixture, locale) {
   const account = fixture.users['customer_' + locale];
   const [buyer, kitchen] = await Promise.all([signedApi(fixture, account), signedApi(fixture, fixture.users.cook)]);
   const venue = fixtureId(1), address = fixtureId(locale === 'ar' ? 6 : 7);
@@ -48,12 +48,17 @@ async function prepareCase(fixture, locale) {
   const [ticket] = await kitchen(orderPath);
   assert.equal(ticket.items.length, 1);
   assert.equal(ticket.items[0].itemId, original);
-  const proposal = await kitchen('rpc/propose_order_item_recovery', {
-    p_order_id:id,p_line_index:0,p_expected_line:ticket.items[0],p_replacement_id:replacement,p_previous_id:null,
+  return {account, buyer, kitchen, orderPath, id, original, replacement, total:quote.total_egp, line:ticket.items[0]};
+}
+
+async function prepareCase(fixture, locale) {
+  const test = await prepareDecisionTicket(fixture, locale);
+  const proposal = await test.kitchen('rpc/propose_order_item_recovery', {
+    p_order_id:test.id,p_line_index:0,p_expected_line:test.line,p_replacement_id:test.replacement,p_previous_id:null,
   });
   assert.equal(proposal.status,'pending');
   assert.equal(proposal.mode, locale === 'ar' ? 'cancel_reorder' : 'replace');
-  return { account, buyer, kitchen, orderPath, id, original, replacement, proposal, total:quote.total_egp };
+  return {...test,proposal};
 }
 
 function countDecisions({ id, proposal, account }, status) {
@@ -84,6 +89,13 @@ export async function verifyKitchenDecision({ page, metro, api, fixture, locale,
   const card = page.getByTestId('order-kitchen-request');
   await tracking.getByText('Plain falafel', {exact:true}).waitFor();
   await card.getByText(labels[approve ? 'substitution.pending' : 'substitution.unavailable'], {exact:true}).waitFor();
+
+  // Format in the same browser ICU runtime as the actual app; hosts can spell a zone differently.
+  const browserTime = await page.evaluate(({locale,at}) => new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en', {
+    timeZone:'Africa/Cairo',weekday:'short',hour:'numeric',minute:'2-digit',timeZoneName:'short',
+  }).format(Date.parse(at)), {locale,at:test.proposal.expires_at});
+  await card.getByText(labels['substitution.deadline'].replace('{time}',browserTime),{exact:true}).waitFor();
+  if (!approve) assert.equal(await card.getByText(labels['substitution.suggested'],{exact:true}).count(),0);
 
   const post = api.origin + '/rest/v1/rpc/decide_order_item_recovery';
   const reads = { before: { order:0, proposal:0 }, after: { order:0, proposal:0 } };

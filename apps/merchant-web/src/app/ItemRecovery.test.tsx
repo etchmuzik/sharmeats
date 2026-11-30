@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { LanguageSwitch, MerchantLanguageProvider } from './MerchantLanguage';
 import { OrderCard } from './OrderCard';
 import type { MerchantOrder } from '@/lib/types';
@@ -10,56 +10,101 @@ const line = { itemId:'lime', name:'Lime', quantity:2, basePriceEgp:100, lineTot
 const order = { id:'ticket', restaurant_id:'r', short_code:'P1', status:'preparing', items:[line], total_egp:210,
  subtotal_egp:200,delivery_fee_egp:10,placed_at:'2026-11-30T09:00:00Z',eta_at:'2026-11-30T10:00:00Z',scheduled_for:null,
  aggregate_allergens:[], payment_method:'cash_on_delivery',payment_status:'pending',fulfillment_type:'platform',kitchen_notes:null,address_snapshot:null } satisfies MerchantOrder;
+const preview = { mode:'replace', reason:'can_replace', order_id:'ticket', line_index:0, previous_id:null, original_line:line,
+  replacement_id:'orange', replacement_line:{name:'Orange'}, order_total_egp:210 };
+const proposal = { id:'prop', order_id:'ticket', status:'pending', line_index:0, mode:'replace',
+  replacement_line:{name:'Orange'}, expires_at:'2026-11-30T09:10:00Z' };
+const send = () => screen.getByRole('button',{name:'Send to customer'});
 
-it('sends the exact kitchen line and replacement, and keeps the ticket on hold after a lost response', async () => {
-  const proposal = { id:'prop',status:'pending',line_index:0,replacement_line:{name:'Orange'} };
-  let seen = false;
-  const menu = { select: () => menu, eq: () => menu, order: () => ({data:[{id:'orange',name:'Orange',price_egp:100}],error:null}) };
+beforeEach(() => {
+  client.rpc.mockReset();
+  const menu = { select: () => menu, eq: () => menu, order: () => Promise.resolve({data:[
+    {id:'orange',name:'Orange',price_egp:100,is_available:true},
+    {id:'mango',name:'Mango',price_egp:120,is_available:true}],error:null}) };
   client.from.mockReturnValue(menu);
+});
+
+it('sends the reviewed recipe and recovers a lost reply with a read while keeping preparation on hold', async () => {
+  let seen = false;
   client.rpc.mockImplementation(name => {
     if (name==='get_order_item_recovery') return Promise.resolve({data:seen ? proposal : null,error:null});
+    if (name==='preview_order_item_recovery') return Promise.resolve({data:preview,error:null});
     seen = true;
     return Promise.resolve({data:null,error:Error('lost response')});
   });
   render(<MerchantLanguageProvider><LanguageSwitch/><OrderCard order={order} onPrimary={{label:'Ready',run:vi.fn()}}/></MerchantLanguageProvider>);
   fireEvent.click(screen.getByRole('button',{name:'Item unavailable'}));
   fireEvent.change(await screen.findByLabelText('Suggested replacement'),{target:{ value:'orange' }});
-  fireEvent.click(screen.getByRole('button',{name:'Send to customer'}));
-  expect(client.rpc).toHaveBeenCalledWith('propose_order_item_recovery',{p_order_id:'ticket',p_line_index:0,p_expected_line:line,p_replacement_id:'orange',p_previous_id:null});
+  await waitFor(() => expect(send()).toBeEnabled());
+  fireEvent.click(send());
+  expect(client.rpc).toHaveBeenCalledWith('propose_reviewed_order_item_recovery',{p_order_id:'ticket',p_line_index:0,p_expected_line:line,p_replacement_id:'orange',p_previous_id:null,p_expected_preview:preview});
   await screen.findByRole('alert');
   expect(screen.queryByRole('button',{name:'Ready'})).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button',{name:'Refresh'}));
   await screen.findByText(/Waiting for the customer/);
   expect(screen.queryByRole('button',{name:'Ready'})).not.toBeInTheDocument();
+  expect(client.rpc.mock.calls.filter(([name])=>name==='propose_reviewed_order_item_recovery')).toHaveLength(1);
   fireEvent.click(screen.getByRole('button',{name:'العربية'}));
   expect(screen.getByRole('status')).toHaveTextContent('ننتظر قرار العميل');
 });
 
-it('can ask the customer to cancel when replacement menu lookup fails', async () => {
+it('requires an explicit cancellation request even when the replacement menu is offline', async () => {
   const menu = { select: () => menu, eq: () => menu, order: () => Promise.reject(Error('menu unavailable')) };
   client.from.mockReturnValue(menu);
-  client.rpc.mockImplementation(name => Promise.resolve({ data: name === 'get_order_item_recovery' ? null :
-    { id: 'cancel-request', status: 'pending', line_index: 0 }, error: null }));
+  const cancel = {...preview, mode:'cancel_reorder',reason:'cancel_requested',replacement_id:null,replacement_line:null};
+  client.rpc.mockImplementation(name => Promise.resolve({data: name==='get_order_item_recovery' ? null :
+    name==='preview_order_item_recovery' ? cancel : {...proposal,mode:'cancel_reorder',replacement_line:null},error:null}));
   render(<OrderCard order={order} />);
   fireEvent.click(screen.getByRole('button', { name: 'Item unavailable' }));
   await screen.findByText(/replacement menu is unavailable/);
-  fireEvent.click(screen.getByRole('button', { name: 'Send to customer' }));
-  expect(client.rpc).toHaveBeenCalledWith('propose_order_item_recovery', {
-    p_order_id: 'ticket', p_line_index: 0, p_expected_line: line, p_replacement_id: null, p_previous_id: null,
-  });
+  expect(send()).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('Suggested replacement'),{target:{value:'cancel'}});
+  await waitFor(() => expect(send()).toBeEnabled());
+  fireEvent.click(send());
   await screen.findByText(/Waiting for the customer/);
+  expect(client.rpc).toHaveBeenCalledWith('propose_reviewed_order_item_recovery', {
+    p_order_id:'ticket',p_line_index:0,p_expected_line:line,p_replacement_id:null,p_previous_id:null,p_expected_preview:cancel,
+  });
 });
 
-it('keeps an approved replacement visible when a live ticket releases its hold', async () => {
-  const request = { id: 'r', status: 'pending', line_index: 0, replacement_line: { name: 'Orange' } };
-  const menu = { select: () => menu, eq: () => menu, order: () => Promise.resolve({data: [], error: null}) };
-  client.from.mockReturnValue(menu);
-  client.rpc.mockResolvedValue({ data: request, error: null });
-  const view = render(<OrderCard order={{...order, item_recovery_id: 'r'}} onPrimary={{label: 'Ready', run: vi.fn()}} />);
+it('an ineligible or stale replacement never sends a cancellation or a superseded preview', async () => {
+  let resolveOld!: (response: unknown) => void;
+  const old = new Promise(resolve => { resolveOld=resolve; });
+  client.rpc.mockImplementation((name,args) => {
+    if(name==='get_order_item_recovery') return Promise.resolve({data:null,error:null});
+    return args.p_replacement_id==='orange' ? old : Promise.resolve({data:{...preview,mode:'cancel_reorder',reason:'different_price',replacement_id:'mango'},error:null});
+  });
+  render(<OrderCard order={order}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Item unavailable'}));
+  const select = await screen.findByLabelText('Suggested replacement');
+  fireEvent.change(select,{target:{value:'orange'}});
+  await waitFor(() => expect(client.rpc).toHaveBeenCalledWith('preview_order_item_recovery',expect.objectContaining({p_replacement_id:'orange'})));
+  fireEvent.change(select,{target:{value:'mango'}});
+  await screen.findByText(/changes the price/);
+  resolveOld({data:preview,error:null});
+  await waitFor(() => expect(send()).toBeDisabled());
+  fireEvent.click(send());
+  expect(client.rpc.mock.calls.map(([name])=>name)).not.toContain('propose_reviewed_order_item_recovery');
+});
+
+it('a catalogue change at send asks for a fresh decision without setting a hold', async () => {
+  client.rpc.mockImplementation(name => Promise.resolve(name==='get_order_item_recovery' ? {data:null,error:null} :
+    name==='preview_order_item_recovery' ? {data:preview,error:null} : {data:null,error:{message:'RECOVERY_PREVIEW_CHANGED'}}));
+  render(<OrderCard order={order} onPrimary={{label:'Ready',run:vi.fn()}}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Item unavailable'}));
+  fireEvent.change(await screen.findByLabelText('Suggested replacement'),{target:{value:'orange'}});
+  await waitFor(() => expect(send()).toBeEnabled()); fireEvent.click(send());
+  await screen.findByText(/order or menu changed/);
+  expect(send()).toBeDisabled();
+  expect(screen.getByRole('button',{name:'Ready'})).toBeEnabled();
+});
+
+it('keeps the approved replacement visible when a live ticket releases its hold', async () => {
+  client.rpc.mockResolvedValue({ data: proposal, error: null });
+  const view = render(<OrderCard order={{...order, item_recovery_id: 'prop'}} onPrimary={{label: 'Ready', run: vi.fn()}} />);
   await screen.findByText(/Waiting for the customer/);
-  expect(screen.queryByRole('button', { name: 'Ready' })).not.toBeInTheDocument();
-  client.rpc.mockResolvedValue({ data: {...request, status: 'approved'}, error: null });
-  view.rerender(<OrderCard order={{...order, item_recovery_id: null}} onPrimary={{label: 'Ready', run: vi.fn()}} />);
+  client.rpc.mockResolvedValue({ data: {...proposal,status:'approved'}, error: null });
+  view.rerender(<OrderCard order={{...order,item_recovery_id:null}} onPrimary={{label:'Ready',run:vi.fn()}}/>);
   await screen.findByText(/Customer approved the replacement/);
-  expect(screen.getByRole('button', { name: 'Ready' })).toBeEnabled();
+  expect(screen.getByRole('button',{name:'Ready'})).toBeEnabled();
 });
