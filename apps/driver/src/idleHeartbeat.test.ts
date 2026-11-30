@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
+  platform: { OS: 'android' },
   store: new Map<string, string>(),
   taskStarted: false,
   startLocation: vi.fn(),
@@ -12,6 +13,8 @@ const h = vi.hoisted(() => ({
   backgroundPermission: vi.fn(),
   rpc: vi.fn(),
 }));
+
+vi.mock('react-native', () => ({ Platform: h.platform }));
 
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: {
@@ -85,6 +88,24 @@ describe('driver idle presence', () => {
   afterEach(async () => {
     await stopIdleHeartbeat();
     vi.useRealTimers();
+  });
+
+  it('confirms a foreground fix before browser pickup without requesting native background access', async () => {
+    h.platform.OS = 'web';
+    const tab = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+    vi.stubGlobal('document', tab);
+    try {
+      await startStreaming('browser-pickup', 'request');
+      expect(h.store.get('@test/active-order')).toBe('browser-pickup');
+      expect(h.rpc).toHaveBeenCalledWith('driver_ping', { p_lat: 27.9, p_lng: 34.3, p_status: '' });
+      expect(h.backgroundPermission).not.toHaveBeenCalled();
+      expect(h.requestBackground).not.toHaveBeenCalled();
+      expect(h.startLocation).not.toHaveBeenCalled();
+    } finally {
+      await stopStreaming();
+      h.platform.OS = 'android';
+      vi.unstubAllGlobals();
+    }
   });
 
   it('persists online intent and starts an OS-backed task for a pocketed phone', async () => {
