@@ -4,18 +4,25 @@ import { makeStyles } from '../themeProvider';
 import { PressableScale } from './PressableScale';
 import { tap } from '../haptics';
 import { useT } from '../i18n';
+import { useDirection } from '../lib/direction';
+import { formatNumber } from '../lib/format';
+import { useSession } from '../store/session';
 
 type Props = {
   value: number;
   onChange: (next: number) => void;
   min?: number;
   max?: number;
+  label?: string;
   size?: 'sm' | 'md';
 };
 
-export function QuantityStepper({ value, onChange, min = 0, max = 99, size = 'md' }: Props) {
+export function QuantityStepper({ value, onChange, min = 0, max = 99, label, size = 'md' }: Props) {
   const styles = useStyles();
   const t = useT();
+  const forItem = (action: string) => label ? `${action} · ${label}` : action;
+  const dir = useDirection();
+  const displayValue = formatNumber(value, useSession(state => state.locale));
   const sm = size === 'sm';
   const canDecrease = value > min;
   const canIncrease = value < max;
@@ -30,7 +37,7 @@ export function QuantityStepper({ value, onChange, min = 0, max = 99, size = 'md
   return (
     <View
       style={[
-        styles.wrap,
+        styles.wrap, dir.row,
         { height: btnHeight, paddingHorizontal: sm ? 2 : 4 },
       ]}>
       <PressableScale
@@ -38,7 +45,7 @@ export function QuantityStepper({ value, onChange, min = 0, max = 99, size = 'md
         hitSlop={btnHitSlop}
         disabled={!canDecrease}
         accessibilityRole="button"
-        accessibilityLabel={t('quantity.decrease')}
+        accessibilityLabel={forItem(t('quantity.decrease'))}
         accessibilityState={{ disabled: !canDecrease }}
         onPress={() => {
           if (canDecrease) {
@@ -50,16 +57,16 @@ export function QuantityStepper({ value, onChange, min = 0, max = 99, size = 'md
         <Text style={styles.sym}>−</Text>
       </PressableScale>
       <Text
-        accessibilityLabel={t('quantity.value', { value })}
+        accessibilityLabel={forItem(t('quantity.value', { value: displayValue }))}
         style={[styles.v, { fontSize: sm ? font.sizes.lg : font.sizes['3xl'] }]}>
-        {value}
+        {displayValue}
       </Text>
       <PressableScale
         haptic="none"
         hitSlop={btnHitSlop}
         disabled={!canIncrease}
         accessibilityRole="button"
-        accessibilityLabel={t('quantity.increase')}
+        accessibilityLabel={forItem(t('quantity.increase'))}
         accessibilityState={{ disabled: !canIncrease }}
         onPress={() => {
           if (canIncrease) {

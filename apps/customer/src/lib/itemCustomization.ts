@@ -1,8 +1,48 @@
-import { ALLERGY_KEYS, type AllergyKey, type CartItem, type CartItemModifierChoice, type Modifier } from '../data/types';
+import { ALLERGY_KEYS, ALLERGY_TO_FLAG, type AllergyKey, type CartItem, type CartItemModifierChoice, type Modifier, type ModifierOption, type MenuItem } from '../data/types';
+
+export function maxOptionQuantity(group: Modifier, option: ModifierOption): number {
+  return group.style === 'addons' && option.priceDeltaEgp >= 0 && Number.isSafeInteger(option.maxQuantity)
+    ? Math.max(1, option.maxQuantity ?? 1) : 1;
+}
+
+export function choiceForOption(group: Modifier, option: ModifierOption, requested = 1): CartItemModifierChoice {
+  const quantity = Number.isSafeInteger(requested) ? Math.max(1, Math.min(requested, maxOptionQuantity(group, option))) : 1;
+  return {
+    modifierId: group.id,
+    modifierName: group.name,
+    optionId: option.id,
+    optionName: quantity > 1 ? `${quantity} × ${option.name}` : option.name,
+    priceDeltaEgp: quantity * option.priceDeltaEgp,
+    ...(quantity > 1 ? { quantity, unitPriceDeltaEgp: option.priceDeltaEgp, catalogOptionName: option.name } : {}),
+  };
+}
+
+export function modifierQuantities(choices: CartItemModifierChoice[]): Record<string, number> | undefined {
+  const repeated: Record<string, number> = {};
+  for (const choice of choices) {
+    if (choice.quantity !== undefined && choice.quantity > 1) repeated[choice.optionId] = choice.quantity;
+  }
+  return Object.keys(repeated).length ? repeated : undefined;
+}
 
 export function validModifierCount(group: Modifier, count: number): boolean {
   const minimum = group.required ? Math.max(1, group.minSelect) : count > 0 ? group.minSelect : 0;
   return count >= minimum && count <= group.maxSelect;
+}
+
+/** Only use dietary warnings explicitly supplied by the restaurant for this dish or its selected options. */
+export function customizationAllergyConflicts(item: MenuItem, choices: CartItemModifierChoice[], allergies: AllergyKey[]): AllergyKey[] {
+  const selected = new Set(choices.map(c => c.optionId));
+  const flags = new Set(item.flags);
+  for (const group of item.modifiers) {
+    for (const option of group.options) {
+      if (selected.has(option.id)) option.addsFlags?.forEach(flag => flags.add(flag));
+    }
+  }
+  return allergies.filter(key => {
+    const flag = ALLERGY_TO_FLAG[key];
+    return flag !== undefined && flags.has(flag);
+  });
 }
 
 export function removedIngredients(groups: Modifier[], chosen: CartItemModifierChoice[]): string[] {

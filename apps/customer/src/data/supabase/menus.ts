@@ -43,6 +43,7 @@ async function attachModifiers(items: MenuItem[]): Promise<MenuItem[]> {
       id: o.id,
       name: o.name,
       priceDeltaEgp: o.price_delta_egp,
+      ...(o.max_quantity > 1 ? { maxQuantity: o.max_quantity } : {}),
       isDefault: o.is_default ?? undefined,
       isAvailable: o.option_in_stock === true,
       // Presentation extras (mig 016) — drive add-on cards / popular badge.

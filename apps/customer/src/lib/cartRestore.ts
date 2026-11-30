@@ -65,6 +65,7 @@ function toCartItemStubs(cart: ServerCart): CartItem[] {
       modifierName: '',
       optionId,
       optionName: '',
+      ...(l.modifierQuantities?.[optionId] ? { quantity: l.modifierQuantities[optionId] } : {}),
       priceDeltaEgp: 0,
     })),
     notes: l.notes,
@@ -112,7 +113,7 @@ export async function restoreServerCart(cart: ServerCart): Promise<RestoredCart>
     // is excluded deliberately: the stub price is 0, so every line would look
     // like a price change and the customer would be warned about nothing.
     changed: prepared.changes.some(
-      (c) => c.kind === 'removed' || c.kind === 'unavailable' || c.kind === 'modifier_gone',
+      (c) => c.kind === 'removed' || c.kind === 'unavailable' || c.kind === 'modifier_gone' || c.kind === 'quantity_changed',
     ),
     restaurantOpen: prepared.restaurantOpen,
     minimumOrderEgp: prepared.minimumOrderEgp,

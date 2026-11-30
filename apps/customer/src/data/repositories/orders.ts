@@ -250,34 +250,24 @@ export const ordersRepo = {
       restaurantsRepo.get(restaurantId),
       menusRepo.forRestaurant(restaurantId),
     ]);
-    const { lines, changes } = checkReorder(items, menu.items);
-
-    const issues: PreparedCartIssue[] = changes
-      .filter((c) => c.kind === 'removed' || c.kind === 'unavailable' || c.kind === 'modifier_gone')
-      .map((c) => ({
-        code:
-          c.kind === 'removed'
-            ? ('ITEM_NOT_FOUND' as const)
-            : c.kind === 'unavailable'
-              ? ('ITEM_UNAVAILABLE' as const)
-              : ('MODIFIER_GONE' as const),
-        index: items.findIndex((i) => i.itemId === c.itemId),
-        itemId: c.itemId,
-        name: c.name,
-      }));
-
-    const prepared: PreparedCartLine[] = lines.map((l, index) => ({
-      index,
-      itemId: l.itemId,
-      name: l.name,
-      image: l.image ?? null,
-      unitPriceEgp: l.basePriceEgp,
-      quantity: l.quantity,
-      modifierChoices: l.modifierChoices,
-      lineTotalEgp:
-        (l.basePriceEgp + l.modifierChoices.reduce((a, c) => a + c.priceDeltaEgp, 0)) * l.quantity,
-      notes: l.notes ?? null,
-    }));
+    const issues: PreparedCartIssue[] = [];
+    const prepared: PreparedCartLine[] = [];
+    for (const [index, original] of items.entries()) {
+      const { changes, lines: [line] } = checkReorder([original], menu.items);
+      for (const change of changes) {
+        const code = { removed: 'ITEM_NOT_FOUND', unavailable: 'ITEM_UNAVAILABLE', modifier_gone: 'MODIFIER_GONE',
+          quantity_changed: 'MODIFIER_QUANTITY_CHANGED' } as const;
+        if (change.kind === 'removed' || change.kind === 'unavailable' || change.kind === 'modifier_gone' || change.kind === 'quantity_changed') {
+          issues.push({ code: code[change.kind], index, itemId: original.itemId, name: original.name });
+        }
+      }
+      if (line) prepared.push({
+        index, itemId: line.itemId, name: line.name, image: line.image ?? null,
+        unitPriceEgp: line.basePriceEgp, quantity: line.quantity, modifierChoices: line.modifierChoices,
+        lineTotalEgp: (line.basePriceEgp + line.modifierChoices.reduce((sum, c) => sum + c.priceDeltaEgp, 0)) * line.quantity,
+        notes: line.notes ?? null,
+      });
+    }
 
     return delay({
       restaurantId,

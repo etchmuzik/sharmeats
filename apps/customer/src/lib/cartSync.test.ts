@@ -193,3 +193,12 @@ describe('decideRestore', () => {
     expect(d.kind).toBe('ask');
   });
 });
+
+it('writes repeated servings and detects a different count on another device even for free extras', () => {
+  const local = [line({ modifierChoices: [{ modifierId: 'm', modifierName: 'Extras', optionId: 'ch',
+    optionName: '2 × Chili', catalogOptionName: 'Chili', quantity: 2, unitPriceDeltaEgp: 0, priceDeltaEgp: 0 }] })];
+  const stored = toServerLines(local);
+  expect(stored[0]).toMatchObject({ modifierOptionIds: ['ch'], modifierQuantities: { ch: 2 } });
+  expect(sameAsServer(local, stored)).toBe(true);
+  expect(sameAsServer(local, [{ ...stored[0], modifierQuantities: undefined }])).toBe(false);
+});

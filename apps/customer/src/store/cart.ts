@@ -199,7 +199,8 @@ export const useCart = create<CartState>((set, get) => ({
       !item.notes &&
       l.modifierChoices.length === item.modifierChoices.length &&
       l.modifierChoices.every(c => item.modifierChoices.some(choice =>
-        choice.optionId === c.optionId && choice.priceDeltaEgp === c.priceDeltaEgp &&
+        choice.optionId === c.optionId && (choice.quantity ?? 1) === (c.quantity ?? 1) &&
+        choice.priceDeltaEgp === c.priceDeltaEgp &&
         choice.optionName === c.optionName && choice.modifierName === c.modifierName,
       )) &&
       sameAllergens(l.allergens, item.allergens);

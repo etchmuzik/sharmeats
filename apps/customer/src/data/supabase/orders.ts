@@ -18,6 +18,7 @@ import type { OrderRecoveryStage, OrderSyncStatus } from '../types';
  *   - driver GPS: Realtime BROADCAST on `order:{id}:driver_loc`
  *     (subscribeDriverLocation()) — ephemeral, no DB writes.
  */
+import { modifierQuantities } from '../../lib/itemCustomization';
 import { getSupabase } from './client';
 import { rowToOrder } from './mappers';
 import { isTrustedPaymobCheckoutUrl, toOrderPaymentMethod } from '../../lib/payments';
@@ -31,16 +32,24 @@ import type {
 } from '../types';
 import type { CreateOrderInput } from '../repositories/orders';
 
+function modifierSelection(choices: CartItem['modifierChoices']) {
+  const quantities = modifierQuantities(choices);
+  return {
+    modifier_option_ids: choices.map(c => c.optionId),
+    ...(quantities ? { modifier_quantities: quantities } : {}),
+  };
+}
+
 /** Build the RPC p_cart jsonb from the app's CartItem[]. */
 function toCartPayload(items: CreateOrderInput['items']) {
   return items.map((ci) => ({
     item_id: ci.itemId,
     quantity: ci.quantity,
     expected_item_name: ci.name,
-    expected_modifier_labels: Object.fromEntries(ci.modifierChoices.map(c => [c.optionId, [c.modifierName, c.optionName]])),
+    expected_modifier_labels: Object.fromEntries(ci.modifierChoices.map(c => [c.optionId, [c.modifierName, c.catalogOptionName ?? c.optionName]])),
     expected_base_price_egp: ci.basePriceEgp,
     expected_modifier_prices: Object.fromEntries(ci.modifierChoices.map(c => [c.optionId, c.priceDeltaEgp])),
-    modifier_option_ids: ci.modifierChoices.map((c) => c.optionId),
+    ...modifierSelection(ci.modifierChoices),
     notes: ci.notes ?? null,
   }));
 }
@@ -218,7 +227,7 @@ export const ordersRepoSupabase = {
       p_cart: items.map((i) => ({
         item_id: i.itemId,
         quantity: i.quantity,
-        modifier_option_ids: i.modifierChoices.map((c) => c.optionId),
+        ...modifierSelection(i.modifierChoices),
         notes: i.notes ?? null,
       })),
     });

@@ -56,6 +56,7 @@ const checkoutErrorKeys: Record<string, CustomerErrorKey> = {
   // dropped from the snapshot, so these never reached the client.
   INVALID_MODIFIER_OPTION: 'error.modifierInvalid',
   DUPLICATE_MODIFIER_OPTION: 'error.modifierInvalid',
+  MODIFIER_QUANTITY_INVALID: 'error.modifierSelection',
   MODIFIER_MIN_SELECTION: 'error.modifierSelection',
   MODIFIER_MAX_SELECTION: 'error.modifierSelection',
 };
@@ -81,6 +82,7 @@ const customizationReasons = {
   MODIFIER_UNAVAILABLE: 'option_unavailable',
   INVALID_MODIFIER_OPTION: 'invalid_option',
   DUPLICATE_MODIFIER_OPTION: 'duplicate_option',
+  MODIFIER_QUANTITY_INVALID: 'quantity_invalid',
   MODIFIER_MIN_SELECTION: 'below_minimum',
   MODIFIER_MAX_SELECTION: 'above_maximum',
 } as const;

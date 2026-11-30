@@ -151,6 +151,7 @@ export interface ModifierOption {
   priceDeltaEgp: number;
   isDefault?: boolean;
   isAvailable?: boolean;
+  maxQuantity?: number;
   /** Optional emoji/icon for visual add-on cards (e.g. '🧀', '🥓'). */
   icon?: string;
   /** Optional thumbnail image URL for premium add-on cards. */
@@ -282,7 +283,11 @@ export interface CartItemModifierChoice {
   modifierName: string;
   optionId: string;
   optionName: string;
+  /** For repeated extras, the display name and delta cover all servings per meal. */
   priceDeltaEgp: number;
+  quantity?: number;
+  unitPriceDeltaEgp?: number;
+  catalogOptionName?: string;
 }
 
 export interface CartItem {
@@ -317,6 +322,7 @@ export type PreparedCartIssueCode =
   | 'ITEM_NOT_FOUND'
   | 'ITEM_UNAVAILABLE'
   | 'MODIFIER_GONE'
+  | 'MODIFIER_QUANTITY_CHANGED'
   | 'REQUIRED_MODIFIER_MISSING'
   | 'INVALID_QTY';
 
@@ -376,6 +382,7 @@ export interface ServerCartLine {
   itemId: string;
   quantity: number;
   modifierOptionIds: string[];
+  modifierQuantities?: Record<string, number>;
   notes?: string;
 }
 

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { editableLineNote, kitchenLineNote, lineAllergens, removedIngredients, validModifierCount } from './itemCustomization';
-import type { CartItem, Modifier } from '../data/types';
+import { choiceForOption, customizationAllergyConflicts, editableLineNote, kitchenLineNote, lineAllergens, removedIngredients, validModifierCount } from './itemCustomization';
+import type { CartItem, MenuItem, Modifier } from '../data/types';
 import ar from '../i18n/locales/ar.json';
 import en from '../i18n/locales/en.json';
 
@@ -38,4 +38,15 @@ it('restores known English and Arabic allergy markers without reading allergies 
   expect(editableLineNote(snapshot, [group], labels)).toBe('Sauce on the side');
   expect(lineAllergens({ ...snapshot, notes: kitchenLineNote(['Onion'], ['soy', 'dairy'], 'extra hot', tAr) }, labels)).toEqual(['soy', 'dairy']);
   expect(lineAllergens({ ...snapshot, notes: 'Avoid eggs if possible' }, labels)).toEqual([]);
+});
+
+it('warns about a restaurant-declared allergen in a selected extra and clears it when removed', () => {
+  const extra: Modifier = { ...group, style: 'addons', options: [
+    { id: 'pesto', name: 'Pesto', priceDeltaEgp: 10, maxQuantity: 3, addsFlags: ['contains_nuts'] },
+  ] };
+  const meal: MenuItem = { id: 'i', restaurantId: 'r', sectionId: 'sec', name: 'Pizza', description: '',
+    priceEgp: 100, image: '', isAvailable: true, flags: ['spicy'], modifiers: [extra] };
+  expect(customizationAllergyConflicts(meal, [choiceForOption(extra, extra.options[0], 2)], ['nuts', 'spicy']))
+    .toEqual(['nuts', 'spicy']);
+  expect(customizationAllergyConflicts(meal, [], ['nuts', 'spicy'])).toEqual(['spicy']);
 });

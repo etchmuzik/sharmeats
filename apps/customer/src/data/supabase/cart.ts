@@ -39,10 +39,15 @@ function parseLines(raw: unknown): ServerCartLine[] {
     const ids = Array.isArray(e.modifier_option_ids)
       ? e.modifier_option_ids.filter((v): v is string => typeof v === 'string')
       : [];
+    const counts = e.modifier_quantities;
+    const quantities = counts && typeof counts === 'object' && !Array.isArray(counts)
+      ? Object.fromEntries(Object.entries(counts).filter(([id, n]) => ids.includes(id) && Number.isSafeInteger(n) && n > 1))
+      : {};
     out.push({
       itemId,
       quantity: Math.floor(quantity),
       modifierOptionIds: ids,
+      ...(Object.keys(quantities).length ? { modifierQuantities: quantities } : {}),
       // `?? undefined` so a SQL NULL does not become the literal string "null"
       // if this ever reaches a template.
       notes: typeof e.notes === 'string' && e.notes.length > 0 ? e.notes : undefined,
@@ -103,6 +108,7 @@ export const cartRepoSupabase = {
           item_id: l.itemId,
           quantity: l.quantity,
           modifier_option_ids: l.modifierOptionIds,
+          ...(l.modifierQuantities ? { modifier_quantities: l.modifierQuantities } : {}),
           notes: l.notes ?? null,
         })),
         p_kitchen_notes: input.kitchenNotes ?? null,

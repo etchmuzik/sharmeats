@@ -96,6 +96,8 @@ function issueToChange(issue: PreparedCartIssue, before: CartItem | undefined, p
       return { kind: 'modifier_gone', ...base, details: issue.modifiers?.join(', ') };
     // INVALID_QTY cannot come from a saved order — quantities are validated on
     // the way in.
+    // lineMenuChanges describes each adjusted add-on with its previous and new count.
+    case 'MODIFIER_QUANTITY_CHANGED':
     case 'INVALID_QTY':
       return null;
   }

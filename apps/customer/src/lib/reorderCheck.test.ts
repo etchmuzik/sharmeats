@@ -186,3 +186,22 @@ it('asks for review when the merchant renames a selected extra at the same price
     previousLabel: `${past.modifierChoices[0].modifierName} · Extra sauce`,
     name: `${menu.modifiers[0].name} · Peanut sauce` }]);
 });
+
+it('retains multiple servings per meal and explains a lower cap even when the extra is free', () => {
+  const menu = withExtra(0);
+  const group = menu.modifiers[0];
+  group.style = 'addons';
+  group.options[0].maxQuantity = 3;
+  const prior = choseExtra(0);
+  Object.assign(prior.modifierChoices[0], {
+    optionName: '3 × Extra sauce', catalogOptionName: 'Extra sauce', unitPriceDeltaEgp: 0, quantity: 3,
+  });
+  expect(checkReorder([prior], [menu]).changes).toEqual([]);
+  group.options[0].maxQuantity = 2;
+  const reduced = checkReorder([prior], [menu]);
+  expect(reduced.changes).toEqual([{ kind: 'quantity_changed', name: 'Extra sauce',
+    itemId: 'i-1', previousQuantity: 3, currentQuantity: 2 }]);
+  expect(reduced.lines[0].modifierChoices[0]).toMatchObject({ optionName: '2 × Extra sauce', quantity: 2 });
+  group.options[0].name = 'Hot sauce';
+  expect(checkReorder([prior], [menu]).changes.map(c => c.kind)).toEqual(['selection_changed', 'quantity_changed']);
+});

@@ -85,3 +85,21 @@ describe('checkout quote and customer consent', () => {
     await expect(ordersRepoSupabase.quoteCheckout('r', 'hotel', 100, 7)).rejects.toThrow('CHECKOUT_QUOTE_UNAVAILABLE');
   });
 });
+
+it('quotes and places two servings as one selection, reviews the raw name and verifies the combined price', async () => {
+  const items = [{ itemId: 'burger', lineId: 'l', restaurantId: 'r', name: 'Burger', image: '',
+    quantity: 3, basePriceEgp: 100, modifierChoices: [{ modifierId: 'extras', modifierName: 'Extras',
+      optionId: 'ch', catalogOptionName: 'Cheese', optionName: '2 × Cheese', quantity: 2, unitPriceDeltaEgp: 15, priceDeltaEgp: 30 }] }];
+  const selection = { quantity: 3, modifier_option_ids: ['ch'], modifier_quantities: { ch: 2 } };
+  mocks.rpc.mockResolvedValueOnce({ data: [{}], error: null });
+  await ordersRepoSupabase.prepareCart('r', items);
+  expect(mocks.rpc).toHaveBeenCalledWith('prepare_cart', expect.objectContaining({
+    p_cart: [expect.objectContaining(selection)],
+  }));
+  mocks.rpc.mockResolvedValueOnce({ data: null, error: { message: 'MODIFIER_QUANTITY_INVALID' } });
+  await expect(ordersRepoSupabase.create({ ...input, items })).rejects.toMatchObject({ message: 'MODIFIER_QUANTITY_INVALID' });
+  expect(mocks.rpc).toHaveBeenCalledWith('place_order', expect.objectContaining({
+    p_cart: [expect.objectContaining({ ...selection, expected_modifier_labels: { ch: ['Extras', 'Cheese'] },
+      expected_modifier_prices: { ch: 30 } })],
+  }));
+});

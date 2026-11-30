@@ -18,6 +18,8 @@ import { RxBadge } from '../../src/components/RxBadge';
 import { PrimaryButton } from '../../src/components/PrimaryButton';
 import { QuantityStepper } from '../../src/components/QuantityStepper';
 import { AllergyChipRow } from '../../src/components/AllergyChipRow';
+import { useOrderAlert } from '../../src/components/OrderAlert';
+import { checkReorder, describeReorderChanges } from '../../src/lib/reorderCheck';
 import { ModifierGroup } from '../../src/components/ModifierGroup';
 import { font, radius } from '../../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../../src/themeProvider';
@@ -25,7 +27,6 @@ import { Icon } from '../../src/components/Icon';
 import { LinearGradient } from 'expo-linear-gradient';
 import { db } from '../../src/data';
 import {
-  ALLERGY_TO_FLAG,
   type AllergyKey,
   type CartItemModifierChoice,
   type MenuItem,
@@ -33,7 +34,7 @@ import {
 } from '../../src/data/types';
 import { useCart } from '../../src/store/cart';
 import { kitchenNoteTranslations, useT } from '../../src/i18n';
-import { editableLineNote, kitchenLineNote, lineAllergens, removedIngredients, validModifierCount } from '../../src/lib/itemCustomization';
+import { choiceForOption, customizationAllergyConflicts, editableLineNote, kitchenLineNote, lineAllergens, removedIngredients, validModifierCount } from '../../src/lib/itemCustomization';
 import { formatEgp } from '../../src/lib/format';
 import { success, tap } from '../../src/haptics';
 import { useGoBack } from '../../src/lib/navigation';
@@ -44,8 +45,8 @@ import { itemSubmissionFeedback } from '../../src/lib/itemSubmissionFeedback';
 import { useSession } from '../../src/store/session';
 
 interface SelectionMap {
-  // modifierId → Set of optionIds
-  [modifierId: string]: Set<string>;
+  // Each selected option carries its number of servings per meal.
+  [modifierId: string]: Map<string, number>;
 }
 
 export default function ItemModal() {
@@ -55,6 +56,7 @@ export default function ItemModal() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const t = useT();
+  const showAlert = useOrderAlert();
   const locale = useSession((s) => s.locale);
   const dir = useDirection();
   const addToCart = useCart((s) => s.add);
@@ -85,7 +87,7 @@ export default function ItemModal() {
   const [sel, setSel] = useState<SelectionMap>({});
   const [allergies, setAllergies] = useState<AllergyKey[]>([]);
   const [profileAllergies, setProfileAllergies] = useState<AllergyKey[]>([]);
-  const [bypassConflict, setBypassConflict] = useState(false);
+  const [acknowledgedConflict, setAcknowledgedConflict] = useState<string | null>(null);
   const [allergyOpen, setAllergyOpen] = useState(false);
   const [isConfirmingAdd, setIsConfirmingAdd] = useState(false);
   const submitLock = useRef(false);
@@ -131,11 +133,12 @@ export default function ItemModal() {
         if (editingLine) {
           // Edit mode: rebuild selection state from saved line.
           const initial: SelectionMap = {};
-          for (const m of i.modifiers) initial[m.id] = new Set();
+          for (const m of i.modifiers) initial[m.id] = new Map();
           for (const c of editingLine.modifierChoices) {
             const group = i.modifiers.find(m => m.id === c.modifierId);
-            if (group?.options.some(o => o.id === c.optionId && o.isAvailable !== false)) {
-              initial[group.id].add(c.optionId);
+            const option = group?.options.find(o => o.id === c.optionId && o.isAvailable !== false);
+            if (group && option) {
+              initial[group.id].set(option.id, choiceForOption(group, option, c.quantity).quantity ?? 1);
             }
           }
           setSel(initial);
@@ -146,7 +149,7 @@ export default function ItemModal() {
           // Fresh add: seed defaults.
           const initial: SelectionMap = {};
           for (const m of i.modifiers) {
-            initial[m.id] = new Set(m.options.filter((o) => o.isDefault && o.isAvailable !== false).map((o) => o.id));
+            initial[m.id] = new Map(m.options.filter(o => o.isDefault && o.isAvailable !== false).map(o => [o.id, 1]));
           }
           setSel(initial);
         }
@@ -202,7 +205,7 @@ export default function ItemModal() {
 
   const toggleOption = (modifierId: string, optionId: string, maxSelect: number) => {
     setSel((prev) => {
-      const cur = new Set(prev[modifierId] ?? []);
+      const cur = new Map(prev[modifierId]);
       if (cur.has(optionId)) {
         cur.delete(optionId);
       } else {
@@ -211,7 +214,7 @@ export default function ItemModal() {
         } else if (cur.size >= maxSelect) {
           return prev;
         }
-        cur.add(optionId);
+        cur.set(optionId, 1);
       }
       return { ...prev, [modifierId]: cur };
     });
@@ -220,17 +223,12 @@ export default function ItemModal() {
   const choices: CartItemModifierChoice[] = [];
   let extras = 0;
   for (const m of item.modifiers) {
-    const selectedOpts = sel[m.id] ?? new Set();
+    const selectedOpts = sel[m.id];
     for (const o of m.options) {
-      if (o.isAvailable !== false && selectedOpts.has(o.id)) {
-        choices.push({
-          modifierId: m.id,
-          modifierName: m.name,
-          optionId: o.id,
-          optionName: o.name,
-          priceDeltaEgp: o.priceDeltaEgp,
-        });
-        extras += o.priceDeltaEgp;
+      if (o.isAvailable !== false && selectedOpts?.has(o.id)) {
+        const choice = choiceForOption(m, o, selectedOpts.get(o.id));
+        choices.push(choice);
+        extras += choice.priceDeltaEgp;
       }
     }
   }
@@ -239,15 +237,13 @@ export default function ItemModal() {
     (m) => validModifierCount(m, choices.filter(c => c.modifierId === m.id).length),
   );
 
-  // Conflict = the selected allergens whose flag intersects this item's flags.
-  const conflicts: AllergyKey[] = allergies.filter((a) => {
-    const flag = ALLERGY_TO_FLAG[a];
-    return flag ? item.flags.includes(flag) : false;
-  });
+  const conflicts = customizationAllergyConflicts(item, choices, allergies);
   const hasConflict = conflicts.length > 0;
-  const blocked = hasConflict && !bypassConflict;
+  // Acknowledgment applies only to these choices and warnings for this dish.
+  const conflictKey = JSON.stringify([item.id, choices.map(c => [c.optionId, c.quantity ?? 1]), conflicts]);
+  const blocked = hasConflict && acknowledgedConflict !== conflictKey;
 
-  const onSubmit = () => {
+  const saveLine = () => {
     if (submitLock.current || !item.isAvailable || !requiredOk || blocked) return;
     submitLock.current = true;
 
@@ -288,6 +284,20 @@ export default function ItemModal() {
     setIsConfirmingAdd(true);
     void AccessibilityInfo.announceForAccessibility(t('item.added'));
     confirmationTimer.current = setTimeout(goBack, feedback.navigationDelayMs);
+  };
+
+  const onSubmit = () => {
+    if (editingLine) {
+      const { changes } = checkReorder([editingLine], [item]);
+      if (changes.length) {
+        showAlert(t('orders.reorderChangesTitle'), describeReorderChanges(changes, t, amount => formatEgp(amount, locale)), [
+          { text: t('common.cancel'), style: 'cancel' },
+          { text: t('item.updateLine', { amount: formatEgp(linePrice, locale) }), onPress: saveLine },
+        ]);
+        return;
+      }
+    }
+    saveLine();
   };
 
   return (
@@ -351,7 +361,12 @@ export default function ItemModal() {
             <ModifierGroup
               key={m.id}
               modifier={m}
-              selected={sel[m.id] ?? new Set()}
+              quantities={sel[m.id] ?? new Map()}
+              onSetQuantity={(optionId, count) => setSel(previous => {
+                const current = previous[m.id];
+                if (!current?.has(optionId)) return previous;
+                return { ...previous, [m.id]: new Map(current).set(optionId, count) };
+              })}
               onToggle={(optionId) => toggleOption(m.id, optionId, m.maxSelect)}
             />
           ))}
@@ -412,9 +427,9 @@ export default function ItemModal() {
                     allergens: conflicts.map((c) => t(`allergy.${c}`)).join(', '),
                   })}
                 </Text>
-                {!bypassConflict && (
+                {blocked && (
                   <Pressable
-                    onPress={() => setBypassConflict(true)}
+                    onPress={() => setAcknowledgedConflict(conflictKey)}
                     hitSlop={6}
                     accessibilityRole="button"
                     accessibilityLabel={t('item.addAnyway')}>

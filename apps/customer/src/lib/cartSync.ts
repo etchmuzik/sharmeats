@@ -28,12 +28,15 @@
  */
 import type { CartItem, ServerCart, ServerCartLine } from '../data/types';
 
+import { modifierQuantities } from './itemCustomization';
+
 /** Local cart lines -> the identity-only shape the server stores. */
 export function toServerLines(lines: CartItem[]): ServerCartLine[] {
   return lines.map((l) => ({
     itemId: l.itemId,
     quantity: l.quantity,
     modifierOptionIds: l.modifierChoices.map((c) => c.optionId),
+    modifierQuantities: modifierQuantities(l.modifierChoices),
     notes: l.notes,
   }));
 }
@@ -56,6 +59,7 @@ export function sameAsServer(local: CartItem[], server: ServerCartLine[]): boole
     if (!s) return false;
     if (l.itemId !== s.itemId || l.quantity !== s.quantity) return false;
     if ((l.notes ?? undefined) !== (s.notes ?? undefined)) return false;
+    if (l.modifierChoices.some(c => (c.quantity ?? 1) !== (s.modifierQuantities?.[c.optionId] ?? 1))) return false;
     const a = l.modifierChoices.map((c) => c.optionId);
     const b = s.modifierOptionIds;
     if (a.length !== b.length) return false;
