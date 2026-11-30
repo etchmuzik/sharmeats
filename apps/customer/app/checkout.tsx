@@ -146,6 +146,7 @@ export default function Checkout() {
   const phoneValid = contactPhone.replace(/\D/g, '').length >= 8;
 
   const openNow = !!restaurant && effectiveIsOpen(restaurant);
+  const asapSelected = openNow && scheduledFor === null;
   const scheduleSlots = useMemo(() => (availability.slots ?? []).filter(slot => slot.isOpen).map(slot => slot.evaluatedAt), [availability.slots]);
   const slotLabels = useMemo(() => deliveryTimeLabels(scheduleSlots, locale), [scheduleSlots, locale]);
   const timingConfirmed = checkoutTimeAvailable(restaurant, effectiveScheduledFor, scheduleSlots);
@@ -633,10 +634,10 @@ export default function Checkout() {
                 accessibilityRole="radio"
                 disabled={!openNow}
                 accessibilityLabel={t('checkout.timingAsap')}
-                accessibilityState={{ ...radioAccessibilityState(scheduledFor === null), disabled: !openNow }}
-                style={[styles.timingChipAsap, scheduledFor === null && styles.timingChipActive]}>
-                <Icon name="bolt" size={14} color={scheduledFor === null ? colors.onInk : colors.accent} />
-                <Text style={[styles.timingChipText, scheduledFor === null && { color: colors.onInk }]}>
+                accessibilityState={{ ...radioAccessibilityState(asapSelected), disabled: !openNow }}
+                style={[styles.timingChipAsap, asapSelected && styles.timingChipActive, !openNow && styles.timingChipDisabled]}>
+                <Icon name="bolt" size={14} color={asapSelected ? colors.onInk : colors.ink2} />
+                <Text style={[styles.timingChipText, asapSelected && { color: colors.onInk }]}>
                   {t('checkout.timingAsap')}
                 </Text>
               </Pressable>
@@ -1178,6 +1179,7 @@ const useStyles = makeStyles((colors) => ({
     borderWidth: 1,
     borderColor: colors.line,
   },
+  timingChipDisabled: { opacity: 0.55 },
   timingChipActive: { backgroundColor: colors.ink, borderColor: colors.ink },
   timingChipText: { fontSize: font.sizes.lg, color: colors.ink, fontWeight: font.weights.bold },
   scheduledLineRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 },

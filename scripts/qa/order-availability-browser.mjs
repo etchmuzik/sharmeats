@@ -39,7 +39,9 @@ export async function verifyCheckoutAvailability({ page, metro, fixture, locale,
     await page.getByText(labels['restaurant.ordersPaused'], { exact: true }).waitFor();
     const place = page.getByTestId('checkout-place-order');
     assert.equal(await place.isDisabled(), true);
-    assert.equal(await page.getByRole('radio', { name: labels['checkout.timingAsap'], exact: true }).isDisabled(), true);
+    const asap = page.getByRole('radio', { name: labels['checkout.timingAsap'], exact: true });
+    assert.equal(await asap.isDisabled(), true);
+    assert.equal(await asap.isChecked(), false);
     const chip = row => page.getByTestId('checkout-slot-' + Date.parse(row.evaluated_at));
     for (const row of closed) assert.equal(await chip(row).count(), 0);
     for (const row of open) await chip(row).waitFor();
