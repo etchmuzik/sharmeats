@@ -1,5 +1,12 @@
 name: Native customer customization
 on:
+  push:
+    branches: [codex/final-release-audit-20261130]
+    paths:
+      - ".github/workflows/order-native.yml"
+      - "scripts/qa/native-order-android.sh"
+      - ".maestro/native/**"
+      - "apps/customer/**"
   pull_request:
     paths:
       - '.github/workflows/order-native.yml'
@@ -57,4 +64,6 @@ jobs:
           path: |
             ${{ runner.temp }}/native-order/**/*.png
             ${{ runner.temp }}/native-order/failure.xml
+            ${{ runner.temp }}/native-order/metro.log
+            ${{ runner.temp }}/native-order/maestro-*/**
           if-no-files-found: warn

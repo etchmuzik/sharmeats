@@ -40,7 +40,7 @@ bundle=$(curl -fsS -H 'Expo-Platform: android' -H 'Accept: application/expo+json
 case "$bundle" in http://localhost:8081/*|http://127.0.0.1:8081/*) ;; *) echo 'Unexpected Android bundle origin.' >&2; exit 1 ;; esac
 curl --ipv4 -fsS --max-time 240 "$bundle" -o /dev/null
 cd "$out"
-maestro test --test-output-dir="$out/en" -e LANGUAGE=English -e CART_TITLE='Your order' -e QUOTED_BUTTON='Add to cart.*225.*' \
+maestro test --test-output-dir="$out/en" --debug-output "$out/maestro-en" -e LANGUAGE=English -e CART_TITLE='Your order' -e QUOTED_BUTTON='Add to cart.*225.*' \
   -e SCREEN=english-cart "$root/.maestro/native/customize-pizza.yaml"
-maestro test --test-output-dir="$out/ar" -e LANGUAGE=العربية -e CART_TITLE=طلبك -e QUOTED_BUTTON='أضف إلى السلة.*(٢٢٥|225).*' \
+maestro test --test-output-dir="$out/ar" --debug-output "$out/maestro-ar" -e LANGUAGE=العربية -e CART_TITLE=طلبك -e QUOTED_BUTTON='أضف إلى السلة.*(٢٢٥|225).*' \
   -e SCREEN=arabic-cart "$root/.maestro/native/customize-pizza.yaml"
