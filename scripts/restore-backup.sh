@@ -9,7 +9,8 @@
 # This script makes that drill repeatable so it gets run more than once.
 #
 # SAFETY POSTURE
-# This script only ever CREATES a scratch database and writes into it. It
+# A normal drill writes to a scratch database. Opt-in native role recovery
+# also writes cluster globals on a fresh, local PostgreSQL cluster. The script
 # refuses, before touching anything:
 #   * a target that looks like production (supabase.co host, the project ref,
 #     pooler hostnames, or a name containing prod/production/live);
@@ -38,11 +39,9 @@ set -euo pipefail
 umask 077
 
 BACKUP_DIR_ARG="${1:-}"
-SCRATCH_DB="${2:-}"
+SCRATCH_DB=""
 FORCE_DROP=0
-for arg in "$@"; do
-  [[ "${arg}" == "--force-drop" ]] && FORCE_DROP=1
-done
+RESTORE_ROLES=0
 
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -53,21 +52,34 @@ die() { echo "ERROR: $*" >&2; exit 1; }
 
 usage() {
   cat >&2 <<'EOF'
-usage: scripts/restore-backup.sh <backup-dir> [scratch-db-name] [--force-drop]
+usage: scripts/restore-backup.sh <backup-dir> [scratch-db-name] [--force-drop] [--restore-cluster-roles]
 
   <backup-dir>       a directory written by scripts/backup-prod.sh, containing
                      MANIFEST.txt, schema.sql and data.sql
   [scratch-db-name]  defaults to sharmeats_drill_<utc-stamp>
   --force-drop       drop the scratch database first if it already exists
 
-This restores INTO A SCRATCH DATABASE ONLY. It refuses production-looking
-targets and never writes to the backup directory.
+  --restore-cluster-roles
+                     also restore password-free globals into a fresh local
+                     initdb with the same bootstrap user as the source.
+                     The default native drill preserves provisioned roles.
+Login credentials must be provisioned separately. Production-looking targets
+are refused and the backup directory is read-only.
 EOF
   exit 2
 }
 
 [[ -z "${BACKUP_DIR_ARG}" ]] && usage
 [[ "${BACKUP_DIR_ARG}" == "-h" || "${BACKUP_DIR_ARG}" == "--help" ]] && usage
+shift
+for arg in "$@"; do
+  case "${arg}" in
+    --force-drop) FORCE_DROP=1 ;;
+    --restore-cluster-roles) RESTORE_ROLES=1 ;;
+    -*) usage ;;
+    *) [[ -z "${SCRATCH_DB}" ]] || usage; SCRATCH_DB="${arg}" ;;
+  esac
+done
 
 # ---------------------------------------------------------------------------
 # 1. Validate the backup BEFORE creating anything.
@@ -105,6 +117,22 @@ if grep -q "^taken_at_utc:" "${BACKUP_DIR}/MANIFEST.txt"; then
   TAKEN_AT="$(awk -F': ' '/^taken_at_utc:/{print $2}' "${BACKUP_DIR}/MANIFEST.txt")"
 else
   die "MANIFEST.txt has no taken_at_utc -- not a manifest written by backup-prod.sh"
+fi
+ROLE_HELPER="${REPO_ROOT}/scripts/lib/cluster-roles.py"
+NATIVE_ROLES=0
+ROLE_DIGEST=""
+if grep -qx 'roles_captured: native-password-free-v1' "${BACKUP_DIR}/MANIFEST.txt"; then
+  NATIVE_ROLES=1
+  ROLE_DIGEST="$(awk '/^roles_sha256: /{print $2}' "${BACKUP_DIR}/MANIFEST.txt")"
+  python3 "${ROLE_HELPER}" check "${BACKUP_DIR}/roles.sql" "${ROLE_DIGEST}"
+elif grep -q '^-- Sharm Eats roles v1 ' "${BACKUP_DIR}/roles.sql" 2>/dev/null ||
+     grep -q '^roles_sha256:' "${BACKUP_DIR}/MANIFEST.txt"; then
+  die "native role archive and manifest disagree; refusing an incomplete backup"
+elif grep -q '^dump_engine: native ' "${BACKUP_DIR}/MANIFEST.txt" &&
+     grep -qE '^(CREATE|ALTER) ROLE ' "${BACKUP_DIR}/roles.sql" 2>/dev/null; then
+  die "native role definitions have no verified manifest; refusing raw cluster replay"
+elif [[ "${RESTORE_ROLES}" == 1 ]]; then
+  die "this older snapshot has no verified full native role archive"
 fi
 # Table count is derived from the dump itself rather than trusted from the
 # manifest, which records byte sizes only.
@@ -147,13 +175,17 @@ TARGET_HOST="${PGHOST:-localhost}"
 if [[ "${TARGET_HOST}" =~ supabase\.co|supabase\.com|pooler\. || "${TARGET_HOST}" == *"${PROJECT_REF}"* ]]; then
   die "refusing to restore into '${TARGET_HOST}': that is a Supabase host. This drill is local-only."
 fi
-if [[ ! "${TARGET_HOST}" =~ ^(localhost|127\.0\.0\.1|::1|/)$ && "${RESTORE_ALLOW_REMOTE:-0}" != "1" ]]; then
+if [[ "${TARGET_HOST}" != /* && ! "${TARGET_HOST}" =~ ^(localhost|127\.0\.0\.1|::1)$ && "${RESTORE_ALLOW_REMOTE:-0}" != "1" ]]; then
   die "PGHOST='${TARGET_HOST}' is not local. Set RESTORE_ALLOW_REMOTE=1 only if you are certain, and never for production."
 fi
 shopt -u nocasematch
 
 command -v psql     >/dev/null 2>&1 || die "psql not found"
 command -v createdb >/dev/null 2>&1 || die "createdb not found"
+
+if [[ "${RESTORE_ROLES}" == 1 ]]; then
+  python3 "${ROLE_HELPER}" preflight "${BACKUP_DIR}/roles.sql" "${ROLE_DIGEST}"
+fi
 
 # PostGIS is checked HERE, before createdb, not after. It is the most likely
 # environment failure on a fresh machine, and discovering it post-createdb left
@@ -252,7 +284,16 @@ psql -q -d "${SCRATCH_DB}" -c "create extension if not exists pgcrypto" >/dev/nu
 # 5. Roles, schema, then data.
 # ---------------------------------------------------------------------------
 LOAD_FAILED=0
-if [[ -s "${BACKUP_DIR}/roles.sql" ]] && grep -qv "^--" "${BACKUP_DIR}/roles.sql" 2>/dev/null \
+if [[ "${NATIVE_ROLES}" == 1 ]]; then
+  if [[ "${RESTORE_ROLES}" == 1 ]]; then
+    python3 "${ROLE_HELPER}" restore "${BACKUP_DIR}/roles.sql" "${ROLE_DIGEST}" "${SCRATCH_DB}" ||
+      die "cluster role recovery failed; the role transaction was rolled back"
+    echo "roles: restored and verified (password-free definitions, settings and memberships)" >> "${REPORT}"
+  else
+    baseline="$(python3 "${ROLE_HELPER}" baseline "${BACKUP_DIR}/roles.sql" "${ROLE_DIGEST}" "${SCRATCH_DB}")"
+    echo "roles: ${baseline}" >> "${REPORT}"
+  fi
+elif [[ -s "${BACKUP_DIR}/roles.sql" ]] && grep -qv "^--" "${BACKUP_DIR}/roles.sql" 2>/dev/null \
    && grep -q "CREATE ROLE\|ALTER ROLE" "${BACKUP_DIR}/roles.sql"; then
   echo "  · roles"
   if psql -X -v ON_ERROR_STOP=1 -q -d "${SCRATCH_DB}" -f "${BACKUP_DIR}/roles.sql" >>"${REPORT}" 2>&1; then
@@ -262,10 +303,8 @@ if [[ -s "${BACKUP_DIR}/roles.sql" ]] && grep -qv "^--" "${BACKUP_DIR}/roles.sql
     echo "roles: load failed" >> "${REPORT}"
   fi
 else
-  # The native pg_dump path cannot dump cluster roles (see backup-prod.sh), so
-  # roles.sql is a note rather than SQL. Say so instead of implying success.
-  echo "  · roles (not in this dump -- native pg_dump path; see backup-prod.sh)"
-  echo "roles: NOT PRESENT (native dump limitation; recreate from supabase/migrations/)" >> "${REPORT}"
+  echo "  · roles (legacy snapshot without role definitions)"
+  echo "roles: unavailable in this legacy snapshot; using the target's provisioned roles" >> "${REPORT}"
 fi
 
 # Keep the error TEXT, not just a count. The first real drill reported

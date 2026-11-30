@@ -143,10 +143,36 @@ Non-zero counts are worth reading even when the verifier passes. Expected and
 harmless: `spatial_ref_sys` data is absent from the dump because it is
 PostGIS-extension-owned and `CREATE EXTENSION postgis` regenerates it.
 
-`roles: NOT PRESENT` is expected on the native `pg_dump` path — Supabase's
-pooler does not grant the superuser access needed to dump cluster roles. Roles
-are all declared in `supabase/migrations/`, so recreate them from there before a
-real restore. This is a documented limitation, not a drill failure.
+### Cluster role recovery
+
+Current native snapshots contain password-free PostgreSQL role definitions,
+attributes, settings and memberships. The manifest records the SHA-256 of
+`roles.sql`. The default drill compares the target's role state with the
+snapshot and preserves a provisioned provider baseline. Schema or grant errors
+during database restore still fail the drill.
+
+To rehearse full role recovery, initialize a dedicated local PostgreSQL cluster
+using the source bootstrap role. This preserves membership grantors. With
+`backup` set to the snapshot directory, read the bootstrap name locally:
+
+```bash
+digest="$(awk '/^roles_sha256: /{print $2}' "$backup/MANIFEST.txt")"
+python3 scripts/lib/cluster-roles.py bootstrap "$backup/roles.sql" "$digest"
+```
+
+Pass that name to `initdb -U`, start the cluster on a private socket, and point
+`PGHOST`, `PGPORT` and `PGUSER` at it. Run the full drill:
+
+```bash
+scripts/restore-backup.sh "$backup" role_drill --restore-cluster-roles
+```
+
+The drill verifies the catalog before committing role changes and maps the
+source database's per-role settings onto the scratch database. Supply login
+credentials separately when provisioning a replacement service. Historical
+native backups that contain only a roles note still support a database drill
+against a provisioned baseline. They cannot establish the original cluster
+roles from their contents.
 
 ---
 
