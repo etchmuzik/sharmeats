@@ -58,11 +58,37 @@ export function reportHandoffIssue(profileId: string, orderId: string, kind: Han
   return operation;
 }
 
+type ReportToken = { id: string; previousIssueId: string | null };
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function readToken(stored: string | null): ReportToken | null {
+  if (stored === null) return null;
+  try {
+    const token = JSON.parse(stored);
+    if (typeof token?.id === 'string' && uuid.test(token.id) &&
+        (token.previousIssueId === null || (typeof token.previousIssueId === 'string' && token.previousIssueId.length > 0))) {
+      return { id: token.id, previousIssueId: token.previousIssueId };
+    }
+  } catch {
+    // Truncated cache entries need the same server read as an invalid token.
+  }
+  return null;
+}
+
 async function sendReport(key: string, orderId: string, kind: HandoffKind, previousIssueId: string | null) {
   // After a lost response a read may already show a reported and resolved issue.
   // A later, genuine incident must never reuse that earlier report's token.
   const stored = await AsyncStorage.getItem(key);
-  const previous = stored ? JSON.parse(stored) as { id: string; previousIssueId: string | null } : null;
+  const previous = readToken(stored);
+  if (stored !== null && !previous) {
+    // A damaged token may belong to an already committed report. Adopt the
+    // open issue (or its newly observed resolution) before creating another.
+    const current = await getHandoffIssue(orderId);
+    if (current && (current.status !== 'resolved' || (current.kind === kind && current.id !== previousIssueId))) {
+      await AsyncStorage.removeItem(key);
+      return current;
+    }
+  }
   const id = previous && previous.previousIssueId === previousIssueId ? previous.id : requestId();
   if (id !== previous?.id) await AsyncStorage.setItem(key, JSON.stringify({ id, previousIssueId }));
   const { data, error } = await getSupabase().rpc('report_order_handoff_issue', {

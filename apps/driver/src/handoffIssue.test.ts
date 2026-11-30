@@ -58,3 +58,38 @@ it('only submits an available response and verifies the same incident in the res
   await expect(respondToHandoffIssue(issue, 'still_blocked')).rejects.toThrow();
   expect(rpc).toHaveBeenCalledWith('respond_order_handoff_issue', { p_issue_id: issue.id, p_action: 'still_blocked' });
 });
+
+const handoffKey = 'sharmeats.driver.handoff/rider/order/customer_unreachable';
+it.each(['{', 'null', '{}', '{"id":"broken","previousIssueId":null}',
+  '{"id":"12345678-0000-4000-8000-123456789012","previousIssueId":7}'])(
+  'recovers the active server incident when its cached deduplication token is malformed (%s)', async corrupted => {
+    storage.values.set(handoffKey, corrupted);
+    rpc.mockResolvedValueOnce({ data: issue });
+    await expect(reportHandoffIssue('rider', 'order', 'customer_unreachable', null)).resolves.toEqual(issue);
+    expect(rpc.mock.calls).toEqual([['get_order_handoff_issue', { p_order_id: 'order' }]]);
+    expect(storage.values.has(handoffKey)).toBe(false);
+  },
+);
+
+it('keeps the corrupt entry until readback works and adopts a newly resolved incident', async () => {
+  storage.values.set(handoffKey, '{');
+  rpc.mockResolvedValueOnce({ error: new Error('offline') });
+  await expect(reportHandoffIssue('rider', 'order', 'customer_unreachable', null)).rejects.toThrow('offline');
+  expect(storage.values.get(handoffKey)).toBe('{');
+  const resolved = { ...issue, status: 'resolved' };
+  rpc.mockResolvedValueOnce({ data: resolved });
+  await expect(reportHandoffIssue('rider', 'order', 'customer_unreachable', null)).resolves.toEqual(resolved);
+  expect(rpc.mock.calls.every(([name]) => name === 'get_order_handoff_issue')).toBe(true);
+});
+
+it('replaces a damaged token when the server only knows the previously acknowledged incident', async () => {
+  storage.values.set(handoffKey, '{');
+  rpc.mockResolvedValueOnce({ data: { ...issue, status: 'resolved' } });
+  rpc.mockResolvedValueOnce({ error: new Error('response lost') });
+  await expect(reportHandoffIssue('rider', 'order', 'customer_unreachable', issue.id)).rejects.toThrow('response lost');
+  const request = rpc.mock.calls[1][1];
+  expect(request.p_request_id).toMatch(/^[a-f0-9-]{36}$/i);
+  rpc.mockResolvedValueOnce({ data: { ...issue, id: 'second' } });
+  await reportHandoffIssue('rider', 'order', 'customer_unreachable', issue.id);
+  expect(rpc.mock.calls[2]).toEqual(['report_order_handoff_issue', request]);
+});

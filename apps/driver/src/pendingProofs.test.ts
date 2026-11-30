@@ -32,3 +32,28 @@ it('does not upload if account switching finishes during recovery', async () => 
   expect(mocks.rows).not.toHaveBeenCalled();
   expect(mocks.submit).not.toHaveBeenCalled();
 });
+
+it.each(['error response', 'lost connection'])('settles other batches after an assignment read fails with %s', async failure => {
+  const pending = Array.from({ length: 85 }, (_, i) => ({
+    orderId: 'order-' + i, uri: 'fixture', capturedAt: i + 1, mime: 'image/jpeg', size: 10,
+  }));
+  mocks.list.mockResolvedValueOnce(pending).mockResolvedValueOnce(pending.slice(40, 80));
+  mocks.auth.mockResolvedValue({ data: { user: { id: 'driver' } } });
+  let failMiddle = true;
+  mocks.rows.mockImplementation(async (_column, ids: string[]) => {
+    if (ids[0] === 'order-40' && failMiddle) {
+      failMiddle = false;
+      if (failure === 'lost connection') throw new Error('connection lost');
+      return { error: new Error('temporarily unavailable') };
+    }
+    return { data: ids.map(id => ({ order_id: id, driver_id: 'vehicle',
+      orders: { status: 'delivered', assigned_driver_id: 'vehicle' } })) };
+  });
+  await expect(flushPendingProofs('driver')).rejects.toThrow('awaits confirmation');
+  expect(mocks.rows.mock.calls.map(([, ids]) => ids.length)).toEqual([40, 40, 5]);
+  const settled = [...pending.slice(0, 40), ...pending.slice(80)];
+  expect(mocks.remove.mock.calls).toEqual(settled.map(p => ['driver', p.orderId, p.capturedAt]));
+  await flushPendingProofs('driver');
+  expect(mocks.submit).toHaveBeenCalledTimes(pending.length);
+  expect(new Set(mocks.submit.mock.calls.map(([id]) => id)).size).toBe(pending.length);
+});
