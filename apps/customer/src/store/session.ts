@@ -315,11 +315,6 @@ export const useSession = create<SessionState>((set, get) => ({
     persist(snapshot(get()));
   },
 
-  setMoodPreference: (moodPreference) => {
-    set({ moodPreference });
-    persist(snapshot(get()));
-  },
-
   setLocale: (locale) => {
     set({ locale });
     persist(snapshot(get()));
