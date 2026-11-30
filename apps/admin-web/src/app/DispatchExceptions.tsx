@@ -5,6 +5,7 @@ import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { groupDispatchExceptions, type DispatchExceptionRow, type DispatchOffer } from '@/lib/dispatch';
 import { hasErrorMarker } from '@/lib/displayError';
 import { useToast } from './Toast';
+import { ItemRefund } from './ItemRefund';
 import type { OpsOrder } from '@/lib/types';
 
 interface OpsIssue {
@@ -28,6 +29,9 @@ interface OpsEvent {
 }
 
 const reasons: Record<string, [string, string]> = {
+  item_recovery_expired: ['Customer decision overdue', 'انتهت مهلة قرار العميل'],
+  item_cancelled: ['Customer cancelled after an unavailable item', 'ألغى العميل الطلب لعدم توفر صنف'],
+  item_refund_review: ['Cancelled prepaid order awaits refund', 'طلب مدفوع ملغى ينتظر رد المبلغ'],
   restaurant_confirmation: ['Restaurant has not confirmed the order', 'لم يؤكد المطعم الطلب'],
   undispatched: ['No driver assigned', 'لم يتعيّن سائق'],
   offer_churn: ['Repeated offers without acceptance', 'عروض متكررة بلا قبول'],
@@ -59,6 +63,7 @@ const states: Record<string, [string, string]> = {
   customer: ['Customer', 'العميل'],
   driver: ['Driver', 'السائق'],
 };
+
 
 export function DispatchExceptions({
   orders,
@@ -258,7 +263,9 @@ export function DispatchExceptions({
             {issue && (
               <div>
                 <p>
-                  {causes.includes('restaurant_confirmation')
+                  {causes.includes('item_refund_review') ? text('An admin can review the full card refund for this cancelled order.', 'يمكن لمسؤول النظام مراجعة رد دفعة البطاقة بالكامل لهذا الطلب الملغى.') :
+                   causes.includes('item_recovery_expired') ? text('Contact the customer and kitchen. The order stays on hold until a decision is recorded.', 'تواصل مع العميل والمطعم. يظل الطلب معلقًا حتى تسجيل القرار.') :
+                   causes.includes('restaurant_confirmation')
                     ? text(
                         'Ask the restaurant to confirm or decline the order in its queue.',
                         'اطلب من المطعم تأكيد الطلب أو رفضه من قائمة طلباته.',
@@ -268,6 +275,7 @@ export function DispatchExceptions({
                         'راجع العروض ورتّب الاستلام مع سائق متاح.',
                       )}
                 </p>
+                {causes.includes('item_refund_review') && issue.admin_override && <ItemRefund key={orderId} orderId={orderId} arabic={arabic} />}
                 <p>
                   {text('Owner', 'المسؤول')} ·{' '}
                   {issue.ownership === 'mine'
@@ -377,7 +385,7 @@ export function DispatchExceptions({
                       order &&
                       payable &&
                       order.fulfillment_type === 'platform' &&
-                      !causes.includes('restaurant_confirmation') &&
+                      !causes.some(reason => ['restaurant_confirmation', 'item_recovery_expired', 'item_refund_review'].includes(reason)) &&
                       ['placed', 'accepted', 'preparing', 'ready'].includes(order.status) &&
                       (!order.assigned_driver_id || pending) && (
                         <button

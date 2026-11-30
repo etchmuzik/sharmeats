@@ -129,3 +129,11 @@ it('keeps self-delivery cash independently actionable until payment is confirmed
   expect(needsCashConfirmation({ ...delivered, fulfillment_type: 'platform' })).toBe(false);
   expect(needsCashConfirmation({ ...order, status: 'out_for_delivery' })).toBe(false);
 });
+
+it('keeps a held kitchen ticket visible while withholding preparation and self-delivery progression', () => {
+  const order = normalizeRestaurantOrder({ ...rawOrder(null), status:'accepted', item_recovery_id:'p' });
+  expect(isActive(order.status)).toBe(true);
+  expect(nextKitchenStep(order)).toBeUndefined();
+  expect(nextKitchenStep({ ...order, status:'preparing', fulfillment_type:'self_delivery' })).toBeUndefined();
+  expect(nextKitchenStep({ ...order, item_recovery_id:null })?.next).toBe('preparing');
+});

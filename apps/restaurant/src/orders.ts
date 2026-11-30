@@ -27,6 +27,7 @@ export interface AddressSnapshot {
 }
 
 export interface OrderItem {
+  itemId?: string;
   name: string;
   quantity: number;
   modifierChoices?: { modifierName?: string; optionName?: string }[];
@@ -105,6 +106,7 @@ export interface RestaurantOrder {
   payment_status: 'pending' | 'paid' | 'failed' | 'refunded';
   fulfillment_type: 'platform' | 'self_delivery';
   total_egp: number;
+  item_recovery_id?: string | null;
   address_snapshot: AddressSnapshot | null;
   items: OrderItem[];
   kitchen_notes: string | null;
@@ -161,7 +163,7 @@ export function brandShortName(name: string): string {
 
 const ORDER_SELECT =
   'id, short_code, restaurant_id, status, payment_method, payment_status, fulfillment_type,' +
-  ' total_egp, address_snapshot, items, kitchen_notes, scheduled_for, placed_at,' +
+  ' total_egp, item_recovery_id, address_snapshot, items, kitchen_notes, scheduled_for, placed_at,' +
   ' aggregate_allergens, customer_phone';
 
 /**
@@ -399,6 +401,7 @@ export function needsCashConfirmation(row: RestaurantOrder): boolean {
 }
 
 export function nextKitchenStep(order: RestaurantOrder): { next: OrderStatus; label: TranslationKey } | undefined {
+  if (order.item_recovery_id) return;
   if (order.status === 'accepted') return { next: 'preparing', label: 'queue.startPreparing' };
   if (order.status === 'preparing') return { next: 'ready', label: 'queue.markReady' };
   if (order.fulfillment_type !== 'self_delivery') return;
@@ -431,4 +434,26 @@ export function isActive(s: OrderStatus): boolean {
 /** Is this order visible to the merchant yet (COD immediately; card once paid)? */
 export function isVisible(o: Pick<RestaurantOrder, 'payment_method' | 'payment_status'>): boolean {
   return o.payment_method === 'cash_on_delivery' || o.payment_status === 'paid';
+}
+
+export type ItemRecoveryRequest = {
+  id: string;
+  status: 'pending' | 'approved' | 'expired' | 'cancelled';
+  line_index: number;
+  replacement_line?: { name: string } | null;
+};
+
+export async function getItemRecovery(orderId: string): Promise<ItemRecoveryRequest | null> {
+  const { data, error } = await getSupabase().rpc('get_order_item_recovery', { p_order_id: orderId });
+  if (error) throw error;
+  return data;
+}
+
+export async function proposeItemRecovery(order: RestaurantOrder, line: number, replacement: string | null, previous: string | null): Promise<ItemRecoveryRequest> {
+  const { data, error } = await getSupabase().rpc('propose_order_item_recovery', {
+    p_order_id: order.id, p_line_index: line, p_expected_line: order.items[line],
+    p_replacement_id: replacement, p_previous_id: previous,
+  });
+  if (error || !data?.id) throw error ?? new Error('No proposal receipt');
+  return data;
 }

@@ -10,6 +10,7 @@ export interface MerchantOrder {
   subtotal_egp: number;
   delivery_fee_egp: number;
   total_egp: number;
+  item_recovery_id?: string | null;
   address_snapshot: AddressSnapshot | null;
   aggregate_allergens?: string[] | null;
   items: OrderItemSnapshot[];
@@ -48,6 +49,7 @@ export interface AddressSnapshot {
 }
 
 export interface OrderItemSnapshot {
+  itemId?: string;
   name: string;
   quantity: number;
   basePriceEgp: number;

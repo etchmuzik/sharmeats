@@ -4,11 +4,13 @@ import { useId, useState } from 'react';
 import type { MerchantOrder } from '@/lib/types';
 import { useMerchantLanguage } from './MerchantLanguage';
 import { Icon } from './Icon';
+import { ItemRecovery } from './ItemRecovery';
 
 interface PrimaryAction {
   label: string;
   run: () => void;
 }
+
 
 export function OrderCard({
   order,
@@ -32,6 +34,7 @@ export function OrderCard({
 }) {
   // Inline reject-reason (replaces a blocking window.prompt, which can be
   // disabled in webviews and halts the whole queue).
+  const [localHold, setLocalHold] = useState(false);
   const [confirmingCash, setConfirmingCash] = useState(false);
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
@@ -113,6 +116,7 @@ export function OrderCard({
         ))}
       </div>
 
+      {['accepted','preparing'].includes(order.status) && <ItemRecovery order={order} onHold={setLocalHold} />}
       {order.kitchen_notes && (
         <div className="mt-2 rounded-lg bg-amber/10 px-3 py-2 text-xs text-amber">
           {text('Kitchen note', 'ملاحظة للمطبخ')} · <bdi>{order.kitchen_notes}</bdi>
@@ -191,7 +195,7 @@ export function OrderCard({
                 {text("Accept", "قبول")}
               </button>
             )}
-            {onPrimary && (
+            {onPrimary && !localHold && !order.item_recovery_id && (
               <button
                 disabled={busy}
               onClick={onPrimary.run}

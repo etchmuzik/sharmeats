@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useToast } from '../../src/components/Toast';
 import { Icon } from '../../src/components/Icon';
+import { ItemRecovery } from '../../src/components/ItemRecovery';
 import { AllergenBanner } from '../../src/components/AllergenBanner';
 import { ContactButtons } from '../../src/components/ContactButtons';
 import {
@@ -214,6 +215,8 @@ export default function OrderDetail() {
             <Text style={{ fontSize: font.sizes.base, color: colors.amberText }}>{order.kitchen_notes}</Text>
           </View>
         ) : null}
+
+        {['accepted', 'preparing'].includes(order.status) && <ItemRecovery order={order} />}
 
         {order.status === 'placed' && isVisible(order) && (
           <Pressable accessibilityRole="button" disabled={accepting}
