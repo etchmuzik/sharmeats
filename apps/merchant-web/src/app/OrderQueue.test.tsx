@@ -42,3 +42,46 @@ it('recovers an unseen ticket with push denied, preserves concurrent live events
   expect(screen.getByRole('button', { name: 'Start preparing' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Accept' })).not.toBeInTheDocument();
 });
+
+it('keeps verified orders available while polling, then restores live updates without operator input', async () => {
+  const mockNetwork = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(true);
+  vi.useFakeTimers();
+  try {
+    const order = { id: 'poll-7', short_code: 'POLL7', status: 'placed', fulfillment_type: 'platform',
+      restaurant_id: 'm1', payment_method: 'cash_on_delivery', payment_status: 'pending', total_egp: 90,
+      items: [], placed_at: '2026-11-29T13:00:00Z' } as unknown as MerchantOrder;
+    const statuses: Array<(status: string) => void> = [];
+    const query = { select: () => query, eq: () => query, or: () => query,
+      order: vi.fn().mockResolvedValue({ data: [order], error: null }) };
+    client.from.mockReturnValue(query);
+    client.channel.mockImplementation(() => {
+      const channel = { on: () => channel, subscribe: (listener: (status: string) => void) => {
+        statuses.push(listener);
+        return channel;
+      } };
+      return channel;
+    });
+    render(<ToastProvider><OrderQueue context={{ restaurantId: 'm1', restaurantName: 'Cafe', staffRole: 'manager', isOpen: true }} initialOrders={[]} /></ToastProvider>);
+    await act(async () => statuses[0]('CLOSED'));
+    expect(screen.getByText(/Checking for orders every 30 seconds/)).toBeInTheDocument();
+    expect(screen.getByRole('article', { name: 'Order POLL7' })).toBeInTheDocument();
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(statuses).toHaveLength(2);
+    await act(async () => statuses[1]('SUBSCRIBED'));
+    expect(screen.getByText('Live updates')).toBeInTheDocument();
+
+    mockNetwork.mockReturnValue(false);
+    await act(async () => { window.dispatchEvent(new Event('offline')); });
+    expect(screen.getByText(/Offline. Showing the last orders/)).toBeInTheDocument();
+    expect(screen.getByRole('article', { name: 'Order POLL7' })).toBeInTheDocument();
+    mockNetwork.mockReturnValue(true);
+    await act(async () => { window.dispatchEvent(new Event('online')); });
+    expect(statuses).toHaveLength(3);
+    await act(async () => statuses[2]('SUBSCRIBED'));
+    expect(screen.getByText('Live updates')).toBeInTheDocument();
+  } finally {
+    mockNetwork.mockRestore();
+    vi.useRealTimers();
+  }
+});

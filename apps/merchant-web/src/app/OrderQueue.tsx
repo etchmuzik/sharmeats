@@ -1,6 +1,7 @@
 'use client';
 
 import { safeDisplayError } from '@/lib/displayError';
+import { recordQueueSnapshot } from '@/lib/sentry';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -43,7 +44,7 @@ export function OrderQueue({
   const refreshQueue = useRef<() => Promise<void>>(async () => {});
   const [newIds, setNewIds] = useState<Set<string>>(new Set());
   const [realtimeState, setRealtimeState] = useState<
-    'connecting' | 'connected' | 'reconnecting' | 'error'
+    'connecting' | 'connected' | 'reconnecting' | 'polling' | 'offline' | 'error'
   >('connecting');
   const [realtimeRetryKey, setRealtimeRetryKey] = useState(0);
   // Notification permission state, so the header can show an "Enable alerts"
@@ -65,11 +66,12 @@ export function OrderQueue({
   useEffect(() => {
     let active = true;
     let subscribed = false;
+    let channelClosed = false;
     let inFlight: Promise<void> | undefined;
     let queued: Promise<void> | undefined;
     const changes = new Map<string, MerchantOrder>();
     const timers = new Set<ReturnType<typeof setTimeout>>();
-    setRealtimeState('connecting');
+    setRealtimeState(navigator.onLine ? 'connecting' : 'offline');
 
     function publish(rows: MerchantOrder[]) {
       const previousIds = new Set(latest.current.map(row => row.id));
@@ -93,6 +95,7 @@ export function OrderQueue({
     }
 
     function refresh(): Promise<void> {
+      if (!active || !navigator.onLine) return Promise.resolve();
       if (inFlight) {
         queued ??= inFlight.then(() => {
           queued = undefined;
@@ -105,6 +108,7 @@ export function OrderQueue({
     }
 
     async function fetchSnapshot() {
+      const startedAt = document.visibilityState === 'visible' ? performance.now() : null;
       changes.clear();
       try {
         const { data, error } = await supabase.from('orders').select('*')
@@ -114,9 +118,12 @@ export function OrderQueue({
         if (error) throw error;
         if (!active) return;
         publish(reconcileTickets((data as MerchantOrder[]) ?? [], changes.values()));
-        if (subscribed) setRealtimeState('connected');
+        setRealtimeState(navigator.onLine ? (subscribed ? 'connected' : 'polling') : 'offline');
+        recordQueueSnapshot(startedAt, 'success');
       } catch {
-        if (active) setRealtimeState('error');
+        if (!active) return;
+        setRealtimeState(navigator.onLine ? 'error' : 'offline');
+        recordQueueSnapshot(startedAt, 'failure');
       }
     }
 
@@ -132,25 +139,43 @@ export function OrderQueue({
     }).subscribe(status => {
       if (!active) return;
       const action = realtimeStatusAction(status);
-      if (action === 'resync') { subscribed = true; void refresh(); }
+      if (action === 'resync') { subscribed = true; channelClosed = false; void refresh(); }
       if (action === 'reconnecting' || action === 'closed') {
         subscribed = false;
-        setRealtimeState(action === 'closed' ? 'error' : 'reconnecting');
+        if (action === 'closed') channelClosed = true;
+        setRealtimeState(navigator.onLine ? 'reconnecting' : 'offline');
         void refresh();
       }
     });
-    // An open kitchen keeps receiving tickets even if the socket never rejoins.
-    const poll = setInterval(() => void refresh(), 30_000);
-    const onFocus = () => { if (document.visibilityState === 'visible') void refresh(); };
+    // Supabase rejoins interrupted channels itself. A CLOSED channel requires a new subscription.
+    function recover() {
+      if (!active || !navigator.onLine) return;
+      if (channelClosed) {
+        channelClosed = false;
+        setRealtimeRetryKey(key => key + 1);
+      } else {
+        void refresh();
+      }
+    }
+    function onOffline() {
+      subscribed = false;
+      channelClosed = true;
+      setRealtimeState('offline');
+    }
+    if (realtimeRetryKey > 0) void refresh();
+    const poll = setInterval(recover, 30_000);
+    const onFocus = () => { if (document.visibilityState === 'visible') recover(); };
     document.addEventListener('visibilitychange', onFocus);
-    window.addEventListener('online', refresh);
+    window.addEventListener('online', recover);
+    window.addEventListener('offline', onOffline);
     return () => {
       active = false;
       refreshQueue.current = async () => {};
       clearInterval(poll);
       timers.forEach(clearTimeout);
       document.removeEventListener('visibilitychange', onFocus);
-      window.removeEventListener('online', refresh);
+      window.removeEventListener('online', recover);
+      window.removeEventListener('offline', onOffline);
       void supabase.removeChannel(channel);
     };
   }, [context.restaurantId, supabase, realtimeRetryKey]);
@@ -263,7 +288,7 @@ export function OrderQueue({
 
   return (
     <section dir={direction} lang={language} aria-label={text('Active order queue', 'قائمة الطلبات الجارية')} className="merchant-queue">
-      {target && !targetAvailable && realtimeState === 'connected' && (
+      {target && !targetAvailable && (realtimeState === 'connected' || realtimeState === 'polling') && (
         <p role="status" className="mb-3 rounded-lg border border-line p-3">
           {text('This ticket is no longer in the active queue.', 'لم يعد هذا الطلب في قائمة الطلبات الجارية.')}
         </p>
@@ -280,9 +305,13 @@ export function OrderQueue({
           <span>
             {realtimeState === 'error'
               ? text('The live queue could not refresh. Existing orders are still shown, but new changes are not verified.', 'تعذّر تحديث القائمة المباشرة. تظهر آخر طلبات معروفة. جارٍ إعادة المحاولة تلقائياً.')
-              : realtimeState === 'connecting'
-                ? text('Connecting to live orders…', 'جارٍ الاتصال بالطلبات المباشرة…')
-                : text('Reconnecting live order updates…', 'جارٍ إعادة الاتصال بتحديثات الطلبات…')}
+              : realtimeState === 'offline'
+                ? text('Offline. Showing the last orders received. Updates resume when you reconnect.', 'أنت غير متصل. تظهر آخر الطلبات المستلمة وسيُستأنف التحديث عند عودة الاتصال.')
+                : realtimeState === 'polling'
+                  ? text('Live updates are unavailable. Checking for orders every 30 seconds.', 'التحديث المباشر غير متاح. يتم التحقق من الطلبات كل ٣٠ ثانية.')
+                  : realtimeState === 'connecting'
+                    ? text('Connecting to live orders…', 'جارٍ الاتصال بالطلبات المباشرة…')
+                    : text('Reconnecting live order updates…', 'جارٍ إعادة الاتصال بتحديثات الطلبات…')}
           </span>
           {realtimeState === 'error' && (
             <button

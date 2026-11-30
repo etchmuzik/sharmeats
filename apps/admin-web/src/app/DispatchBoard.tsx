@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { safeDisplayError } from '@/lib/displayError';
+import { recordQueueSnapshot } from '@/lib/sentry';
 import type { OpsDriver, OpsOrder } from '@/lib/types';
 import {
   DEFAULT_MAX_PING_AGE_SECONDS,
@@ -60,7 +61,7 @@ export function DispatchBoard({
   const [orders, setOrders] = useState<OpsOrder[]>(initialOrders);
   const [drivers, setDrivers] = useState<OpsDriver[]>(initialDrivers);
   const [realtimeState, setRealtimeState] = useState<
-    'connecting' | 'connected' | 'reconnecting' | 'polling' | 'error'
+    'connecting' | 'connected' | 'reconnecting' | 'polling' | 'offline' | 'error'
   >('connecting');
   const [realtimeRetryKey, setRealtimeRetryKey] = useState(0);
   const [selectedOrder, setSelectedOrder] = useState<string | null>(null);
@@ -86,10 +87,12 @@ export function DispatchBoard({
   // Realtime: orders + driver status.
   useEffect(() => {
     let active = true;
-    setRealtimeState('connecting');
+    setRealtimeState(navigator.onLine ? 'connecting' : 'offline');
     let connected = false;
     let verified = false;
     let reading = false;
+    let readAgain = false;
+    let channelClosed = false;
     const orderUpdates = new Map<string, OpsOrder | null>();
     const driverUpdates = new Map<string, OpsDriver | null>();
     function applyUpdates<T extends {id: string}>(rows: T[], changes: Map<string,T|null>): T[] {
@@ -101,8 +104,14 @@ export function DispatchBoard({
       return [...merged.values()];
     }
     async function refresh() {
-      if (reading || !active || document.visibilityState === 'hidden') return;
+      if (!active || !navigator.onLine || document.visibilityState === 'hidden') return;
+      if (reading) {
+        // A subscription may have joined after the in-flight snapshot was taken.
+        readAgain = true;
+        return;
+      }
       reading = true;
+      const startedAt = document.visibilityState === 'visible' ? performance.now() : null;
       orderUpdates.clear();
       driverUpdates.clear();
       try {
@@ -119,12 +128,20 @@ export function DispatchBoard({
           .sort((a,b) => a.placed_at.localeCompare(b.placed_at)));
         setDrivers(applyUpdates((roster.data ?? []) as OpsDriver[],driverUpdates));
         verified = true;
-        setRealtimeState(connected ? 'connected' : 'polling');
+        setRealtimeState(navigator.onLine ? (connected ? 'connected' : 'polling') : 'offline');
+        recordQueueSnapshot(startedAt, 'success');
       } catch {
         if (!active) return;
         verified = false;
-        setRealtimeState('error');
-      } finally { reading = false; }
+        setRealtimeState(navigator.onLine ? 'error' : 'offline');
+        recordQueueSnapshot(startedAt, 'failure');
+      } finally {
+        reading = false;
+        if (readAgain) {
+          readAgain = false;
+          void refresh();
+        }
+      }
     }
     const ch = supabase.channel(uniqueRealtimeChannelName('ops:board'))
       .on('postgres_changes', {event:'*',schema:'public',table:'orders'}, (event) => {
@@ -150,18 +167,37 @@ export function DispatchBoard({
         const action = realtimeStatusAction(status);
         if (action === 'none') return;
         connected = action === 'resync';
-        if (!connected) setRealtimeState('reconnecting');
+        if (connected) channelClosed = false;
+        if (action === 'closed') channelClosed = true;
+        if (!connected) setRealtimeState(navigator.onLine ? 'reconnecting' : 'offline');
         void refresh();
       });
+    function recover() {
+      if (!active || !navigator.onLine || document.visibilityState === 'hidden') return;
+      if (channelClosed) {
+        channelClosed = false;
+        setRealtimeRetryKey(key => key + 1);
+      } else {
+        void refresh();
+      }
+    }
+    function onOffline() {
+      connected = false;
+      verified = false;
+      channelClosed = true;
+      setRealtimeState('offline');
+    }
     void refresh();
-    const retry = setInterval(() => { if (!connected || !verified) void refresh(); },15_000);
-    window.addEventListener('online',refresh);
-    document.addEventListener('visibilitychange',refresh);
+    const retry = setInterval(() => { if (!connected || !verified) recover(); },15_000);
+    window.addEventListener('online', recover);
+    window.addEventListener('offline', onOffline);
+    document.addEventListener('visibilitychange', recover);
     return () => {
       active = false;
       clearInterval(retry);
-      window.removeEventListener('online',refresh);
-      document.removeEventListener('visibilitychange',refresh);
+      window.removeEventListener('online', recover);
+      window.removeEventListener('offline', onOffline);
+      document.removeEventListener('visibilitychange', recover);
       void supabase.removeChannel(ch);
     };
   }, [supabase, realtimeRetryKey]);
@@ -286,6 +322,7 @@ export function DispatchBoard({
           <Icon name="signal" size={17} />
           <span>{realtimeState === 'error'
             ? label('Could not refresh orders and drivers.', 'تعذّر تحديث الطلبات والسائقين.')
+            : realtimeState === 'offline' ? label('Offline. Showing the last orders and drivers received.', 'أنت غير متصل. تظهر آخر بيانات الطلبات والسائقين المستلمة.')
             : realtimeState === 'polling' ? label('Live connection unavailable. Checking every 15 seconds.','الاتصال المباشر غير متاح. تُحدّث البيانات كل ١٥ ثانية.')
             : realtimeState === 'connecting' ? label('Connecting to live dispatch…','جارٍ الاتصال بالتوزيع المباشر…') : label('Reconnecting live dispatch updates…','جارٍ استعادة الاتصال…')}</span>
           {(realtimeState === 'error' || realtimeState === 'polling') && (

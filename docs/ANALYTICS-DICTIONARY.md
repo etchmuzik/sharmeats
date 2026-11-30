@@ -148,6 +148,12 @@ only-banned properties leaks nothing into the serialized event.
 Attribution window for push → order is **24 hours**, bounded deliberately: a
 longer window would credit CRM for organic repeat orders.
 
+## Dashboard response time
+
+The merchant order queue and the admin dispatch board record `dashboard.queue_snapshot.duration` through their existing browser Sentry integration when `NEXT_PUBLIC_SENTRY_DSN` is configured. The distribution measures milliseconds from the start of a foreground queue read until updated rows have been reconciled or the read fails. The dispatch read includes the driver roster. Compare p50 and p95 by `surface` (merchant or dispatch) and `outcome` (success or failure). This metric supplies no customer, restaurant, driver, order or location identifiers. Hidden tabs and abandoned views are excluded.
+
+The authenticated staging dashboard journey separately captures navigation to a visible order and the interval from clicking “Start preparing” to seeing the updated ticket. These timings include rendering and are scoped to the browser and staging environment used. Production baselines require readings from a released, opted-in build.
+
 ## Verification status
 
 Events are defined, enriched and wired. **Production ingestion is not yet
