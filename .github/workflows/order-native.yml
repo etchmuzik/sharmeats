@@ -56,8 +56,11 @@ jobs:
           # This ephemeral prebuild must use the embedded candidate bundle on every launch.
           node -e "const fs = require('node:fs'), app = require('./app.json'); app.expo.updates.enabled = false; fs.writeFileSync('app.json', JSON.stringify(app));"
           node node_modules/expo/bin/cli prebuild --platform android --no-install
+          # Every RN Gradle plugin project uses JDK 17, installed by setup-java above.
+          # Use that JDK without asking an external resolver to provision another.
+          sed -i '/^plugins { id("org.gradle.toolchains.foojay-resolver-convention").version("1.0.0") }$/d' node_modules/@react-native/gradle-plugin/settings.gradle.kts
           cd android
-          ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --max-workers=2 --no-daemon
+          ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --max-workers=2 --no-daemon --info -Porg.gradle.java.installations.auto-download=false
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/native-customer.apk"
       - name: Enable hardware acceleration
         run: |

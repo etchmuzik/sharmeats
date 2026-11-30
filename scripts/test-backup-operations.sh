@@ -24,6 +24,31 @@ fail() {
 
 mkdir -p "${TEST_ROOT}/bin" "${TEST_ROOT}/home"
 
+# Existing agents can outlive a checkout move. Exercise both templates twice
+# without loading launchd or accessing a backup destination.
+for kind in backup storage-backup; do
+  agent="${TEST_ROOT}/com.sharmeats.${kind}.plist"
+  cp "${REPO_ROOT}/scripts/com.sharmeats.${kind}.plist" "${agent}"
+  python3 "${REPO_ROOT}/scripts/configure-backup-agent.py" "${agent}"
+  python3 "${REPO_ROOT}/scripts/configure-backup-agent.py" "${agent}"
+  python3 - "${agent}" "${REPO_ROOT}" <<'CHECK_AGENT'
+import os
+import plistlib
+import sys
+from pathlib import Path
+
+agent, checkout = map(Path, sys.argv[1:])
+with agent.open("rb") as source:
+    config = plistlib.load(source)
+with (checkout / "scripts" / agent.name).open("rb") as source:
+    expected = plistlib.load(source)
+expected["WorkingDirectory"] = str(checkout.resolve())
+program = checkout.resolve() / "scripts" / Path(expected["ProgramArguments"][0]).name
+expected["ProgramArguments"][0] = str(program)
+assert config == expected and os.access(program, os.X_OK)
+CHECK_AGENT
+done
+
 # Fake Storage API. The synthetic `test` bucket contains 1,001 objects at its
 # root so a backup implementation that forgets offset pagination captures only
 # the first 1,000. Other buckets are empty but successfully readable.
