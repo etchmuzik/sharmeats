@@ -1,7 +1,7 @@
 .search-guide {
-  --ink: #083c36;
+  --ink: #243f30;
   --line: #d2cbbb;
-  --paper: #f7f3e9;
+  --paper: #f8f5eb;
   min-height: 100vh;
   background: var(--paper);
   color: var(--ink);
@@ -14,7 +14,7 @@
 }
 .sg-bar,
 .sg-footer {
-  background: #0b3a38;
+  background: #294736;
   color: #fff9ed;
 }
 .sg-bar-inner,
@@ -278,3 +278,5 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+.search-guide:not(:lang(ar)):not(:lang(ru)) .sg-main h1{font-family:'Sharm Editorial',Georgia,serif;font-weight:400;letter-spacing:-.035em}

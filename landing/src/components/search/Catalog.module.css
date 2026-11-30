@@ -2,14 +2,14 @@
   max-width: 72rem;
   margin-inline: auto;
   padding: clamp(2rem, 6vw, 5rem) clamp(1.1rem, 4vw, 3rem);
-  color: #163d38;
+  color: #253e30;
   font-family: 'Sharm Plex', 'Sharm Arabic', Arial, sans-serif;
   line-height: 1.5;
 }
 .catalog h1,
 .catalog h2 {
   font-family: 'Sharm Bricolage', 'Sharm Arabic', Arial, sans-serif;
-  color: #123e38;
+  color: #243e2f;
 }
 .catalog h1 {
   font-size: clamp(2.5rem, 6.5vw, 5.75rem);
@@ -138,3 +138,5 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+.catalog:not(:lang(ar)):not(:lang(ru)) h1{font-family:'Sharm Editorial',Georgia,serif;font-weight:400}
