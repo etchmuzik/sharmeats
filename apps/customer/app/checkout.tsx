@@ -100,13 +100,16 @@ export default function Checkout() {
   // Free-text driver note (gate code, "ring twice"), threaded to db.orders.create().
   const [dropoffNote, setDropoffNote] = useState('');
   const [cashTenderInput, setCashTenderInput] = useState('');
-  const [contactPhone, setContactPhone] = useState('');
+  const [editedContactPhone, setEditedContactPhone] = useState<string | null>(null);
   const [scheduledFor, setScheduledFor] = useState<number | null>(null);
   // Guest consent gate. A guest reaches checkout via startAsGuest() without ever
   // seeing the consent sentence a signed-in user accepts, so we require an
   // explicit tick here before the order can be placed. Signed-in users already
   // accepted the current Terms via the app-open consent checkpoint.
   const isGuest = !isSignedIn || sessionPhone === 'guest';
+  // The session can hydrate after direct navigation or a restart. An explicit edit,
+  // including clearing the field, always takes precedence over the signed-in phone.
+  const contactPhone = editedContactPhone ?? (!isGuest && isPrefillablePhone(sessionPhone) ? sessionPhone : '');
   const [guestConsent, setGuestConsent] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [quote, setQuote] = useState<(CheckoutQuote & { key: string }) | null>(null);
@@ -136,10 +139,6 @@ export default function Checkout() {
 
   useEffect(() => {
     track('checkout_opened', { subtotal, itemCount: lines.length });
-    // Prefill the contact number from the phone the user entered at sign-in,
-    // but only when it's a real number — a guest session's phone is the
-    // literal string 'guest', which must not pre-fill the field.
-    if (!isGuest && isPrefillablePhone(sessionPhone)) setContactPhone(sessionPhone);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -564,7 +563,7 @@ export default function Checkout() {
           <Text style={styles.cardTitle}>{t('checkout.contactTitle')}</Text>
           <TextInput
             value={contactPhone}
-            onChangeText={setContactPhone}
+            onChangeText={setEditedContactPhone}
             placeholder={t('checkout.contactPlaceholder')}
             placeholderTextColor={colors.ink3}
             keyboardType="phone-pad"
