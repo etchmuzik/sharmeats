@@ -19,7 +19,7 @@ export async function verifyMerchantItemReview({ browser, origin, openBoard, api
       const ticket = page.locator('#order-' + test.id);
       await ticket.getByRole('button',{name:ar ? 'صنف غير متوفر' : 'Item unavailable',exact:true}).click();
       const card = ticket.getByTestId('merchant-item-request');
-      const select = card.getByLabel(ar ? 'البديل المقترح' : 'Suggested replacement', {exact:true});
+      const select = card.getByRole('combobox', {name: ar ? 'البديل المقترح' : 'Suggested replacement', exact:true});
       const send = card.getByRole('button',{name:ar ? 'إرسال للعميل' : 'Send to customer'});
       const choose = async (id, reason) => {
         const [res] = await Promise.all([page.waitForResponse(r => r.url()===rpc+'preview_order_item_recovery' &&

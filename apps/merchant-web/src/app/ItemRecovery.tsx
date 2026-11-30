@@ -54,7 +54,7 @@ export function ItemRecovery({ order, onHold }: { order: MerchantOrder; onHold: 
       setPrevious(current);
       setFailed(false);
       pendingRead.current = false;
-      setItemRequestReadback(order.id, false);
+      setItemRequestReadback(order.id, waiting || !!order.item_recovery_id);
       onHold(waiting);
       if (waiting && current) { setLine(current.line_index); setOpen(true); }
     }).catch(() => { if (active) setFailed(true); }).finally(() => { if (active) setLoading(false); });
@@ -119,7 +119,7 @@ export function ItemRecovery({ order, onHold }: { order: MerchantOrder; onHold: 
         setPreview(null); setChoice(''); setChanged(true); retry(); return;
       }
       if (error || !data || data.order_id !== order.id || !data.id || data.mode !== preview?.mode) throw new Error('Unconfirmed request');
-      pendingRead.current = false; setItemRequestReadback(order.id, false);
+      pendingRead.current = false; setItemRequestReadback(order.id, isHeld(data) || !!order.item_recovery_id);
       setPrevious(data); onHold(isHeld(data)); setChoice(''); setOpen(true);
     } catch {
       pendingRead.current = true; onHold(true); setFailed(true); setPreview(null);

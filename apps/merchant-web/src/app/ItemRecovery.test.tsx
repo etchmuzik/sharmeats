@@ -104,15 +104,22 @@ it('a catalogue change at send asks for a fresh decision without setting a hold'
   expect(screen.getByRole('button',{name:'Ready'})).toBeEnabled();
 });
 
-it('keeps the approved replacement visible when a live ticket releases its hold', async () => {
-  client.rpc.mockResolvedValue({ data: proposal, error: null });
-  const view = render(<OrderCard order={{...order, item_recovery_id: 'prop'}} onPrimary={{label: 'Ready', run: vi.fn()}} />);
-  await screen.findByText(/Waiting for the customer/);
-  expect(client.from).not.toHaveBeenCalled();
-  client.rpc.mockResolvedValue({ data: {...proposal,status:'approved'}, error: null });
-  view.rerender(<OrderCard order={{...order,item_recovery_id:null}} onPrimary={{label:'Ready',run:vi.fn()}}/>);
-  await screen.findByText(/Customer approved the replacement/);
-  expect(screen.getByRole('button',{name:'Ready'})).toBeEnabled();
+it.each([true, false])('keeps approval visible after a ticket changes columns (session storage available: %s)', async (available) => {
+  const storage = available ? undefined : vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new Error('Storage unavailable');
+  });
+  try {
+    client.rpc.mockResolvedValue({ data: proposal, error: null });
+    const view = render(<OrderCard order={{...order, item_recovery_id: 'prop'}} onPrimary={{label: 'Ready', run: vi.fn()}} />);
+    await screen.findByText(/Waiting for the customer/);
+    expect(client.from).not.toHaveBeenCalled();
+    client.rpc.mockResolvedValue({ data: {...proposal,status:'approved'}, error: null });
+    view.unmount();
+    render(<OrderCard order={{...order,item_recovery_id:null}} onPrimary={{label:'Ready',run:vi.fn()}}/>);
+    await screen.findByText(/Customer approved the replacement/);
+    expect(screen.getByRole('button',{name:'Ready'})).toBeEnabled();
+    expect(sessionStorage.getItem('sharmeats.pending-kitchen-request.ticket')).toBeNull();
+  } finally { storage?.mockRestore(); }
 });
 
 it('suspends physical preparation during send and rechecks the same request after reopening', async () => {
@@ -136,5 +143,5 @@ it('suspends physical preparation during send and rechecks the same request afte
   expect(screen.queryByRole('button',{name:'Ready'})).toBeNull();
   await screen.findByText(/Waiting for the customer/);
   expect(client.rpc.mock.calls.filter(([name])=>name==='propose_reviewed_order_item_recovery')).toHaveLength(1);
-  expect(sessionStorage.getItem('sharmeats.pending-kitchen-request.ticket')).toBeNull();
+  expect(sessionStorage.getItem('sharmeats.pending-kitchen-request.ticket')).toBe('1');
 });
