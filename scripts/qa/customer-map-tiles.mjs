@@ -64,16 +64,24 @@ export async function verifyCustomerMapRecovery({ page, metro, orderId, locale, 
       const coordinates = pinPage.getByText((ar ? 'تم تحديد الموقع' : 'Location pinned') + ' (27.9107, 34.3305)', { exact: true });
       await coordinates.waitFor();
       const pin = pinPage.getByTestId('address-map-pin');
-      const frame = pinPage.locator('.pigeon-tiles-box');
+      const frame = pinPage.locator('.pigeon-overlays');
       await frame.scrollIntoViewIfNeeded();
-      const originalPosition = await pin.boundingBox();
-      const mapBox = await frame.boundingBox();
-      assert.ok(originalPosition && mapBox);
-      await pinPage.mouse.click(mapBox.x + 90, mapBox.y + 150);
-      await coordinates.waitFor();
-      const afterTap = await pin.boundingBox();
-      assert.ok(afterTap && Math.abs(originalPosition.x - afterTap.x) < 1 && Math.abs(originalPosition.y - afterTap.y) < 1,
-        'Tapping a failed tile must preserve the GPS pin');
+      // The map camera can animate independently of a pin's coordinates.
+      // Finish the GPS request before checking whether a background tap edits it.
+      await pinPage.getByRole('button', { name: ar ? 'استخدم موقعي الحالي' : 'Use my current location' }).waitFor();
+      await pin.waitFor();
+      const tap = await frame.evaluate(element => {
+        const map = element.getBoundingClientRect();
+        const x = map.left + map.width / 4, y = map.top + map.height * 0.65;
+        const stack = document.elementsFromPoint(x, y);
+        return stack.some(node => node.matches('[data-street-tile="unavailable"]'))
+          && !stack.some(node => node.closest('button')) ? { x, y } : null;
+      });
+      assert.ok(tap, 'Choose a visible failed street tile away from the current pin');
+      await pinPage.mouse.click(tap.x, tap.y);
+      await pinPage.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      assert.ok(await coordinates.isVisible(), 'A tap on an unavailable tile must preserve the GPS coordinates');
+      assert.ok(await pin.isVisible());
       restore = true;
       await pinFallback.getByRole('button').click();
       await pinFallback.waitFor({ state: 'detached' });
