@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { receiptEventTime, terminalReceipt, receiptAmounts, receiptLineTotal, receiptPaymentKey, receiptPaymentLabel } from './orderReceipt';
+import { receiptDeliveryTiming, receiptEventTime, terminalReceipt, receiptAmounts, receiptLineTotal, receiptPaymentKey, receiptPaymentLabel } from './orderReceipt';
 import type { CartItem, Order } from '../data/types';
 
 it('reconciles the recorded receipt with tips, promotion and small-order fee and keeps each line historical', () => {
@@ -42,4 +42,16 @@ it('shows recorded terminal events for modern and archived receipts and keeps ac
   }
   expect(receiptEventTime(confirmed, 'en')).toMatch(/2026.*6:12/);
   expect(receiptEventTime(confirmed, 'ar')).toContain('٢٠٢٦');
+});
+
+it('keeps the selected arrival in Cairo while showing a credit deadline only for its recorded SLA', () => {
+  const arrival = Date.parse('2026-11-30T04:12:00Z');
+  const asap = arrival - 3_600_000;
+  const scheduled = receiptDeliveryTiming({ scheduledFor: arrival, etaAt: arrival }, 'en');
+  expect(scheduled.arrival).toMatch(/6:12/);
+  expect(scheduled.creditDeadline).toMatch(/6:27/);
+  const historical = receiptDeliveryTiming({ scheduledFor: arrival, etaAt: asap }, 'en');
+  expect(historical).toEqual({ arrival: scheduled.arrival, creditDeadline: null });
+  expect(receiptDeliveryTiming({ scheduledFor: arrival, etaAt: asap }, 'ar').arrival).toContain('٦:١٢');
+  expect(receiptDeliveryTiming({ etaAt: asap }, 'en').creditDeadline).toBeTruthy();
 });

@@ -109,7 +109,16 @@ async function placeBrowserOrder(page, metro, result, onPlaced) {
   assert.match(doubleLabel, ar ? /الكمية [1١]/ : /Quantity 1/);
   assert.match(singleLabel, ar ? /الكمية [2٢]/ : /Quantity 2/);
   assert.ok(doubleLabel.includes(note) && !singleLabel.includes(note));
-  await page.getByTestId('cart-checkout').click();
+  const [feasibility] = await Promise.all([
+    page.waitForResponse(r => r.request().method() === 'POST' && r.url() === api.origin + '/rest/v1/rpc/delivery_feasibility'),
+    page.getByTestId('cart-checkout').click(),
+  ]);
+  assert.ok(feasibility.ok());
+  const [routeEstimate] = await feasibility.json();
+  assert.ok(routeEstimate.in_range && Number.isInteger(routeEstimate.eta_minutes) && routeEstimate.eta_minutes > 0);
+  const minutes = new Intl.NumberFormat(ar ? 'ar-EG' : 'en-US').format(routeEstimate.eta_minutes);
+  await page.getByTestId('checkout-delivery-preview').getByText(ar ? 'التوصيل المتوقع خلال ' + minutes + ' دقيقة'
+    : 'Estimated delivery in ' + minutes + ' min', { exact: true }).waitFor();
   await page.getByTestId('checkout-place-order').waitFor();
   const summary = page.getByTestId('checkout-cart-summary');
   await summary.scrollIntoViewIfNeeded();

@@ -1,6 +1,6 @@
 import { useOrderAlert } from '../../src/components/OrderAlert';
 import type { OrderRecoveryStage, OrderSyncStatus } from '../../src/data/types';
-import { terminalReceipt, receiptEventTime, receiptAmounts, receiptLineTotal, receiptPaymentKey, receiptPaymentLabel } from '../../src/lib/orderReceipt';
+import { receiptDeliveryTiming, terminalReceipt, receiptEventTime, receiptAmounts, receiptLineTotal, receiptPaymentKey, receiptPaymentLabel } from '../../src/lib/orderReceipt';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, Linking, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -21,7 +21,6 @@ import { useDirection } from '../../src/lib/direction';
 import { db } from '../../src/data';
 import { SavedOrdersCapError } from '../../src/data/repositories/savedOrders';
 import type { Order, OrderStatus, Restaurant } from '../../src/data/types';
-import { confirmedDeliveryTime } from '../../src/lib/openHours';
 import { formatEgp, formatNumber, formatTime } from '../../src/lib/format';
 import { tap, success } from '../../src/haptics';
 import { track } from '../../src/lib/analytics';
@@ -34,7 +33,6 @@ import { SHARM_CENTER, type LatLng } from '../../src/components/MapPinPicker';
 import {
   CAMERA_REFIT_THRESHOLD_M,
   isDriverLocationStale,
-  latestArrivalAt,
   metersBetween,
   vehicleIconName,
 } from '../../src/lib/tracking';
@@ -420,7 +418,7 @@ export default function OrderTracking() {
   const remainingMin = Math.max(0, Math.ceil(remainingMs / 60_000));
   // What the engine actually credits (mig 062): 10% of SUBTOTAL, floored, 100 cap.
   const lateCreditEgp = slaCreditEgp(order.subtotalEgp);
-  const latestArrivalTime = formatTime(new Date(latestArrivalAt(order.etaAt)), locale);
+  const timing = receiptDeliveryTiming(order, locale);
   const isCancelled = order.status === 'cancelled' || order.status === 'rejected';
   const terminal = terminalReceipt(order);
   // Customers may only cancel before the restaurant accepts; once a card order
@@ -555,7 +553,7 @@ export default function OrderTracking() {
               <>
                 <Text style={[styles.etaLbl, dir.text]}>{t('order.scheduledFor')}</Text>
                 <Text style={[styles.etaBig, dir.text]}>
-                  {confirmedDeliveryTime(order.scheduledFor, locale)}
+                  {timing.arrival}
                 </Text>
               </>
             ) : (
@@ -568,7 +566,7 @@ export default function OrderTracking() {
             )}
           </View>
           <View style={{ alignItems: dir.isRtl ? 'flex-start' : 'flex-end' }}>
-            {!terminal && (
+            {!terminal && timing.creditDeadline && (
               <View style={styles.slaChip}>
                 <Text style={styles.slaText}>{t('order.slaChip')}</Text>
               </View>
@@ -591,11 +589,11 @@ export default function OrderTracking() {
         {terminal?.at !== undefined && (
           <Text testID="order-receipt-event-time" style={[styles.slaLine, dir.text]}>{receiptEventTime(terminal.at, locale)}</Text>
         )}
-        {!terminal && (
+        {!terminal && timing.creditDeadline && (
           <Text testID="order-active-promise" style={[styles.slaLine, dir.text]}>
             {t('order.slaLine', {
-              time: formatTime(new Date(order.etaAt), locale),
-              latest: latestArrivalTime,
+              time: timing.arrival,
+              latest: timing.creditDeadline,
               credit: formatEgp(lateCreditEgp, locale),
             })}
           </Text>
@@ -971,7 +969,7 @@ export default function OrderTracking() {
 
       <OrderCelebration
         visible={showCelebration}
-        etaText={order?.etaAt ? formatTime(new Date(order.etaAt), locale) : undefined}
+        etaText={timing.arrival}
         paymentMethodKind={order?.paymentMethodKind}
         onDone={() => {
           setShowCelebration(false);

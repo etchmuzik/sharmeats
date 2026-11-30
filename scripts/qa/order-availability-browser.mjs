@@ -45,7 +45,11 @@ export async function verifyCheckoutAvailability({ page, metro, fixture, locale,
     for (const row of open) await chip(row).waitFor();
     const contact = page.getByRole('textbox', { name: labels['checkout.contactTitle'], exact: true });
     assert.equal(await contact.inputValue(), '+201000000000', 'Resume must prefill the hydrated signed-in contact');
+    const selectedLabel = await chip(open[0]).getAttribute('aria-label');
+    assert.ok(selectedLabel);
     await chip(open[0]).click();
+    await page.getByTestId('checkout-delivery-preview').getByText(
+      labels['checkout.selectedDeliveryTime'].replace('{time}', selectedLabel), { exact: true }).waitFor();
     await page.waitForFunction(() => {
       const button = document.querySelector('[data-testid="checkout-place-order"]');
       return button && !button.hasAttribute('disabled') && button.getAttribute('aria-disabled') !== 'true';

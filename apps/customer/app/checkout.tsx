@@ -112,7 +112,7 @@ export default function Checkout() {
   const contactPhone = editedContactPhone ?? (!isGuest && isPrefillablePhone(sessionPhone) ? sessionPhone : '');
   const [guestConsent, setGuestConsent] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
-  const [quote, setQuote] = useState<(CheckoutQuote & { key: string }) | null>(null);
+  const [quote, setQuote] = useState<(CheckoutQuote & { key: string; etaMinutes: number | null }) | null>(null);
   const [quoteRevision, setQuoteRevision] = useState(0);
   const [reviewRequired, setReviewRequired] = useState(false);
   const [reviewing, setReviewing] = useState(false);
@@ -220,7 +220,7 @@ export default function Checkout() {
     ])
       .then(([fresh, feasibility]) => {
         if (cancelled) return;
-        setQuote({ ...fresh, key: quoteKey });
+        setQuote({ ...fresh, key: quoteKey, etaMinutes: feasibility.inRange ? feasibility.etaMinutes : null });
         if (promoCode && fresh.discountEgp === 0) {
           setPromoApplied(null);
           setPromoError(true);
@@ -260,17 +260,15 @@ export default function Checkout() {
   const cashTenderInvalid = cashTender.kind === 'invalid';
   const effectiveDropoffNote = composeDriverDropoffNote(dropoffNote, cashTender);
 
-  // Honest client-side "promised by" estimate for the v2 promise card. Server
-  // authority still sets the real eta_at inside place_order (prep + travel +
-  // dispatch buffer); this is a pre-placement preview: a scheduled slot if the
-  // user picked one, else now + the restaurant's high prep estimate + a 5-min
-  // dispatch buffer (mirrors dispatch_buffer_minutes default in mig 079).
-  const promisedTime = useMemo<string | null>(() => {
-    if (!restaurant || !timingConfirmed) return null;
-    if (effectiveScheduledFor) return slotLabels.get(effectiveScheduledFor) ?? null;
-    const mins = (restaurant.prepTimeHigh || 30) + 5;
-    return cairoTime((restaurant.availability?.evaluatedAt ?? Date.now()) + mins * 60_000, locale);
-  }, [effectiveScheduledFor, locale, restaurant, timingConfirmed, slotLabels]);
+  // ASAP feasibility uses this address, the kitchen's current prep time and the dispatch buffer.
+  const selectedTime = effectiveScheduledFor === null ? undefined : slotLabels.get(effectiveScheduledFor);
+  const etaMinutes = currentQuote?.etaMinutes;
+  let deliveryTitle: string | null = null;
+  if (timingConfirmed && selectedTime) {
+    deliveryTitle = t('checkout.selectedDeliveryTime', { time: selectedTime });
+  } else if (timingConfirmed && effectiveScheduledFor === null && typeof etaMinutes === 'number' && etaMinutes > 0) {
+    deliveryTitle = t('checkout.estimatedDelivery', { minutes: formatNumber(etaMinutes, locale) });
+  }
 
   const applyPromo = async () => {
     const code = promoInput.trim();
@@ -493,8 +491,7 @@ export default function Checkout() {
         keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: 16, paddingBottom: 200 }}>
-        {/* [App v2] Honest-ETA promise card — the design's signature checkout header. */}
-        {promisedTime && <CheckoutPromiseCard promisedTime={promisedTime} />}
+        {deliveryTitle && <CheckoutPromiseCard title={deliveryTitle} />}
 
         {/* Address card */}
         <View style={styles.card}>
