@@ -73,3 +73,25 @@ it('labels every order reason in Arabic and English and keeps each order code le
   expect(interpolateTranslation(en['orderHelp.title'], 'en', { code: 'AX23' })).toContain('AX23');
   expect(interpolateTranslation(ar['orderHelp.title'], 'ar', { code: 'AX23' })).toContain('AX23');
 });
+
+it('loads and acknowledges only the selected conversation and its visible messages', async () => {
+  const range = vi.fn().mockResolvedValue({ data: [], error: null });
+  const order = vi.fn().mockReturnThis();
+  rpc.mockReturnValueOnce({ order, range });
+  await expect(supportRepoSupabase.list('me', 'case-a', 100)).resolves.toEqual([]);
+  expect(rpc).toHaveBeenCalledWith('my_support_conversation', { p_case_id: 'case-a' });
+  expect(range).toHaveBeenCalledWith(100, 199);
+  rpc.mockResolvedValueOnce({ data: null, error: null });
+  await supportRepoSupabase.markRead('case-a', ['visible']);
+  expect(rpc).toHaveBeenCalledWith('mark_my_support_messages_read', { p_case_id: 'case-a', p_message_ids: ['visible'] });
+  await supportRepoSupabase.markRead(null, []);
+  expect(rpc).toHaveBeenCalledTimes(2);
+});
+
+it('retains older case history alongside its order code and unread count', async () => {
+  rpc.mockResolvedValueOnce({ data: [{ id: 'case1', order_id: 'order1', order_code: 'AB', status: 'resolved',
+    reason_code: 'account', unread: 2, last_message_at: '2026-01-01T12:00:00Z' }], error: null });
+  const [entry] = await supportRepoSupabase.cases('me', { orderId: 'order1' });
+  expect(rpc).toHaveBeenCalledWith('my_order_support_cases', { p_case_id: null, p_order_id: 'order1', p_offset: 0 });
+  expect(entry).toMatchObject({ id: 'case1', orderCode: 'AB', reason: null, unread: 2, status: 'resolved' });
+});

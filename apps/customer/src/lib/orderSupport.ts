@@ -12,6 +12,8 @@ export function isOrderSupportReason(value: unknown): value is OrderSupportReaso
   return orderSupportReasons.some((reason) => reason === value);
 }
 
+export type OrderSupportCase = { id: string; orderId: string; orderCode: string; reason: OrderSupportReason | null; status: string; lastUpdate: number; unread: number };
+
 export type OrderReport = {
   orderId: string;
   reason: OrderSupportReason;

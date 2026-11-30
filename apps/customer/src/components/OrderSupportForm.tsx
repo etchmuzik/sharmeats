@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { OrderSupportThreads } from './OrderSupportThreads';
 import { db } from '../data';
 import { useT } from '../i18n';
 import { useDirection } from '../lib/direction';
@@ -65,6 +66,7 @@ export function OrderSupportForm({ orderId }: { orderId: string }) {
         </Pressable>
       </>}
       {lookup === 'ready' && <>
+        <OrderSupportThreads orderId={orderId} />
         <Text style={[styles.label, dir.text]}>{t('orderHelp.reason')}</Text>
         <View accessibilityRole="radiogroup" accessibilityLabel={t('orderHelp.reason')} style={[styles.choices, dir.row]}>
           {orderSupportReasons.map(value => (

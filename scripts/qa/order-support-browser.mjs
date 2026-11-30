@@ -39,6 +39,7 @@ export async function verifyOrderSupport({ page, api, orderId, locale }) {
   const sent = page.getByText(receipt.body, { exact: true });
   await sent.waitFor();
   assert.equal(await sent.count(), 1);
+  assert.equal(await page.getByText(/General fixture/).count(),0);
   const followup = page.getByRole('textbox', { name: labels['support.placeholder'], exact: true });
   await followup.fill('QA: Packaging details added.');
   const [response] = await Promise.all([
@@ -51,5 +52,17 @@ export async function verifyOrderSupport({ page, api, orderId, locale }) {
   assert.notEqual(second.id, receipt.id);
   await page.goBack();
   await page.waitForURL(loc => loc.pathname === '/order/' + orderId);
+  await page.getByTestId('order-tracking-screen').waitFor();
+  const origin = new URL(page.url()).origin;
+  await page.getByRole('button', { name: labels['order.getHelp'], exact: true }).last().click();
+  const openThread = page.getByRole('button').filter({hasText:labels['orderHelp.conversation']}).filter({hasText:labels['orderHelp.food_safety']});
+  await openThread.click();
+  await page.waitForURL(loc => loc.pathname === '/support/case/' + receipt.case_id);
+  await page.getByText(second.body, {exact:true}).waitFor();
+  assert.equal(await page.getByText(/General fixture/).count(),0);
+  await page.goto(origin+'/support');
+  await page.getByText(/General fixture/).first().waitFor();
+  assert.equal(await page.getByText(second.body,{exact:true}).count(),0);
+  await page.goto(origin+'/order/'+orderId);
   await page.getByTestId('order-tracking-screen').waitFor();
 }

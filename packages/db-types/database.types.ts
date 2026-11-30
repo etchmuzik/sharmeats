@@ -5906,6 +5906,10 @@ export type Database = {
         Args: { p_reference: string; p_settlement_id: string }
         Returns: undefined
       }
+      mark_my_support_messages_read: {
+        Args: { p_case_id: string | null; p_message_ids: string[] }
+        Returns: undefined
+      }
       mark_support_inbox_read: {
         Args: { p_customer_id: string; p_case_id: string | null; p_message_ids: string[] }
         Returns: undefined
@@ -6116,6 +6120,18 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      my_order_support_cases: {
+        Args: { p_case_id?: string | null; p_order_id?: string | null; p_offset?: number }
+        Returns: {
+          id: string
+          order_id: string
+          order_code: string
+          reason_code: string
+          status: string
+          last_message_at: string
+          unread: number
+        }[]
+      }
       my_restaurant_tier: {
         Args: never
         Returns: {
@@ -6124,6 +6140,11 @@ export type Database = {
           orders_rolling_90d: number
           tier: string
         }[]
+      }
+      my_support_conversation: {
+        Args: { p_case_id?: string | null }
+        Returns: Database["public"]["Tables"]["support_messages"]["Row"][]
+        SetofOptions: { from: "*"; to: "support_messages"; isOneToOne: false; isSetofReturn: true }
       }
       my_support_unread_count: { Args: never; Returns: number }
       my_unread_message_count: { Args: never; Returns: number }

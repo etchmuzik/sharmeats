@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -9,31 +10,78 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { OrderSupportThreads } from '../src/components/OrderSupportThreads';
 import { Icon } from '../src/components/Icon';
 import { font, radius } from '../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../src/themeProvider';
 import { useT } from '../src/i18n';
 import { useDirection } from '../src/lib/direction';
-import { isOrderSupportReason, submitOrderReport } from '../src/lib/orderSupport';
+import { submitOrderReport, type OrderSupportCase } from '../src/lib/orderSupport';
 import { tap } from '../src/haptics';
 import { db } from '../src/data';
 import type { OrderMessage } from '../src/data/types';
 
 // Live support chat with the Sharm Eats team. Mirrors the order chat screen.
 export default function SupportScreen() {
+  const { caseId } = useLocalSearchParams<{ caseId?: string }>();
+  return typeof caseId === 'string' && caseId
+    ? <CaseLoader key={caseId} caseId={caseId} />
+    : <Conversation key="general" entry={null} />;
+}
+
+function CaseLoader({ caseId }: { caseId: string }) {
+  const [entry, setEntry] = useState<OrderSupportCase | null>(null);
+  const [state, setState] = useState<'loading'|'ready'|'missing'|'error'>('loading');
+  const [attempt, setAttempt] = useState(0);
+  const t = useT();
+  const router = useRouter();
+  const styles = useStyles();
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    let sequence = 0;
+    async function load() {
+      if (AppState.currentState === 'background') return;
+      const request = ++sequence;
+      try {
+        const uid = await db.auth.currentUserId();
+        if (!uid) throw new Error('AUTH_REQUIRED');
+        const [row] = await db.support.cases(uid, { caseId });
+        if (active && request === sequence) { setEntry(row ?? null); setState(row ? 'ready' : 'missing'); }
+      } catch {
+        if (active && request === sequence) setState(previous => previous === 'ready' ? previous : 'error');
+      }
+    }
+    void load();
+    const timer = setInterval(() => { void load(); }, 20_000);
+    const foreground = AppState.addEventListener('change', value => { if (value === 'active') void load(); });
+    return () => { active = false; clearInterval(timer); foreground.remove(); };
+  }, [caseId, attempt]));
+  if (state === 'ready' && entry) return <Conversation key={caseId} entry={entry} />;
+  return <View style={styles.center}>
+    {state === 'loading' ? <ActivityIndicator /> : <>
+      <Text accessibilityRole="alert" style={styles.introText}>{t(state === 'error' ? 'orderHelp.loadError' : 'order.notFoundBody')}</Text>
+      {state === 'error' && <Pressable style={styles.retry} accessibilityRole="button" onPress={() => setAttempt(n=>n+1)}>
+        <Text style={styles.retryText}>{t('common.retry')}</Text></Pressable>}
+      <Pressable style={styles.retry} accessibilityRole="button" onPress={() => router.replace('/support')}>
+        <Text style={styles.retryText}>{t('support.title')}</Text></Pressable>
+    </>}
+  </View>;
+}
+
+function Conversation({ entry }: { entry: OrderSupportCase | null }) {
   const colors = useThemeColors();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const t = useT();
   const dir = useDirection();
-  const { orderId, orderCode, caseId, reason } = useLocalSearchParams<{
-    orderId?: string; orderCode?: string; caseId?: string; reason?: string;
-  }>();
-  const caseContext = typeof orderId === 'string' && typeof caseId === 'string' && isOrderSupportReason(reason)
-    ? { orderId, caseId, reason } : null;
+  const caseId = entry?.id ?? null;
+  const closed = entry !== null && (!entry.reason || entry.status === 'resolved' || entry.status === 'closed');
+  const caseContext = entry?.reason && { orderId: entry.orderId, caseId: entry.id, reason: entry.reason };
+  const [historyPage, setHistoryPage] = useState(0);
+  const [hasOlder, setHasOlder] = useState(false);
   const listRef = useRef<FlatList<OrderMessage>>(null);
 
   const [messages, setMessages] = useState<OrderMessage[]>([]);
@@ -49,36 +97,39 @@ export default function SupportScreen() {
     setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m].sort((a, b) => a.createdAt - b.createdAt)));
   }, []);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     let active = true;
-    setHistoryError(false);
-    let unsub: (() => void) | undefined;
-    (async () => {
-      try {
-        const userId = await db.auth.currentUserId();
-        if (!userId) throw new Error('AUTH_REQUIRED');
-        if (!active) return;
-        unsub = db.support.subscribe(userId, (m) => {
-          if (!active) return;
-          upsert(m);
-          if (m.senderRole !== 'customer') void db.support.markRead().catch(() => { if (active) setHistoryError(true); });
-        });
-        const history = await db.support.list(userId);
-        if (active) {
-          setMessages(previous => [...new Map([...history, ...previous].map(m => [m.id, m])).values()].sort((a, b) => a.createdAt - b.createdAt));
-          await db.support.markRead();
-        }
-      } catch {
-        if (active) setHistoryError(true);
-      } finally {
-        if (active) setLoading(false);
-      }
-    })();
-    return () => {
-      active = false;
-      unsub?.();
-    };
-  }, [upsert, attempt]);
+    let foreground: ReturnType<typeof AppState.addEventListener> | undefined;
+    let unsubscribe: (() => void) | undefined;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    let version = 0;
+    async function start() {
+      const userId = await db.auth.currentUserId();
+      if (!userId) throw new Error('AUTH_REQUIRED');
+      if (!active) return;
+      const refresh = async () => {
+        if (!active || AppState.currentState === 'background') return;
+        const request = ++version;
+        try {
+          const rows = await db.support.list(userId, caseId, historyPage * 100);
+          if (!active || request !== version) return;
+          setMessages(rows);
+          setHasOlder(rows.length === 100);
+          const unread = rows.filter(m => m.senderRole !== 'customer' && !m.readAt).map(m => m.id);
+          await db.support.markRead(caseId, unread);
+          if (active && request === version) setHistoryError(false);
+        } catch { if (active && request === version) setHistoryError(true); }
+        finally { if (active && request === version) setLoading(false); }
+      };
+      unsubscribe = db.support.subscribe(userId, () => { void refresh(); });
+      timer = setInterval(() => { if (AppState.currentState === 'active') void refresh(); }, 20_000);
+      foreground = AppState.addEventListener('change', state => { if (state === 'active') void refresh(); });
+      await refresh();
+    }
+    setLoading(true);
+    void start().catch(() => { if (active) { setLoading(false); setHistoryError(true); } });
+    return () => { active = false; unsubscribe?.(); clearInterval(timer); foreground?.remove(); };
+  }, [caseId, historyPage, attempt]));
 
   useEffect(() => {
     if (messages.length > 0) requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
@@ -86,7 +137,7 @@ export default function SupportScreen() {
 
   const send = async () => {
     const body = draft.trim();
-    if (!body || locked.current) return;
+    if (!body || locked.current || closed) return;
     locked.current = true;
     tap();
     setSending(true);
@@ -99,6 +150,7 @@ export default function SupportScreen() {
         upsert(await db.support.send(body));
       }
       setDraft('');
+      setHistoryPage(0);
     } catch (error) {
       const message = error && typeof error === 'object' && 'message' in error ? error.message : '';
       setSendError(message === 'CASE_UNAVAILABLE' ? 'caseClosed' : 'sendError');
@@ -112,7 +164,11 @@ export default function SupportScreen() {
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ThemedStatusBar />
       <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-        <Pressable onPress={() => router.back()} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('common.back')}>
+        <Pressable onPress={() => {
+          if (router.canGoBack()) router.back();
+          else if (entry) router.replace({ pathname: '/order/[id]', params: { id: entry.orderId } });
+          else router.replace('/(tabs)/profile');
+        }} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('common.back')}>
           <Icon name="chevronBack" size={26} color={colors.ink} />
         </Pressable>
         <Text style={styles.headerTitle}>{t('support.title')}</Text>
@@ -120,7 +176,7 @@ export default function SupportScreen() {
       </View>
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={insets.top + 44}>
-        {caseContext && <Text style={[styles.context, dir.text]}>{t('orderHelp.title', { code: orderCode ?? '' })} · {t('orderHelp.' + caseContext.reason)}</Text>}
+        {entry && <Text style={[styles.context, dir.text]}>{t('orderHelp.title', { code: entry.orderCode })} · {t('orderHelp.' + (entry.reason ?? 'other'))}</Text>}
         {historyError && <View style={styles.feedback}>
           <Text accessibilityRole="alert" style={[styles.introText, dir.text]}>{t('orderHelp.loadError')}</Text>
           <Pressable accessibilityRole="button" style={styles.retry} onPress={() => setAttempt(n => n + 1)}>
@@ -140,6 +196,13 @@ export default function SupportScreen() {
             ListHeaderComponent={
               <View style={styles.introCard}>
                 <Text style={[styles.introText, dir.text]}>{t('support.intro')}</Text>
+                {!caseId && <OrderSupportThreads />}
+                {hasOlder && <Pressable style={styles.retry} accessibilityRole="button" onPress={() => setHistoryPage(p => p + 1)}>
+                  <Text style={styles.retryText}>{t('inbox.loadMore')}</Text>
+                </Pressable>}
+                {historyPage > 0 && <Pressable style={styles.retry} accessibilityRole="button" onPress={() => setHistoryPage(0)}>
+                  <Text style={styles.retryText}>{t('common.back')}</Text>
+                </Pressable>}
               </View>
             }
             renderItem={({ item }) => {
@@ -156,14 +219,14 @@ export default function SupportScreen() {
           />
         )}
 
-        {sendError && <View style={styles.feedback}>
-          <Text accessibilityRole="alert" style={[styles.introText, dir.text]}>{t('orderHelp.' + sendError)}</Text>
-          {sendError === 'caseClosed' && caseContext && <Pressable accessibilityRole="button" style={styles.retry}
-            onPress={() => router.replace({ pathname: '/help', params: { orderId: caseContext.orderId } })}>
+        {(sendError || closed) && <View style={styles.feedback}>
+          <Text accessibilityRole="alert" style={[styles.introText, dir.text]}>{t('orderHelp.' + (closed ? 'caseClosed' : sendError))}</Text>
+          {(closed || sendError === 'caseClosed') && entry && <Pressable accessibilityRole="button" style={styles.retry}
+            onPress={() => router.replace({ pathname: '/help', params: { orderId: entry.orderId } })}>
             <Text style={styles.retryText}>{t('orderHelp.report')}</Text>
           </Pressable>}
         </View>}
-        <View style={[styles.composer, dir.row, { paddingBottom: insets.bottom + 8 }]}>
+        {!closed && <View style={[styles.composer, dir.row, { paddingBottom: insets.bottom + 8 }]}>
           <TextInput
             style={[styles.input, dir.text]}
             value={draft}
@@ -183,7 +246,7 @@ export default function SupportScreen() {
             style={[styles.sendBtn, { backgroundColor: draft.trim() ? colors.accent : colors.line }]}>
             {sending ? <ActivityIndicator color={colors.onAccent} /> : <Icon name="send" size={20} color={colors.onAccent} />}
           </Pressable>
-        </View>
+        </View>}
       </KeyboardAvoidingView>
     </View>
   );

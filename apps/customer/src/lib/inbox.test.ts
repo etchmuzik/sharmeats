@@ -58,6 +58,11 @@ describe('isInboxEnabled', () => {
 });
 
 describe('inboxRoute reuses the Slice F allow-list', () => {
+  it('preserves the exact order case, and opens general support for a legacy reply', () => {
+    const route = `/support/case/${UUID}`;
+    expect(inboxRoute(msg({route,orderId:UUID,event:'support_reply'}))).toBe(route);
+    expect(inboxRoute(msg({orderId:UUID,event:'support_reply'}))).toBe('/support');
+  });
   it('allows a listed route', () => {
     expect(inboxRoute(msg({ route: '/(tabs)/rewards' }))).toBe('/(tabs)/rewards');
   });

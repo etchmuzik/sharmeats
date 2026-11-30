@@ -101,6 +101,7 @@ export function inboxCopyKeys(m: InboxMessage): InboxCopyKeys {
  */
 export function inboxRoute(m: InboxMessage): string | null {
   if (m.route && isAllowedRoute(m.route)) return m.route;
+  if (m.event === 'support_reply') return '/support';
   if (m.orderId) {
     const candidate = `/order/${m.orderId}`;
     return isAllowedRoute(candidate) ? candidate : null;
