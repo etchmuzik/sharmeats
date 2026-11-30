@@ -11,6 +11,7 @@ create table public.support_cases(order_id int);
 create table public.payment_reconciliation_exclusions(order_id int);
 create table private.order_ops_exceptions(order_id int, resolved_at timestamptz);
 create table private.order_ops_events(order_id int, actor_id int, event text);
+create table private.delivery_photo_reviews(order_id int, resolved_at timestamptz, reviewed_by int);
 create temporary view report as :report_sql ;
 
 do $$ begin
@@ -18,7 +19,7 @@ do $$ begin
     then raise exception 'An empty cohort must not yield a performance rate'; end if;
 end $$;
 insert into public.users values (10,'merchant_staff'), (20,'dispatcher'), (30,'driver');
-insert into public.orders(id,placed_at,status) select n, now() - interval '2 hours', 'delivered' from generate_series(1,11) n;
+insert into public.orders(id,placed_at,status) select n, now() - interval '2 hours', 'delivered' from generate_series(1,13) n;
 update public.orders set payment_status = 'pending' where id in (5,10);
 update public.orders set total_egp = 0 where id = 10;
 update public.orders set status = 'rejected' where id = 8;
@@ -31,6 +32,7 @@ insert into public.order_assignments select id,'completed', 'auto', placed_at + 
 insert into private.order_ops_exceptions values (1, now()), (3, now()), (4, null);
 -- Server-owned escalation recovers without operator action on 1. A dispatcher actually intervenes on 3.
 insert into private.order_ops_events values (1, null, 'opened'), (1, 30, 'resolved'), (3, 20, 'claimed'), (3, 20, 'released');
+insert into private.delivery_photo_reviews values (1, now(), null), (12, null, null), (13, now(), 20);
 insert into public.support_cases values (6), (6);
 update public.order_assignments set assigned_by = 'dispatcher' where order_id = 7;
 do $$ declare sample record; begin
@@ -38,10 +40,10 @@ do $$ declare sample record; begin
   if (sample.placed, sample.delivered, sample.acknowledgment_samples, sample.median_ack_minutes,
       sample.confirmed_assignment_samples, sample.median_assignment_minutes, sample.order_linked_support_cases,
       sample.terminal_with_recorded_ops_action, sample.delivered_with_open_exception,
-      sample.delivered_with_unsettled_payment, sample.terminal_eligible, sample.delivered_without_recorded_ops_help,
+      sample.delivered_awaiting_proof, sample.delivered_with_unsettled_payment, sample.terminal_eligible, sample.delivered_without_recorded_ops_help,
       sample.unassisted_completion_pct, sample.support_cases_per_100_orders)
-    is distinct from (9::bigint,8::bigint,7::bigint,5.0,8::bigint,7.0,2::numeric,
-      2::bigint,1::bigint,1::bigint,9::bigint,2::bigint,22.2,22.2)
+    is distinct from (11::bigint,10::bigint,9::bigint,5.0,10::bigint,7.0,2::numeric,
+      3::bigint,1::bigint,1::bigint,1::bigint,11::bigint,2::bigint,18.2,18.2)
     then raise exception 'Unexpected order journey cohort: %',row_to_json(sample); end if;
 end $$;
 rollback;

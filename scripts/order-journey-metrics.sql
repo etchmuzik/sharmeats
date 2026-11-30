@@ -1,5 +1,5 @@
 -- Read-only aggregates for platform deliveries. Run with reporting access to
--- the exception audit tables from migration 231. No order or guest IDs are returned.
+-- the exception and delivery-photo audit tables through migration 244. No order or guest IDs are returned.
 with cohort as (
   select o.id, o.placed_at, o.status,
     (o.payment_status = 'paid' or (o.total_egp = 0 and o.payment_status = 'pending')) as settled,
@@ -10,19 +10,21 @@ with cohort as (
       where a.order_id = o.id and a.status in ('accepted', 'completed')) as driver_accepted_at,
     (select count(*) from public.support_cases s where s.order_id = o.id) as cases,
     exists(select from private.order_ops_exceptions x where x.order_id = o.id and x.resolved_at is null) as open_exception,
+    exists(select from private.delivery_photo_reviews r where r.order_id = o.id and r.resolved_at is null) as pending_photo,
     exists(select from public.order_status_events e where e.order_id = o.id
       and e.actor_role in ('dispatcher', 'admin') and e.actor_id is not null)
       or exists(select from public.order_assignments a where a.order_id = o.id and a.assigned_by = 'dispatcher')
       or exists(select from private.order_ops_events e join public.users u on u.id = e.actor_id
         where e.order_id = o.id and e.event in ('claimed', 'released', 'resolved')
-          and u.role in ('dispatcher', 'admin')) as ops_assisted
+          and u.role in ('dispatcher', 'admin'))
+      or exists(select from private.delivery_photo_reviews r where r.order_id = o.id and r.reviewed_by is not null) as ops_assisted
   from public.orders o
   where o.fulfillment_type = 'platform'
     and not exists(select from public.payment_reconciliation_exclusions x where x.order_id = o.id)
 ), classified as (
   select c.*, c.status in ('delivered', 'rejected', 'cancelled') as terminal,
     c.status = 'delivered' and c.settled and c.acknowledged_at is not null
-      and c.driver_accepted_at is not null and not c.open_exception
+      and c.driver_accepted_at is not null and not c.open_exception and not c.pending_photo
       and not c.ops_assisted and c.cases = 0 as unassisted
   from cohort c
 ), periods(label, starts_at) as (
@@ -38,6 +40,7 @@ select p.label, count(c.id) as placed, count(*) filter(where c.status = 'deliver
   count(*) filter(where c.terminal) as terminal_eligible,
   count(*) filter(where c.terminal and c.ops_assisted) as terminal_with_recorded_ops_action,
   count(*) filter(where c.status = 'delivered' and c.open_exception) as delivered_with_open_exception,
+  count(*) filter(where c.status = 'delivered' and c.pending_photo) as delivered_awaiting_proof,
   count(*) filter(where c.status = 'delivered' and not c.settled) as delivered_with_unsettled_payment,
   count(*) filter(where c.unassisted) as delivered_without_recorded_ops_help,
   round(100.0 * count(*) filter(where c.unassisted) / nullif(count(*) filter(where c.terminal), 0), 1) as unassisted_completion_pct
