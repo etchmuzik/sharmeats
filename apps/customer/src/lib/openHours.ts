@@ -5,6 +5,10 @@ export function effectiveIsOpen(r: Restaurant): boolean {
   return r.availability === undefined ? r.isOpen : r.availability?.isOpen === true;
 }
 
+export function openRestaurants(restaurants: readonly Restaurant[]): Restaurant[] {
+  return restaurants.filter(effectiveIsOpen);
+}
+
 export function availabilityLabel(r: Restaurant): 'restaurant.availabilityUnknown' | 'restaurant.ordersPaused' | 'restaurant.closed' {
   if (r.availability === null) return 'restaurant.availabilityUnknown';
   return r.availability?.reason === 'paused' ? 'restaurant.ordersPaused' : 'restaurant.closed';
