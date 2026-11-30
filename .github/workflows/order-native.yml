@@ -9,13 +9,22 @@ on:
       - 'apps/customer/src/components/ModifierGroup.tsx'
       - 'apps/customer/src/store/cart.ts'
   workflow_dispatch:
+    inputs:
+      notification_taps:
+        description: Run installed customer and driver notification tap acceptance
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
-  group: native-order-${{ github.ref }}
+  group: native-order-${{ github.ref }}-${{ inputs.notification_taps || false }}
   cancel-in-progress: false
 jobs:
+  notification-taps:
+    if: github.event_name == 'workflow_dispatch' && inputs.notification_taps
+    uses: ./.github/workflows/native-notification-taps.yml
   android:
+    if: github.event_name != 'workflow_dispatch' || !inputs.notification_taps
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:

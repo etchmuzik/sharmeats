@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+set -euo pipefail
+role=${1:?}
+case "$role" in customer) scheme=sharmeats;; driver) scheme=sharmeatsdriver;; *) exit 2;; esac
+app_id="eg.sharmeats.$role"
+root=$(pwd)
+out="$RUNNER_TEMP/native-notification-evidence"
+mkdir -p "$out"
+python3 -m http.server 8765 --bind 127.0.0.1 --directory "$RUNNER_TEMP/native-notification-private" >/dev/null 2>&1 &
+fixture_pid=$!
+finish() {
+  local status=$?
+  kill "$fixture_pid" 2>/dev/null || true
+  if ((status)); then
+    adb exec-out screencap -p > "$out/failure.png" || true
+    adb shell uiautomator dump /sdcard/notification-failure.xml >/dev/null && adb pull /sdcard/notification-failure.xml "$out/failure.xml" >/dev/null || true
+  fi
+}
+trap finish EXIT
+adb reverse tcp:54321 tcp:54321
+adb reverse tcp:8765 tcp:8765
+adb install -r "apps/$role/android/app/build/outputs/apk/release/app-release.apk"
+adb shell pm grant "$app_id" android.permission.POST_NOTIFICATIONS
+export MAESTRO_CLI_NO_ANALYTICS=1
+cd "$out"
+for mode in cold background; do
+  maestro test --test-output-dir="$RUNNER_TEMP/maestro-post-$mode" -e APP_ID="$app_id" -e FIXTURE_URL="$scheme://native-notification-fixture" \
+    -e POST="Post $mode" -e POSTED="Posted $mode" "$root/.maestro/native/post-notification.yaml"
+  app_pid=$(adb shell pidof -s "$app_id" | tr -d '\r')
+  test -n "$app_pid"
+  adb shell input keyevent KEYCODE_HOME
+  if [[ "$mode" == cold ]]; then
+    for retry in {1..15}; do
+      adb shell am kill "$app_id"
+      if ! adb shell pidof -s "$app_id" >/dev/null; then break; fi
+      sleep 1
+    done
+    if adb shell pidof -s "$app_id" >/dev/null; then echo 'App process remained alive before cold tap' >&2; exit 1; fi
+  fi
+  adb shell cmd statusbar expand-notifications
+  expected=$(python3 -c 'import json,re,sys; print(".*"+re.escape(json.load(open(sys.argv[1]))[sys.argv[2]])+".*")' "$RUNNER_TEMP/native-notification-expected.json" "$mode")
+  maestro test --test-output-dir="$out/$mode" -e APP_ID="$app_id" -e TITLE="Sharm Eats $mode" -e MODE="$mode" \
+    -e EXPECTED="$expected" "$root/.maestro/native/tap-notification.yaml"
+  new_pid=$(adb shell pidof -s "$app_id" | tr -d '\r')
+  test -n "$new_pid"
+  if [[ "$mode" == cold ]]; then test "$app_pid" != "$new_pid"; else test "$app_pid" = "$new_pid"; fi
+  echo "PASS $role $mode OS notification tap, verified destination and app process identity"
+done
+cp "$RUNNER_TEMP/native-notification-expected.json" "$out/accepted-destinations.json"

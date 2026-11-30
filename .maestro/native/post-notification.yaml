@@ -1,0 +1,10 @@
+appId: ${APP_ID}
+---
+- openLink: ${FIXTURE_URL}
+- extendedWaitUntil:
+    visible: ${POST}
+    timeout: 90000
+- tapOn: ${POST}
+- extendedWaitUntil:
+    visible: ${POSTED}
+    timeout: 25000

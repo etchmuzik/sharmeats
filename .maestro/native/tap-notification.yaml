@@ -1,0 +1,11 @@
+appId: ${APP_ID}
+---
+- extendedWaitUntil:
+    visible: ${TITLE}
+    timeout: 20000
+- takeScreenshot: ${MODE}-notification-tray
+- tapOn: ${TITLE}
+- extendedWaitUntil:
+    visible: ${EXPECTED}
+    timeout: 70000
+- takeScreenshot: ${MODE}-notification-destination
