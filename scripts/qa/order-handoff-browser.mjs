@@ -243,7 +243,8 @@ async function customer(page, metro, result) {
   await page.getByText(/Extras.*Cheese/).first().waitFor();
   await page.getByText(note, { exact: false }).first().scrollIntoViewIfNeeded();
   assert.ok((await page.locator('body').innerText()).includes(ar ? 'مدفوع' : 'Paid'));
-  await verifyOrderSupport({ page, api, orderId: result.orderId, locale: result.locale });
+  const caseLinkMs = await verifyOrderSupport({ page, api, orderId: result.orderId, locale: result.locale });
+  responseTimes.push({ role: 'customer', locale: result.locale, metric: 'case_link_to_visible_conversation_ms', ms: caseLinkMs });
 }
 
 async function readDelivery(page, metro, role, result) {

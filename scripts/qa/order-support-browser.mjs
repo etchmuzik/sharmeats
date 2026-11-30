@@ -60,9 +60,26 @@ export async function verifyOrderSupport({ page, api, orderId, locale }) {
   await page.waitForURL(loc => loc.pathname === '/support/case/' + receipt.case_id);
   await page.getByText(second.body, {exact:true}).waitFor();
   assert.equal(await page.getByText(/General fixture/).count(),0);
+  // Open the push destination in a fresh JS document with the customer's stored session.
+  const cold = await page.context().newPage();
+  let caseLinkMs;
+  try {
+    const started = performance.now();
+    await cold.goto(origin + '/support/case/' + receipt.case_id, { waitUntil: 'domcontentloaded' });
+    const lastMessage = cold.getByText(second.body, { exact: true });
+    await lastMessage.waitFor();
+    caseLinkMs = Math.round(performance.now() - started);
+    assert.equal(await lastMessage.count(), 1);
+    assert.equal(await cold.getByText(receipt.body, { exact: true }).count(), 1);
+    assert.equal(await cold.getByText(/General fixture/).count(), 0);
+    assert.equal(new URL(cold.url()).pathname, '/support/case/' + receipt.case_id);
+  } finally {
+    await cold.close();
+  }
   await page.goto(origin+'/support');
   await page.getByText(/General fixture/).first().waitFor();
   assert.equal(await page.getByText(second.body,{exact:true}).count(),0);
   await page.goto(origin+'/order/'+orderId);
   await page.getByTestId('order-tracking-screen').waitFor();
+  return caseLinkMs;
 }
