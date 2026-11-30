@@ -36,10 +36,22 @@ const reasons: Record<string, [string, string]> = {
   item_recovery_expired: ['Customer decision overdue', 'انتهت مهلة قرار العميل'],
   item_cancelled: ['Customer cancelled after an unavailable item', 'ألغى العميل الطلب لعدم توفر صنف'],
   item_refund_review: ['Cancelled prepaid order awaits refund', 'طلب مدفوع ملغى ينتظر رد المبلغ'],
+  kitchen_start_overdue: ['Kitchen has not confirmed preparation started', 'لم يؤكد المطبخ بدء التحضير'],
+  kitchen_ready_overdue: ['Kitchen has not confirmed pickup readiness', 'لم يؤكد المطبخ أن الطلب جاهز للاستلام'],
   restaurant_confirmation: ['Restaurant has not confirmed the order', 'لم يؤكد المطعم الطلب'],
   undispatched: ['No driver assigned', 'لم يتعيّن سائق'],
   offer_churn: ['Repeated offers without acceptance', 'عروض متكررة بلا قبول'],
   stale_offer: ['Offer unanswered past its deadline', 'انتهت مهلة الرد على العرض'],
+};
+const recoverySteps: Record<string, [string, string]> = {
+  delivery_photo_missing: ['The delivery was recorded. Ask the assigned driver to reconnect and open the driver app to upload the saved photo.', 'تم تسجيل التسليم. اطلب من السائق المعيّن الاتصال بالإنترنت وفتح تطبيق السائق لرفع الصورة المحفوظة.'],
+  restaurant_closed: ['Contact the kitchen and driver. Pickup stays on hold until the assigned driver confirms contact.', 'تواصل مع المطبخ والسائق. يظل الاستلام معلقًا حتى يؤكد السائق المعيّن استعادة التواصل.'],
+  item_refund_review: ['An admin can review the full card refund for this cancelled order.', 'يمكن لمسؤول النظام مراجعة رد دفعة البطاقة بالكامل لهذا الطلب الملغى.'],
+  item_recovery_expired: ['Contact the customer and kitchen. The order stays on hold until a decision is recorded.', 'تواصل مع العميل والمطعم. يظل الطلب معلقًا حتى تسجيل القرار.'],
+  customer_unreachable: ['Help the customer and assigned driver reconnect. The driver must then complete the usual delivery proof.', 'ساعد العميل والسائق المعيّن على التواصل. بعد ذلك يُتمّ السائق إثبات التسليم المعتاد.'],
+  restaurant_confirmation: ['Ask the restaurant to confirm or decline the order in its queue.', 'اطلب من المطعم تأكيد الطلب أو رفضه من قائمة طلباته.'],
+  kitchen_start_overdue: ['Contact the kitchen. Ask staff to open this ticket and confirm when they start preparing the food.', 'تواصل مع المطبخ واطلب من الفريق فتح هذا الطلب وتأكيد بدء التحضير عند البدء فعليًا.'],
+  kitchen_ready_overdue: ['Check with the kitchen. Staff can mark the ticket ready once the food is packed for pickup.', 'تواصل مع المطبخ. يمكن للفريق تأكيد جاهزية الطلب بعد تجهيزه وتغليفه للاستلام.'],
 };
 const states: Record<string, [string, string]> = {
   uploaded_photo_verified: ['Uploaded delivery photo verified', 'تم التحقق من صورة التسليم المرفوعة'],
@@ -274,22 +286,12 @@ export function DispatchExceptions({
             <p>{causes.map((reason) => reasons[reason]?.[arabic ? 1 : 0] ?? reason).join(' · ')}</p>
             {issue && (
               <div>
-                <p>
-                  {causes.includes('delivery_photo_missing') ? text('The delivery was recorded. Ask the assigned driver to reconnect and open the driver app to upload the saved photo.', 'تم تسجيل التسليم. اطلب من السائق المعيّن الاتصال بالإنترنت وفتح تطبيق السائق لرفع الصورة المحفوظة.') :
-                   causes.includes('restaurant_closed') ? text('Contact the kitchen and driver. Pickup stays on hold until the assigned driver confirms contact.', 'تواصل مع المطبخ والسائق. يظل الاستلام معلقًا حتى يؤكد السائق المعيّن استعادة التواصل.') :
-                   causes.includes('customer_unreachable') ? text('Help the customer and assigned driver reconnect. The driver must then complete the usual delivery proof.', 'ساعد العميل والسائق المعيّن على التواصل. بعد ذلك يُتمّ السائق إثبات التسليم المعتاد.') :
-                   causes.includes('item_refund_review') ? text('An admin can review the full card refund for this cancelled order.', 'يمكن لمسؤول النظام مراجعة رد دفعة البطاقة بالكامل لهذا الطلب الملغى.') :
-                   causes.includes('item_recovery_expired') ? text('Contact the customer and kitchen. The order stays on hold until a decision is recorded.', 'تواصل مع العميل والمطعم. يظل الطلب معلقًا حتى تسجيل القرار.') :
-                   causes.includes('restaurant_confirmation')
-                    ? text(
-                        'Ask the restaurant to confirm or decline the order in its queue.',
-                        'اطلب من المطعم تأكيد الطلب أو رفضه من قائمة طلباته.',
-                      )
-                    : text(
-                        'Review the offers and arrange pickup with an available driver.',
-                        'راجع العروض ورتّب الاستلام مع سائق متاح.',
-                      )}
-                </p>
+                {causes.filter(reason => recoverySteps[reason]).map(reason => (
+                  <p key={reason}>{recoverySteps[reason][arabic ? 1 : 0]}</p>
+                ))}
+                {!causes.some(reason => recoverySteps[reason]) && <p>
+                  {text('Review the offers and arrange pickup with an available driver.', 'راجع العروض ورتّب الاستلام مع سائق متاح.')}
+                </p>}
                 {causes.includes('delivery_photo_missing') && (issue.ownership === 'mine' || issue.admin_override) &&
                   <DeliveryPhotoReview key={orderId + issue.episode} orderId={orderId} episode={issue.episode} arabic={arabic}
                     onVerified={alternative => {
@@ -406,7 +408,7 @@ export function DispatchExceptions({
                       order &&
                       payable &&
                       order.fulfillment_type === 'platform' &&
-                      !causes.some(reason => ['restaurant_confirmation', 'item_recovery_expired', 'item_refund_review', 'restaurant_closed', 'customer_unreachable', 'delivery_photo_missing'].includes(reason)) &&
+                      !causes.some(reason => recoverySteps[reason]) &&
                       ['placed', 'accepted', 'preparing', 'ready'].includes(order.status) &&
                       (!order.assigned_driver_id || pending) && (
                         <button

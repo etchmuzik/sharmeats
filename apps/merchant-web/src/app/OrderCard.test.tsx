@@ -49,3 +49,15 @@ it('requires a separate confirmation of the actual cash held before self-deliver
   fireEvent.click(screen.getByRole('button', { name: 'Yes, cash received' }));
   expect(collect).toHaveBeenCalledOnce();
 });
+
+it('shows the Cairo service date as well as the scheduled time across midnight', () => {
+  localStorage.setItem('sharmeats.merchant.language', 'en');
+  const at = '2026-11-30T22:30:00Z';
+  const { container } = render(<MerchantLanguageProvider><LanguageSwitch />
+    <OrderCard order={{ ...ticket, scheduled_for: at }} /></MerchantLanguageProvider>);
+  const serviceTime = container.querySelector('time[datetime="' + at + '"]');
+  expect(serviceTime?.textContent).toMatch(/Tue.*1 Dec.*00:30.*Cairo time/);
+  fireEvent.click(screen.getByRole('button', { name: 'العربية' }));
+  expect(serviceTime?.textContent).toContain('ديسمبر');
+  expect(serviceTime?.textContent).toContain('بتوقيت القاهرة');
+});

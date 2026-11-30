@@ -43,6 +43,7 @@ import { cardEnter, cardExit, listReflow, usePulse } from './motion';
 import { notifyWarning, tapHeavy, tapLight } from '../lib/haptics';
 import { useLocale } from '../locale';
 import { kitchenAddress, kitchenChoices } from '../orders';
+import { kitchenTime } from '../kitchenTime';
 
 /** Seconds an unaccepted ticket may wait before it reads as a warning. */
 const WARN_AFTER_S = 60;
@@ -125,7 +126,7 @@ export function OrderRow({
   warnedIds,
 }: Props) {
   const colors = useThemeColors();
-  const { direction, isRtl, t } = useLocale();
+  const { direction, isRtl, t, locale } = useLocale();
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
   const paymentStatus = t(`payment.status.${order.payment_status}`);
@@ -257,13 +258,10 @@ export function OrderRow({
                 writingDirection: isRtl ? 'rtl' : 'ltr',
               }}
             >
-              {new Date(order.placed_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              {kitchenTime(order.placed_at, locale)}
               {order.scheduled_for
                 ? ` · ${t('order.scheduled', {
-                    time: new Date(order.scheduled_for).toLocaleTimeString([], {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    }),
+                    time: kitchenTime(order.scheduled_for, locale, true),
                   })}`
                 : ''}
             </Text>

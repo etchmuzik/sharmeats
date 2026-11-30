@@ -83,11 +83,11 @@ export function OrderCard({
               hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo',
             })}
             {order.scheduled_for && (
-              <span className="ms-1 text-amber">
-                · {text('scheduled', 'مجدول')} {new Date(order.scheduled_for).toLocaleTimeString(language, {
-                  hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo',
-                })}
-              </span>
+              <time dateTime={order.scheduled_for} className="ms-1 text-amber">
+                · {text('Scheduled for', 'موعد الطلب')} {new Date(order.scheduled_for).toLocaleString(language === 'ar' ? 'ar-EG' : 'en-GB', {
+                  timeZone: 'Africa/Cairo', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+                })} {text('(Cairo time)', 'بتوقيت القاهرة')}
+              </time>
             )}
           </div>
         </div>

@@ -22,6 +22,7 @@ import {
 import { font, radius, spacing } from '../../src/theme';
 import { makeStyles, useThemeColors } from '../../src/themeProvider';
 import { useLocale } from '../../src/locale';
+import { kitchenTime } from '../../src/kitchenTime';
 import { captureError } from '../../src/lib/crash';
 import { operationalErrorKey } from '../../src/operationalErrors';
 
@@ -37,7 +38,7 @@ export default function OrderDetail() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { toast } = useToast();
-  const { direction, t } = useLocale();
+  const { direction, t, locale } = useLocale();
 
   const [order, setOrder] = useState<RestaurantOrder | null>(null);
   const [brandTag, setBrandTag] = useState<string | undefined>(undefined);
@@ -152,9 +153,14 @@ export default function OrderDetail() {
             )}
             <Text accessibilityRole="header" selectable style={styles.code}>{order.short_code}</Text>
             <Text style={[styles.metadata, { writingDirection: direction }]}>
-              {new Date(order.placed_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              {kitchenTime(order.placed_at, locale)}
               {' · '}{t(`status.${order.status}`)}
             </Text>
+            {order.scheduled_for && (
+              <Text style={[styles.metadata, { writingDirection: direction }]}>
+                {t('order.scheduled', { time: kitchenTime(order.scheduled_for, locale, true) })}
+              </Text>
+            )}
           </View>
           <Text selectable style={styles.total}>{order.total_egp} EGP</Text>
         </View>
