@@ -39,13 +39,23 @@ begin
   --    missing auth means users/orders FKs are dangling and the copy is
   --    useless for anything but reading.
   -- ---------------------------------------------------------------------
-  foreach v_txt in array array['public','auth','storage'] loop
+  foreach v_txt in array array['public','auth','storage','private','supabase_migrations'] loop
     if not exists (select 1 from information_schema.schemata where schema_name = v_txt) then
       v_fail := v_fail || ('missing schema: ' || v_txt);
     end if;
   end loop;
 
   -- ---------------------------------------------------------------------
+  if to_regclass('supabase_migrations.schema_migrations') is null then
+    v_fail := v_fail || 'missing migration history table';
+  end if;
+  if not exists (
+    select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'private' and p.proname = 'place_order'
+  ) then
+    v_fail := v_fail || 'missing private checkout function';
+  end if;
+
   -- 2. PostGIS. Checked EXPLICITLY and FIRST among extensions, because its
   --    absence is the single failure mode most likely to be misread as a
   --    corrupt backup: addresses/drivers/hotels/kitchens/restaurants all have

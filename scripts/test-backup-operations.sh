@@ -49,6 +49,34 @@ assert config == expected and os.access(program, os.X_OK)
 CHECK_AGENT
 done
 
+# A successful table-count verifier cannot make a failed DDL restore valid.
+restore_log="${TEST_ROOT}/restore.log"
+cat > "${restore_log}" <<'RESTORE_LOG'
+psql:fixture.sql:1: ERROR:  schema "public" already exists
+psql:fixture.sql:2: ERROR:  schema "private" does not exist
+psql: error: connection to local database failed: FATAL: database is unavailable
+RESTORE_LOG
+[[ "$(awk -v phase=schema -f "${REPO_ROOT}/scripts/lib/restore-errors.awk" "${restore_log}")" == 2 ]] ||
+  fail 'only the preexisting public schema may be ignored during schema restore'
+[[ "$(awk -v phase=data -f "${REPO_ROOT}/scripts/lib/restore-errors.awk" "${restore_log}")" == 3 ]] ||
+  fail 'all data restore failures must count'
+
+# The old split dump has a public trigger that depends on a private function.
+cat > "${TEST_ROOT}/primary.sql" <<'SPLIT_DUMP'
+-- Name: queue; Type: TABLE; Schema: public; Owner: owner
+CREATE TABLE public.queue (id int);
+-- Name: queue immutable; Type: TRIGGER; Schema: public; Owner: owner
+CREATE TRIGGER immutable BEFORE UPDATE ON public.queue
+  FOR EACH ROW EXECUTE FUNCTION private.check_immutable();
+-- Name: queue_policy; Type: POLICY; Schema: public; Owner: owner
+CREATE POLICY queue_policy ON public.queue USING (true);
+SPLIT_DUMP
+awk -v deferred="${TEST_ROOT}/deferred.sql" -f "${REPO_ROOT}/scripts/lib/defer-restore-triggers.awk" \
+  "${TEST_ROOT}/primary.sql" > "${TEST_ROOT}/early.sql"
+grep -q 'CREATE POLICY' "${TEST_ROOT}/early.sql" || fail 'restore lost the following object'
+grep -q 'EXECUTE FUNCTION private.check_immutable' "${TEST_ROOT}/deferred.sql" || fail 'restore lost trigger body'
+if grep -q 'CREATE TRIGGER' "${TEST_ROOT}/early.sql"; then fail 'trigger restored before its function'; fi
+
 # Fake Storage API. The synthetic `test` bucket contains 1,001 objects at its
 # root so a backup implementation that forgets offset pagination captures only
 # the first 1,000. Other buckets are empty but successfully readable.
