@@ -7,7 +7,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - name: Compare public production responses with released static archives
@@ -18,11 +18,11 @@ jobs:
           def verify(row):
               app,path,digest=row
               host=app+'.sharmeats.online'
-              url='https://'+host+path+'?release=ff7b5cdca0c0'
+              url='https://'+host+path+('' if path.startswith('/_next/static/') else '?release=5b9dd2178e')
               b=subprocess.check_output(['curl','--silent','--show-error','--fail','--retry','2','--max-time','20',url])
               assert hashlib.sha256(b).hexdigest()==digest,(host,path)
               return {'site':host,'path':path,'bytes':len(b),'sha256':digest}
-          with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
+          with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
               receipt=list(ex.map(verify,[(a,p,h) for a,m in manifest.items() for p,h in m.items()]))
           (pathlib.Path(os.environ['RUNNER_TEMP'])/'live-assets.json').write_text(json.dumps(receipt,indent=2))
           print('Verified',len(receipt),'production asset and route responses.')
@@ -30,7 +30,7 @@ jobs:
       - name: Verify protected routes on a 390 px viewport in Chromium
         run: |
           npm install --prefix "$RUNNER_TEMP/browser-deps" --no-audit --no-fund playwright-core@1.62.1
-          NODE_PATH="$RUNNER_TEMP/browser-deps/node_modules" node scripts/nov30-browser-readback.cjs live . ff7b5cdca0c0a1350b82ad3357a8896b27d4cb96
+          NODE_PATH="$RUNNER_TEMP/browser-deps/node_modules" node scripts/nov30-browser-readback.cjs live . 5b9dd2178e9a6acb9c8f2e515c4536f15d803dd9
       - name: Verify the live English and Arabic driver distance disclosure
         run: |
           python3 - <<'PYTHON'

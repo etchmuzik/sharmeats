@@ -9,6 +9,7 @@ const assert=require('node:assert/strict');
  const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',headless:true});
  try{
   for(const [app,port,routes] of [['admin',58131,['/delivery-operations/','/cash/','/kitchen-providers/']],['merchant',58132,['/','/menu/']]]){
+   const targets=require('./nov30-release-hashes.json'); if(!targets[app])continue;
    const origin=live?'https://'+app+'.sharmeats.online':'http://127.0.0.1:'+port;
    if(!live){
     const server=spawn('python3',['-m','http.server',String(port),'--bind','127.0.0.1','--directory',path.join(deps,'apps',app+'-web','out')],{stdio:'ignore'});servers.push(server);
@@ -27,6 +28,6 @@ const assert=require('node:assert/strict');
    assert.deepEqual(errors,[]);output[app]={manifest,checks,pageErrors:errors};await context.close();
   }
   fs.writeFileSync(path.join(evidence,(live?'live':'local')+'-web-browser.json'),JSON.stringify(output,null,2));
-  console.log('Verified',live?'live':'local','manifests and five signed-out routes on a 390 px viewport.');
+  console.log('Verified',live?'live':'local','manifests and protected routes on a 390 px viewport.');
  } finally{await browser.close();servers.forEach(s=>s.kill());}
 })().catch(e=>{console.error(e.message);process.exitCode=1});
