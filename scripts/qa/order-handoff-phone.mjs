@@ -71,9 +71,11 @@ export async function verifyPhoneBoards({ browser, sites, row, openBoard, output
       const style = getComputedStyle(note);
       return {
         fontPx: parseFloat(style.fontSize), lineHeightPx: parseFloat(style.lineHeight),
-        textBottom: bounds.bottom,
+        textBottom: bounds.bottom, renderedNote: note.innerText,
       };
     });
+    const expectedNotes = ar ? 'بدون: Onion\nالصوص لوحده' : 'No: Onion\nSauce on the side';
+    assert.ok(itemText.renderedNote.includes(expectedNotes), 'Ingredient removals and requests must appear on separate lines');
     const recoveryBox = await recovery.boundingBox();
     assert.ok(recoveryBox, 'The item recovery action is visible');
     const spacing = { fontPx: itemText.fontPx, lineHeightPx: itemText.lineHeightPx, gapToNextControlPx: recoveryBox.y - itemText.textBottom };

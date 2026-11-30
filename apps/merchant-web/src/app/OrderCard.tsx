@@ -110,7 +110,7 @@ export function OrderCard({
                 ))}
               </ul>
             )}
-            {it.notes && <div className="ps-5 text-xs italic text-amber"><bdi>“{it.notes}”</bdi></div>}
+            {it.notes && <div className="ps-5 text-xs italic text-amber"><bdi className="whitespace-pre-line">“{it.notes}”</bdi></div>}
           </div>
         ))}
       </div>
@@ -120,7 +120,7 @@ export function OrderCard({
       {['accepted','preparing'].includes(order.status) && <ItemRecovery order={order} onHold={setLocalHold} />}
       {order.kitchen_notes && (
         <div className="mt-2 rounded-lg bg-amber/10 px-3 py-2 text-xs text-amber">
-          {text('Kitchen note', 'ملاحظة للمطبخ')} · <bdi>{order.kitchen_notes}</bdi>
+          {text('Kitchen note', 'ملاحظة للمطبخ')} · <bdi className="whitespace-pre-line">{order.kitchen_notes}</bdi>
         </div>
       )}
 
