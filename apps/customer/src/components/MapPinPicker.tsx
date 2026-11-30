@@ -7,42 +7,14 @@ import { font, radius } from '../theme';
 import { makeStyles, useThemeColors } from '../themeProvider';
 import { selection, success } from '../haptics';
 
-export interface LatLng {
-  lat: number;
-  lng: number;
-}
+import { SHARM_CENTER, type LatLng, type MapPinPickerProps } from './mapPin';
+export { SHARM_CENTER, type LatLng } from './mapPin';
 
-/** Naama Bay — the tourist heart of Sharm el-Sheikh. Sensible map center before GPS. */
-export const SHARM_CENTER: LatLng = { lat: 27.9158, lng: 34.3299 };
 const DEFAULT_DELTA = 0.04;
 
 /** Give a fresh GPS fix this long before falling back (simulators with no
  *  simulated location and deep-indoor devices otherwise hang forever). */
 const FIX_TIMEOUT_MS = 8000;
-
-interface MapPinPickerProps {
-  /** Current pin, or null if none placed yet. */
-  value: LatLng | null;
-  /** Called whenever the pin moves (drag, tap, or locate-me). */
-  onChange: (coord: LatLng) => void;
-  /**
-   * Fires with `true` while a touch is on the map, `false` when it ends. The
-   * parent screen must disable its ScrollView during interaction, otherwise
-   * the page scrolls when the user tries to pan the map or drag the pin.
-   */
-  onInteractionChange?: (active: boolean) => void;
-  /** Localized strings (so the component stays i18n-agnostic). */
-  labels: {
-    hint: string; // shown before a pin exists
-    pinned: string; // shown after, with coords appended by the parent if desired
-    locateMe: string;
-    locating: string;
-    denied: string; // permission denied — tappable, deep-links to Settings
-    failed: string; // permission granted but no GPS fix (timeout / no signal)
-  };
-  /** Map height. */
-  height?: number;
-}
 
 /**
  * An interactive Apple Maps (iOS) pin picker. The user can drag the marker, tap

@@ -9,6 +9,8 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
+const signedOnly = process.argv[2] === '--signed-orders-only';
+assert.deepEqual(process.argv.slice(2), signedOnly ? ['--signed-orders-only'] : []);
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const db = 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
 const fixture = JSON.parse(readFileSync(process.env.E2E_BROWSER_ACCOUNTS_PATH, 'utf8'));
@@ -18,6 +20,15 @@ const initial = JSON.parse(readFileSync(process.env.E2E_EVIDENCE_PATH, 'utf8'));
 const out = process.env.E2E_PILOT_EVIDENCE_PATH;
 assert.ok(out, 'E2E_PILOT_EVIDENCE_PATH is required');
 const pilot = { scope: 'Loopback role-authenticated staging HTTP. Server clock fixtures for expiry, discarded HTTP acknowledgements and Chromium transport offline/online.', orders: [], browser: [], checks: [], failures: [] };
+pilot.coverage = {
+  suite: signedOnly ? 'ten signed staging orders' : 'ten signed staging orders plus two app-browser orders',
+  appBrowserReceipts: signedOnly
+    ? { status: 'separate workflow', workflow: 'Order handoff on local Supabase', artifact: 'order-route-screens/browser-cash-deliveries.json' }
+    : { status: 'required in this run' },
+  revision: process.env.GITHUB_SHA ?? null,
+  run: process.env.GITHUB_RUN_ID ?? null,
+  attempt: process.env.GITHUB_RUN_ATTEMPT ?? null,
+};
 const save = () => writeFileSync(out, JSON.stringify(pilot, null, 2) + '\n');
 const sessions = {};
 const idFor = n => 'e2e10000-0000-4000-8000-' + String(n).padStart(12, '0');
@@ -255,6 +266,24 @@ async function financeChecks() {
     return {statement:s.id,orderCount:s.order_count,netPayableEgp:s.net_payable_egp};
   });
 }
+async function verifyBrowserOrders() {
+  const browserFile=join(process.env.E2E_BROWSER_ARTIFACTS,'browser-cash-deliveries.json');
+  await check('two browser orders reconciled on the same identifiers',async ()=>{
+    assert.ok(existsSync(browserFile),'Browser cash-delivery evidence is missing');
+    const b=JSON.parse(readFileSync(browserFile,'utf8'));
+    assert.deepEqual(b.failures,[]);
+    assert.deepEqual(b.results.map(x=>x.locale).sort(),['ar','en']);
+    for(const row of b.results){
+      verifyLifecycle(row.orderId);
+      const o=await order('customer_'+row.locale,row.orderId);
+      assert.equal(o.total_egp,row.totalEgp);assert.equal(o.status,'delivered');
+      assert.equal(o.payment_status,'paid');
+      assert.equal(sql("select count(*) from driver_cash_entry_receipts where request_id='"+id(row.cashRequestId)+"' and driver_id='"+id(row.driverId)+"'"),'1');
+      pilot.browser.push(cashOrderSummary('customer_'+row.locale,o,'browser checkout through delivery and driver hand-in'));
+    }
+    return pilot.browser.map(x=>x.id);
+  });
+}
 async function run() {
   assert.equal(sql("select not exists(select from public.platform_settings where key='functions_base_url' and coalesce(value #>> '{}','')<>'')"),'t');
   await Promise.all(['customer_en','customer_ar','cook','driver_a','driver_b','ops','support_admin'].map(login));
@@ -301,22 +330,7 @@ async function run() {
     await advance('cook',oid,'rejected',true); await login(who); assert.equal((await order(who,oid)).status,'rejected');
   });
   await financeChecks();
-  const browserFile=join(process.env.E2E_BROWSER_ARTIFACTS,'browser-cash-deliveries.json');
-  await check('two browser orders reconciled on the same identifiers',async ()=>{
-    assert.ok(existsSync(browserFile),'Browser cash-delivery evidence is missing');
-    const b=JSON.parse(readFileSync(browserFile,'utf8'));
-    assert.deepEqual(b.failures,[]);
-    assert.deepEqual(b.results.map(x=>x.locale).sort(),['ar','en']);
-    for(const row of b.results){
-      verifyLifecycle(row.orderId);
-      const o=await order('customer_'+row.locale,row.orderId);
-      assert.equal(o.total_egp,row.totalEgp);assert.equal(o.status,'delivered');
-      assert.equal(o.payment_status,'paid');
-      assert.equal(sql("select count(*) from driver_cash_entry_receipts where request_id='"+id(row.cashRequestId)+"' and driver_id='"+id(row.driverId)+"'"),'1');
-      pilot.browser.push(cashOrderSummary('customer_'+row.locale,o,'browser checkout through delivery and driver hand-in'));
-    }
-    return pilot.browser.map(x=>x.id);
-  });
+  if (!signedOnly) await verifyBrowserOrders();
   await check('ten distinct staged orders verified',async ()=>{
     assert.equal(new Set(pilot.orders.map(x=>x.id)).size,10);return 10;
   });

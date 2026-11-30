@@ -279,12 +279,12 @@ export default function Home() {
     async (order: RestaurantOrder, next: OrderStatus, note?: string) => {
       setBusy(order.id, true);
       try {
-        await advanceStatus(order.id, next, note);
+        const status = await advanceStatus(order.id, next, note);
         notifySuccess();
-        // Optimistic; the Realtime event will also arrive and reconcile.
+        // A Realtime update may have already advanced this ticket while the request was in flight.
         setOrders((prev) =>
           prev
-            .map((o) => (o.id === order.id ? { ...o, status: next } : o))
+            .map((o) => (o.id === order.id && o.status === order.status ? { ...o, status } : o))
             .filter((o) => isActive(o.status) || needsCashConfirmation(o)),
         );
       } catch (e) {

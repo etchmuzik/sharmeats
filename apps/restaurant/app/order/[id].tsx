@@ -82,9 +82,9 @@ export default function OrderDetail() {
     acceptLock.current = true;
     setAccepting(true);
     try {
-      await advanceStatus(orderId, 'accepted');
+      const status = await advanceStatus(orderId, 'accepted');
       setOrder(previous => previous?.id === orderId && previous.status === 'placed'
-        ? { ...previous, status: 'accepted' } : previous);
+        ? { ...previous, status } : previous);
     } catch (error) {
       captureError(error, { where: 'restaurant.order.accept', orderId });
       toast(t(operationalErrorKey('orderUpdate')), 'error');

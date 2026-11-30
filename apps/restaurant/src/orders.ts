@@ -379,18 +379,32 @@ export function subscribeOrdersMulti(
   };
 }
 
-/** Advance an order via the server-authoritative state machine (merchant role). */
+const acceptedOrderStates: ReadonlySet<OrderStatus> = new Set([
+  'accepted', 'preparing', 'ready', 'picked_up', 'out_for_delivery', 'delivered',
+]);
+
+/** Returns the committed state so a lost acknowledgement cannot move a ticket backwards. */
 export async function advanceStatus(
   orderId: string,
   next: OrderStatus,
   note?: string,
-): Promise<void> {
-  const { error } = await getSupabase().rpc('advance_order_status', {
+): Promise<OrderStatus> {
+  const result = await getSupabase().rpc('advance_order_status', {
     p_order_id: orderId,
     p_new_status: next,
     p_note: note ?? null,
-  });
-  if (error) throw error;
+  }).then(response => response, (error: unknown) => ({ error, status: 0 }));
+  if (!result.error) return next;
+
+  const message = typeof result.error === 'object' && 'message' in result.error
+    ? String(result.error.message) : '';
+  // A retry after the original write committed receives ILLEGAL_TRANSITION.
+  // An interrupted connection or gateway error can also hide a committed write.
+  if (next === 'accepted' && (result.status === 0 || result.status >= 500 || message.startsWith('ILLEGAL_TRANSITION:'))) {
+    const stored = await getOrder(orderId).catch(() => null);
+    if (stored && acceptedOrderStates.has(stored.status)) return stored.status;
+  }
+  throw result.error;
 }
 
 export function needsCashConfirmation(row: RestaurantOrder): boolean {

@@ -6,7 +6,7 @@ import { Image, Linking, Pressable, ScrollView, Share, StyleSheet, Text, TextInp
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
-import MapView, { Marker } from 'react-native-maps';
+import MapView, { Marker } from '../../src/components/TrackingMap';
 import { BackButton } from '../../src/components/BackButton';
 import { KitchenRequestCard } from '../../src/components/KitchenRequestCard';
 import { GlassSurface } from '../../src/components/GlassSurface';
