@@ -24,11 +24,15 @@ export function HandoffContactCard({ orderId, address }: { orderId: string; addr
   const [busy, setBusy] = useState(false);
   const shown = useRef(false);
   const writing = useRef(false);
+  const reading = useRef<number | null>(null);
   const version = useRef(0);
 
   const refresh = useCallback(async () => {
-    if (!shown.current || writing.current || AppState.currentState === 'background') return;
+    if (
+      !shown.current || writing.current || reading.current !== null || AppState.currentState === 'background'
+    ) return;
     const sequence = ++version.current;
+    reading.current = sequence;
     try {
       const value = await getHandoffContact(orderId);
       if (shown.current && sequence === version.current) {
@@ -37,6 +41,8 @@ export function HandoffContactCard({ orderId, address }: { orderId: string; addr
       }
     } catch {
       if (shown.current && sequence === version.current) setUncertain(true);
+    } finally {
+      if (reading.current === sequence) reading.current = null;
     }
   }, [orderId]);
 
@@ -51,6 +57,7 @@ export function HandoffContactCard({ orderId, address }: { orderId: string; addr
     });
     return () => {
       shown.current = false;
+      reading.current = null;
       ++version.current;
       clearInterval(timer);
       foreground.remove();
