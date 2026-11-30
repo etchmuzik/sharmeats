@@ -114,7 +114,11 @@ async function drive({ page, api, row, output }) {
   await Promise.all([
     statusChange('delivered'),
     rpc(page, api, 'mark_cod_collected', body => body.p_order_id === id && Number(body.p_amount) === row.totalEgp),
-    rpc(page, api, 'confirm_uploaded_delivery_proof', body => body.p_order_id === id),
+    // recordProof checks for an earlier receipt before uploading. That initial
+    // lookup may legitimately return PROOF_UPLOAD_REQUIRED for a fresh photo.
+    page.waitForResponse(response => response.ok() && response.request().method() === 'POST'
+      && response.url() === api.origin + '/rest/v1/rpc/confirm_uploaded_delivery_proof'
+      && response.request().postDataJSON()?.p_order_id === id),
     confirm(page, () => button(ar ? 'إكمال التوصيل' : 'Complete delivery').click(), String(row.totalEgp)),
   ]);
   await page.waitForURL(url => url.pathname === '/home');
