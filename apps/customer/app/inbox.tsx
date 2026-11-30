@@ -2,6 +2,8 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Icon, type IconName } from '../src/components/Icon';
+import { IconLabel } from '../src/components/IconLabel';
 import { BackButton } from '../src/components/BackButton';
 import { EmptyState } from '../src/components/EmptyState';
 import { font, radius } from '../src/theme';
@@ -12,6 +14,20 @@ import { db } from '../src/data';
 import { tap } from '../src/haptics';
 import { inboxCopyKeys, inboxRoute, isInboxRowTappable, isUnread } from '../src/lib/inbox';
 import type { InboxMessage } from '../src/data/types';
+
+const eventIcons: Partial<Record<string, IconName>> = {
+  cart_reminder: 'cart',
+  order_ready: 'mealReady',
+  order_picked_up: 'deliveryRoute',
+  order_out_for_delivery: 'deliveryRoute',
+};
+
+const categoryIcons: Partial<Record<string, IconName>> = {
+  'inbox.labelOrder': 'orderReceipt',
+  'inbox.labelMessage': 'chat',
+  'inbox.labelPayment': 'currency',
+  'inbox.labelReward': 'gift',
+};
 
 /**
  * Notification inbox (Package 03 Slice H).
@@ -124,6 +140,7 @@ export default function Inbox() {
                 accessibilityRole={tappable ? 'button' : 'text'}
                 accessibilityLabel={`${t(copy.titleKey)}${unread ? `, ${t('inbox.unread')}` : ''}`}>
                 <View style={[styles.rowTop, dir.row]}>
+                  <Icon name={eventIcons[m.event] ?? categoryIcons[copy.titleKey] ?? 'bell'} size={21} color={colors.ink2} />
                   {unread ? <View style={styles.dot} /> : null}
                   <Text style={[styles.label, dir.text]}>{t(copy.titleKey)}</Text>
                   <Text style={[styles.when, dir.text]}>{relativeDay(m.queuedAt)}</Text>
@@ -146,7 +163,7 @@ export default function Inbox() {
               {loadingMore ? (
                 <ActivityIndicator color={colors.ink3} />
               ) : (
-                <Text style={styles.moreText}>{t('inbox.loadMore')}</Text>
+                <IconLabel icon="chevronDown" style={styles.moreText}>{t('inbox.loadMore')}</IconLabel>
               )}
             </Pressable>
           ) : null}

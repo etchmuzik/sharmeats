@@ -1,3 +1,5 @@
+import { Icon, type IconName } from './Icon';
+import { useDirection } from '../lib/direction';
 import { Text, View } from 'react-native';
 import { font, type Palette } from '../theme';
 import { makeStyles, useThemeColors, useThemeScheme } from '../themeProvider';
@@ -26,24 +28,31 @@ function flagColors(colors: Palette, dark: boolean): Record<ItemFlag, { bg: stri
   };
 }
 
+const dietaryIcons = {
+  vegetarian: 'leaf', vegan: 'vegan', glutenfree: 'glutenFree',
+  contains_pork: 'pork', contains_alcohol: 'alcohol', contains_nuts: 'nuts', spicy: 'spicy',
+} satisfies Record<Exclude<ItemFlag, 'halal'>, IconName>;
+
 export function FlagBadge({ flag }: { flag: ItemFlag }) {
   const styles = useStyles();
   const colors = useThemeColors();
   const scheme = useThemeScheme();
   const t = useT();
+  const dir = useDirection();
   // Egypt is halal by default — no need to badge every dish with it.
   if (flag === 'halal') return null;
   const cfg = flagColors(colors, scheme === 'dark')[flag];
   if (!cfg) return null;
   return (
-    <View style={[styles.b, { backgroundColor: cfg.bg }]}>
+    <View style={[styles.b, dir.row, { backgroundColor: cfg.bg }]}>
+      <Icon name={dietaryIcons[flag]} size={14} color={cfg.fg} />
       <Text style={[styles.t, { color: cfg.fg }]}>{t(`flag.${flag}`)}</Text>
     </View>
   );
 }
 
 const useStyles = makeStyles((colors) => ({
-  b: { paddingHorizontal: 7, paddingVertical: 2.5, borderRadius: 5 },
+  b: { alignItems: 'center', gap: 3, paddingHorizontal: 7, paddingVertical: 2.5, borderRadius: 5 },
   t: {
     fontSize: font.sizes.xs,
     fontWeight: font.weights.bold,

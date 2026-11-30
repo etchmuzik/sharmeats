@@ -29,6 +29,7 @@
       "package": "eg.sharmeats.customer"
     },
     "web": {
+      "favicon": "./assets/favicon.png",
       "bundler": "metro",
       "output": "single"
     },
@@ -40,7 +41,7 @@
         {
           "image": "./assets/splash-icon.png",
           "resizeMode": "contain",
-          "backgroundColor": "#100e12"
+          "backgroundColor": "#F7F2E8"
         }
       ],
       [

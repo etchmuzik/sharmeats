@@ -7,13 +7,12 @@ import { PressableScale } from './PressableScale';
 
 type Props = {
   label: string;
-  emoji?: string;
-  icon?: IconName;
+  icon: IconName;
   active?: boolean;
   onPress: () => void;
 };
 
-export function CuisinePill({ label, emoji, icon, active, onPress }: Props) {
+export function CuisinePill({ label, icon, active, onPress }: Props) {
   const styles = useStyles();
   const dir = useDirection();
   return (
@@ -24,9 +23,9 @@ export function CuisinePill({ label, emoji, icon, active, onPress }: Props) {
       accessibilityLabel={label}
       accessibilityState={{ selected: Boolean(active) }}
       style={[styles.pill, dir.row, active && styles.active]}>
-      {icon && <Icon name={icon} size={20} />}
+      <Icon name={icon} size={20} color={active ? styles.labelActive.color : styles.label.color} />
       <Text style={[styles.label, dir.text, active && styles.labelActive]}>
-        {emoji ? `${emoji} ${label}` : label}
+        {label}
       </Text>
     </PressableScale>
   );

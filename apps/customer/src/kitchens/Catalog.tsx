@@ -29,7 +29,7 @@ export function Catalog({ service, providers, batches, requestKey, onSent, refre
       <KitchenText kind="muted">{chef.area}</KitchenText>
       {!!chef.bio && <KitchenText>{chef.bio}</KitchenText>}
       {selected === chef.id ? <RequestForm {...common} provider={chef} />
-        : <Action label={label('chefAction')} onPress={() => setSelected(chef.id)} />}
+        : <Action icon="chef" label={label('chefAction')} onPress={() => setSelected(chef.id)} />}
     </View>)}</>;
   }
 
@@ -49,6 +49,6 @@ export function Catalog({ service, providers, batches, requestKey, onSent, refre
     <KitchenText>{label('cutoff')} · {formatKitchenTime(batch.cutoff_at, locale)}</KitchenText>
     <KitchenText>{label('ready')} · {formatKitchenTime(batch.ready_at, locale)}</KitchenText>
     {selected === batch.id ? <RequestForm {...common} provider={cook} batch={batch} />
-      : <Action label={label('mealAction')} onPress={() => setSelected(batch.id)} />}
+      : <Action icon="mealReady" label={label('mealAction')} onPress={() => setSelected(batch.id)} />}
   </View>)}</>;
 }

@@ -1,3 +1,4 @@
+import { useDirection } from '../lib/direction';
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { formatKitchenTime, kitchens, type KitchenBooking } from '../data/kitchens';
@@ -12,6 +13,7 @@ export function BookingCard({ booking, onChanged, refresh }: {
 }) {
   const { locale, label } = useKitchenCopy();
   const s = useKitchenStyles();
+  const dir = useDirection();
   const [decision, setDecision] = useState<'cancel' | 'accept_quote' | null>(null);
   const [error, setError] = useState<KitchenLabel | null>(null);
   const [busy, setBusy] = useState(false);
@@ -54,16 +56,16 @@ export function BookingCard({ booking, onChanged, refresh }: {
       <KitchenText kind="muted">{label(booking.kind === 'meal' ? 'mealPayment' : 'chefPayment')}</KitchenText>}
     {error && <>
       <KitchenText kind="error">{label(error)}</KitchenText>
-      <Action secondary label={label('refresh')} onPress={refresh} />
+      <Action secondary icon="refresh" label={label('refresh')} onPress={refresh} />
     </>}
     {decision && (decision === 'accept_quote' ? canAccept : canCancel) ? <>
       <KitchenText>{label(decision === 'accept_quote' ? 'acceptTerms' : 'cancelTerms')}</KitchenText>
-      <Action label={label(decision === 'accept_quote' ? 'accept' : 'cancel')}
+      <Action icon={decision === 'accept_quote' ? 'check' : 'close'} label={label(decision === 'accept_quote' ? 'accept' : 'cancel')}
         onPress={() => void confirmDecision()} disabled={busy} />
-      <Action label={label('back')} onPress={() => setDecision(null)} disabled={busy} secondary />
+      <Action icon={dir.isRtl ? 'chevronForward' : 'chevronBack'} label={label('back')} onPress={() => setDecision(null)} disabled={busy} secondary />
     </> : <>
-      {canAccept && <Action label={label('accept')} onPress={() => setDecision('accept_quote')} />}
-      {canCancel && <Action label={label('cancel')} onPress={() => setDecision('cancel')} secondary />}
+      {canAccept && <Action icon="check" label={label('accept')} onPress={() => setDecision('accept_quote')} />}
+      {canCancel && <Action icon="close" label={label('cancel')} onPress={() => setDecision('cancel')} secondary />}
     </>}
   </View>;
 }

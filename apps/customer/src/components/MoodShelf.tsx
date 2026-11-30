@@ -1,3 +1,4 @@
+import { IconLabel } from './IconLabel';
 import { useState } from 'react';
 import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -15,7 +16,7 @@ function DishPhoto({ uri, large }: { uri: string; large: boolean }) {
   const styles = useStyles();
   const colors = useThemeColors();
   const style = large ? styles.stage : styles.thumb;
-  if (!uri || failed) return <View accessible={false} style={[style, styles.placeholder]}><Icon name="dish" size={large ? 48 : 24} color={colors.ink2} /></View>;
+  if (!uri || failed) return <View accessible={false} style={[style, styles.placeholder]}><Icon name="mealReady" size={large ? 48 : 24} color={colors.ink2} /></View>;
   return <Image accessible={false} source={{ uri }} resizeMode="cover" onError={() => setFailed(true)} style={style} />;
 }
 
@@ -30,7 +31,7 @@ export function MoodPick({ mood, under100, preview = false }: { mood: Mood; unde
   if (pick.status === 'loading') return <View style={styles.notice}><ActivityIndicator color={colors.sea} accessibilityLabel={t('common.loading')} /></View>;
   if (pick.status !== 'ready') return <View style={styles.notice}>
     <Text style={[styles.meta, dir.text]}>{t('common.error')}</Text>
-    <Pressable accessibilityRole="button" onPress={retry} style={styles.link}><Text style={styles.linkText}>{t('common.retry')}</Text></Pressable>
+    <Pressable accessibilityRole="button" onPress={retry} style={styles.link}><IconLabel icon="refresh" style={styles.linkText}>{t('common.retry')}</IconLabel></Pressable>
   </View>;
   if (!pick.item) return <Text accessibilityLiveRegion="polite" style={[styles.notice, styles.meta, dir.text]}>{t(under100 ? 'mood.emptyBudget' : 'mood.empty')}</Text>;
   const item = pick.item;
@@ -57,7 +58,7 @@ export function MoodShelf() {
       {preference && <Text accessibilityRole="header" style={[styles.heading, dir.text]}>{t('mood.' + preference.mood)}</Text>}
       <Pressable testID="mood-edit" accessibilityRole="button" style={styles.link}
         onPress={() => router.push({ pathname: '/onboarding', params: { edit: '1' } })}>
-        <Text style={styles.linkText}>{t(preference ? 'mood.change' : 'mood.choose')}</Text>
+        <IconLabel icon={preference ? 'edit' : 'recommend'} style={styles.linkText}>{t(preference ? 'mood.change' : 'mood.choose')}</IconLabel>
       </Pressable>
     </View>
     {preference && <MoodPick mood={preference.mood} under100={preference.under100} />}

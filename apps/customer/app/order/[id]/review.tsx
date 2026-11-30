@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as StoreReview from 'expo-store-review';
 import { recordReviewPrompt, reviewPromptEligibility } from '../../../src/lib/reviewPrompt';
 import { BackButton } from '../../../src/components/BackButton';
+import { useDirection } from '../../../src/lib/direction';
 import { Icon } from '../../../src/components/Icon';
 import { PrimaryButton } from '../../../src/components/PrimaryButton';
 import { font, radius } from '../../../src/theme';
@@ -31,10 +32,10 @@ function Stars({
   label: string;
 }) {
   const colors = useThemeColors();
-  const stylesStar = useStylesStar();
+  const dir = useDirection();
   const t = useT();
   return (
-    <View style={{ flexDirection: 'row', gap: 6 }}>
+    <View style={[{ gap: 6 }, dir.row]}>
       {[1, 2, 3, 4, 5].map((n) => (
         <Pressable
           key={n}
@@ -43,16 +44,12 @@ function Stars({
           accessibilityRole="radio"
           accessibilityState={{ checked: value === n }}
           accessibilityLabel={t('review.ratingValue', { label, value: n })}>
-          <Text style={[stylesStar.star, value >= n && { color: colors.star }]}>★</Text>
+          <Icon name="rating" active={value >= n} size={36} color={value >= n ? colors.star : colors.ink3} />
         </Pressable>
       ))}
     </View>
   );
 }
-
-const useStylesStar = makeStyles((colors) => ({
-  star: { fontSize: 36, color: colors.line2 },
-}));
 
 export default function Review() {
   const colors = useThemeColors();
@@ -151,7 +148,7 @@ export default function Review() {
 
       <View style={{ flex: 1 }} />
       <View style={[styles.bottom, { paddingBottom: 24 + insets.bottom }]}>
-        <PrimaryButton label={t('review.submit')} onPress={submit} />
+        <PrimaryButton icon="send" label={t('review.submit')} onPress={submit} />
       </View>
     </KeyboardAvoidingView>
   );

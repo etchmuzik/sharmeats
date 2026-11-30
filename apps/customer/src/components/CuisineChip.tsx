@@ -1,4 +1,5 @@
 import { Text, View } from 'react-native';
+import { CuisineArtwork, type CuisineChoice } from './CuisineArtwork';
 import { font, shadow } from '../theme';
 import { makeStyles } from '../themeProvider';
 import { PressableScale } from './PressableScale';
@@ -12,11 +13,11 @@ import { PressableScale } from './PressableScale';
  * row that holds all 13. Pure presentational; selection semantics are the
  * caller's (same onPress → setCuisine as the old pill).
  */
-type Props = { label: string; emoji?: string; active?: boolean; onPress: () => void };
+type Props = { label: string; cuisine: CuisineChoice; active?: boolean; onPress: () => void };
 
 const SIZE = 56;
 
-export function CuisineChip({ label, emoji, active, onPress }: Props) {
+export function CuisineChip({ label, cuisine, active, onPress }: Props) {
   const styles = useStyles();
   return (
     <PressableScale
@@ -27,7 +28,7 @@ export function CuisineChip({ label, emoji, active, onPress }: Props) {
       accessibilityLabel={label}
       style={styles.wrap}>
       <View style={[styles.circle, active && styles.circleActive]}>
-        <Text style={styles.emoji}>{emoji || '🍽️'}</Text>
+        <CuisineArtwork cuisine={cuisine} size={32} />
       </View>
       <Text numberOfLines={1} style={[styles.label, active && styles.labelActive]}>
         {label}
@@ -50,7 +51,6 @@ const useStyles = makeStyles((colors) => ({
     ...shadow.soft,
   },
   circleActive: { backgroundColor: colors.accentSoft, borderColor: colors.accent },
-  emoji: { fontSize: 24 },
   label: { fontSize: font.sizes.sm, fontWeight: font.weights.bold, color: colors.ink2, textAlign: 'center' },
   labelActive: { color: colors.accent },
 }));

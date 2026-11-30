@@ -98,7 +98,7 @@ export default function EditProfileScreen() {
               accessibilityLabel={t('profile.email')}
             />
           </View>
-          <PrimaryButton label={t('profile.editNameSave')} onPress={save} disabled={saving} />
+          <PrimaryButton icon="check" label={t('profile.editNameSave')} onPress={save} disabled={saving} />
         </ScrollView>
       )}
     </View>

@@ -91,15 +91,15 @@ export default function KitchenProviderScreen() {
       <BackButton />
       <KitchenText kind="heading">{word('title')}</KitchenText>
       {!hydrated || (signedIn && loading && !data) ? <ActivityIndicator color={colors.ink} /> :
-        !signedIn ? <PrimaryButton label={word('signin')} onPress={signIn} /> :
+        !signedIn ? <PrimaryButton icon="signIn" label={word('signin')} onPress={signIn} /> :
         failed ? <View style={styles.stack}><KitchenText>{word('error')}</KitchenText>
-          <PrimaryButton label={word('retry')} onPress={refresh} />
-          <PrimaryButton variant="secondary" label={word('signin')} onPress={signIn} />
+          <PrimaryButton icon="refresh" label={word('retry')} onPress={refresh} />
+          <PrimaryButton variant="secondary" icon="signIn" label={word('signin')} onPress={signIn} />
         </View> : null}
       {hydrated && signedIn && data && <>
         {provider && <View style={styles.stack}><KitchenText kind="heading">{provider.name}</KitchenText><KitchenText>{word(provider.status)}</KitchenText></View>}
         {mutationError === 'save' && <KitchenText kind="error">{word('saveError')}</KitchenText>}
-        {mutationError === 'auth' && <PrimaryButton label={word('signin')} onPress={signIn} />}
+        {mutationError === 'auth' && <PrimaryButton icon="signIn" label={word('signin')} onPress={signIn} />}
         {(!provider || provider.status === 'rejected') &&
           <ProviderApplicationForm key={provider?.id ?? 'new'} existing={provider} busy={disabled} perform={perform} />}
         {provider?.status === 'approved' && <>
@@ -114,7 +114,7 @@ export default function KitchenProviderScreen() {
               <KitchenText>{word('cutoff')} · {formatKitchenTime(batch.cutoff_at, locale)}</KitchenText>
               <KitchenText>{word('qty')} · {batch.portions_left} · {word('price')} · {batch.price_egp.toLocaleString(locale)}</KitchenText>
               {batch.closed || Date.parse(batch.cutoff_at) <= now ? <KitchenText>{word('closed')}</KitchenText> :
-                <PrimaryButton label={word('close')} variant="secondary" disabled={disabled} onPress={() => Alert.alert(word('close'), batch.title, [
+                <PrimaryButton icon="close" label={word('close')} variant="secondary" disabled={disabled} onPress={() => Alert.alert(word('close'), batch.title, [
                   { text: word('keep'), style: 'cancel' },
                   { text: word('close'), style: 'destructive', onPress: () => { void perform(() => kitchens.closeBatch(batch.id)); } },
                 ])} />}
@@ -122,7 +122,7 @@ export default function KitchenProviderScreen() {
             <ProviderBatchForm busy={disabled} perform={perform} />
           </>}
         </>}
-        <PrimaryButton variant="secondary" label={word('refresh')} disabled={busy || loading} onPress={refresh} />
+        <PrimaryButton variant="secondary" icon="refresh" label={word('refresh')} disabled={busy || loading} onPress={refresh} />
       </>}
     </ScrollView>
   </KeyboardAvoidingView>;

@@ -4,6 +4,8 @@ import * as Clipboard from 'expo-clipboard';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCallback } from 'react';
+import { Icon } from '../src/components/Icon';
+import { IconLabel } from '../src/components/IconLabel';
 import { BackButton } from '../src/components/BackButton';
 import { font, radius, shadow } from '../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../src/themeProvider';
@@ -147,7 +149,7 @@ export default function Settings() {
 
       <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 60 + insets.bottom }}>
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>{t('profile.language')}</Text>
+          <IconLabel icon="globe" size={20} style={styles.cardTitle}>{t('profile.language')}</IconLabel>
           <View style={{ marginTop: 10, gap: 6 }}>
             {ALL_LOCALES.map((l) => {
               const isSel = locale === l;
@@ -170,7 +172,7 @@ export default function Settings() {
                   <Text style={[styles.rowText, dir.text, isSel && { color: colors.accent, fontWeight: font.weights.bold }]}>
                     {LOCALE_LABELS[l]}
                   </Text>
-                  {isSel && <Text style={styles.check}>✓</Text>}
+                  {isSel && <Icon name="check" size={18} color={colors.accent} />}
                 </Pressable>
               );
             })}
@@ -178,7 +180,7 @@ export default function Settings() {
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>{t('profile.currency')}</Text>
+          <IconLabel icon="currency" size={20} style={styles.cardTitle}>{t('profile.currency')}</IconLabel>
           <View style={{ marginTop: 10, gap: 6 }}>
             {ALL_CURRENCIES.map((c) => {
               const isSel = currency === c;
@@ -196,7 +198,7 @@ export default function Settings() {
                   <Text style={[styles.rowText, dir.text, isSel && { color: colors.accent, fontWeight: font.weights.bold }]}>
                     {c}
                   </Text>
-                  {isSel && <Text style={styles.check}>✓</Text>}
+                  {isSel && <Icon name="check" size={18} color={colors.accent} />}
                 </Pressable>
               );
             })}
@@ -204,7 +206,7 @@ export default function Settings() {
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>{t('profile.appearance')}</Text>
+          <IconLabel icon="appearance" size={20} style={styles.cardTitle}>{t('profile.appearance')}</IconLabel>
           <View style={{ marginTop: 10, gap: 6 }}>
             {THEME_MODES.map((m) => {
               const isSel = themeMode === m.key;
@@ -222,7 +224,7 @@ export default function Settings() {
                   <Text style={[styles.rowText, dir.text, isSel && { color: colors.accent, fontWeight: font.weights.bold }]}>
                     {t(m.tKey)}
                   </Text>
-                  {isSel && <Text style={styles.check}>✓</Text>}
+                  {isSel && <Icon name="check" size={18} color={colors.accent} />}
                 </Pressable>
               );
             })}
@@ -239,15 +241,15 @@ export default function Settings() {
           accessibilityLabel={t('profile.allergies')}
           style={styles.card}>
           <View style={[styles.allergyRow, dir.row]}>
-            <Text style={styles.cardTitle}>{t('profile.allergies')}</Text>
-            <Text style={styles.allergyCount}>
-              {allergyCount > 0 ? t('allergy.savedCount', { n: allergyCount }) : '+'}
-            </Text>
+            <IconLabel icon="warning" size={20} style={styles.cardTitle}>{t('profile.allergies')}</IconLabel>
+            {allergyCount > 0
+              ? <Text style={styles.allergyCount}>{t('allergy.savedCount', { n: allergyCount })}</Text>
+              : <Icon name="add" size={20} color={colors.accent} />}
           </View>
         </Pressable>
 
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>{t('profile.notifications')}</Text>
+          <IconLabel icon="bell" size={20} style={styles.cardTitle}>{t('profile.notifications')}</IconLabel>
 
           {/* If the OS is blocking notifications, the switches below cannot do
               anything. Show that plainly and point at the only place that can
@@ -264,7 +266,7 @@ export default function Settings() {
                 }}
                 accessibilityRole="button"
               >
-                <Text style={[styles.blockedLink, dir.text]}>{t('push.openSettings')}</Text>
+                <IconLabel icon="settings" style={styles.blockedLink}>{t('push.openSettings')}</IconLabel>
               </Pressable>
             </View>
           ) : null}
@@ -338,7 +340,7 @@ export default function Settings() {
           accessibilityLabel={t('settings.buildInfo')}
           accessibilityHint={t('settings.buildInfoCopyHint')}
           style={styles.card}>
-          <Text style={styles.cardTitle}>{t('settings.buildInfo')}</Text>
+          <IconLabel icon={copied ? 'check' : 'copy'} style={styles.cardTitle}>{t('settings.buildInfo')}</IconLabel>
           <Text style={styles.buildLine} selectable>
             {releaseLine}
           </Text>
@@ -380,7 +382,6 @@ const useStyles = makeStyles((colors) => ({
   },
   rowActive: { backgroundColor: colors.accentSoft },
   rowText: { fontSize: font.sizes.xl, color: colors.ink },
-  check: { fontSize: 18, color: colors.accent },
   prefRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',

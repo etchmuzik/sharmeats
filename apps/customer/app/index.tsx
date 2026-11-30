@@ -1,3 +1,4 @@
+import { Icon } from '../src/components/Icon';
 import { useEffect } from 'react';
 import { View, Text, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -25,7 +26,7 @@ export default function Splash() {
     <View style={styles.wrap}>
       <ThemedStatusBar />
       <View style={styles.mark}>
-        <Text style={styles.markText}>s</Text>
+        <Icon name="cart" size={76} />
       </View>
       <Text style={styles.brand}>Sharm Eats</Text>
       <View style={{ marginTop: 28 }}>
@@ -41,11 +42,9 @@ const useStyles = makeStyles((colors) => ({
     width: 80,
     height: 80,
     borderRadius: 22,
-    backgroundColor: colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 18,
   },
-  markText: { color: colors.onAccent, fontSize: 44, fontWeight: font.weights.black, marginTop: -4 },
   brand: { fontSize: font.sizes['8xl'], color: colors.ink, fontWeight: font.weights.bold, letterSpacing: -0.5 },
 }));

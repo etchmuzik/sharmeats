@@ -4,6 +4,7 @@ import { usePathname } from 'expo-router';
 import { useT } from '../i18n';
 import { useDirection } from '../lib/direction';
 import { useThemeColors } from '../themeProvider';
+import { Icon } from './Icon';
 
 type ShowAlert = (title: string, message?: string, buttons?: AlertButton[]) => void;
 interface Notice { id: number; pathname: string; title: string; message?: string; buttons?: AlertButton[] }
@@ -61,11 +62,20 @@ function OrderDialog({ notice, close }: { notice: Notice; close: () => void }) {
     <h2 id={heading} style={{ margin: 0, fontSize: '1.25rem' }}>{notice.title}</h2>
     {notice.message && <p id={body} style={{ whiteSpace: 'pre-line', lineHeight: 1.5 }}>{notice.message}</p>}
     <div style={{ display: 'grid', gap: 8, marginTop: 16 }}>
-      {buttons.map((button, index) => <button key={index} autoFocus={button.style === 'cancel'} onClick={() => choose(button)}
-        style={{ font: 'inherit', fontWeight: 600, minHeight: 44, border: '1px solid ' + colors.line, borderRadius: 12,
-          color: button.style === 'destructive' ? colors.red : colors.ink, background: colors.bg, cursor: 'pointer' }}>
-        {button.text}
-      </button>)}
+      {buttons.map((button, index) => {
+        const color = button.style === 'destructive' ? colors.red : colors.ink;
+        const forward = isRtl ? 'chevronBack' : 'chevronForward';
+        const icon = button.style === 'destructive' ? 'warning' : button.style === 'cancel' ? 'close' : forward;
+        return (
+          <button key={index} autoFocus={button.style === 'cancel'} onClick={() => choose(button)}
+            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, font: 'inherit',
+              fontWeight: 600, minHeight: 44, border: '1px solid ' + colors.line, borderRadius: 12,
+              color, background: colors.bg, cursor: 'pointer' }}>
+            <span aria-hidden="true"><Icon name={icon} size={18} color={color} /></span>
+            {button.text}
+          </button>
+        );
+      })}
     </div>
   </dialog>;
 }

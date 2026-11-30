@@ -33,18 +33,18 @@ export function ProviderRequest({ booking, busy, perform, now }: {
     {booking.details ? <KitchenText>{booking.details}</KitchenText> : null}
     {booking.total_egp != null && <KitchenText>{word('cost')} · {booking.total_egp.toLocaleString(locale)}</KitchenText>}
     {booking.quote_details ? <KitchenText>{booking.quote_details}</KitchenText> : null}
-    {actions.confirmMeal && <PrimaryButton label={word('accept')} disabled={busy}
+    {actions.confirmMeal && <PrimaryButton icon="check" label={word('accept')} disabled={busy}
       onPress={() => perform(() => kitchens.act(booking.id, 'confirm_meal'))} />}
     {actions.sendQuote && <View style={styles.stack}>
       <KitchenText>{word('quoteTerms')}</KitchenText>
       <Field label={word('total')} value={amount} onChangeText={setAmount} editable={!busy} keyboardType="decimal-pad" />
       <Field maxLength={2000} label={word('terms')} value={terms} onChangeText={setTerms} editable={!busy} multiline />
-      <PrimaryButton label={word('quote')} disabled={busy || !Number.isFinite(price) || price <= 0 || price > 1000000 || !terms.trim()}
+      <PrimaryButton icon="send" label={word('quote')} disabled={busy || !Number.isFinite(price) || price <= 0 || price > 1000000 || !terms.trim()}
         onPress={() => perform(() => kitchens.act(booking.id, 'quote', price, terms.trim()))} />
     </View>}
-    {actions.decline && <PrimaryButton variant="secondary" label={word('decline')} disabled={busy} onPress={() => negativeAction(false)} />}
-    {actions.cancel && <PrimaryButton variant="secondary" label={word('cancel')} disabled={busy} onPress={() => negativeAction(true)} />}
-    {actions.complete && <PrimaryButton label={word('complete')} disabled={busy}
+    {actions.decline && <PrimaryButton variant="secondary" icon="close" label={word('decline')} disabled={busy} onPress={() => negativeAction(false)} />}
+    {actions.cancel && <PrimaryButton variant="secondary" icon="close" label={word('cancel')} disabled={busy} onPress={() => negativeAction(true)} />}
+    {actions.complete && <PrimaryButton icon="check" label={word('complete')} disabled={busy}
       onPress={() => perform(() => kitchens.act(booking.id, 'complete'))} />}
   </View>;
 }

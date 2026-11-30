@@ -100,9 +100,9 @@ export default function OrderChatScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ThemedStatusBar />
-      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
+      <View style={[styles.header, dir.row, { paddingTop: insets.top + 8 }]}>
         <Pressable onPress={() => router.back()} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('common.back')}>
-          <Icon name="chevronBack" size={26} color={colors.ink} />
+          <Icon name={dir.isRtl ? 'chevronForward' : 'chevronBack'} size={26} color={colors.ink} />
         </Pressable>
         <Text style={styles.headerTitle}>{t('chat.title')}</Text>
         <View style={{ width: 26 }} />
@@ -157,6 +157,7 @@ export default function OrderChatScreen() {
             disabled={!draft.trim() || sending}
             accessibilityRole="button"
             accessibilityLabel={t('chat.send')}
+            accessibilityState={{ disabled: !draft.trim() || sending, busy: sending }}
             style={[styles.sendBtn, { backgroundColor: draft.trim() ? colors.accent : colors.line }]}>
             {sending ? <ActivityIndicator color={colors.onAccent} /> : <Icon name="send" size={20} color={colors.onAccent} />}
           </Pressable>

@@ -3,10 +3,16 @@ import { Image } from 'react-native';
 import bag from '../../assets/delivery-objects/bag.png';
 import receipt from '../../assets/delivery-objects/receipt.png';
 import pin from '../../assets/delivery-objects/pin.png';
+import coffeeCup from '../../assets/delivery-objects/coffeeCup.png';
+import cloche from '../../assets/delivery-objects/cloche.png';
+import hotel from '../../assets/delivery-objects/hotel.png';
+import route from '../../assets/delivery-objects/route.png';
+import scooter from '../../assets/delivery-objects/scooter.png';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { MAIN_TABS } from '../navigation/mainNavigation';
 
 vi.mock('react-native', () => ({ Image: 'Image' }));
-vi.mock('@expo/vector-icons', () => ({ Ionicons: { glyphMap: {} } }));
+vi.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons', MaterialCommunityIcons: 'MaterialCommunityIcons' }));
 vi.mock('../themeProvider', () => ({ useThemeColors: () => ({ ink: '#000' }) }));
 
 import { Icon, resolveGlyph } from './Icon';
@@ -38,6 +44,23 @@ describe('delivery artwork', () => {
       });
       expect(image.props.style).not.toHaveProperty('tintColor');
     }
+  });
+
+  it.each([
+    ['cart', bag], ['orderReceipt', receipt], ['location', pin], ['coffeeCup', coffeeCup],
+    ['mealReady', cloche], ['hotel', hotel], ['deliveryRoute', route], ['scooter', scooter],
+  ] as const)('renders the %s pin artwork without duplicating its adjacent label', (name, source) => {
+    const icon = Icon({ name });
+    expect(icon.type).toBe(Image);
+    expect(icon.props).toMatchObject({ source, accessible: false, accessibilityElementsHidden: true, 'aria-hidden': true });
+  });
+
+  it('uses distinct vehicle and toggle symbols', () => {
+    const motorbike = Icon({ name: 'motorbike' });
+    expect(motorbike.type).toBe(MaterialCommunityIcons);
+    expect(motorbike.props.name).toBe('motorbike');
+    expect(resolveGlyph('checkbox', false)).toBe('square-outline');
+    expect(resolveGlyph('checkbox', true)).toBe('checkbox');
   });
 
   it('announces a labeled destination marker', () => {

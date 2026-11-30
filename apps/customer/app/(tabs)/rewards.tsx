@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Icon } from '../../src/components/Icon';
+import { IconLabel } from '../../src/components/IconLabel';
+import { Icon, type IconName } from '../../src/components/Icon';
 import { font, radius, shadow } from '../../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../../src/themeProvider';
 import { useT } from '../../src/i18n';
@@ -115,7 +116,7 @@ export default function RewardsTab() {
           style={{ marginTop: 12 }}
           accessibilityRole="button"
           accessibilityLabel={t('common.retry')}>
-          <Text style={{ color: colors.accent, fontWeight: font.weights.bold }}>{t('common.retry')}</Text>
+          <IconLabel icon="refresh" style={{ color: colors.accent, fontWeight: font.weights.bold }}>{t('common.retry')}</IconLabel>
         </Pressable>
       </View>
     );
@@ -147,9 +148,9 @@ export default function RewardsTab() {
         <Text style={[styles.title, dir.text]}>{t('rewards.title')}</Text>
 
         <View style={styles.walletCard}>
-          <View style={styles.balanceHead}>
+          <View style={[styles.balanceHead, dir.row]}>
             <View style={styles.walletCircle}>
-              <Icon name="wallet" size={26} color={colors.onAccent} />
+              <Icon name="creditBalance" size={26} color={colors.onAccent} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.walletBalance}>{t('wallet.balance', { amount: formatEgp(creditEgp, locale) })}</Text>
@@ -175,7 +176,7 @@ export default function RewardsTab() {
               {redeeming ? (
                 <ActivityIndicator color={colors.onAccent} />
               ) : (
-                <Text style={styles.walletBtnText}>{t('wallet.redeemButton')}</Text>
+                <IconLabel icon="creditBalance" style={styles.walletBtnText}>{t('wallet.redeemButton')}</IconLabel>
               )}
             </Pressable>
           ) : (
@@ -184,7 +185,7 @@ export default function RewardsTab() {
         </View>
 
         <View style={styles.balanceCard}>
-          <View style={styles.balanceHead}>
+          <View style={[styles.balanceHead, dir.row]}>
             <View style={styles.giftCircle}>
               <Icon name="gift" size={28} color={colors.sea} />
             </View>
@@ -226,9 +227,9 @@ export default function RewardsTab() {
         </View>
 
         <View style={styles.perksCard}>
-          <PerkRow text={t('rewards.perksFreeDelivery')} dir={dir} />
-          <PerkRow text={t('rewards.perksMultiplier', { mult: tierMultiplier(status.tier) })} dir={dir} />
-          <PerkRow text={t('rewards.perksPriority')} dir={dir} last />
+          <PerkRow icon="scooter" text={t('rewards.perksFreeDelivery')} dir={dir} />
+          <PerkRow icon="star" text={t('rewards.perksMultiplier', { mult: tierMultiplier(status.tier) })} dir={dir} />
+          <PerkRow icon="chat" text={t('rewards.perksPriority')} dir={dir} last />
         </View>
 
         <Pressable
@@ -240,7 +241,7 @@ export default function RewardsTab() {
           {redeeming ? (
             <ActivityIndicator color={colors.onAccent} />
           ) : (
-            <Text style={styles.redeemBtnText}>{t('rewards.redeemButton')}</Text>
+            <IconLabel icon="gift" style={styles.redeemBtnText}>{t('rewards.redeemButton')}</IconLabel>
           )}
         </Pressable>
 
@@ -271,12 +272,12 @@ export default function RewardsTab() {
   );
 }
 
-function PerkRow({ text, dir, last }: { text: string; dir: ReturnType<typeof useDirection>; last?: boolean }) {
+function PerkRow({ icon, text, dir, last }: { icon: IconName; text: string; dir: ReturnType<typeof useDirection>; last?: boolean }) {
   const colors = useThemeColors();
   const styles = useStyles();
   return (
     <View style={[styles.perkRow, dir.row, !last && { borderBottomWidth: 1, borderBottomColor: colors.line }]}>
-      <Icon name="star" size={16} color={colors.amber} />
+      <Icon name={icon} size={20} color={colors.amber} />
       <Text style={[styles.perkText, dir.text]}>{text}</Text>
     </View>
   );

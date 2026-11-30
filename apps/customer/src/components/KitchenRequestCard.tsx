@@ -11,6 +11,8 @@ import { formatEgp, formatNumber } from '../lib/format';
 import { confirmedDeliveryTime } from '../lib/openHours';
 import { useSession } from '../store/session';
 import { font, radius } from '../theme';
+import type { IconName } from './Icon';
+import { IconLabel } from './IconLabel';
 import { makeStyles } from '../themeProvider';
 
 export function KitchenRequestCard({ order, now, onChanged }: { order: Order; now: number; onChanged: (decision: ItemRecovery) => void }) {
@@ -113,9 +115,11 @@ export function KitchenRequestCard({ order, now, onChanged }: { order: Order; no
   const expired = proposal?.status === 'expired' || (pending && Date.parse(proposal.expires_at) <= now);
   const selected = confirm && actions.includes(confirm.decision) && confirm.id === proposal?.id ? confirm.decision : null;
   const remaining = proposal && !error ? remainingOrderItems(order, proposal) : [];
-  const button = (label: string, onPress: () => void, primary = false, disabled = false) => (
+  const button = (icon: IconName, label: string, onPress: () => void, primary = false, disabled = false) => (
     <Pressable onPress={onPress} disabled={sending || disabled} accessibilityState={{ disabled: sending || disabled }} accessibilityRole="button" accessibilityLabel={label}
-      style={[styles.action, primary && styles.primary]}><Text style={[styles.label, primary && styles.primaryLabel, dir.text]}>{label}</Text></Pressable>
+      style={[styles.action, primary && styles.primary]}>
+      <IconLabel icon={icon} style={[styles.label, primary && styles.primaryLabel]}>{label}</IconLabel>
+    </Pressable>
   );
   const line = (heading: string, value: RecoveryLine) => (
     <View style={styles.line}><Text style={[styles.caption, dir.text]}>{heading}</Text>
@@ -133,7 +137,7 @@ export function KitchenRequestCard({ order, now, onChanged }: { order: Order; no
     <Text accessibilityRole="header" style={[styles.heading, dir.text]}>{t('substitution.title')}</Text>
     {error && <View accessibilityLiveRegion="polite">
       <Text style={[styles.text, dir.text]}>{t('substitution.syncError')}</Text>
-      {button(t('common.retry'), () => void refresh())}
+      {button('refresh', t('common.retry'), () => void refresh())}
     </View>}
     {proposal && <>
       {!error && <Text accessibilityLiveRegion="polite" style={[styles.text, dir.text]}>{t(
@@ -154,17 +158,17 @@ export function KitchenRequestCard({ order, now, onChanged }: { order: Order; no
       </Text>}
       {selected ? <>
         <Text style={[styles.text, dir.text]}>{t(selected === 'approve' ? 'substitution.confirmApproval' : 'substitution.confirmCancellation')}</Text>
-        {button(t(selected === 'approve' ? 'substitution.approve' : 'substitution.cancel'), () => void submit(), true)}
-        {button(t('common.back'), () => setConfirm(null))}
+        {button(selected === 'approve' ? 'check' : 'close', t(selected === 'approve' ? 'substitution.approve' : 'substitution.cancel'), () => void submit(), true)}
+        {button(dir.isRtl ? 'chevronForward' : 'chevronBack', t('common.back'), () => setConfirm(null))}
       </> : <>
-        {actions.includes('approve') && button(t('substitution.reviewReplacement'), () => setConfirm({ id: proposal.id, decision: 'approve' }), true)}
-        {actions.includes('cancel_order') && button(t('substitution.reviewCancellation'), () => setConfirm({ id: proposal.id, decision: 'cancel_order' }))}
+        {actions.includes('approve') && button('orderReceipt', t('substitution.reviewReplacement'), () => setConfirm({ id: proposal.id, decision: 'approve' }), true)}
+        {actions.includes('cancel_order') && button('warning', t('substitution.reviewCancellation'), () => setConfirm({ id: proposal.id, decision: 'cancel_order' }))}
       </>}
       {remaining.length > 0 && <>
         <Text style={[styles.text, dir.text]}>{t('substitution.remainingHint')}</Text>
-        {button(t('substitution.reviewRemaining'), () => void review({ ...order, items: remaining }), true, checking !== null)}
+        {button('cart', t('substitution.reviewRemaining'), () => void review({ ...order, items: remaining }), true, checking !== null)}
       </>}
-      {!error && proposal.status === 'cancelled' && button(t('orders.reorderOpenMenu'), () => router.push(`/restaurant/${restaurantId}`))}
+      {!error && proposal.status === 'cancelled' && button('dish', t('orders.reorderOpenMenu'), () => router.push(`/restaurant/${restaurantId}`))}
     </>}
   </View>;
 }

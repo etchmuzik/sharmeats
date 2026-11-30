@@ -1,3 +1,5 @@
+import { useDirection } from '../lib/direction';
+import { IconLabel } from './IconLabel';
 import { Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import type { ErrorBoundaryProps } from 'expo-router';
@@ -20,6 +22,7 @@ import { Icon } from './Icon';
 export function ScreenErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   const styles = useStyles();
   const t = useT();
+  const dir = useDirection();
   const router = useRouter();
   captureError(error, { where: 'ScreenErrorBoundary' });
 
@@ -29,20 +32,20 @@ export function ScreenErrorBoundary({ error, retry }: ErrorBoundaryProps) {
         <Icon name="warning" size={24} />
       </View>
       <Text style={styles.msg}>{t(customerErrorKey(error, 'screen'))}</Text>
-      <View style={styles.row}>
+      <View style={[styles.row, dir.row]}>
         <Pressable
           onPress={retry}
           accessibilityRole="button"
           accessibilityLabel={t('common.retry')}
           style={styles.primary}>
-          <Text style={styles.primaryText}>{t('common.retry')}</Text>
+          <IconLabel icon="refresh" style={styles.primaryText}>{t('common.retry')}</IconLabel>
         </Pressable>
         <Pressable
           onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/home'))}
           accessibilityRole="button"
           accessibilityLabel={t('common.back')}
           style={styles.secondary}>
-          <Text style={styles.secondaryText}>{t('common.back')}</Text>
+          <IconLabel icon={dir.isRtl ? 'chevronForward' : 'chevronBack'} style={styles.secondaryText}>{t('common.back')}</IconLabel>
         </Pressable>
       </View>
     </View>

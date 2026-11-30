@@ -1,4 +1,6 @@
 import { Text, View } from 'react-native';
+import { useDirection } from '../lib/direction';
+import { IconLabel } from './IconLabel';
 import { Icon, type IconName } from './Icon';
 import { PressableScale } from './PressableScale';
 import { font, radius, spacing } from '../theme';
@@ -14,6 +16,7 @@ export interface EmptyStateProps {
 
 export function EmptyState({ icon = 'search', title, body, cta }: EmptyStateProps) {
   const styles = useStyles();
+  const dir = useDirection();
   return (
     <View style={styles.wrap}>
       <View style={styles.visual} accessible={false}>
@@ -28,7 +31,7 @@ export function EmptyState({ icon = 'search', title, body, cta }: EmptyStateProp
           accessibilityRole="button"
           accessibilityLabel={cta.label}
           style={styles.cta}>
-          <Text style={styles.ctaLabel}>{cta.label}</Text>
+          <IconLabel icon={dir.isRtl ? 'chevronBack' : 'chevronForward'} style={styles.ctaLabel}>{cta.label}</IconLabel>
         </PressableScale>
       ) : null}
     </View>

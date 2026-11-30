@@ -1,3 +1,4 @@
+import { Icon, type IconName } from '../components/Icon';
 import type { ReactNode } from 'react';
 import { Pressable, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { useDirection } from '../lib/direction';
@@ -15,18 +16,21 @@ export function KitchenText({ children, kind = 'body' }: {
     style={[s.body, s[kind], dir.text]}>{children}</Text>;
 }
 
-export function Action({ label, onPress, disabled, secondary, selected }: {
+export function Action({ label, onPress, disabled, secondary, selected, icon }: {
   label: string;
   onPress: () => void;
   disabled?: boolean;
   secondary?: boolean;
   selected?: boolean;
+  icon: IconName;
 }) {
   const s = useKitchenStyles();
+  const dir = useDirection();
   return <Pressable onPress={onPress} disabled={disabled}
     accessibilityRole={selected === undefined ? 'button' : 'tab'}
     accessibilityLabel={label} accessibilityState={{ disabled: !!disabled, selected }}
-    style={({ pressed }) => [s.button, secondary && !selected && s.secondary, (pressed || disabled) && s.dim]}>
+    style={({ pressed }) => [s.button, dir.row, secondary && !selected && s.secondary, (pressed || disabled) && s.dim]}>
+    <Icon name={icon} size={19} color={secondary && !selected ? s.secondaryText.color : s.buttonText.color} />
     <Text style={[s.buttonText, secondary && !selected && s.secondaryText]}>{label}</Text>
   </Pressable>;
 }
@@ -62,10 +66,10 @@ export const useKitchenStyles = makeStyles((c) => ({
   heading: { fontSize: font.sizes['3xl'], fontWeight: font.weights.bold },
   error: { color: c.red, fontWeight: font.weights.semibold },
   title: { fontSize: font.sizes['6xl'], fontWeight: font.weights.extrabold },
-  button: { backgroundColor: c.ink, borderWidth: 1, borderColor: c.ink,
+  button: { gap: 7, backgroundColor: c.ink, borderWidth: 1, borderColor: c.ink,
     borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 11, minHeight: 44,
     alignItems: 'center', justifyContent: 'center' },
-  buttonText: { color: c.onInk, textAlign: 'center', fontWeight: font.weights.semibold, fontSize: font.sizes.base },
+  buttonText: { flexShrink: 1, color: c.onInk, textAlign: 'center', fontWeight: font.weights.semibold, fontSize: font.sizes.base },
   secondary: { backgroundColor: c.surface, borderColor: c.line2 },
   secondaryText: { color: c.ink },
   dim: { opacity: 0.55 },

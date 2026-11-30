@@ -1,3 +1,4 @@
+import { IconLabel } from '../src/components/IconLabel';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -54,16 +55,16 @@ export default function BeachCollection() {
       <Text accessibilityRole="header" style={[styles.title,dir.text,{fontFamily:face.regular}]}>{t('coast.collectionTitle')}</Text>
       {collection.status==='loading' && <ActivityIndicator color={colors.sea} accessibilityLabel={t('common.loading')}/>}
       {collection.status==='error' && <View><Text style={[styles.meta,dir.text]}>{t('common.error')}</Text>
-        <Pressable accessibilityRole="button" style={styles.button} onPress={()=>setAttempt(a=>a+1)}><Text style={styles.buttonText}>{t('common.retry')}</Text></Pressable></View>}
+        <Pressable accessibilityRole="button" style={styles.button} onPress={()=>setAttempt(a=>a+1)}><IconLabel icon="refresh" style={styles.buttonText}>{t('common.retry')}</IconLabel></Pressable></View>}
       {collection.status==='loaded' && (collection.meals.length ? collection.meals.map(({dish,kitchen})=>
         <Pressable key={dish.id} style={[styles.row,dir.row]} accessibilityRole="button"
           accessibilityLabel={[dish.name,kitchen.name,formatEgp(dish.priceEgp,locale)].join(', ')}
           onPress={()=>router.push({pathname:'/item/[id]',params:{id:dish.id}})}>
-          {dish.image ? <Image source={{uri:dish.image}} style={styles.thumb}/> : <View style={[styles.thumb,styles.placeholder]}><Icon name="dish" size={24} color={colors.ink2}/></View>}
+          {dish.image ? <Image source={{uri:dish.image}} style={styles.thumb}/> : <View style={[styles.thumb,styles.placeholder]}><Icon name="seafood" size={24} color={colors.ink2}/></View>}
           <View style={{flex:1}}><Text style={[styles.name,dir.text]}>{dish.name}</Text><Text style={[styles.meta,dir.text]}>{kitchen.name}</Text></View>
           <Text style={styles.price}>{formatEgp(dish.priceEgp,locale)}</Text>
         </Pressable>) : <View><Text style={[styles.meta,dir.text]}>{t('coast.collectionEmpty')}</Text>
-          <Pressable accessibilityRole="button" style={styles.button} onPress={()=>router.push('/(tabs)/browse')}><Text style={styles.buttonText}>{t('tabs.browse')}</Text></Pressable></View>)}
+          <Pressable accessibilityRole="button" style={styles.button} onPress={()=>router.push('/(tabs)/browse')}><IconLabel icon="search" style={styles.buttonText}>{t('tabs.browse')}</IconLabel></Pressable></View>)}
     </View>
   </ScrollView>;
 }

@@ -13,7 +13,7 @@ import { tap } from '../haptics';
 /** DB verticals.icon slug → the app's semantic icon set. */
 const TILE_ICON: Record<string, IconName> = {
   utensils: 'dish',
-  'shopping-cart': 'cart',
+  'shopping-cart': 'basket',
   pill: 'pill',
 };
 

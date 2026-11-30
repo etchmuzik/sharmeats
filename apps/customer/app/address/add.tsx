@@ -1,3 +1,4 @@
+import { IconLabel } from '../../src/components/IconLabel';
 import { useEffect, useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -195,7 +196,7 @@ export default function AddAddress() {
                   </View>
                   {h.verified && (
                     <View style={styles.verifiedTag}>
-                      <Text style={styles.verifiedText}>✓ {t('address.verified')}</Text>
+                      <IconLabel icon="verified" size={14} style={styles.verifiedText}>{t('address.verified')}</IconLabel>
                     </View>
                   )}
                 </Pressable>
@@ -227,9 +228,9 @@ export default function AddAddress() {
                   accessibilityState={radioAccessibilityState(handoff === h)}
                   accessibilityLabel={h === 'lobby' ? t('address.lobby') : h === 'reception' ? t('address.reception') : t('address.poolside')}
                   style={[styles.segBtn, handoff === h && styles.segBtnActive]}>
-                  <Text style={[styles.segText, handoff === h && { color: colors.onInk }]}>
+                  <IconLabel icon={h === 'poolside' ? 'pool' : h === 'reception' ? 'handoff' : 'hotel'} style={[styles.segText, handoff === h && { color: colors.onInk }]}>
                     {h === 'lobby' ? t('address.lobby') : h === 'reception' ? t('address.reception') : t('address.poolside')}
-                  </Text>
+                  </IconLabel>
                 </Pressable>
               ))}
             </View>
@@ -291,6 +292,7 @@ export default function AddAddress() {
       <View style={[styles.bottom, { paddingBottom: 24 + insets.bottom }]}>
         {saveError && <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.saveError}>{saveError}</Text>}
         <PrimaryButton
+          icon="check"
           testID="address-add-save"
           label={saving ? t('address.saving') : t('common.save')}
           onPress={save}

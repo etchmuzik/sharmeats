@@ -1,3 +1,4 @@
+import { useDirection } from '../lib/direction';
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import {
@@ -37,6 +38,7 @@ interface Props {
 export function RequestForm({ provider, batch, requestKey, onSent, onClose, refresh }: Props) {
   const { locale, label } = useKitchenCopy();
   const s = useKitchenStyles();
+  const dir = useDirection();
   const [quantity, setQuantity] = useState('1');
   const [guests, setGuests] = useState('');
   const [hours, setHours] = useState('');
@@ -102,8 +104,8 @@ export function RequestForm({ provider, batch, requestKey, onSent, onClose, refr
     {!!batch && portions !== null && <KitchenText>{label('total')} · {kitchenPrice(portions * batch.price_egp, locale)}</KitchenText>}
     <KitchenText kind="muted">{label(batch ? 'mealTerms' : 'chefTerms')}</KitchenText>
     {error && <KitchenText kind="error">{label(error)}</KitchenText>}
-    {(error === 'expired' || error === 'stale') && <Action label={label('refresh')} onPress={refresh} secondary />}
-    <Action label={label(batch ? 'sendMeal' : 'sendChef')} disabled={busy} onPress={() => void send()} />
-    <Action label={label('back')} disabled={busy} onPress={onClose} secondary />
+    {(error === 'expired' || error === 'stale') && <Action icon="refresh" label={label('refresh')} onPress={refresh} secondary />}
+    <Action icon="send" label={label(batch ? 'sendMeal' : 'sendChef')} disabled={busy} onPress={() => void send()} />
+    <Action icon={dir.isRtl ? 'chevronForward' : 'chevronBack'} label={label('back')} disabled={busy} onPress={onClose} secondary />
   </View>;
 }

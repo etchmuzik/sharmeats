@@ -88,12 +88,12 @@ export default function KitchensScreen() {
       </View>
       <View style={[s.tabs, dir.row]}>
         {(['meals', 'chef', 'bookings'] as const).map(key =>
-          <Action key={key} label={label(key)} onPress={() => changeTab(key)} selected={tab === key} secondary />)}
+          <Action key={key} icon={key === 'meals' ? 'mealReady' : key === 'chef' ? 'chef' : 'calendar'} label={label(key)} onPress={() => changeTab(key)} selected={tab === key} secondary />)}
       </View>
       {notice && <KitchenText>{label(notice)}</KitchenText>}
       {content}
-      {!loading && <Action secondary label={label('refresh')} onPress={refresh} />}
-      <Action secondary label={label('provider')} onPress={() => router.push('/kitchens/provider' as Href)} />
+      {!loading && <Action secondary icon="refresh" label={label('refresh')} onPress={refresh} />}
+      <Action secondary icon="openStore" label={label('provider')} onPress={() => router.push('/kitchens/provider' as Href)} />
     </ScrollView>
   </View>;
 }

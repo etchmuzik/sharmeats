@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker, type Region } from './DeliveryMap';
 import * as Location from 'expo-location';
+import { IconLabel } from './IconLabel';
 import { Icon } from './Icon';
 import { font, radius } from '../theme';
 import { makeStyles, useThemeColors } from '../themeProvider';
@@ -186,7 +187,7 @@ export function MapPinPicker({
           onPress={() => Linking.openSettings()}
           accessibilityRole="button"
           accessibilityLabel={labels.denied}>
-          <Text style={[styles.error, styles.errorLink]}>{labels.denied}</Text>
+          <IconLabel icon="settings" style={[styles.error, styles.errorLink]}>{labels.denied}</IconLabel>
         </Pressable>
       )}
       {error === 'failed' && <Text style={styles.error}>{labels.failed}</Text>}

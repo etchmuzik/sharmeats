@@ -1,3 +1,5 @@
+import { useDirection } from '../lib/direction';
+import { Icon } from '../components/Icon';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { PrimaryButton } from '../components/PrimaryButton';
@@ -12,6 +14,7 @@ type Props = { existing: KitchenProvider | null; busy: boolean; perform: Provide
 export function ProviderApplicationForm({ existing, busy, perform }: Props) {
   const { word } = useProviderLanguage();
   const styles = useKitchenStyles();
+  const dir = useDirection();
   const colors = useThemeColors();
   const [name, setName] = useState(existing?.name ?? '');
   const [area, setArea] = useState(existing?.area ?? '');
@@ -26,11 +29,12 @@ export function ProviderApplicationForm({ existing, busy, perform }: Props) {
     <Field label={word('bio')} maxLength={2000} value={bio} onChangeText={setBio} multiline />
     <KitchenText>{word('services')}</KitchenText>
     {options.map(option => <Pressable key={option.label} accessibilityRole="checkbox" accessibilityState={{ checked: option.value }}
-      accessibilityLabel={option.label} onPress={() => option.change(!option.value)} style={{ padding: 12, borderWidth: 1,
-        borderRadius: 10, backgroundColor: option.value ? colors.surface : colors.bg, borderColor: option.value ? colors.ink : colors.line }}>
-      <KitchenText>{option.value ? '☑' : '☐'} {option.label}</KitchenText>
+      accessibilityLabel={option.label} onPress={() => option.change(!option.value)} style={[dir.row, { minHeight: 44, gap: 8, alignItems: 'center', padding: 12, borderWidth: 1,
+        borderRadius: 10, backgroundColor: option.value ? colors.surface : colors.bg, borderColor: option.value ? colors.ink : colors.line }]}>
+      <Icon name="checkbox" active={option.value} size={21} color={colors.ink} />
+      <KitchenText>{option.label}</KitchenText>
     </Pressable>)}
-    <PrimaryButton label={word('apply')} disabled={busy || !name.trim() || !area.trim() || (!meals && !chef)}
+    <PrimaryButton icon="send" label={word('apply')} disabled={busy || !name.trim() || !area.trim() || (!meals && !chef)}
       onPress={() => perform(() => kitchens.apply({ name: name.trim(), area: area.trim(), bio: bio.trim(), offers_meals: meals, offers_chef: chef }))} />
   </View>;
 }

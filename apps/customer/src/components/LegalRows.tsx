@@ -1,7 +1,7 @@
 import { Pressable, Text, View } from 'react-native';
 import { font } from '../theme';
 import { makeStyles, useThemeColors } from '../themeProvider';
-import { Icon } from './Icon';
+import { Icon, type IconName } from './Icon';
 import { useT } from '../i18n';
 import { useDirection } from '../lib/direction';
 import { tap } from '../haptics';
@@ -18,9 +18,9 @@ export function LegalRows() {
   const t = useT();
   const dir = useDirection();
 
-  const rows: { label: string; url: (typeof LEGAL_URLS)[keyof typeof LEGAL_URLS] }[] = [
-    { label: t('legal.terms'), url: LEGAL_URLS.terms },
-    { label: t('legal.privacy'), url: LEGAL_URLS.privacy },
+  const rows: { label: string; icon: IconName; url: (typeof LEGAL_URLS)[keyof typeof LEGAL_URLS] }[] = [
+    { label: t('legal.terms'), icon: 'doc', url: LEGAL_URLS.terms },
+    { label: t('legal.privacy'), icon: 'privacy', url: LEGAL_URLS.privacy },
   ];
 
   return (
@@ -41,7 +41,7 @@ export function LegalRows() {
             pressed && { backgroundColor: colors.bgSoft },
           ]}>
           <View style={styles.rowIcon}>
-            <Icon name="doc" size={20} color={colors.ink2} />
+            <Icon name={r.icon} size={20} color={colors.ink2} />
           </View>
           <Text style={[styles.rowLabel, dir.text]}>{r.label}</Text>
           <Icon name={dir.isRtl ? 'chevronBack' : 'chevronForward'} size={18} color={colors.ink3} />

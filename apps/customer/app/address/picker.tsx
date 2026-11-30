@@ -1,3 +1,4 @@
+import { IconLabel } from '../../src/components/IconLabel';
 import { useCallback, useRef, useState } from 'react';
 import { Alert, AppState, Pressable, ScrollView, Text, View } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
@@ -121,9 +122,9 @@ function AddressList() {
             accessibilityLabel={k === 'hotel' ? t('address.hotel') : k === 'street' ? t('address.street') : t('address.beach')}
             accessibilityState={{ selected: active === k }}
             style={[styles.tab, active === k && styles.tabActive]}>
-            <Text style={[styles.tabText, active === k && { color: colors.onInk }]}>
+            <IconLabel icon={k === 'hotel' ? 'hotel' : k === 'street' ? 'location' : 'beach'} style={[styles.tabText, active === k && { color: colors.onInk }]}>
               {k === 'hotel' ? t('address.hotel') : k === 'street' ? t('address.street') : t('address.beach')}
-            </Text>
+            </IconLabel>
           </Pressable>
         ))}
       </View>
@@ -133,7 +134,7 @@ function AddressList() {
         {read === 'failed' && (
           <View testID="address-picker-read-error" accessibilityRole="alert" style={{ gap: 10 }}>
             <Text style={styles.cardSub}>{t('checkout.addressUnverified')}</Text>
-            <PrimaryButton label={t('common.retry')} variant="secondary" onPress={() => setRevision(value => value + 1)} />
+            <PrimaryButton icon="refresh" label={t('common.retry')} variant="secondary" onPress={() => setRevision(value => value + 1)} />
           </View>
         )}
         {deleteFailed && <Text accessibilityRole="alert" style={styles.cardSub}>{t('common.error')}</Text>}
@@ -193,14 +194,16 @@ function AddressList() {
         })}
 
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('address.add')}
           onPress={() => router.push(`/address/add?kind=${active}`)}
           style={styles.addNew}>
-          <Text style={styles.addNewText}>+ {t('address.add')}</Text>
+          <IconLabel icon="add" style={styles.addNewText}>{t('address.add')}</IconLabel>
         </Pressable>
       </ScrollView>
 
       <View style={[styles.bottom, { paddingBottom: 24 + insets.bottom }]}>
-        <PrimaryButton testID="address-picker-use-this" label={t('address.useThis')}
+        <PrimaryButton icon="check" testID="address-picker-use-this" label={t('address.useThis')}
           disabled={read !== 'ready' || !filtered.some(a => a.id === selectedAddressId)} onPress={goBack} />
       </View>
     </View>

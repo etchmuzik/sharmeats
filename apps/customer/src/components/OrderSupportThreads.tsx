@@ -7,6 +7,7 @@ import { useDirection } from '../lib/direction';
 import type { OrderSupportCase } from '../lib/orderSupport';
 import { makeStyles } from '../themeProvider';
 import { useSession } from '../store/session';
+import { IconLabel } from './IconLabel';
 import { font } from '../theme';
 
 export function OrderSupportThreads({ orderId }: { orderId?: string }) {
@@ -37,18 +38,18 @@ export function OrderSupportThreads({ orderId }: { orderId?: string }) {
   if (!error && !page && rows.length === 0) return null;
   return <View>
     {error && <Pressable accessibilityRole="button" style={styles.row} onPress={() => setRetry(n => n+1)}>
-      <Text style={[styles.text,dir.text]}>{t('orderHelp.loadError')} {t('common.retry')}</Text>
+      <IconLabel icon="refresh" style={styles.text}>{t('orderHelp.loadError')} {t('common.retry')}</IconLabel>
     </Pressable>}
     {rows.slice(0,25).map(row => <Pressable key={row.id} accessibilityRole="button" style={styles.row}
       onPress={() => router.push({ pathname: '/support/case/[caseId]', params: { caseId: row.id } })}>
-      <Text style={[styles.text,dir.text]}>{t('orderHelp.conversation')} · #{row.orderCode} · {t('orderHelp.'+(row.reason ?? 'other'))}</Text>
+      <IconLabel icon="chat" style={styles.text}>{t('orderHelp.conversation')} · #{row.orderCode} · {t('orderHelp.'+(row.reason ?? 'other'))}</IconLabel>
       <Text style={[styles.detail,dir.text]}>{new Intl.DateTimeFormat(locale,{ dateStyle: 'medium', timeStyle: 'short' }).format(row.lastUpdate)}
         {row.unread > 0 ? ' · '+t('profile.unread',{count:row.unread}) : ''}</Text>
     </Pressable>)}
     {page > 0 && <Pressable accessibilityRole="button" style={styles.row} onPress={() => {setRows([]); setPage(n=>n-1);}}>
-      <Text style={[styles.text,dir.text]}>{t('common.back')}</Text></Pressable>}
+      <IconLabel icon={dir.isRtl ? 'chevronForward' : 'chevronBack'} style={styles.text}>{t('common.back')}</IconLabel></Pressable>}
     {rows.length > 25 && <Pressable accessibilityRole="button" style={styles.row} onPress={() => {setRows([]); setPage(n=>n+1);}}>
-      <Text style={[styles.text,dir.text]}>{t('inbox.loadMore')}</Text></Pressable>}
+      <IconLabel icon="chevronDown" style={styles.text}>{t('inbox.loadMore')}</IconLabel></Pressable>}
   </View>;
 }
 

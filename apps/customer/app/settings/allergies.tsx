@@ -63,7 +63,7 @@ export default function AllergiesSettings() {
       </ScrollView>
 
       <View style={[styles.bottom, { paddingBottom: 24 + insets.bottom }]}>
-        <PrimaryButton label={t('allergy.save')} onPress={save} />
+        <PrimaryButton icon="check" label={t('allergy.save')} onPress={save} />
       </View>
     </View>
   );

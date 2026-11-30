@@ -1,6 +1,8 @@
 import { Text, View } from 'react-native';
 import { font, radius } from '../theme';
-import { makeStyles } from '../themeProvider';
+import { Icon } from './Icon';
+import { useDirection } from '../lib/direction';
+import { makeStyles, useThemeColors } from '../themeProvider';
 import { useT } from '../i18n';
 import { PressableScale } from './PressableScale';
 import { ALLERGY_KEYS, type AllergyKey } from '../data/types';
@@ -15,6 +17,8 @@ const ALL: readonly AllergyKey[] = ALLERGY_KEYS;
 
 export function AllergyChipRow({ selected, onChange, conflictWith }: Props) {
   const styles = useStyles();
+  const colors = useThemeColors();
+  const dir = useDirection();
   const t = useT();
   const conflicts = new Set(conflictWith ?? []);
   const sel = new Set(selected);
@@ -27,7 +31,7 @@ export function AllergyChipRow({ selected, onChange, conflictWith }: Props) {
   };
 
   return (
-    <View style={styles.wrap}>
+    <View style={[styles.wrap, dir.row]}>
       {ALL.map((k) => {
         const isSel = sel.has(k);
         const isConflict = conflicts.has(k) && isSel;
@@ -41,17 +45,17 @@ export function AllergyChipRow({ selected, onChange, conflictWith }: Props) {
             accessibilityLabel={t(`allergy.${k}`)}
             accessibilityHint={isConflict ? t('allergy.conflictHint') : undefined}
             style={[
-              styles.chip,
+              styles.chip, dir.row,
               isSel && styles.chipSel,
               isConflict && styles.chipConflict,
             ]}>
+            {isSel && <Icon name={isConflict ? 'warning' : 'check'} size={16} color={isConflict ? colors.red : colors.onInk} />}
             <Text
               style={[
                 styles.label,
                 isSel && styles.labelSel,
                 isConflict && styles.labelConflict,
               ]}>
-              {isConflict ? '⚠ ' : ''}
               {t(`allergy.${k}`)}
             </Text>
           </PressableScale>
@@ -64,6 +68,8 @@ export function AllergyChipRow({ selected, onChange, conflictWith }: Props) {
 const useStyles = makeStyles((colors) => ({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
+    alignItems: 'center',
+    gap: 4,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: radius.pill,

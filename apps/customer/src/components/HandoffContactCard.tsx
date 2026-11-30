@@ -12,6 +12,7 @@ import { useT } from '../i18n';
 import { useDirection } from '../lib/direction';
 import { useSession } from '../store/session';
 import { font, radius } from '../theme';
+import { IconLabel } from './IconLabel';
 import { makeStyles } from '../themeProvider';
 
 export function HandoffContactCard({ orderId, address }: { orderId: string; address: Address }) {
@@ -146,7 +147,7 @@ export function HandoffContactCard({ orderId, address }: { orderId: string; addr
               void refresh();
             }}
           >
-            <Text style={styles.secondaryText}>{t('common.retry')}</Text>
+            <IconLabel icon="refresh" style={styles.secondaryText}>{t('common.retry')}</IconLabel>
           </Pressable>
         </>
       )}
@@ -155,6 +156,7 @@ export function HandoffContactCard({ orderId, address }: { orderId: string; addr
           <Pressable
             key={action}
             accessibilityRole='button'
+            accessibilityLabel={t(action === 'available' ? 'contact.available' : 'contact.help')}
             accessibilityState={{ busy, disabled: busy }}
             disabled={busy}
             onPress={() => {
@@ -162,9 +164,9 @@ export function HandoffContactCard({ orderId, address }: { orderId: string; addr
             }}
             style={action === 'available' ? styles.primary : styles.secondary}
           >
-            <Text style={action === 'available' ? styles.primaryText : styles.secondaryText}>
+            <IconLabel icon={action === 'available' ? 'check' : 'help'} style={action === 'available' ? styles.primaryText : styles.secondaryText}>
               {t(action === 'available' ? 'contact.available' : 'contact.help')}
-            </Text>
+            </IconLabel>
           </Pressable>
         ))}
     </View>
