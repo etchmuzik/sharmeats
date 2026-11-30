@@ -27,7 +27,7 @@ it('keeps a deep-linked ticket focused as its offer moves between queues and res
     return query;
   });
   history.replaceState(null, '', '#order-' + id);
-  const view = render(<ToastProvider><DispatchBoard initialOrders={[order]} initialDrivers={[]} /></ToastProvider>);
+  const view = render(<ToastProvider><DispatchBoard operatorId="operator-test" initialOrders={[order]} initialDrivers={[]} /></ToastProvider>);
   try {
     await act(async () => {});
     const ticket = () => document.getElementById('order-' + id);
@@ -70,7 +70,7 @@ it('reads again after a subscription joins mid-snapshot and recovers a closed ch
   vi.useFakeTimers();
   const network = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
   try {
-    render(<ToastProvider><DispatchBoard initialOrders={[]} initialDrivers={[]} /></ToastProvider>);
+    render(<ToastProvider><DispatchBoard operatorId="operator-test" initialOrders={[]} initialDrivers={[]} /></ToastProvider>);
     await act(async () => {
       subscribers[0]('SUBSCRIBED');
       finish({ data: [], error: null });
@@ -113,7 +113,7 @@ it('keeps a future order out of dispatch until its quoted window opens and prese
   });
   client.channel.mockReturnValue(channel);
   history.replaceState(null, '', '#order-' + order.id);
-  const view = render(<ToastProvider><DispatchBoard initialOrders={[order]} initialDrivers={[]} /></ToastProvider>);
+  const view = render(<ToastProvider><DispatchBoard operatorId="operator-test" initialOrders={[order]} initialDrivers={[]} /></ToastProvider>);
   try {
     await act(async () => {});
     const ticket = () => document.getElementById('order-' + order.id)!;

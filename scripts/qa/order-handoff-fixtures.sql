@@ -16,6 +16,9 @@ update public.users set role='dispatcher' where id=:'ops';
 update public.users set role='admin',display_name='Support fixture' where id=:'support_admin';
 update public.users set display_name='Support AR fixture' where id=:'customer_ar';
 update public.users set display_name='Support EN fixture' where id=:'customer_en';
+-- The customer and dashboard journeys below exercise enabled scheduled ordering.
+update public.platform_settings set value='true'::jsonb where key='scheduled_orders_enabled';
+
 insert into public.support_messages(user_id,author_id,body) select id,id,'General fixture ' || display_name
   from public.users where id in (:'customer_ar',:'customer_en');
 update public.users set locale='ar' where id=:'customer_ar';

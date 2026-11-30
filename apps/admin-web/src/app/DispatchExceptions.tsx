@@ -90,12 +90,14 @@ const states: Record<string, [string, string]> = {
 
 
 export function DispatchExceptions({
+  pendingOffers = {},
   orders,
   driverName,
   select,
   arabic,
   refreshKey,
 }: {
+  pendingOffers?: Record<string, unknown>;
   orders: OpsOrder[];
   driverName: (id: string) => string;
   select: (orderId: string, previousOfferId: string | null) => void;
@@ -408,6 +410,7 @@ export function DispatchExceptions({
                       order &&
                       payable &&
                       order.fulfillment_type === 'platform' &&
+                      !pendingOffers[orderId] &&
                       (dispatchOfferAt(order) ?? 0) <= Date.now() &&
                       !causes.some(reason => recoverySteps[reason]) &&
                       ['placed', 'accepted', 'preparing', 'ready'].includes(order.status) &&

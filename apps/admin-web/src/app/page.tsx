@@ -16,6 +16,7 @@ type Phase =
   | { state: 'error' }
   | {
       state: 'ready';
+      operatorId: string;
       orders: OpsOrder[];
       drivers: OpsDriver[];
       maxPingAgeSeconds: number;
@@ -116,6 +117,7 @@ export default function OpsPage() {
       }
       setPhase({
         state: 'ready',
+        operatorId: session.user.id,
         orders: dashboard.orders,
         drivers: dashboard.drivers,
         maxPingAgeSeconds: dashboard.maxPingAgeSeconds,
@@ -178,6 +180,8 @@ export default function OpsPage() {
   return (
     <main className="min-h-screen bg-bg">
       <DispatchBoard
+        key={phase.operatorId}
+        operatorId={phase.operatorId}
         initialOrders={phase.orders}
         initialDrivers={phase.drivers}
         maxPingAgeSeconds={phase.maxPingAgeSeconds}
