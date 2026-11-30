@@ -43,19 +43,20 @@ export async function checkTimedStock({ rpc, rows, one, fixture, dbUrl }) {
     await item(false,{ p_restock_at:deadline });
     await option(false,{ p_restock_at:deadline });
     const stop = Date.now()+15_000;
-    let dishRows, availableExtra;
+    let dishRows, extraRows;
     do {
-      [dishRows,availableExtra] = await Promise.all([
+      [dishRows,extraRows] = await Promise.all([
         rows('customer_en','menu_items',{...dishFilter,item_in_stock:'eq.true'}),
-        one('customer_en','modifier_options',extraFilter),
+        rows('customer_en','modifier_options',extraFilter),
       ]);
-      if (dishRows.length && availableExtra.option_in_stock) break;
+      // The option shares its parent's customer visibility. Both may be hidden until the dish deadline.
+      if (dishRows.length === 1 && extraRows.length === 1 && extraRows[0].option_in_stock) break;
       assert.ok(Date.now()<stop,'The customer catalog must recover without a reconciliation job');
       await delay(300);
     } while (true);
     assert.equal(dishRows[0].is_available,false);
     assert.equal(dishRows[0].item_in_stock,true);
-    assert.equal(availableExtra.is_available,false);
+    assert.equal(extraRows[0].is_available,false);
     const [prepared] = await rpc('customer_en','prepare_cart',{ p_restaurant_id:fixture(1),p_cart:[line] });
     assert.deepEqual(prepared.issues,[]);
     const [receipt] = await place();
