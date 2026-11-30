@@ -342,7 +342,7 @@ export default function JobScreen() {
   if (!job) {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg }}>
-        <Text style={{ color: colors.ink2, textAlign: 'center', paddingHorizontal: spacing.xl }}>
+        <Text testID="driver-job-assignment-ended" style={{ color: colors.ink2, textAlign: 'center', paddingHorizontal: spacing.xl }}>
           {t('job.assignmentChanged')}
         </Text>
         <Pressable onPress={() => router.replace('/home')} accessibilityRole="button" style={{ padding: spacing.lg }}>

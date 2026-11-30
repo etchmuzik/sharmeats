@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { verifyDriverPickupDecision } from './driver-pickup-decision.mjs';
 import { verifyKitchenDecision } from './order-decision-browser.mjs';
 import { verifySavedRecovery } from './customer-saved-browser.mjs';
 import { verifyCustomerMenuStock } from './customer-menu-stock-browser.mjs';
@@ -354,6 +355,23 @@ async function verifyChatLink(page, metro, role, result) {
   if (role === 'driver') await page.getByText(arabic ? 'المطعم' : 'Restaurant', { exact: true }).first().waitFor();
 }
 
+async function checkDriverPickupDecision(browser, metro, user, locale) {
+  let context;
+  try {
+    context = await openContext(browser, 'driver', metro, user, locale);
+    await signInStaff(context.page, metro, 'driver', user);
+    await verifyDriverPickupDecision({ page: context.page, metro, fixture, locale, output });
+    console.log('PASS driver held pickup and reconnected bag', locale);
+  } catch (error) {
+    recordFailure('driver-pickup-decision', locale, error);
+    await context?.page.screenshot({ path: resolve(output, 'driver-pickup-decision-failed-' + locale + '.png'),
+      mask: [context.page.locator('input[type="password"], input[type="email"]')] }).catch(() => {});
+  } finally {
+    await context?.ctx.close();
+    saveProgress();
+  }
+}
+
 async function checkScheduledKitchen(browser, metro, user, locale) {
   let context;
   try {
@@ -414,6 +432,7 @@ try {
           saveProgress();
         }
         if (role === 'restaurant') await checkScheduledKitchen(browser, metro, user, result.locale);
+        if (role === 'driver') await checkDriverPickupDecision(browser, metro, user, result.locale);
       }
     } catch (error) {
       recordFailure(role, 'startup', error);
