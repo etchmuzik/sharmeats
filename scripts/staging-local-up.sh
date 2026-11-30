@@ -12,9 +12,9 @@
 #      then supabase/staging-fixtures.sql (staging-only fixtures + hygiene)
 #   5. prints the Maestro env-var exports and run command
 #
-# Re-runnable: if the schema is already fully migrated (marker from mig 222)
-# the migration phase is skipped and only seeds + fixtures are re-applied —
-# that is also the per-run hygiene pass (cancels the fixture user's open
+# Re-runnable: completed migrations are skipped and new migrations applied
+# before seeds and fixtures are re-applied. This is
+# also the per-run hygiene pass (cancels the fixture user's open
 # orders, empties the server cart). To rebuild from scratch:
 #   supabase stop --no-backup && ./scripts/staging-local-up.sh
 
@@ -30,6 +30,9 @@ DB_USER=postgres
 DB_NAME=postgres
 export PGPASSWORD=postgres
 
+psql_stream() {
+  psql -X -1 -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -q
+}
 psql_file() {
   local file="$1"
   case "${file##*/}" in
@@ -40,13 +43,25 @@ psql_file() {
       release_id=$(sed -nE "s/^values \\('([0-9a-f-]{36})', 'active', true,.*/\\1/p" "$file")
       [[ "$release_id" =~ ^[0-9a-f-]{36}$ ]] || die 'Unknown migration 187 bootstrap subject'
       { echo "insert into auth.users(id) values ('$owner_id') on conflict do nothing;"
-        sed "s/$release_id/$owner_id/g" "$file"; } |
-        psql -X -1 -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -q
+        sed "s/$release_id/$owner_id/g" "$file"; } | psql_stream
       return ;;
     204_backfill_app_review_demo_financials.sql)
       # This repair targets three historical orders. Preserve its exact-set
       # assertions if this database actually has deliveries missing financials.
       if [ "$(psql_scalar "select exists(select from public.orders o where o.status='delivered' and not exists(select from public.order_financials f where f.order_id=o.id))")" = 'f' ]; then return; fi ;;
+    206_dispatch_tuning.sql)
+      # The stored 200 function's two comment lines differed from the production
+      # definition that 206 matched. Adapt only those comments in the matcher.
+      sed -e 's/ONCE PER ORDER. Assignment recycles on offer expiry, so the transition/ONCE PER ORDER. See the header: assignment recycles on offer expiry, so/' \
+          -e 's/--    itself is not a reliable/--    the transition itself is not a reliable/' "$file" | psql_stream
+      return ;;
+    213_reconciliation_test_order_exclusions.sql)
+      # The eleven historical order codes cannot be present before staging
+      # seeds. Still execute the filter and both of its structural assertions.
+      if [ "$(psql_scalar "select not exists(select from public.orders)")" = t ]; then
+        sed 's/if v_seeded <> 11 then/if v_seeded <> 0 then/' "$file" | psql_stream
+        return
+      fi ;;
   esac
   psql -X -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -f "$file"
 }
@@ -205,7 +220,7 @@ HAS_SCHEMA=$(psql_scalar "select exists (
    where n.nspname = 'public' and p.proname = 'place_order')")
 
 if [ "$HAS_222_COLUMN" = "t" ] && [ "$HAS_222_EDITOR_RPC" = "t" ]; then
-  echo "==> Schema already migrated through 222 — skipping migrations (seeds + fixtures still re-applied)."
+  echo "==> Existing schema through migration 222."
 elif [ "$HAS_221" = "t" ] && [ "$HAS_222_COLUMN" = "f" ] && [ "$HAS_222_EDITOR_RPC" = "f" ]; then
   echo "==> Advancing schema from 221 to 222 before replaying seeds."
   psql_file "$MIG_DIR/222_featured_merchandising_and_trigger_acl.sql"
@@ -219,9 +234,41 @@ else
     i=$((i + 1))
     printf '==> [%3d/%d] applying %s\n' "$i" "$EXPECTED" "$m"
     psql_file "$MIG_DIR/$m"
+    [[ "$m" == 222_* ]] && break
   done
-  echo "==> All $EXPECTED migrations applied."
 fi
+
+# Record subsequent migrations on the same transaction as their DDL. Adopt
+# complete migrations from local stacks bootstrapped before this ledger.
+psql_scalar "create table if not exists private.local_staging_migrations
+  (filename text primary key, applied_at timestamptz not null default now())" >/dev/null
+after_222=false
+for m in "${ORDERED[@]}"; do
+  if ! $after_222; then
+    if [[ "$m" == 222_* ]]; then after_222=true; fi
+    continue
+  fi
+  [[ "$m" =~ ^[0-9]+_[a-z0-9_]+\.sql$ ]] || die "Invalid migration filename: $m"
+  if [ "$(psql_scalar "select exists(select from private.local_staging_migrations where filename='$m')")" = t ]; then
+    continue
+  fi
+  marker=''
+  case "$m" in
+    223_*) marker="to_regprocedure('public.admin_link_merchant_staff(text,uuid,text)') is not null" ;;
+    224_*) marker="to_regprocedure('public.kitchen_admin_review(uuid,boolean)') is not null" ;;
+    229_*) marker="to_regprocedure('public.quote_checkout(uuid,uuid,integer,integer,text)') is not null and exists(select from pg_proc where pronamespace='public'::regnamespace and proname='place_order' and 'p_expected_total_egp'=any(proargnames))" ;;
+    230_*) marker="to_regprocedure('public.dispatch_offer_driver(uuid,uuid,uuid)') is not null and pg_get_functiondef('public.driver_respond(uuid,boolean)'::regprocedure) like '%OFFER_EXPIRED%'" ;;
+    231_*) marker="to_regprocedure('public.get_my_order_recovery(uuid)') is not null" ;;
+  esac
+  record="insert into private.local_staging_migrations(filename) values ('$m')"
+  if [ -n "$marker" ] && [ "$(psql_scalar "select $marker")" = t ]; then
+    psql_scalar "$record" >/dev/null
+  else
+    echo "==> applying $m"
+    psql -X -1 -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" \
+      -v ON_ERROR_STOP=1 -q -f "$MIG_DIR/$m" -c "$record"
+  fi
+done
 
 # ----------------------------------------------------------------------------
 # 5) Seeds, then the staging fixtures (idempotent — also the per-run hygiene)
