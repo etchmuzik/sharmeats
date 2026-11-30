@@ -36,6 +36,10 @@ jobs:
       - name: Apply the ordered migrations and staging fixtures
         id: migrate
         run: bash scripts/staging-local-up.sh
+      - name: Verify role capabilities with disposable identities
+        env:
+          PGPASSWORD: postgres
+        run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f supabase/tests/role_foundation_staging.sql
       - name: Confirm checkout and dispatch contracts
         env:
           PGHOST: 127.0.0.1
