@@ -1,0 +1,169 @@
+// Browser acceptance on the actual Expo React Native Web routes. This consumes
+// the synthetic logins and matching receipts from order-handoff.mjs. The only
+// network hosts allowed are the test Metro server and the local Supabase API.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const loader = createRequire(import.meta.url);
+const { chromium } = loader(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
+const fixture = JSON.parse(readFileSync(process.env.E2E_BROWSER_ACCOUNTS_PATH, 'utf8'));
+const proof = JSON.parse(readFileSync(process.env.E2E_EVIDENCE_PATH, 'utf8'));
+const api = new URL(fixture.url);
+assert.ok(api.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(api.hostname) && api.port === '54321');
+assert.deepEqual(proof.results.map(r => r.locale), ['ar', 'en']);
+const output = resolve(process.env.E2E_BROWSER_ARTIFACTS ?? 'browser-artifacts');
+mkdirSync(output, { recursive: true });
+const menuId = 'e2e10000-0000-4000-8000-000000000002';
+const roles = process.env.E2E_BROWSER_ROLE ? [process.env.E2E_BROWSER_ROLE] : ['customer', 'restaurant', 'driver'];
+assert.ok(roles.every(role => ['customer', 'driver', 'restaurant'].includes(role)));
+const completed = [];
+
+async function serve(role, port) {
+  const child = spawn(process.execPath, ['node_modules/expo/bin/cli', 'start', '--offline', '--localhost', '--port', String(port), '--max-workers', '2'], {
+    cwd: resolve(root, 'apps', role), detached: true, stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, CI: '1', EXPO_NO_DOTENV: '1', EXPO_NO_TELEMETRY: '1', EXPO_PUBLIC_USE_SUPABASE: 'true',
+      EXPO_PUBLIC_SUPABASE_URL: api.origin, EXPO_PUBLIC_SUPABASE_ANON_KEY: fixture.anonKey, EXPO_PUBLIC_POSTHOG_API_KEY: '',
+      EXPO_PUBLIC_SENTRY_DSN: '', SENTRY_DISABLE_AUTO_UPLOAD: 'true' },
+  });
+  let log = '';
+  for (const stream of [child.stdout, child.stderr]) stream.on('data', data => { log = (log + data).slice(-20000); });
+  const close = () => { try { process.kill(-child.pid, 'SIGTERM'); } catch {} };
+  const url = 'http://127.0.0.1:' + port;
+  const deadline = Date.now() + 180000;
+  while (Date.now() < deadline && child.exitCode === null) {
+    if (await fetch(url + '/status', { signal: AbortSignal.timeout(1200) }).then(r => r.text()).catch(() => '') === 'packager-status:running') {
+      return { url, close, log: () => log };
+    }
+    await delay(500);
+  }
+  close();
+  throw new Error(role + ' Metro did not start: ' + log.slice(-900));
+}
+
+async function openContext(browser, role, metro, user, locale) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
+    locale: locale === 'ar' ? 'ar-EG' : 'en-US', serviceWorkers: 'block', permissions: [] });
+  await ctx.route('**/*', route => {
+    const url = new URL(route.request().url());
+    return [metro.url, api.origin].includes(url.origin) || ['data:', 'blob:'].includes(url.protocol)
+      ? route.continue() : route.abort();
+  });
+  if (role === 'customer') {
+    // The customer app uses phone OTP. Open an already authenticated fixture
+    // session minted by GoTrue, exactly as a returning customer would have it.
+    const response = await fetch(api.origin + '/auth/v1/token?grant_type=password', { method: 'POST', redirect: 'error',
+      headers: { apikey: fixture.anonKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: user.email, password: user.password }) });
+    assert.equal(response.status, 200);
+    const session = await response.json();
+    assert.equal(session.user.id, user.id);
+    await ctx.addInitScript(({ session, key, locale }) => {
+      if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(session));
+      if (!localStorage.getItem('@sharmeats:session:v1')) localStorage.setItem('@sharmeats:session:v1', JSON.stringify({
+        isSignedIn: true, phone: '+201000000000', locale, currency: 'EGP', pushPrimerAsked: true, allergyNudgeDismissed: true,
+        selectedAddressId: 'e2e10000-0000-4000-8000-00000000000' + (locale === 'ar' ? '6' : '7'),
+      }));
+    }, { session, key: 'sb-' + api.hostname.split('.')[0] + '-auth-token', locale });
+  }
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(60000);
+  page.setDefaultNavigationTimeout(150000);
+  if (role !== 'customer') {
+    await page.goto(metro.url + '/signin', { waitUntil: 'domcontentloaded' });
+    await page.getByTestId(role + '-email-input').fill(user.email);
+    await page.getByTestId(role + '-password-input').fill(user.password);
+    await page.getByTestId(role + '-signin-button').click();
+    await page.waitForURL(url => url.pathname === '/home');
+  }
+  return { page, ctx };
+}
+
+async function customer(page, metro, result) {
+  const ar = result.locale === 'ar';
+  const note = ar ? 'الصوص لوحده' : 'Sauce on the side';
+  const removal = ar ? 'بدون: Onion' : 'No: Onion';
+  await page.goto(metro.url + '/item/' + menuId, { waitUntil: 'domcontentloaded' });
+  const add = page.getByTestId('item-add-to-cart');
+  await add.waitFor();
+  assert.equal(await add.isEnabled(), false, 'A required size is missing');
+  await page.getByRole('radio', { name: 'Size: Large' }).click();
+  await page.getByRole('checkbox', { name: 'Extras: Cheese' }).click();
+  await page.getByRole('checkbox', { name: 'Ingredients: Onion' }).click();
+  await page.getByLabel(ar ? 'تعليمات خاصة' : 'Special instructions', { exact: true }).fill(note);
+  await add.click();
+  await page.waitForFunction(() => {
+    const raw = localStorage.getItem('@sharmeats:cart:v1');
+    return raw && JSON.parse(raw).lines?.length === 1;
+  });
+  await page.goto(metro.url + '/cart', { waitUntil: 'domcontentloaded' });
+  const agree = page.getByRole('button', { name: ar ? 'أوافق' : 'I agree', exact: true });
+  await page.addLocatorHandler(agree, async () => { await agree.click(); });
+  const dish = page.getByRole('button', { name: 'Handoff meal', exact: true });
+  await dish.waitFor();
+  const label = page.getByText(new RegExp(removal + '[\\s\\S]*' + note)).first();
+  await label.waitFor();
+  await dish.click();
+  assert.equal(await page.getByLabel(ar ? 'تعليمات خاصة' : 'Special instructions', { exact: true }).inputValue(), note);
+  await page.getByTestId('item-update-cart').click();
+  await page.getByTestId('cart-checkout').click();
+  await page.getByTestId('checkout-place-order').waitFor();
+  await page.getByText(new RegExp(removal + '[\\s\\S]*' + note)).first().waitFor();
+  await page.screenshot({ path: resolve(output, 'customer-' + result.locale + '-checkout.png') });
+  await page.goto(metro.url + '/order/' + result.orderId, { waitUntil: 'domcontentloaded' });
+  await page.getByTestId('order-tracking-screen').waitFor();
+  const itemName = page.getByText('Handoff meal', { exact: true });
+  await itemName.waitFor();
+  assert.equal(await itemName.evaluate(element => getComputedStyle(element).textAlign), ar ? 'right' : 'left',
+    'The receipt item text must align with the selected language');
+  await page.getByText(/Extras.*Cheese/).first().waitFor();
+  await page.getByText(note, { exact: false }).first().scrollIntoViewIfNeeded();
+  assert.ok((await page.locator('body').innerText()).includes(ar ? 'مدفوع' : 'Paid'));
+}
+
+async function readDelivery(page, metro, role, result) {
+  await page.goto(metro.url + (role === 'restaurant' ? '/order/' : '/job/') + result.orderId, { waitUntil: 'domcontentloaded' });
+  if (role === 'restaurant') {
+    await page.getByText('Handoff meal', { exact: false }).first().waitFor();
+    await page.getByText(/Cheese/).first().waitFor();
+    await page.getByText(result.locale === 'ar' ? /الصوص لوحده/ : /Sauce on the side/).first().waitFor();
+  } else {
+    // A cold deep link should reload this rider's own completed assignment.
+    await page.getByText(/Handoff Kitchen/).first().waitFor();
+    await page.getByText(result.address === 'hotel' ? /Fixture Hotel|Hotel reception/ : /شارع السلام|البيت/).first().waitFor();
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.getByText(/Handoff Kitchen/).first().waitFor();
+  }
+}
+
+const browser = await chromium.launch({ headless: true });
+try {
+  for (const role of roles) {
+    const port = { customer: 8461, restaurant: 8462, driver: 8463 }[role];
+    const metro = await serve(role, port);
+    try {
+      for (const result of proof.results) {
+        const user = fixture.users[role === 'customer' ? 'customer_' + result.locale : role === 'restaurant' ? 'cook' : 'driver_b'];
+        const { page, ctx } = await openContext(browser, role, metro, user, result.locale);
+        try {
+          if (role === 'customer') await customer(page, metro, result);
+          else await readDelivery(page, metro, role, result);
+          const dimensions = await page.evaluate(() => ({ page: document.documentElement.scrollWidth, viewport: innerWidth }));
+          assert.ok(dimensions.page <= dimensions.viewport + 1, role + ' content overflows the phone viewport');
+          await page.screenshot({ path: resolve(output, role + '-' + result.locale + '.png') });
+          completed.push({ role, customerLocale: result.locale, orderId: result.orderId });
+          console.log('PASS browser', role, result.locale);
+        } catch (error) {
+          await page.screenshot({ path: resolve(output, role + '-' + result.locale + '-failure.png') }).catch(() => {});
+          throw error;
+        } finally { await ctx.close(); }
+      }
+    } finally { metro.close(); }
+  }
+  writeFileSync(resolve(output, 'browser-evidence.json'), JSON.stringify({ scope: 'React Native Web / Chromium / loopback Supabase', completed }, null, 2) + '\n');
+} finally { await browser.close(); }
