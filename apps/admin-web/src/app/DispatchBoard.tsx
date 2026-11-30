@@ -7,6 +7,7 @@ import type { OpsDriver, OpsOrder } from '@/lib/types';
 import {
   DEFAULT_MAX_PING_AGE_SECONDS,
   isDispatchable,
+  dispatchSnapshotDue,
   isPingStale,
   lastSeenLabel,
 } from '@/lib/dispatch';
@@ -88,7 +89,7 @@ export function DispatchBoard({
     let active = true;
     setRealtimeState('connecting');
     let connected = false;
-    let verified = false;
+    let lastSnapshotAt: number | null = null;
     let reading = false;
     const orderUpdates = new Map<string, OpsOrder | null>();
     const driverUpdates = new Map<string, OpsDriver | null>();
@@ -118,11 +119,11 @@ export function DispatchBoard({
         setOrders(applyUpdates((snapshot.data ?? []) as OpsOrder[],orderUpdates)
           .sort((a,b) => a.placed_at.localeCompare(b.placed_at)));
         setDrivers(applyUpdates((roster.data ?? []) as OpsDriver[],driverUpdates));
-        verified = true;
+        lastSnapshotAt = Date.now();
         setRealtimeState(connected ? 'connected' : 'polling');
       } catch {
         if (!active) return;
-        verified = false;
+        lastSnapshotAt = null;
         setRealtimeState('error');
       } finally { reading = false; }
     }
@@ -154,7 +155,9 @@ export function DispatchBoard({
         void refresh();
       });
     void refresh();
-    const retry = setInterval(() => { if (!connected || !verified) void refresh(); },15_000);
+    const retry = setInterval(() => {
+      if (dispatchSnapshotDue(connected, lastSnapshotAt, Date.now())) void refresh();
+    }, 15_000);
     window.addEventListener('online',refresh);
     document.addEventListener('visibilitychange',refresh);
     return () => {

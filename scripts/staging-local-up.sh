@@ -142,11 +142,6 @@ for f in "$MIG_DIR"/[0-9][0-9][0-9]_*.sql; do
   case "$base" in
     121_payment_integrity.sql) continue ;;                       # skip: superseded by 180 (prod ledger)
     209_platform_settings_secret_keys_lockdown.sql) continue ;;  # skip: dup of 20260731213852_* (prod ledger)
-    # 216 is committed but NOT applied to production: it forces customer/driver
-    # clients onto private Realtime channels, so it ships with a coordinated app
-    # release. Staging mirrors the prod ledger, so it stays out here too — the
-    # COD flow this stack exists to run does not touch driver-location Realtime.
-    216_realtime_driver_location_authorization.sql) continue ;;
   esac
   ORDERED+=("$base")
   case "$base" in
@@ -173,23 +168,23 @@ for f in "$MIG_DIR"/[0-9][0-9][0-9]_*.sql; do
   esac
 done
 
-# Sanity: (numbered - 3 skips) + 9 placed timestamped files must equal the list
+# Sanity: (numbered - 2 skips) + 9 placed timestamped files must equal the list
 # length. There are 10 timestamped files on disk; 20260815044226 (admin MFA) is
 # committed but NOT applied to production — it requires every admin to hold a
-# verified TOTP factor first — so, like 216, it is deliberately absent from the
+# verified TOTP factor first — so it is deliberately absent from the
 # plan and excluded from this count rather than silently dropped.
 TS_COUNT=$(find "$MIG_DIR" -maxdepth 1 -name '2026*_*.sql' | wc -l | tr -d ' ')
 [ "$TS_COUNT" -eq 10 ] \
   || die "expected exactly 10 timestamped migrations, found $TS_COUNT — a new one landed; add its prod-ledger position to the interleave map above (or to the deliberate-skip list)."
 [ -f "$MIG_DIR/20260815044226_enforce_admin_mfa_authority.sql" ] \
   || die "the admin-MFA migration is missing; it is excluded by name, so a rename would silently change the plan."
-EXPECTED=$((NUMBERED_COUNT - 3 + 9))
+EXPECTED=$((NUMBERED_COUNT - 2 + 9))
 [ "${#ORDERED[@]}" -eq "$EXPECTED" ] \
-  || die "migration list length ${#ORDERED[@]} != expected $EXPECTED (numbered $NUMBERED_COUNT - 3 skips + 9 timestamped) — an interleave anchor file was probably renamed."
+  || die "migration list length ${#ORDERED[@]} != expected $EXPECTED (numbered $NUMBERED_COUNT - 2 skips + 9 timestamped) — an interleave anchor file was probably renamed."
 for m in "${ORDERED[@]}"; do
   [ -f "$MIG_DIR/$m" ] || die "migration listed but not on disk: $m"
 done
-echo "==> Migration plan: $EXPECTED files ($NUMBERED_COUNT numbered - 3 skipped + 9 timestamped, prod-ledger order 2026-08-15)."
+echo "==> Migration plan: $EXPECTED files ($NUMBERED_COUNT numbered - 2 skipped + 9 timestamped, ledger order, including private driver location)."
 if [ "$PLAN_ONLY" -eq 1 ]; then
   printf '%s\n' "${ORDERED[@]}"
   echo "==> --plan-only: plan validated, nothing applied."
@@ -243,6 +238,13 @@ else
     psql_file "$MIG_DIR/$m"
     [[ "$m" == 222_* ]] && break
   done
+fi
+
+# Earlier staging stacks advanced past 222 while skipping the private location policies.
+if [ "$(psql_scalar "select count(*) = 2 from pg_policies where schemaname='realtime'
+  and tablename='messages' and policyname in ('realtime_driver_location_customer_receive',
+  'realtime_driver_location_assigned_driver_send')")" != t ]; then
+  psql_file "$MIG_DIR/216_realtime_driver_location_authorization.sql"
 fi
 
 # Record subsequent migrations on the same transaction as their DDL. Adopt

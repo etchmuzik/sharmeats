@@ -8,7 +8,7 @@ name: CI
 # builds exercise the same static-export path that is actually deployed.
 on:
   push:
-    branches: [main]
+    branches: [main, codex/final-release-audit-20261130]
   pull_request:
     branches: [main]
 
