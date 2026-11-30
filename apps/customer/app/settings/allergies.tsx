@@ -5,7 +5,7 @@ import { BackButton } from '../../src/components/BackButton';
 import { PrimaryButton } from '../../src/components/PrimaryButton';
 import { AllergyChipRow } from '../../src/components/AllergyChipRow';
 import { font, radius, shadow } from '../../src/theme';
-import { ThemedStatusBar, makeStyles, useThemeColors } from '../../src/themeProvider';
+import { ThemedStatusBar, makeStyles } from '../../src/themeProvider';
 import { useT } from '../../src/i18n';
 import { db } from '../../src/data';
 import type { AllergyKey, User } from '../../src/data/types';
@@ -13,7 +13,6 @@ import { success } from '../../src/haptics';
 import { useGoBack } from '../../src/lib/navigation';
 
 export default function AllergiesSettings() {
-  const colors = useThemeColors();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const goBack = useGoBack();
@@ -36,7 +35,7 @@ export default function AllergiesSettings() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1 }}>
       <ThemedStatusBar />
       <View style={[styles.head, { paddingTop: insets.top + 12 }]}>
         <BackButton />
@@ -76,7 +75,6 @@ const useStyles = makeStyles((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: colors.bg,
   },
   title: {
     fontSize: font.sizes['5xl'],

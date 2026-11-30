@@ -319,7 +319,7 @@ export default function ItemModal() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1 }}>
       <StatusBar style="light" />
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 16 }}>
         <View style={styles.hero}>
@@ -515,7 +515,6 @@ const useStyles = makeStyles((colors) => ({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.bg,
     gap: 16,
     paddingHorizontal: 32,
   },

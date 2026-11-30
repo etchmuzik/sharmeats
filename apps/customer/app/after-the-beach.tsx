@@ -69,7 +69,7 @@ export default function BeachCollection() {
   </ScrollView>;
 }
 const useStyles=makeStyles(c=>({
-  screen:{flex:1,backgroundColor:c.bg},top:{paddingHorizontal:16,paddingBottom:8},
+  screen:{flex:1},top:{paddingHorizontal:16,paddingBottom:8},
   cover:{height:200,width:'100%',backgroundColor:c.bgSoft},body:{padding:18,gap:14},
   title:{fontSize:39,lineHeight:44,color:c.ink},
   row:{alignItems:'center',gap:12,borderBottomWidth:1,borderColor:c.line,paddingVertical:10,minHeight:68},

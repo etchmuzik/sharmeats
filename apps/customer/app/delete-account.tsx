@@ -159,7 +159,7 @@ export default function DeleteAccount() {
 
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: colors.bg }}
+      style={{ flex: 1 }}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ThemedStatusBar />
       <View style={[styles.head, { paddingTop: insets.top + 12 }]}>
@@ -249,7 +249,6 @@ const useStyles = makeStyles((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: colors.bg,
   },
   title: {
     fontSize: font.sizes['5xl'],

@@ -88,7 +88,7 @@ export default function VerticalLanding() {
 }
 
 const useStyles = makeStyles((colors) => ({
-  screen: { flex: 1, backgroundColor: colors.bg },
+  screen: { flex: 1 },
   nav: {
     flexDirection: 'row',
     alignItems: 'center',

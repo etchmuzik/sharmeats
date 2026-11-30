@@ -1,3 +1,4 @@
+import { CustomerCanvas } from '../src/components/CustomerCanvas';
 import { OrderAlertProvider } from '../src/components/OrderAlert';
 import { useEffect } from 'react';
 import { AppState, Platform } from 'react-native';
@@ -172,7 +173,9 @@ export default function RootLayout() {
 function RootNavigator() {
   const colors = useThemeColors();
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
+    <Stack
+      screenLayout={({ route, children }) => route.name === 'index' ? children : <CustomerCanvas>{children}</CustomerCanvas>}
+      screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="onboarding" />
       <Stack.Screen name="signin" />

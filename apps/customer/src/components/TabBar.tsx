@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, View, Text } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Animated, Easing, ScrollView, View, Text, useWindowDimensions } from 'react-native';
 import { useRouter, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { font, radius, shadow } from '../theme';
-import { makeStyles, useThemeColors } from '../themeProvider';
+import { font, radius } from '../theme';
+import { makeStyles, useThemeScheme } from '../themeProvider';
+import { navigationGlass } from '../lib/glassMaterial';
+import { GlassSurface } from './GlassSurface';
 import { selection } from '../haptics';
 import { useCart } from '../store/cart';
 import { useUnreadBadges } from '../hooks/useUnreadBadges';
@@ -27,9 +29,27 @@ export function shouldAnimateCartBadge(
   return currentCount > previousCount && !reduceMotion;
 }
 
-/** Equal-width tabs keep the five translated destinations stable on small phones. */
-export function TabBar() {
-  const colors = useThemeColors();
+const SIDE_MARGIN = 12;
+const MATERIAL_PADDING = 4;
+const MATERIAL_BORDER = 1;
+const MAX_MENU_WIDTH = 452;
+
+export function tabMenuMetrics(availableWidth: number, fontScale: number, longestLabel: number) {
+  const innerWidth = Math.max(0, Math.min(MAX_MENU_WIDTH, availableWidth) - 2 * (MATERIAL_BORDER + MATERIAL_PADDING));
+  const naturalWidth = Math.ceil(longestLabel * 6.2 * fontScale) + 6;
+  const tabWidth = Math.max(44, naturalWidth, innerWidth / MAIN_TABS.length);
+  return { innerWidth, tabWidth, scrollable: tabWidth * MAIN_TABS.length > innerWidth + 0.5 };
+}
+
+/** Keep the selected destination visible on narrow screens or with large type. */
+export function selectedTabOffset(index: number, rtl: boolean, tabWidth: number, innerWidth: number) {
+  const column = rtl ? MAIN_TABS.length - 1 - index : index;
+  const maxOffset = Math.max(0, tabWidth * MAIN_TABS.length - innerWidth);
+  return Math.max(0, Math.min(maxOffset, (column + 0.5) * tabWidth - innerWidth / 2));
+}
+
+export function TabBar({ onHeightChange }: { onHeightChange?: (height: number) => void } = {}) {
+  const material = navigationGlass[useThemeScheme()];
   const styles = useStyles();
   const router = useRouter();
   const pathname = usePathname();
@@ -42,6 +62,19 @@ export function TabBar() {
   const prevCount = useRef(cartCount);
   const [reduceMotion, setReduceMotion] = useState(true);
   const activeKey = mainTabKeyForPath(pathname);
+  const { width, fontScale } = useWindowDimensions();
+  const scroll = useRef<ScrollView>(null);
+  const rtl = locale === 'ar';
+  const availableWidth = width - insets.left - insets.right - 2 * SIDE_MARGIN;
+  const longestLabel = Math.max(...MAIN_TABS.map(tab => Array.from(t(tab.tKey)).length));
+  const { innerWidth, tabWidth, scrollable } = tabMenuMetrics(availableWidth, fontScale, longestLabel);
+  const selectedIndex = MAIN_TABS.findIndex(tab => tab.key === activeKey);
+  const reveal = useCallback((index: number) => {
+    if (scrollable && index >= 0) {
+      scroll.current?.scrollTo({ x: selectedTabOffset(index, rtl, tabWidth, innerWidth), animated: false });
+    }
+  }, [scrollable, rtl, tabWidth, innerWidth]);
+  useEffect(() => { reveal(selectedIndex); }, [reveal, selectedIndex]);
 
   useEffect(() => {
     let active = true;
@@ -92,95 +125,83 @@ export function TabBar() {
   }, [cartCount, reduceMotion, scale]);
 
   return (
-    <View style={[styles.wrap, { bottom: Math.max(insets.bottom, 14), direction: locale === 'ar' ? 'rtl' : 'ltr' }]}>
-      {MAIN_TABS.map((tab) => {
-        const active = activeKey === tab.key;
-        return (
-          <PressableScale
-            key={tab.key}
-            haptic="none"
-            accessibilityRole="tab"
-            accessibilityLabel={t(tab.tKey)}
-            accessibilityState={{ selected: active }}
-            onPress={() => {
-              if (!active) selection();
-              router.replace(tab.path as never);
-            }}
-            style={active ? styles.tabOn : styles.tab}>
-            <View>
-              <View style={active ? undefined : styles.iconDim}>
-                <Icon name={tab.icon} active={active} size={tab.key === 'cart' || tab.key === 'orders' ? 25 : 21}
-                  color={active ? colors.inkDeep : colors.onAccent} />
-              </View>
-              {tab.key === 'cart' && cartCount > 0 && (
-                <Animated.View style={[styles.badge, { transform: [{ scale }] }]}>
-                  <Text style={styles.badgeText}>{formatLocalizedNumber(cartCount, locale)}</Text>
-                </Animated.View>
-              )}
-              {tab.key === 'orders' && unread.orders > 0 && (
-                <View
-                  style={styles.badge}
-                  accessibilityLabel={t('tabBar.unreadOrders', { count: unread.orders })}>
-                  <Text style={styles.badgeText}>{formatLocalizedNumber(unread.orders, locale)}</Text>
-                </View>
-              )}
-              {tab.key === 'profile' && unread.support > 0 && (
-                <View
-                  style={styles.badge}
-                  accessibilityLabel={t('tabBar.unreadSupport', { count: unread.support })}>
-                  <Text style={styles.badgeText}>{formatLocalizedNumber(unread.support, locale)}</Text>
-                </View>
-              )}
+    <View pointerEvents="box-none" style={[styles.wrap, {
+      left: insets.left + SIDE_MARGIN, right: insets.right + SIDE_MARGIN, bottom: Math.max(insets.bottom, 14),
+    }]}>
+      <View style={styles.shadow} onLayout={event => onHeightChange?.(event.nativeEvent.layout.height)}>
+        <GlassSurface role="navigation" style={styles.material}>
+          <ScrollView horizontal ref={scroll} scrollEnabled={scrollable}
+            style={styles.scroll} showsHorizontalScrollIndicator={false} bounces={false}
+            contentContainerStyle={styles.row}
+            onContentSizeChange={() => reveal(selectedIndex)}>
+            <View accessibilityRole="tablist" style={[styles.row, rtl && styles.rowRtl]}>
+              {MAIN_TABS.map((tab, index) => {
+                const active = activeKey === tab.key;
+                const count = tab.key === 'cart' ? cartCount : tab.key === 'orders' ? unread.orders :
+                  tab.key === 'profile' ? unread.support : 0;
+                const label = t(tab.tKey);
+                const badgeText = count > 99 ? `${formatLocalizedNumber(99, locale)}+` : formatLocalizedNumber(count, locale);
+                const badgeDescription = count > 0 ? (
+                  tab.key === 'cart' ? t('orders.itemsCount', { n: count }) :
+                    t(tab.key === 'orders' ? 'tabBar.unreadOrders' : 'tabBar.unreadSupport', { count })
+                ) : undefined;
+                const ink = active ? material.onSelected : material.ink;
+                return (
+                  <PressableScale key={tab.key} haptic="none"
+                    accessibilityRole="tab" accessibilityLabel={badgeDescription ? `${label}, ${badgeDescription}` : label}
+                    accessibilityState={{ selected: active }} onFocus={() => reveal(index)}
+                    onPress={() => {
+                      if (!active) selection();
+                      router.replace(tab.path as never);
+                    }}
+                    style={[styles.tab, { width: tabWidth }, active && {
+                      backgroundColor: material.selected, borderColor: material.selected,
+                    }]}>
+                    <View style={styles.icon}>
+                      <Icon name={tab.icon} appearance="symbol" active={active} size={23} color={ink} />
+                      {count > 0 && (
+                        <Animated.View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+                          style={[styles.badge, rtl ? styles.badgeLeft : styles.badgeRight,
+                            tab.key === 'cart' && { transform: [{ scale }] }]}>
+                          <Text accessible={false} maxFontSizeMultiplier={1.35} style={styles.badgeText}>{badgeText}</Text>
+                        </Animated.View>
+                      )}
+                    </View>
+                    <Text style={[styles.label, { color: ink }, active && styles.labelOn]}>{label}</Text>
+                  </PressableScale>
+                );
+              })}
             </View>
-            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}
-              style={[styles.label, active && styles.labelOn]}>{t(tab.tKey)}</Text>
-          </PressableScale>
-        );
-      })}
+          </ScrollView>
+        </GlassSurface>
+      </View>
     </View>
   );
 }
 
-const useStyles = makeStyles((colors) => ({
-  wrap: {
-    position: 'absolute',
-    left: 14,
-    right: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.inkDeep,
-    borderRadius: radius.xxl,
-    padding: 4,
-    ...shadow.nav,
+const useStyles = makeStyles(colors => ({
+  wrap: { position: 'absolute', alignItems: 'center' },
+  shadow: {
+    width: '100%', maxWidth: MAX_MENU_WIDTH, borderRadius: 34,
+    boxShadow: '0 6px 15px rgba(17,43,28,0.20), 0 1px 3px rgba(17,43,28,0.11)',
   },
+  material: { padding: MATERIAL_PADDING },
+  scroll: { flexGrow: 0, direction: 'ltr' },
+  row: { flexDirection: 'row', alignItems: 'stretch', direction: 'ltr' },
+  rowRtl: { flexDirection: 'row-reverse' },
   tab: {
-    flex: 1,
-    height: 52,
-    alignItems: 'center',
-    justifyContent: 'center',
+    minHeight: 52, justifyContent: 'center', alignItems: 'center', paddingVertical: 4,
+    borderRadius: radius.pill, borderWidth: 1, borderColor: 'transparent',
   },
-  label: { color: colors.onAccent, fontSize: 10, fontWeight: '600', marginTop: 2 },
-  labelOn: { color: colors.inkDeep },
-  tabOn: {
-    flex: 1,
-    height: 52,
-    borderRadius: radius.lg,
-    backgroundColor: colors.white,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  iconDim: { opacity: 0.86 },
+  icon: { width: 25, height: 25, alignItems: 'center', justifyContent: 'center' },
+  label: { fontSize: 11, fontWeight: '600', textAlign: 'center', marginTop: 1 },
+  labelOn: { fontWeight: '700' },
   badge: {
-    position: 'absolute',
-    top: -4,
-    end: -10,
-    minWidth: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: colors.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 5,
+    position: 'absolute', top: -3, minWidth: 16, minHeight: 16, borderRadius: radius.pill,
+    backgroundColor: colors.inkDeep, borderWidth: 1, borderColor: colors.onAccent,
+    alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3,
   },
-  badgeText: { color: colors.onAccent, fontSize: font.sizes.xs, fontWeight: font.weights.bold },
+  badgeRight: { right: -10 },
+  badgeLeft: { left: -10 },
+  badgeText: { color: colors.onAccent, fontSize: 10, fontWeight: font.weights.bold },
 }));

@@ -1,16 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { onboardingHeroHeight } from './onboardingLayout';
+import { onboardingHeroHeight, shouldStackOnboardingControls } from './onboardingLayout';
 
-describe('onboardingHeroHeight', () => {
-  it('caps a tall viewport at the art-directed maximum', () => {
-    expect(onboardingHeroHeight(1_200)).toBe(460);
+describe('onboarding cover', () => {
+  it.each([[1_200, 365], [568, 223], [300, 210]])('reserves the existing artwork height at a %i point viewport', (height, expected) => {
+    expect(onboardingHeroHeight(height)).toBe(expected);
+  });
+});
+
+describe('onboarding header and budget controls', () => {
+  it('keeps a paired row at default text size on a compact phone', () => {
+    expect(shouldStackOnboardingControls(320, 1)).toBe(false);
   });
 
-  it('keeps enough visual context on a short viewport', () => {
-    expect(onboardingHeroHeight(568)).toBe(273);
+  it('gives large text its own line on a phone', () => {
+    expect(shouldStackOnboardingControls(375, 2)).toBe(true);
   });
 
-  it('never falls below the minimum usable hero height', () => {
-    expect(onboardingHeroHeight(300)).toBe(260);
+  it('uses the available width after the safe area insets', () => {
+    expect(shouldStackOnboardingControls(600, 2)).toBe(false);
+    expect(shouldStackOnboardingControls(600 - 70, 2)).toBe(true);
   });
 });

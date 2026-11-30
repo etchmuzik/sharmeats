@@ -157,7 +157,7 @@ export default function RestaurantDetail() {
   const open = effectiveIsOpen(restaurant);
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.surface }}>
+    <View style={{ flex: 1 }}>
       <StatusBar style="light" />
 
       <Animated.ScrollView
@@ -416,7 +416,7 @@ export default function RestaurantDetail() {
 }
 
 const useStyles = makeStyles((colors) => ({
-  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg, gap: 16, paddingHorizontal: 32 },
+  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, paddingHorizontal: 32 },
   loadNav: { position: 'absolute', top: 56, left: 14 },
   loadErrText: { color: colors.ink2, fontSize: font.sizes.lg, textAlign: 'center', lineHeight: 24 },
   retryBtn: {

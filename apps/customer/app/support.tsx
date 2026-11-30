@@ -162,7 +162,7 @@ function Conversation({ entry }: { entry: OrderSupportCase | null }) {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1 }}>
       <ThemedStatusBar />
       <View style={[styles.header, dir.row, { paddingTop: insets.top + 8 }]}>
         <Pressable onPress={() => {

@@ -129,7 +129,7 @@ export default function OrdersTab() {
   ];
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1 }}>
       <ThemedStatusBar />
       <View style={[styles.top, { paddingTop: insets.top + 14 }]}>
         <Text style={[styles.title, dir.text]}>{t('tabs.orders')}</Text>

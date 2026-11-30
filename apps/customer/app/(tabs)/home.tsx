@@ -262,7 +262,7 @@ export default function HomeTab() {
           : t('address.chooseAddress');
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1 }}>
       <ThemedStatusBar />
       <ScrollView
         contentContainerStyle={{ paddingBottom: 120 + insets.bottom }}

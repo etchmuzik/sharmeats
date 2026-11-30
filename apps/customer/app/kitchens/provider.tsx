@@ -83,7 +83,7 @@ export default function KitchenProviderScreen() {
   const provider = data?.provider ?? null;
   const disabled = busy || loading || failed;
   return <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top }}>
+    style={{ flex: 1, paddingTop: insets.top }}>
     <ThemedStatusBar />
     <ScrollView keyboardShouldPersistTaps="handled"
       refreshControl={signedIn ? <RefreshControl refreshing={loading && !!data} onRefresh={() => { if (!busy) void refresh(); }} /> : undefined}

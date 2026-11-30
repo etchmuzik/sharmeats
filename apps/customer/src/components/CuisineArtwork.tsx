@@ -9,19 +9,19 @@ import { Icon, type IconName } from './Icon';
 
 export type CuisineChoice = Cuisine | 'all';
 
-type Artwork = { image: ImageSourcePropType } | { icon: IconName };
+type Artwork = { icon: IconName; image?: ImageSourcePropType };
 
 const artwork = {
   all: { icon: 'grid' },
-  breakfast: { image: breakfast },
-  street_food: { icon: 'streetFood' },
-  egyptian: { image: egyptian },
+  breakfast: { icon: 'breakfast', image: breakfast },
+  street_food: { icon: 'openStore' },
+  egyptian: { icon: 'dish', image: egyptian },
   sweets: { icon: 'dessert' },
   italian: { icon: 'pasta' },
-  seafood: { image: seafood },
-  sushi: { icon: 'seafood' },
+  seafood: { icon: 'seafood', image: seafood },
+  sushi: { icon: 'chopsticks' },
   healthy: { icon: 'leaf' },
-  burgers: { image: burgers },
+  burgers: { icon: 'streetFood', image: burgers },
   pizza: { icon: 'pizza' },
   cafe: { icon: 'coffeeCup' },
   asian: { icon: 'chopsticks' },
@@ -35,12 +35,14 @@ export const BROWSE_CUISINES: readonly CuisineChoice[] = [
   'seafood', 'sushi', 'healthy', 'burgers', 'pizza',
 ];
 
-export function CuisineArtwork({ cuisine, size }: { cuisine: CuisineChoice; size: number }) {
+type Props = { cuisine: CuisineChoice; size: number; appearance?: 'artwork' | 'symbol' };
+
+export function CuisineArtwork({ cuisine, size, appearance = 'artwork' }: Props) {
   const colors = useThemeColors();
   const asset = artwork[cuisine];
-  if ('image' in asset) {
-    return <Image accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+  if (appearance === 'artwork' && 'image' in asset) {
+    return <Image aria-hidden accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
       source={asset.image} resizeMode="contain" style={{ width: size, height: size }} />;
   }
-  return <Icon name={asset.icon} size={size} color={colors.sea} />;
+  return <Icon name={asset.icon} size={size} color={colors.sea} appearance={appearance} />;
 }
