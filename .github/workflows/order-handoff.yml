@@ -1,0 +1,39 @@
+name: Order handoff on local Supabase
+on:
+  pull_request:
+    paths:
+      - 'apps/**'
+      - 'supabase/**'
+      - 'scripts/qa/**'
+      - 'scripts/staging-local-up.sh'
+      - '.github/workflows/order-handoff.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: handoff-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  handoff:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.99.0
+      - name: Boot the disposable database and API
+        run: |
+          mkdir -p "$RUNNER_TEMP/handoff/supabase"
+          cp supabase/config.toml "$RUNNER_TEMP/handoff/supabase/"
+          supabase start --workdir "$RUNNER_TEMP/handoff" --exclude studio,imgproxy,edge-runtime,logflare,vector,supavisor,inbucket > "$RUNNER_TEMP/handoff/start.log" 2>&1 || { tail -40 "$RUNNER_TEMP/handoff/start.log"; exit 1; }
+      - name: Apply the ordered migrations and staging fixtures
+        run: bash scripts/staging-local-up.sh
+      - name: Confirm checkout and dispatch contracts
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 54322
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          psql -v ON_ERROR_STOP=1 -c "select 'public.quote_checkout(uuid,uuid,integer,integer,text)'::regprocedure, 'public.driver_respond(uuid,boolean)'::regprocedure;"

@@ -1,0 +1,41 @@
+-- Used exclusively against the disposable loopback Supabase stack. The calling
+-- test creates its own Auth accounts. No live account or menu is required.
+\set ON_ERROR_STOP on
+begin;
+select exists (select from public.restaurants where id='e2e00000-0000-4000-8000-000000000010'
+  and slug='fixture-restaurant') as staging_fixture_present \gset
+\if :staging_fixture_present
+\else
+  \echo 'Expected the disposable staging fixture restaurant'
+  rollback;
+  \quit 1
+\endif
+update public.users set role='merchant_staff' where id=:'cook';
+update public.users set role='driver' where id in (:'driver_a',:'driver_b');
+update public.users set role='dispatcher' where id=:'ops';
+update public.users set locale='ar' where id=:'customer_ar';
+update public.users set locale='en' where id=:'customer_en';
+insert into public.restaurants(id,slug,name,cover_image,zone,vertical_id,fulfillment_type,accepts_cash,min_order_egp,is_open,is_open_24h,is_active,geo)
+  values ('e2e10000-0000-4000-8000-000000000001','qa-order-handoff','Handoff Kitchen','','naama','food','platform',true,50,true,true,true,
+    st_setsrid(st_makepoint(34.3305,27.9107),4326)::geography);
+insert into public.merchant_staff(profile_id,restaurant_id,staff_role) values(:'cook','e2e10000-0000-4000-8000-000000000001','manager');
+insert into public.menu_sections(id,restaurant_id,name) values('e2e10000-0000-4000-8000-000000000010','e2e10000-0000-4000-8000-000000000001','Meals');
+insert into public.menu_items(id,restaurant_id,section_id,name,price_egp) values
+  ('e2e10000-0000-4000-8000-000000000002','e2e10000-0000-4000-8000-000000000001','e2e10000-0000-4000-8000-000000000010','Handoff meal',100);
+insert into public.modifiers(id,item_id,name,style,required,min_select,max_select,sort_order) values
+  ('e2e10000-0000-4000-8000-000000000011','e2e10000-0000-4000-8000-000000000002','Size','size',true,1,1,0),
+  ('e2e10000-0000-4000-8000-000000000012','e2e10000-0000-4000-8000-000000000002','Extras','addons',false,0,1,1),
+  ('e2e10000-0000-4000-8000-000000000013','e2e10000-0000-4000-8000-000000000002','Ingredients','ingredients',false,0,1,2);
+insert into public.modifier_options(id,modifier_id,name,price_delta_egp,is_default) values
+  ('e2e10000-0000-4000-8000-000000000003','e2e10000-0000-4000-8000-000000000011','Large',20,false),
+  ('e2e10000-0000-4000-8000-000000000004','e2e10000-0000-4000-8000-000000000012','Cheese',15,false),
+  ('e2e10000-0000-4000-8000-000000000005','e2e10000-0000-4000-8000-000000000013','Onion',0,true);
+insert into public.addresses(id,user_id,kind,label,street_text,building,geo) values
+  ('e2e10000-0000-4000-8000-000000000006',:'customer_ar','street','البيت','شارع السلام','12',st_setsrid(st_makepoint(34.3310,27.9105),4326)::geography);
+insert into public.addresses(id,user_id,kind,label,hotel_id,hotel_name,room_number,handoff,geo) values
+  ('e2e10000-0000-4000-8000-000000000007',:'customer_en','hotel','Hotel reception','e2e00000-0000-4000-8000-000000000002','Fixture Hotel','101','reception',st_setsrid(st_makepoint(34.3310,27.9105),4326)::geography);
+insert into public.drivers(id,profile_id,name,status,is_verified,is_active,home_zone,current_geo,last_ping_at) values
+  ('e2e10000-0000-4000-8000-000000000008',:'driver_a','First test rider','online',true,true,'naama',st_setsrid(st_makepoint(34.3305,27.9107),4326)::geography,now()),
+  ('e2e10000-0000-4000-8000-000000000009',:'driver_b','Second test rider','online',true,true,'naama',st_setsrid(st_makepoint(34.3330,27.9105),4326)::geography,now());
+update public.zones set dispatch_mode='auto' where id='naama';
+commit;
