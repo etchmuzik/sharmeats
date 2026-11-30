@@ -66,3 +66,45 @@ it('records only elapsed foreground queue time, surface and outcome when reporti
     vi.resetModules();
   }
 });
+
+describe('dashboard telemetry transport boundary', () => {
+  const release = 'sharmeats-admin-web@' + 'a'.repeat(40);
+  const origin = 'https://admin.sharmeats.online';
+
+  it('keeps compiled code positions and drops event, URL and exception payloads', async () => {
+    const { dashboardEvent } = await import('../../../../packages/dashboard-telemetry/privacy');
+    const file = origin + '/_next/static/chunks/app/secret/page-0123456789abcdef.js?token=secret';
+    const raw = {
+      request: { url: origin + '/orders/secret' }, user: { email: 'secret@example.test' },
+      breadcrumbs: [{ message: 'secret' }], extra: { order: 'secret' }, tags: { token: 'secret' },
+      contexts: { trace: { data: { address: 'secret' } } }, transaction: '/orders/secret',
+      exception: { values: [{ type: 'secret', value: 'secret', stacktrace: { frames: [
+        { filename: file, lineno: 12, colno: 15, function: 'secret', vars: { address: 'secret' } },
+        { filename: 'https://example.test/secret.js', lineno: 1 },
+      ] } }] },
+      debug_meta: { images: [{ code_file: file, type: 'sourcemap', debug_id: '12345678-abcd-1234-abcd-123456789012' }] },
+    };
+    const clean = dashboardEvent(raw, release, origin);
+    expect(JSON.stringify(clean)).not.toContain('secret');
+    expect(clean).toMatchObject({
+      release, exception: { values: [{ type: 'Error', value: 'Operation failed', stacktrace: {
+        frames: [{ filename: 'app:///chunks/0123456789abcdef.js', lineno: 12, colno: 15, in_app: true }],
+      } }] }, debug_meta: { images: [{ code_file: 'app:///chunks/0123456789abcdef.js' }] },
+    });
+    expect(dashboardEvent({ message: 'secret' }, release, origin)).toBeNull();
+    expect(dashboardEvent({ message: 'Dashboard release verification', level: 'info', tags: {
+      release_check: 'deployment', other: 'secret',
+    } }, release, origin)).toMatchObject({ message: 'Dashboard release verification', tags: { release_check: 'deployment' } });
+  });
+
+  it('restricts queue metrics to fixed attributes for the active dashboard', async () => {
+    const { queueMetric } = await import('../../../../packages/dashboard-telemetry/privacy');
+    const metric = { type: 'distribution', name: 'dashboard.queue_snapshot.duration', value: 50, unit: 'millisecond',
+      attributes: { surface: 'dispatch', outcome: 'success', 'user.email': 'secret@example.test' } };
+    expect(queueMetric(metric, 'dispatch', release)?.attributes).toEqual({
+      surface: 'dispatch', outcome: 'success', 'sentry.release': release, 'sentry.environment': 'production',
+    });
+    expect(queueMetric(metric, 'merchant', release)).toBeNull();
+    expect(queueMetric({ ...metric, name: 'secret' }, 'dispatch', release)).toBeNull();
+  });
+});
