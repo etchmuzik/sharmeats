@@ -143,19 +143,21 @@ try {
   sites.merchant = await startDashboard('merchant-web', 3187);
   sites.ops = await startDashboard('admin-web', 3188);
   const failures = [];
+  const readyOrders = [];
   for (const locale of ['ar', 'en']) {
     try {
       const row = orders.find(order => order.customerLocale === locale);
       assert.ok(row, 'No confirmed browser checkout for ' + locale);
       await checkOrder(browser, sites, row);
       await verifyPhoneBoards({ browser: phoneBrowser, sites, row, openBoard, output, api, responseTimes, checked });
+      readyOrders.push(row);
     } catch (error) { failures.push(error); }
   }
   try {
     checked.push(...await verifyOperatorSupportRun({ browser, origin: sites.ops.origin, fixture, output }));
   } catch (error) { failures.push(error); }
-  if (failures.length === 0) {
-    try { await verifyBrowserDeliveries({ browser, sites, openBoard, fixture, orders, output, api }); }
+  if (readyOrders.length) {
+    try { await verifyBrowserDeliveries({ browser, sites, openBoard, fixture, orders: readyOrders, output, api }); }
     catch (error) { failures.push(error); }
   }
   try { await verifyMerchantHours({ browser: phoneBrowser, origin: sites.merchant.origin, openBoard, api, fixture, output }); }

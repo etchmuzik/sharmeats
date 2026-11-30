@@ -233,7 +233,7 @@ export async function verifyBrowserDeliveries({ browser, sites, openBoard, fixtu
   } finally {
     customerMetro?.close();
     driverMetro.close();
-    writeFileSync(join(output, 'browser-delivery-evidence.json'), JSON.stringify({ appliedTo: 'The two customer browser checkout order IDs',
+    writeFileSync(join(output, 'browser-delivery-evidence.json'), JSON.stringify({ appliedTo: 'Customer browser checkout orders verified ready on the kitchen and dispatch dashboards',
       staging: 'Disposable local Supabase, Chromium-controlled foreground GPS and synthetic handoff photo', results }, null, 2));
   }
 }
