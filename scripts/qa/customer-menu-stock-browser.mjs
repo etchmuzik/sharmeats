@@ -9,6 +9,9 @@ export async function verifyCustomerMenuStock({ page, metro, fixture, locale, ou
   const cheese = 'e2e10000-0000-4000-8000-000000000004';
   const stock = params => kitchen('rpc/merchant_set_modifier_option_available', { p_option_id:cheese, ...params });
   const ar = locale === 'ar';
+  const surcharge = amount => ar
+    ? new Intl.NumberFormat('ar-EG', { style:'currency', currency:'EGP', maximumFractionDigits:0 }).format(amount)
+    : 'EGP ' + amount;
   const note = ar ? 'الصوص على جنب من فضلك' : 'Please pack the sauce separately';
   const expiry = new Date(Date.now()+16_000).toISOString();
   try {
@@ -16,9 +19,9 @@ export async function verifyCustomerMenuStock({ page, metro, fixture, locale, ou
     const path = '/item/' + meal;
     await page.goto(metro.url+path,{waitUntil:'domcontentloaded'});
     await page.getByText('Cheese · ' + (ar ? 'غير متاح حاليًا' : 'Unavailable right now'),{exact:true}).waitFor();
-    const cheeseChoice = page.getByRole('checkbox',{name:'Extras: Cheese',exact:true});
+    const cheeseChoice = page.getByRole('checkbox',{name:'Extras: Cheese, +' + surcharge(15),exact:true});
     assert.equal(await cheeseChoice.count(),0);
-    const large = page.getByRole('radio',{name:'Size: Large',exact:true});
+    const large = page.getByRole('radio',{name:'Size: Large, +' + surcharge(20),exact:true});
     await large.click();
     const instructions = page.getByLabel(ar ? 'تعليمات خاصة' : 'Special instructions',{exact:true});
     await instructions.fill(note);

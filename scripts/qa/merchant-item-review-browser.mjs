@@ -46,13 +46,23 @@ export async function verifyMerchantItemReview({ browser, origin, openBoard, api
       assert.ok(sent.ok());
       const proposal=await sent.json();
       assert.equal(proposal.mode,ar ? 'cancel_reorder' : 'replace');
-      await card.getByText(ar ? /ننتظر قرار العميل/ : /Waiting for the customer/).waitFor();
+      const waiting = card.getByText(ar ? /ننتظر قرار العميل/ : /Waiting for the customer/);
+      await waiting.waitFor();
       const [held]=await test.buyer(test.orderPath);
       assert.equal(held.item_recovery_id,proposal.id);
       assert.equal(held.status,'accepted');
       assert.equal(held.total_egp,test.total);
       assert.deepEqual(held.items,[test.line]);
-      await card.screenshot({path:join(output,'merchant-reviewed-request-'+locale+'.png')});
+      const capture = {path:join(output,'merchant-reviewed-request-'+locale+'.png')};
+      try {
+        await card.screenshot(capture);
+      } catch (error) {
+        // The realtime order update can move the held ticket into another lane.
+        // Locate its confirmed pending state again before capturing the replacement DOM.
+        if (!String(error).includes('Element is not attached to the DOM')) throw error;
+        await waiting.waitFor();
+        await card.screenshot(capture);
+      }
       await test.buyer('rpc/decide_order_item_recovery',{p_proposal_id:proposal.id,p_decision:ar ? 'cancel_order' : 'approve'});
       const [after]=await test.kitchen(test.orderPath);
       assert.equal(after.item_recovery_id,null);
