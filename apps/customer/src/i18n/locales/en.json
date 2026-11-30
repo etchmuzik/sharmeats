@@ -1,4 +1,13 @@
 {
+  "coast.titleStart": "After the",
+  "coast.titleEnd": "beach.",
+  "coast.pickLunch": "Pick your lunch",
+  "coast.collectionLabel": "After the beach. Pick your lunch",
+  "coast.craving": "What sounds good?",
+  "coast.searchTitle": "Find your craving.",
+  "coast.budgetQuery": "Seafood under EGP 200",
+  "coast.collectionTitle": "After the beach",
+  "coast.collectionEmpty": "There are no seafood dishes available here right now. Explore the kitchens for another lunch.",
   "kitchens.customer.title": "Sharm kitchens",
   "kitchens.customer.meals": "Home-cooked meals",
   "kitchens.customer.chef": "Private chefs",
@@ -717,5 +726,18 @@
   "quantity.decrease": "Decrease quantity",
   "quantity.increase": "Increase quantity",
   "quantity.value": "Quantity: {value}",
-  "allergy.conflictHint": "This dish contains this allergen."
+  "allergy.conflictHint": "This dish contains this allergen.",
+  "mood.questionLead": "What’s the ",
+  "mood.questionEnd": "mood?",
+  "mood.beach": "After the beach",
+  "mood.hungry": "Proper hungry",
+  "mood.coffee": "Coffee break",
+  "mood.choose": "Choose your mood",
+  "mood.change": "Change your mood",
+  "mood.budget": "Under EGP 100",
+  "mood.finish": "Make this my Home",
+  "mood.standard": "Use standard Home",
+  "mood.empty": "No matching dishes are available right now.",
+  "mood.emptyBudget": "No matching dishes are currently under EGP 100.",
+  "mood.swap": "A different lunch pick keeps the item price under EGP 100."
 }

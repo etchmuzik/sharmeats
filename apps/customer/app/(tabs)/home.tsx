@@ -14,7 +14,11 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { font, radius, shadow } from '../../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../../src/themeProvider';
-import { CuisinePill } from '../../src/components/CuisinePill';
+import { CuisineShortcuts } from '../../src/components/CuisineShortcuts';
+import { CoastalWordmark } from '../../src/components/CoastalWordmark';
+import { MoodShelf } from '../../src/components/MoodShelf';
+import { BeachCover } from '../../src/components/BeachCover';
+import { ActiveOrderBanner } from '../../src/components/ActiveOrderBanner';
 import { RestaurantCard } from '../../src/components/RestaurantCard';
 import { KitchenServiceLinks } from '../../src/components/KitchenServiceLinks';
 import { VerticalTiles } from '../../src/components/VerticalTiles';
@@ -41,28 +45,6 @@ import { track } from '../../src/lib/analytics';
 function hasUnresolvableMods(items: { modifierChoices?: { optionId?: string }[] }[]): boolean {
   return items.some((it) => (it.modifierChoices ?? []).some((c) => !c.optionId));
 }
-
-/**
- * Food cuisines only.
- *
- * `grocery` and `pharmacy` were listed here as CUISINES (Package 07 Program A:
- * "Remove grocery/pharmacy as global food-cuisine aliases"). They are
- * VERTICALS, not kinds of food, and a static chip advertised them on the Home
- * screen regardless of launch stage -- a hidden vertical must not be discoverable
- * from a hardcoded filter. A vertical owns its own category list and vocabulary,
- * so those chips return when the vertical itself is visible, driven by
- * vertical_categories (mig 152) rather than by this constant.
- */
-const CUISINES: { key: Cuisine | 'all'; tKey: string; emoji: string }[] = [
-  { key: 'all', tKey: 'cuisine.all', emoji: '' },
-  { key: 'breakfast', tKey: 'cuisine.breakfast', emoji: '🍳' },
-  { key: 'street_food', tKey: 'cuisine.street_food', emoji: '🥙' },
-  { key: 'egyptian', tKey: 'cuisine.egyptian', emoji: '🍲' },
-  { key: 'sweets', tKey: 'cuisine.sweets', emoji: '🍯' },
-  { key: 'italian', tKey: 'cuisine.italian', emoji: '🍝' },
-  { key: 'seafood', tKey: 'cuisine.seafood', emoji: '🐟' },
-  { key: 'burgers', tKey: 'cuisine.burgers', emoji: '🍔' },
-];
 
 type TimeOfDay = 'morning' | 'lunch' | 'evening' | 'late_night' | 'iftar';
 
@@ -332,15 +314,6 @@ export default function HomeTab() {
   }, [selectedAddressId]);
 
   const tod = timeOfDay();
-  const greetingKey =
-    tod === 'iftar'
-      ? 'home.greetingIftar'
-      : tod === 'morning'
-        ? 'home.greetingMorning'
-        : tod === 'lunch' || tod === 'evening'
-          ? 'home.greetingEvening'
-          : 'home.greetingLateNight';
-  const greetingSubKey = tod === 'iftar' ? 'home.greetingSubIftar' : 'home.greetingSub';
   const featuredKey =
     tod === 'iftar' || tod === 'evening'
       ? 'home.featuredEvening'
@@ -367,6 +340,7 @@ export default function HomeTab() {
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
         <View style={[styles.top, { paddingTop: insets.top + 12 }]}>
+          <View style={[styles.masthead, dir.row]}><CoastalWordmark /></View>
           <View style={[styles.addrRow, dir.row]}>
             <Pressable
               onPress={() => {
@@ -402,15 +376,6 @@ export default function HomeTab() {
             </Pressable>
           </View>
 
-          <View style={[styles.greeting, { alignItems: dir.alignStart }]}>
-            <Text style={[styles.greetTitle, dir.text]}>
-              {firstName
-                ? `${t(greetingKey)} ${firstName}`
-                : t(greetingKey).replace(/[,،]\s*$/, '')}
-            </Text>
-            <Text style={[styles.greetSub, dir.text]}>{t(greetingSubKey)}</Text>
-          </View>
-
           <Pressable
             onPress={() => router.push('/(tabs)/browse')}
             accessibilityRole="search"
@@ -422,23 +387,15 @@ export default function HomeTab() {
         </View>
 
 
+        <ActiveOrderBanner inline />
+        <MoodShelf />
+        <BeachCover />
+        <CuisineShortcuts value={selectedCuisine} onSelect={key => {
+          setSelectedCuisine(key);
+          router.push({pathname: '/(tabs)/browse', params: { category: key, q: '' }});
+        }} />
         <VerticalTiles />
         <KitchenServiceLinks />
-
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.cuisineRow}>
-          {CUISINES.map((c) => (
-            <CuisinePill
-              key={c.key}
-              label={t(c.tKey)}
-              emoji={c.emoji}
-              active={selectedCuisine === c.key}
-              onPress={() => setSelectedCuisine(c.key as Cuisine | 'all')}
-            />
-          ))}
-        </ScrollView>
 
         {savedOrders.length > 0 && (
           <View style={{ paddingHorizontal: 20, marginTop: 14 }}>
@@ -685,6 +642,7 @@ const useStyles = makeStyles((colors) => ({
     paddingHorizontal: 20,
     paddingBottom: 22,
   },
+  masthead: { alignItems: 'center', marginBottom: 6 },
   addrRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   addrLeft: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
   addrIco: {
@@ -717,17 +675,8 @@ const useStyles = makeStyles((colors) => ({
     justifyContent: 'center',
   },
   avatarInitial: { fontSize: font.sizes.xl, fontWeight: font.weights.extrabold, color: colors.sea },
-  greeting: { marginTop: 18 },
-  greetTitle: {
-    fontSize: 30,
-    fontWeight: font.weights.extrabold,
-    color: colors.ink,
-    letterSpacing: -0.6,
-    lineHeight: 34,
-  },
-  greetSub: { color: colors.ink2, fontSize: font.sizes.lg, marginTop: 6 },
   search: {
-    marginTop: 18,
+    marginTop: 8,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.line,
@@ -740,7 +689,6 @@ const useStyles = makeStyles((colors) => ({
     ...shadow.soft,
   },
   searchText: { flex: 1, color: colors.ink3, fontSize: font.sizes.lg },
-  cuisineRow: { gap: 8, paddingHorizontal: 20, paddingTop: 14, paddingBottom: 6 },
   secHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
   secTitle: { fontSize: font.sizes['4xl'], fontWeight: font.weights.extrabold, color: colors.ink, letterSpacing: -0.4, flexShrink: 1 },
   secMore: { fontSize: font.sizes.md, color: colors.sea, fontWeight: font.weights.bold },
