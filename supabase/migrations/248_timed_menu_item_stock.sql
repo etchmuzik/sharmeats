@@ -103,9 +103,14 @@ grant execute on function public.merchant_set_modifier_option_available(uuid,boo
 -- history, and naturally republishes menu changes. A busy venue or item is
 -- retried on the next minute. Clamp the amount of work held in one transaction.
 create function private.restore_due_menu_item_stock() returns void language plpgsql
-set search_path='' set sharmeats.availability_source='system' set sharmeats.availability_idem='' as $$
+set search_path='' as $$
 declare venue uuid; remaining int:=250; moved int;
+ previous_source text:=current_setting('sharmeats.availability_source',true);
+ previous_key text:=current_setting('sharmeats.availability_idem',true);
 begin
+ -- Set the audit context within the worker transaction. Managed migration roles
+ -- cannot install arbitrary settings as function-level configuration.
+ perform set_config('sharmeats.availability_source','system',true),set_config('sharmeats.availability_idem','',true);
  for venue in select r.id from public.restaurants r where exists(select from public.menu_items i
     where i.restaurant_id=r.id and i.restock_at<=statement_timestamp()) order by r.id limit 100 for update skip locked loop
    with due as materialized (select id from public.menu_items where restaurant_id=venue and restock_at<=statement_timestamp()
@@ -116,6 +121,8 @@ begin
    remaining:=remaining-moved;
    exit when remaining=0;
  end loop;
+ perform set_config('sharmeats.availability_source',coalesce(previous_source,''),true),
+   set_config('sharmeats.availability_idem',coalesce(previous_key,''),true);
 end $$;
 revoke all on function private.restore_due_menu_item_stock() from public,anon,authenticated;
 select cron.schedule('sharmeats-restore-dish-stock','* * * * *','select private.restore_due_menu_item_stock()');
