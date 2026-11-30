@@ -9,8 +9,8 @@ import { useLocale } from '../locale';
 import { useThemeColors } from '../themeProvider';
 import { spacing } from '../theme';
 
-export function ItemRecovery({ order, onHold, onResolution }: {
-  order: RestaurantOrder; onHold: (id: string) => void; onResolution: (id: string) => Promise<void>;
+export function ItemRecovery({ order, onHold, onResolution, onChecking }: {
+  order: RestaurantOrder; onHold: (id: string) => void; onResolution: (id: string) => Promise<void>; onChecking: (checking: boolean) => void;
 }) {
   const { locale, direction } = useLocale();
   const text = (en: string, ar: string) => locale === 'ar' ? ar : en;
@@ -29,6 +29,7 @@ export function ItemRecovery({ order, onHold, onResolution }: {
   const [submitted, setSubmitted] = useState<RecoveryPreview | null>(null);
   const [unmatched, setUnmatched] = useState(false);
   const [saving, setSaving] = useState(false);
+  useEffect(() => { onChecking(saving || submitted !== null); }, [onChecking, saving, submitted]);
   const lock = useRef(false);
   const readGeneration = useRef(0);
   const mounted = useRef(true);
@@ -98,7 +99,7 @@ export function ItemRecovery({ order, onHold, onResolution }: {
   const verified = canDraft && canSubmitPreview(order, selectedLine, replacement, history?.id ?? null, preview);
   async function send() {
     if (!verified || !preview || lock.current) return;
-    lock.current = true; setSaving(true); ++readGeneration.current;
+    lock.current = true; onChecking(true); setSaving(true); ++readGeneration.current;
     try {
       const result = await sendReviewedItemRecovery(order, preview);
       if (!mounted.current) return;

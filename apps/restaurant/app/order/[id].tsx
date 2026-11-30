@@ -67,6 +67,8 @@ export default function OrderDetail() {
   const trackReceipt = useCallback((row: RestaurantOrder) => { if (row.id === id) setOrder(row); }, [id]);
   const phase = useTicketActions(trackReceipt, id).get(id);
   const [now, setNow] = useState(Date.now);
+  const [checkingItemId, setCheckingItemId] = useState<string | null>(null);
+  const setItemChecking = useCallback((checking: boolean) => { setCheckingItemId(checking ? id : null); }, [id]);
   const confirmItemHold = useCallback((proposalId: string) => {
     setOrder(current => current?.id === id ? { ...current, item_recovery_id: proposalId } : current);
   }, [id]);
@@ -247,10 +249,10 @@ export default function OrderDetail() {
 
         {order.handoff_issue_id && ['accepted','preparing','ready'].includes(order.status) &&
           <HandoffRequest key={order.handoff_issue_id} orderId={order.id} issueId={order.handoff_issue_id} />}
-        {order.status !== 'placed' && <ItemRecovery key={order.id} order={order} onHold={confirmItemHold} onResolution={refreshAfterDecision} />}
+        {order.status !== 'placed' && <ItemRecovery key={order.id} order={order} onHold={confirmItemHold} onResolution={refreshAfterDecision} onChecking={setItemChecking} />}
 
         {verifying && <TicketStatusRecovery id={order.id} checking={phase === 'checking'} />}
-        {!verifying && action && (
+        {!verifying && checkingItemId !== order.id && action && (
           <Pressable accessibilityRole="button" disabled={!!phase || loadFailed} accessibilityState={{ disabled: !!phase || loadFailed }}
             accessibilityLabel={action.next === 'accepted' ? t('order.acceptA11y', { code: order.short_code })
               : t('order.actionA11y', { action: t(action.label), code: order.short_code })}

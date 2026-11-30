@@ -77,6 +77,7 @@ export async function verifyKitchenReviewedRequest({ page, fixture, locale, id, 
     await card.getByRole('button', { name: ar ? 'تحقق من الطلب' : 'Check request', exact: true }).waitFor();
     if (transportError) throw transportError;
     assert.ok(committed && report.missedReads >= 1 && await send.count() === 0);
+    assert.equal(await page.getByRole('button', { name: ar ? /^تحديد كجاهز للطلب / : /^Mark ready for order / }).count(), 0);
     blockReads = false;
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
     await card.getByText(ar ? /ننتظر قرار العميل/ : /Waiting for the customer/).waitFor();
