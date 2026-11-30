@@ -11,7 +11,7 @@ select exists (select from public.restaurants where id='e2e00000-0000-4000-8000-
   \quit 1
 \endif
 update public.users set role='merchant_staff' where id=:'cook';
-update public.users set role='driver' where id in (:'driver_a',:'driver_b');
+update public.users set role='driver' where id in (:'driver_a',:'driver_b',:'pickup_driver_ar',:'pickup_driver_en');
 update public.users set role='dispatcher' where id=:'ops';
 update public.users set role='admin',display_name='Support fixture' where id=:'support_admin';
 update public.users set display_name='Support AR fixture' where id=:'customer_ar';
@@ -80,5 +80,9 @@ insert into public.drivers(id,profile_id,name,status,is_verified,is_active,home_
   ('e2e10000-0000-4000-8000-000000000008',:'driver_a','First test rider','online',true,true,'naama',st_setsrid(st_makepoint(34.3305,27.9107),4326)::geography,now()),
   -- Closer to pickup than the two online demo riders in seed.sql.
   ('e2e10000-0000-4000-8000-000000000009',:'driver_b','Second test rider','online',true,true,'naama',st_setsrid(st_makepoint(34.3306,27.9107),4326)::geography,now());
+-- These riders go online only in their own language's held-pickup scenario.
+insert into public.drivers(id,profile_id,name,status,is_verified,is_active,home_zone) values
+  ('e2e10000-0000-4000-8000-000000000437',:'pickup_driver_ar','Pickup decision AR','offline',true,true,'naama'),
+  ('e2e10000-0000-4000-8000-000000000438',:'pickup_driver_en','Pickup decision EN','offline',true,true,'naama');
 update public.zones set dispatch_mode='auto' where id='naama';
 commit;

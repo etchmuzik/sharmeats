@@ -355,10 +355,13 @@ async function verifyChatLink(page, metro, role, result) {
   if (role === 'driver') await page.getByText(arabic ? 'المطعم' : 'Restaurant', { exact: true }).first().waitFor();
 }
 
-async function checkDriverPickupDecision(browser, metro, user, locale) {
+async function checkDriverPickupDecision(browser, metro, locale) {
+  const user = fixture.users['pickup_driver_' + locale];
   let context;
   try {
     context = await openContext(browser, 'driver', metro, user, locale);
+    await context.ctx.grantPermissions(['geolocation'], { origin: metro.url });
+    await context.ctx.setGeolocation({ latitude: 27.9107, longitude: 34.3305, accuracy: 8 });
     await signInStaff(context.page, metro, 'driver', user);
     await verifyDriverPickupDecision({ page: context.page, metro, fixture, locale, output });
     console.log('PASS driver held pickup and reconnected bag', locale);
@@ -432,7 +435,7 @@ try {
           saveProgress();
         }
         if (role === 'restaurant') await checkScheduledKitchen(browser, metro, user, result.locale);
-        if (role === 'driver') await checkDriverPickupDecision(browser, metro, user, result.locale);
+        if (role === 'driver') await checkDriverPickupDecision(browser, metro, result.locale);
       }
     } catch (error) {
       recordFailure(role, 'startup', error);
