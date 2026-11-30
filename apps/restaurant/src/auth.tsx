@@ -1,4 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { ActivityIndicator, View } from 'react-native';
+import { useThemeColors } from './themeProvider';
 import type { Session } from '@supabase/supabase-js';
 import { getSupabase, isSupabaseConfigured } from './supabase';
 
@@ -17,6 +19,7 @@ const AuthContext = createContext<AuthState | null>(null);
  * to the staffer's restaurant via merchant_staff + is_merchant_staff().
  */
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const colors = useThemeColors();
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -63,6 +66,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (error) throw error;
     },
   };
+
+  // Mount protected routes only once we know which ones the restored session can open.
+  // Mounting the signed-out stack first discards a cold order or delivery URL.
+  if (loading) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', backgroundColor: colors.bg }}>
+        <ActivityIndicator size="large" color={colors.accent} />
+      </View>
+    );
+  }
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
