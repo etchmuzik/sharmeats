@@ -1,0 +1,26 @@
+appId: host.exp.Exponent
+name: Sign in to the native restaurant queue on iOS
+---
+- tapOn:
+    text: "Open"
+    optional: true
+- tapOn:
+    text: "Continue"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: restaurant-email-input
+    timeout: 90000
+- tapOn:
+    id: restaurant-email-input
+- inputText: cook@fixture.invalid
+- tapOn:
+    id: restaurant-password-input
+- inputText: ${IOS_SMOKE_PASSWORD}
+- hideKeyboard
+- tapOn:
+    id: restaurant-signin-button
+- extendedWaitUntil:
+    visible: 'Simulator Test Kitchen'
+    timeout: 30000
+- takeScreenshot: signed-in-kitchen

@@ -1,0 +1,56 @@
+name: iOS restaurant sign-in and cold order
+on:
+  push:
+    branches: ['codex/final-release-audit-20261130']
+    paths:
+      - '.github/workflows/ios-restaurant-smoke.yml'
+      - '.maestro/native/ios-restaurant/**'
+      - 'scripts/qa/ios-restaurant-*'
+      - 'apps/restaurant/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  restaurant:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: apps/restaurant/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install restaurant dependencies
+        working-directory: apps/restaurant
+        run: npm ci --no-audit --no-fund
+      - name: Install the pinned Expo Go simulator and Maestro tools
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://github.com/expo/expo-go-releases/releases/download/Expo-Go-57.0.9/Expo-Go-57.0.9.tar.gz -o expo-go.tar.gz
+          echo 'faff18034c9f3504ea4786f07350efab604610c61cfcabd0f2191fc4416a7614  expo-go.tar.gz' | shasum -a 256 -c
+          mkdir expo-go
+          tar -xzf expo-go.tar.gz -C expo-go
+          plist=$(find "$RUNNER_TEMP/expo-go" -name Info.plist -type f | while read -r file; do
+            if [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$file" 2>/dev/null)" == host.exp.Exponent ]]; then echo "$file"; fi
+          done)
+          test -f "$plist"
+          echo "IOS_EXPO_GO_APP=$(dirname "$plist")" >> "$GITHUB_ENV"
+          curl -fsSL --retry 3 https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.13.0/maestro.zip -o maestro.zip
+          echo 'ccc536679ed35e3a84b7e9e5c364f2371204c291fb331fec8c00e3e496dda5ff  maestro.zip' | shasum -a 256 -c
+          unzip -q maestro.zip -d native-tools
+          echo "$RUNNER_TEMP/native-tools/maestro/bin" >> "$GITHUB_PATH"
+      - name: Exercise real iOS sign-in and cold order against a loopback fixture
+        run: bash scripts/qa/ios-restaurant-smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-restaurant-simulator
+          path: |
+            ${{ runner.temp }}/ios-restaurant/**/*.png
+            ${{ runner.temp }}/ios-restaurant/evidence.json
+          if-no-files-found: warn

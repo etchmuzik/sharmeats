@@ -1,0 +1,12 @@
+appId: host.exp.Exponent
+name: Restore the signed-in restaurant order after process termination
+---
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: 'SE-IOS300'
+    timeout: 90000
+- assertVisible: '300 EGP'
+- assertVisible: '.*Simulator fixture meal.*'
+- takeScreenshot: restored-cold-order
