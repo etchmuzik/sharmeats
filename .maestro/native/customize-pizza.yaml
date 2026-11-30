@@ -14,15 +14,19 @@ name: Customize a pizza in the native customer app
 - scrollUntilVisible:
     element: "Crust: Gluten-free"
     direction: DOWN
+    centerElement: true
 - tapOn: "Crust: Gluten-free"
 - scrollUntilVisible:
     element: "Add toppings: Extra mozzarella"
     direction: DOWN
+    centerElement: true
 - tapOn: "Add toppings: Extra mozzarella"
 - assertVisible: ${QUOTED_BUTTON}
 - scrollUntilVisible:
     element: ${INCREASE_MOZZARELLA}
     direction: DOWN
+    centerElement: true
+- takeScreenshot: ${SCREEN}-one-portion-option
 - tapOn: ${INCREASE_MOZZARELLA}
 - assertVisible: ${DOUBLE_QUOTE}
 - tapOn:
@@ -48,6 +52,7 @@ name: Customize a pizza in the native customer app
 - scrollUntilVisible:
     element: ${DECREASE_MOZZARELLA}
     direction: DOWN
+    centerElement: true
 - tapOn: ${DECREASE_MOZZARELLA}
 - assertVisible: ${UPDATE_QUOTE}
 - tapOn:
