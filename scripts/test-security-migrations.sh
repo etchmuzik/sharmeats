@@ -62,6 +62,7 @@ test_files=(
   "supabase/tests/205_promo_release_and_remainder.test.sql"
   "supabase/tests/216_realtime_driver_location_authorization.test.sql"
   "supabase/tests/230_dispatch_offer_confirmation.test.sql"
+  "supabase/tests/231_order_operations_exceptions.test.sql"
   "supabase/tests/220_restrict_restaurant_commission_read.test.sql"
   "supabase/tests/221_server_payment_gate.test.sql"
   "supabase/tests/222_featured_merchandising_and_trigger_acl.test.sql"

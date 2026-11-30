@@ -5458,6 +5458,10 @@ export type Database = {
       }
       disablelongtransactions: { Args: never; Returns: string }
       dispatch_churn_watchdog: { Args: never; Returns: number }
+      dispatch_offer_driver: {
+        Args: { p_order_id: string; p_driver_id: string; p_previous_offer_id: string | null }
+        Returns: undefined
+      }
       dispatch_push_outbox: { Args: { p_limit?: number }; Returns: number }
       dispatch_push_retries: { Args: { p_limit?: number }; Returns: number }
       dispatch_stuck_report: {
@@ -5702,6 +5706,10 @@ export type Database = {
         Returns: boolean
       }
       geomfromewkt: { Args: { "": string }; Returns: unknown }
+      get_my_order_recovery: {
+        Args: { p_order_id: string }
+        Returns: { opened_at: string; stage: string }[]
+      }
       get_notification_prefs: {
         Args: never
         Returns: {
@@ -5862,6 +5870,10 @@ export type Database = {
       }
       longtransactionsenabled: { Args: never; Returns: boolean }
       loyalty_tier_sweep: { Args: never; Returns: number }
+      manage_order_ops_exception: {
+        Args: { p_action: string; p_episode: number; p_order_id: string }
+        Returns: undefined
+      }
       mark_cod_collected: {
         Args: { p_amount: number; p_order_id: string }
         Returns: undefined
@@ -6116,6 +6128,26 @@ export type Database = {
         }[]
       }
       ops_stats_text: { Args: { p_scope: string }; Returns: string }
+      order_ops_exception_history: {
+        Args: { p_order_id: string }
+        Returns: { actor: string | null; event: string; happened_at: string; source: string }[]
+      }
+      order_ops_exception_queue: {
+        Args: never
+        Returns: {
+          admin_override: boolean
+          episode: number
+          opened_at: string
+          order_id: string
+          owner_name: string | null
+          ownership: string
+          reasons: string[]
+          response_due_at: string
+          restaurant_name: string
+          short_code: string
+          status: string
+        }[]
+      }
       payment_reconciliation_findings: {
         Args: { p_days?: number }
         Returns: {

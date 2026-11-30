@@ -3,9 +3,32 @@
 import { useEffect, useState } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { groupDispatchExceptions, type DispatchExceptionRow, type DispatchOffer } from '@/lib/dispatch';
+import { hasErrorMarker } from '@/lib/displayError';
+import { useToast } from './Toast';
 import type { OpsOrder } from '@/lib/types';
 
+interface OpsIssue {
+  order_id: string;
+  episode: number;
+  reasons: string[];
+  opened_at: string;
+  response_due_at: string;
+  owner_name: string | null;
+  ownership: 'mine' | 'team' | 'colleague';
+  admin_override: boolean;
+  short_code: string;
+  restaurant_name: string;
+  status: string;
+}
+interface OpsEvent {
+  source: 'exception' | 'order';
+  event: string;
+  happened_at: string;
+  actor: string | null;
+}
+
 const reasons: Record<string, [string, string]> = {
+  restaurant_confirmation: ['Restaurant has not confirmed the order', 'لم يؤكد المطعم الطلب'],
   undispatched: ['No driver assigned', 'لم يتعيّن سائق'],
   offer_churn: ['Repeated offers without acceptance', 'عروض متكررة بلا قبول'],
   stale_offer: ['Offer unanswered past its deadline', 'انتهت مهلة الرد على العرض'],
@@ -17,6 +40,24 @@ const states: Record<string, [string, string]> = {
   rejected: ['Declined', 'مرفوض'],
   reassigned: ['Reassigned', 'أعيد تعيينه'],
   completed: ['Completed', 'مكتمل'],
+  opened: ['Dispatch review opened', 'فُتحت مراجعة التوزيع'],
+  conditions_changed: ['Reason updated', 'تم تحديث السبب'],
+  claimed: ['Claimed', 'تم استلام المتابعة'],
+  released: ['Returned to dispatch team', 'أُعيدت المتابعة لفريق التوزيع'],
+  recovered: ['Recovered automatically', 'عولجت المشكلة تلقائيًا'],
+  resolved: ['Recovery verified', 'تم التحقق من الحل'],
+  placed: ['Placed', 'تم الطلب'],
+  preparing: ['Preparing', 'قيد التحضير'],
+  ready: ['Ready', 'جاهز'],
+  picked_up: ['Picked up', 'تم الاستلام'],
+  out_for_delivery: ['Out for delivery', 'في الطريق'],
+  delivered: ['Delivered', 'تم التوصيل'],
+  cancelled: ['Cancelled', 'أُلغي الطلب'],
+  merchant_staff: ['Restaurant', 'المطعم'],
+  dispatcher: ['Dispatcher', 'مسؤول التوزيع'],
+  admin: ['Admin', 'الإدارة'],
+  customer: ['Customer', 'العميل'],
+  driver: ['Driver', 'السائق'],
 };
 
 export function DispatchExceptions({
@@ -33,6 +74,10 @@ export function DispatchExceptions({
   refreshKey: number;
 }) {
   const sb = createSupabaseBrowserClient();
+  const { toast } = useToast();
+  const [issues, setIssues] = useState<OpsIssue[] | null>(null);
+  const [events, setEvents] = useState<OpsEvent[]>([]);
+  const [busy, setBusy] = useState(false);
   const [rows, setRows] = useState<DispatchExceptionRow[]>([]);
   const [report, setReport] = useState<'loading' | 'ready' | 'error'>('loading');
   const [open, setOpen] = useState<string | null>(null);
@@ -46,8 +91,8 @@ export function DispatchExceptions({
       if (reading || document.visibilityState === 'hidden') return;
       reading = true;
       try {
-        const [summary, timeline] = await Promise.all([
-          sb.rpc('dispatch_stuck_report'),
+        const [summary, timeline, audit] = await Promise.all([
+          sb.rpc('order_ops_exception_queue'),
           open
             ? sb
                 .from('order_assignments')
@@ -56,16 +101,29 @@ export function DispatchExceptions({
                 .order('assigned_at', { ascending: false })
                 .limit(20)
             : Promise.resolve(null),
+          open ? sb.rpc('order_ops_exception_history', { p_order_id: open }) : Promise.resolve(null),
         ]);
         if (!active) return;
-        if (summary.error) setReport('error');
-        else {
-          setRows(summary.data ?? []);
+        const legacy = summary.error?.code === 'PGRST202';
+        if (legacy) {
+          const fallback = await sb.rpc('dispatch_stuck_report');
+          if (!active) return;
+          setIssues(null);
+          if (fallback.error) setReport('error');
+          else {
+            setRows(fallback.data ?? []);
+            setReport('ready');
+          }
+        } else if (summary.error) {
+          setReport('error');
+        } else {
+          setIssues(summary.data ?? []);
           setReport('ready');
         }
-        if (timeline?.error) setHistory('error');
+        if (timeline?.error || (!legacy && audit?.error)) setHistory('error');
         else if (timeline) {
           setOffers(timeline.data ?? []);
+          setEvents(audit?.data ?? []);
           setHistory('ready');
         }
       } catch {
@@ -90,10 +148,77 @@ export function DispatchExceptions({
   }, [sb, open, retry, refreshKey]);
 
   const text = (en: string, ar: string) => (arabic ? ar : en);
-  const groups = groupDispatchExceptions(rows).flatMap((group) => {
-    const order = orders.find((o) => o.id === group.orderId && o.fulfillment_type === 'platform');
-    return order ? [{ group, order }] : [];
-  });
+  const time = (iso: string) =>
+    new Intl.DateTimeFormat(arabic ? 'ar-EG' : 'en-GB', {
+      timeZone: 'Africa/Cairo',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(iso));
+  const groups =
+    issues !== null
+      ? issues.map((issue) => ({
+          issue,
+          order: orders.find((order) => order.id === issue.order_id),
+          orderId: issue.order_id,
+          reasons: issue.reasons,
+          code: issue.short_code,
+          restaurant: issue.restaurant_name,
+          age: Math.max(0, Math.floor((Date.now() - Date.parse(issue.opened_at)) / 60_000)),
+        }))
+      : groupDispatchExceptions(rows).flatMap((group) => {
+          const order = orders.find((o) => o.id === group.orderId && o.fulfillment_type === 'platform');
+          return order
+            ? [
+                {
+                  issue: null,
+                  order,
+                  orderId: order.id,
+                  reasons: group.reasons,
+                  code: order.short_code,
+                  restaurant: order.restaurant_name,
+                  age: group.age,
+                },
+              ]
+            : [];
+        });
+  async function manage(issue: OpsIssue, action: 'claim' | 'release' | 'resolve') {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const { error } = await sb.rpc('manage_order_ops_exception', {
+        p_order_id: issue.order_id,
+        p_episode: issue.episode,
+        p_action: action,
+      });
+      if (error) throw error;
+      toast(
+        action === 'claim'
+          ? text('You own this review.', 'أنت المسؤول عن المتابعة.')
+          : action === 'release'
+            ? text('Returned to the dispatch team.', 'أُعيدت المتابعة لفريق التوزيع.')
+            : text('Recovery confirmed.', 'تم التحقق من الحل.'),
+        'success',
+      );
+    } catch (error) {
+      toast(
+        hasErrorMarker(error, 'RECOVERY_NOT_CONFIRMED')
+          ? text(
+              'Still waiting for restaurant confirmation, driver acceptance, or a final order status.',
+              'لا يزال الطلب بانتظار تأكيد المطعم أو قبول السائق أو تسجيل حالة نهائية.',
+            )
+          : text(
+              'The review may have changed. Check the refreshed queue.',
+              'ربما تغيّرت حالة المتابعة. راجع القائمة بعد تحديثها.',
+            ),
+        'error',
+      );
+    } finally {
+      setBusy(false);
+      setRetry((value) => value + 1);
+    }
+  }
   if (report === 'ready' && groups.length === 0) return null;
   return (
     <section className="board-panel" aria-label={text('Dispatch exceptions', 'مشاكل التوزيع')}>
@@ -113,22 +238,82 @@ export function DispatchExceptions({
           </button>
         </p>
       )}
-      {groups.map(({ group, order }) => {
-        const expanded = open === order.id;
+      {groups.map(({ issue, order, orderId, code, restaurant, reasons: causes, age }) => {
+        const expanded = open === orderId;
         const pending = offers.find(
-          (offer) => offer.status === 'offered' && offer.driver_id === order.assigned_driver_id,
+          (offer) => offer.status === 'offered' && offer.driver_id === order?.assigned_driver_id,
         );
-        const payable = order.payment_method === 'cash_on_delivery' || order.payment_status === 'paid';
+        const payable =
+          order && (order.payment_method === 'cash_on_delivery' || order.payment_status === 'paid');
         return (
-          <article className="order-ticket" key={order.id}>
+          <article className="order-ticket" key={orderId}>
             <div className="ticket-top">
-              <strong className="ticket-code">{order.short_code}</strong>
+              <strong className="ticket-code">{code}</strong>
               <span>
-                {Math.floor(group.age)} {text('min', 'دقيقة')}
+                {Math.floor(age)} {text('min', 'دقيقة')}
               </span>
             </div>
-            <h3>{order.restaurant_name}</h3>
-            <p>{group.reasons.map((reason) => reasons[reason]?.[arabic ? 1 : 0] ?? reason).join(' · ')}</p>
+            <h3>{restaurant}</h3>
+            <p>{causes.map((reason) => reasons[reason]?.[arabic ? 1 : 0] ?? reason).join(' · ')}</p>
+            {issue && (
+              <div>
+                <p>
+                  {causes.includes('restaurant_confirmation')
+                    ? text(
+                        'Ask the restaurant to confirm or decline the order in its queue.',
+                        'اطلب من المطعم تأكيد الطلب أو رفضه من قائمة طلباته.',
+                      )
+                    : text(
+                        'Review the offers and arrange pickup with an available driver.',
+                        'راجع العروض ورتّب الاستلام مع سائق متاح.',
+                      )}
+                </p>
+                <p>
+                  {text('Owner', 'المسؤول')} ·{' '}
+                  {issue.ownership === 'mine'
+                    ? text('You', 'أنت')
+                    : issue.ownership === 'colleague'
+                      ? issue.owner_name || text('Another dispatcher', 'مسؤول توزيع آخر')
+                      : text('Dispatch team', 'فريق التوزيع')}
+                </p>
+                <p>
+                  {text('Response due', 'آخر موعد للمتابعة')} ·{' '}
+                  <time dateTime={issue.response_due_at}>{time(issue.response_due_at)}</time>
+                </p>
+                {report === 'ready' && (
+                  <div className="flex flex-wrap gap-4">
+                    {issue.ownership === 'team' && (
+                      <button
+                        className="underline py-2"
+                        disabled={busy}
+                        onClick={() => manage(issue, 'claim')}
+                      >
+                        {text('Claim review', 'استلام المتابعة')}
+                      </button>
+                    )}
+                    {(issue.ownership === 'mine' ||
+                      (issue.admin_override && issue.ownership === 'colleague')) && (
+                      <button
+                        className="underline py-2"
+                        disabled={busy}
+                        onClick={() => manage(issue, 'release')}
+                      >
+                        {text('Release review', 'إعادة المتابعة للفريق')}
+                      </button>
+                    )}
+                    {(issue.ownership === 'mine' || issue.admin_override) && (
+                      <button
+                        className="underline py-2"
+                        disabled={busy}
+                        onClick={() => manage(issue, 'resolve')}
+                      >
+                        {text('Verify recovery', 'التحقق من الحل')}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
             <button
               type="button"
               aria-expanded={expanded}
@@ -136,10 +321,12 @@ export function DispatchExceptions({
               onClick={() => {
                 setHistory('loading');
                 setOffers([]);
-                setOpen(expanded ? null : order.id);
+                setOpen(expanded ? null : orderId);
               }}
             >
-              {text('Review driver offers', 'مراجعة عروض السائقين')}
+              {issue
+                ? text('Order and dispatch history', 'سجل الطلب والتوزيع')
+                : text('Review driver offers', 'مراجعة عروض السائقين')}
             </button>
             {expanded && (
               <div>
@@ -153,6 +340,18 @@ export function DispatchExceptions({
                 )}
                 {history === 'ready' && (
                   <>
+                    {events.length > 0 && (
+                      <ol aria-label={text('Order history', 'سجل الطلب')}>
+                        {events.map((event, index) => (
+                          <li key={index}>
+                            <time dateTime={event.happened_at}>{time(event.happened_at)}</time>
+                            {' · '}
+                            {states[event.event]?.[arabic ? 1 : 0] ?? event.event}
+                            {event.actor && ' · ' + (states[event.actor]?.[arabic ? 1 : 0] ?? event.actor)}
+                          </li>
+                        ))}
+                      </ol>
+                    )}
                     {offers.length ? (
                       <ol>
                         {offers.map((offer) => (
@@ -174,16 +373,22 @@ export function DispatchExceptions({
                     ) : (
                       <p>{text('No offer has been sent.', 'لم يُرسل أي عرض بعد.')}</p>
                     )}
-                    {report === 'ready' && payable && (!order.assigned_driver_id || pending) && (
-                      <button
-                        className="assign-button mt-2"
-                        onClick={() => select(order.id, pending?.id ?? null)}
-                      >
-                        {pending
-                          ? text('Offer to another driver', 'إرسال العرض لسائق آخر')
-                          : text('Choose a driver', 'اختيار سائق')}
-                      </button>
-                    )}
+                    {report === 'ready' &&
+                      order &&
+                      payable &&
+                      order.fulfillment_type === 'platform' &&
+                      !causes.includes('restaurant_confirmation') &&
+                      ['placed', 'accepted', 'preparing', 'ready'].includes(order.status) &&
+                      (!order.assigned_driver_id || pending) && (
+                        <button
+                          className="assign-button mt-2"
+                          onClick={() => select(order.id, pending?.id ?? null)}
+                        >
+                          {pending
+                            ? text('Offer to another driver', 'إرسال العرض لسائق آخر')
+                            : text('Choose a driver', 'اختيار سائق')}
+                        </button>
+                      )}
                   </>
                 )}
               </div>
