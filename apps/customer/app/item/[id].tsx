@@ -303,7 +303,7 @@ export default function ItemModal() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <StatusBar style="light" />
-      <ScrollView contentContainerStyle={{ paddingBottom: 140 + insets.bottom }}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 16 }}>
         <View style={styles.hero}>
           {item.image ? (
             <Image source={{ uri: item.image }} style={{ width: '100%', height: '100%' }} />
@@ -646,10 +646,6 @@ const useStyles = makeStyles((colors) => ({
     textDecorationLine: 'underline',
   },
   bottom: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
     backgroundColor: colors.surface,
     borderTopWidth: 1,
     borderTopColor: colors.line,
