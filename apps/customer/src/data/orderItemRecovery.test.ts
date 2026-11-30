@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { allowedItemDecisions, confirmItemDecision, readCurrentItemRecovery, type ItemRecovery } from './orderItemRecovery';
+import { allowedItemDecisions, confirmItemDecision, readCurrentItemRecovery, receiptShowsItemDecision, remainingOrderItems, type ItemRecovery } from './orderItemRecovery';
 
 const now = Date.parse('2026-11-30T09:00:00Z');
 const line = { itemId: 'meal', quantity: 1, name: 'Falafel', modifierChoices: [] };
@@ -121,4 +121,29 @@ it('requires identical portions, preparation notes, and recorded price for the s
   expect(source.decideItemRecovery).not.toHaveBeenCalled();
   source.get.mockResolvedValue({id:'order',status:'accepted',totalEgp:68,itemRecoveryId:'prop',items:[original]});
   await expect(readCurrentItemRecovery(source,'order')).resolves.toMatchObject({id:'prop'});
+});
+
+it('keeps the other recipes in their original order when a whole order was cancelled for one unavailable line', () => {
+  const single = {...line,notes:'No onion',modifierChoices:[{modifierName:'Extras',optionName:'Cheese',quantity:1}]};
+  const double = {...line,notes:'Sauce separately',modifierChoices:[{modifierName:'Extras',optionName:'Cheese',quantity:2}]};
+  const last = {...line,itemId:'tea',name:'Tea'};
+  const order = {id:'o',status:'cancelled' as const,items:[single,double,last]};
+  const cancelled = {...proposal,status:'cancelled' as const,order_id:'o',line_index:1,original_line:double};
+  expect(remainingOrderItems(order,cancelled)).toEqual([single,last]);
+  expect(remainingOrderItems(order,{...cancelled,original_line:single})).toEqual([]);
+  expect(remainingOrderItems(order,{...cancelled,order_id:'other'})).toEqual([]);
+  expect(remainingOrderItems(order,{...cancelled,status:'pending'})).toEqual([]);
+  expect(remainingOrderItems({...order,status:'accepted'},cancelled)).toEqual([]);
+  expect(remainingOrderItems({...order,itemRecoveryId:'new-request'},cancelled)).toEqual([]);
+});
+
+it('refreshes a stale receipt once the kitchen decision is known and accepts a receipt that already reflects it', () => {
+  const order = {id: 'order', status: 'accepted' as const, totalEgp: 68, itemRecoveryId: null, items: [line]};
+  const approved = {...proposal, status: 'approved' as const};
+  const cancelled = {...proposal, status: 'cancelled' as const};
+  expect(receiptShowsItemDecision(order, approved)).toBe(false);
+  expect(receiptShowsItemDecision({...order, items: [proposal.replacement_line!]}, approved)).toBe(true);
+  expect(receiptShowsItemDecision(order, cancelled)).toBe(false);
+  expect(receiptShowsItemDecision({...order, status: 'cancelled'}, cancelled)).toBe(true);
+  expect(receiptShowsItemDecision({...order, status: 'cancelled', itemRecoveryId: 'other'}, cancelled)).toBe(false);
 });

@@ -20,6 +20,9 @@ describe('repeat-order consent for saved meals and order history', () => {
   it('requires fresh consent when a cart or a paid extra changes during review', () => {
     const approved = reorderConsent(occupied, exact);
     expect(decideReorder({ ...occupied, lines: [...occupied.lines] }, exact, approved)).toBe('confirm');
+    expect(decideReorder({ ...occupied, kitchenNotes: 'Use separate bags' }, exact, approved)).toBe('confirm');
+    expect(decideReorder({ ...occupied, aggregateAllergens: ['sesame'] }, exact, approved)).toBe('confirm');
+    expect(decideReorder({ ...occupied, allergyReviewRequired: true }, exact, approved)).toBe('confirm');
     const cheaper = { ...exact, lines: [{ ...meal, basePriceEgp: 90 }] };
     expect(decideReorder(occupied, cheaper, approved)).toBe('confirm');
     const fewer = { ...exact, lines: [{ ...meal, modifierChoices: [{ ...meal.modifierChoices[0], quantity: 1 }] }] };

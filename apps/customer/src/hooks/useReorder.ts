@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useOrderAlert } from '../components/OrderAlert';
 import { db } from '../data';
-import type { SavedOrder } from '../data/types';
+import type { Order, SavedOrder } from '../data/types';
 import { success } from '../haptics';
 import { useT } from '../i18n';
 import { track } from '../lib/analytics';
@@ -14,9 +14,9 @@ import { decideReorder, reorderConsent, type ReorderConsent } from '../lib/reord
 import { useCart } from '../store/cart';
 import { useSession } from '../store/session';
 
-type RepeatOrder = Pick<SavedOrder, 'id' | 'restaurantId' | 'restaurantName' | 'items'>;
+type RepeatOrder = Pick<SavedOrder, 'id' | 'restaurantId' | 'restaurantName' | 'items'> & Pick<Order, 'kitchenNotes' | 'aggregateAllergens'>;
 
-export function useReorder(origin: 'orders_tab' | 'saved_preset') {
+export function useReorder(origin: 'orders_tab' | 'saved_preset' | 'kitchen_cancellation') {
   const router = useRouter();
   const t = useT();
   const alert = useOrderAlert();
@@ -46,6 +46,10 @@ export function useReorder(origin: 'orders_tab' | 'saved_preset') {
     setChecking(order.id);
     try {
       if (useCart.getState().checkoutKey) { checkout(); return; }
+      if (order.items.some(item => (item.modifierChoices ?? []).some(choice => !choice.optionId))) {
+        alert(t('orders.reorderTitle'), t('orders.reorderNeedsRebuild'), [cancel, menu]);
+        return;
+      }
       const [prepared, restaurant] = await Promise.all([
         prepareReorder(order.restaurantId, order.items, async () => (await db.menus.forRestaurant(order.restaurantId)).items),
         db.restaurants.get(order.restaurantId),
@@ -66,7 +70,10 @@ export function useReorder(origin: 'orders_tab' | 'saved_preset') {
       });
       if (action === 'unavailable') { alert(t('orders.reorderTitle'), t('orders.reorderAllGone'), [cancel, menu]); return; }
       if (action === 'apply') {
-        cart.loadFromOrder({ restaurantId: order.restaurantId, restaurantName: restaurant.name, lines: prepared.lines });
+        cart.loadFromOrder({
+          restaurantId: order.restaurantId, restaurantName: restaurant.name, lines: prepared.lines,
+          kitchenNotes: order.kitchenNotes, aggregateAllergens: order.aggregateAllergens,
+        });
         if (origin === 'orders_tab') success();
         router.push('/(tabs)/cart');
         return;

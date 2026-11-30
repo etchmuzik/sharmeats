@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { db } from '../data';
-import { allowedItemDecisions, confirmItemDecision, readCurrentItemRecovery, type ItemDecision, type ItemRecovery, type RecoveryLine } from '../data/orderItemRecovery';
+import { allowedItemDecisions, confirmItemDecision, readCurrentItemRecovery, remainingOrderItems, type ItemDecision, type ItemRecovery, type RecoveryLine } from '../data/orderItemRecovery';
+import type { Order } from '../data/types';
+import { useReorder } from '../hooks/useReorder';
 import { useT } from '../i18n';
 import { useDirection } from '../lib/direction';
 import { formatEgp, formatNumber } from '../lib/format';
@@ -11,9 +13,9 @@ import { useSession } from '../store/session';
 import { font, radius } from '../theme';
 import { makeStyles } from '../themeProvider';
 
-export function KitchenRequestCard({ orderId, restaurantId, now, status, onChanged }: {
-  orderId: string; restaurantId: string; now: number; status: string; onChanged: () => void;
-}) {
+export function KitchenRequestCard({ order, now, onChanged }: { order: Order; now: number; onChanged: (decision: ItemRecovery) => void }) {
+  const { id: orderId, restaurantId, status } = order;
+  const { checking, review } = useReorder('kitchen_cancellation');
   const t = useT();
   const dir = useDirection();
   const locale = useSession(s => s.locale);
@@ -35,7 +37,7 @@ export function KitchenRequestCard({ orderId, restaurantId, now, status, onChang
     const receipt = current.id + '/' + current.status;
     if (lastConfirmed.current === receipt) return;
     lastConfirmed.current = receipt;
-    onOrderChanged.current();
+    onOrderChanged.current(current);
   }, []);
 
   const refresh = useCallback(async () => {
@@ -110,8 +112,9 @@ export function KitchenRequestCard({ orderId, restaurantId, now, status, onChang
   const pending = proposal?.status === 'pending';
   const expired = proposal?.status === 'expired' || (pending && Date.parse(proposal.expires_at) <= now);
   const selected = confirm && actions.includes(confirm.decision) && confirm.id === proposal?.id ? confirm.decision : null;
-  const button = (label: string, onPress: () => void, primary = false) => (
-    <Pressable onPress={onPress} disabled={sending} accessibilityRole="button" accessibilityLabel={label}
+  const remaining = proposal && !error ? remainingOrderItems(order, proposal) : [];
+  const button = (label: string, onPress: () => void, primary = false, disabled = false) => (
+    <Pressable onPress={onPress} disabled={sending || disabled} accessibilityState={{ disabled: sending || disabled }} accessibilityRole="button" accessibilityLabel={label}
       style={[styles.action, primary && styles.primary]}><Text style={[styles.label, primary && styles.primaryLabel, dir.text]}>{label}</Text></Pressable>
   );
   const line = (heading: string, value: RecoveryLine) => (
@@ -156,6 +159,10 @@ export function KitchenRequestCard({ orderId, restaurantId, now, status, onChang
       </> : <>
         {actions.includes('approve') && button(t('substitution.reviewReplacement'), () => setConfirm({ id: proposal.id, decision: 'approve' }), true)}
         {actions.includes('cancel_order') && button(t('substitution.reviewCancellation'), () => setConfirm({ id: proposal.id, decision: 'cancel_order' }))}
+      </>}
+      {remaining.length > 0 && <>
+        <Text style={[styles.text, dir.text]}>{t('substitution.remainingHint')}</Text>
+        {button(t('substitution.reviewRemaining'), () => void review({ ...order, items: remaining }), true, checking !== null)}
       </>}
       {!error && proposal.status === 'cancelled' && button(t('orders.reorderOpenMenu'), () => router.push(`/restaurant/${restaurantId}`))}
     </>}

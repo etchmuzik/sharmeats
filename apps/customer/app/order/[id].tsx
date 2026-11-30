@@ -1,3 +1,4 @@
+import { receiptShowsItemDecision } from '../../src/data/orderItemRecovery';
 import { useOrderAlert } from '../../src/components/OrderAlert';
 import type { OrderRecoveryStage, OrderSyncStatus } from '../../src/data/types';
 import { receiptDeliveryTiming, terminalReceipt, receiptEventTime, receiptAmounts, receiptLineTotal, receiptPaymentKey, receiptPaymentLabel } from '../../src/lib/orderReceipt';
@@ -56,7 +57,7 @@ const STEPS: { key: OrderStatus; tKey: string }[] = [
 
 // Guard: orders placed before mig 055 snapshot their modifier choices WITHOUT
 // optionId, so saving one as a preset would silently drop every add-on and
-// later reorder a cheaper, wrong order. Matches the guard in orders.tsx reorder().
+// later reorder a cheaper, wrong order. The reorder hook applies the same check before rebuilding a basket.
 function hasUnresolvableMods(items: { modifierChoices?: { optionId?: string }[] }[]): boolean {
   return items.some((it) => (it.modifierChoices ?? []).some((c) => !c.optionId));
 }
@@ -85,6 +86,7 @@ export default function OrderTracking() {
   // tapping an order push after signing out.
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'not-found' | 'error'>('loading');
   const [reloadKey, setReloadKey] = useState(0);
+  const receiptRoute = useRef<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<OrderSyncStatus>('live');
   const [recovery, setRecovery] = useState<OrderRecoveryStage | null>(null);
   const [showCelebration, setShowCelebration] = useState(shouldCelebrate(celebrate));
@@ -120,9 +122,12 @@ export default function OrderTracking() {
     if (!id) return;
     let cancelled = false;
     let hasNewerResult = false;
-    setOrder(null);
-    setLoadState('loading');
-    setSyncStatus('live');
+    if (receiptRoute.current !== id) {
+      receiptRoute.current = id;
+      setOrder(null);
+      setLoadState('loading');
+      setSyncStatus('live');
+    }
     db.orders
       .get(id)
       .then((o) => {
@@ -131,11 +136,14 @@ export default function OrderTracking() {
           setOrder(o);
           setLoadState('ready');
         } else {
+          setOrder(null);
           setLoadState('not-found');
         }
       })
       .catch(() => {
-        if (!cancelled && !hasNewerResult) setLoadState('error');
+        if (cancelled || hasNewerResult) return;
+        setLoadState('error');
+        setSyncStatus('offline');
       });
     const unsub = db.orders.subscribe(
       id,
@@ -364,7 +372,7 @@ export default function OrderTracking() {
   }, [id, sharing, t, showAlert]);
 
   // ---- Hooks end here. Everything below runs only with a loaded order. ------
-  if (!order) {
+  if (!order || order.id !== id) {
     // Not accessible to this session (signed-out / guest / other account), or a
     // transient failure. Give the customer a way out instead of a dead spinner.
     if (loadState === 'not-found' || loadState === 'error') {
@@ -522,8 +530,9 @@ export default function OrderTracking() {
           <HandoffContactCard key={order.id} orderId={order.id} address={order.addressSnapshot} />
         )}
         {['placed','accepted','preparing','ready','cancelled','rejected'].includes(order.status) && (
-          <KitchenRequestCard key={order.id} orderId={order.id} restaurantId={order.restaurantId}
-            status={order.status} now={now} onChanged={() => setReloadKey(value => value + 1)} />
+          <KitchenRequestCard key={order.id} order={order} now={now} onChanged={decision => {
+            if (!receiptShowsItemDecision(order, decision)) setReloadKey(value => value + 1);
+          }} />
         )}
         {recovery && (
           <View style={{ gap: 8, paddingBottom: 16 }}>

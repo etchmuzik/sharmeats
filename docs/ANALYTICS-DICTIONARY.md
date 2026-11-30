@@ -61,7 +61,7 @@ different JS; only `app_update_id` distinguishes them.
 | `reorder_tapped` | "Order again" / saved preset tapped | `restaurantId` | Growth | repeat intent |
 | `featured_tapped` | Featured-carousel card tapped | `restaurantId` | Growth | merchandising CTR — prices future placement |
 | `offer_tapped` | Offers-rail chip tapped | `restaurantId` | Growth | offer engagement |
-| `reorder_prepared` | after the cart is reconciled against the live menu | `source` (`orders_tab` \| `saved_preset`), `prepared_by` (`server` \| `client`), `outcome` (`exact` \| `changed` \| `all_unavailable`), `change_count`, `line_count` | Growth | reorder quality |
+| `reorder_prepared` | after the cart is reconciled against the live menu | `source` (`orders_tab` \| `saved_preset` \| `kitchen_cancellation`), `prepared_by` (`server` \| `client`), `outcome` (`exact` \| `changed` \| `all_unavailable`), `change_count`, `line_count` | Growth | reorder quality |
 | `notification_opened` | push tapped, **before** routing | `notification_event`, `destination`, `campaign_id` | CRM | push → order attribution |
 | `cart_restored` | a server/local cart is restored (two call sites in the cart tab since Package 02 Slice D — this row previously said "no call site yet" long after they existed) | `source` | Growth | cross-device continuity |
 | `review_prompt_shown` | store-review prompt **requested** | `trigger`, `available` | Growth | rating funnel |
@@ -87,6 +87,8 @@ Expo ticket a delivery. `available` records what we could actually observe.
 `notification_opened` likewise records a **tap**, which is the only
 user-confirmed step in the whole push chain — Expo acceptance and provider
 receipts are not evidence a human saw anything.
+
+`kitchen_cancellation` identifies a customer reviewing the remaining dishes from a cancelled ticket. The event records counts and the menu check outcome. Recipe notes and allergy choices stay out of analytics.
 
 `reorder_prepared.prepared_by` distinguishes the authoritative server path
 (`prepare_cart`, mig 145) from the offline client fallback. Without it a rise in

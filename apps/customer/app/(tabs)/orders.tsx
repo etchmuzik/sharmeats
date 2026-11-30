@@ -1,4 +1,3 @@
-import { useOrderAlert } from '../../src/components/OrderAlert';
 import { useEffect, useMemo, useState, useCallback } from 'react';
 import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -51,7 +50,6 @@ export default function OrdersTab() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const t = useT();
-  const showAlert = useOrderAlert();
   const locale = useSession((s) => s.locale);
   const dir = useDirection();
   const [active, setActive] = useState<Order[]>([]);
@@ -61,23 +59,6 @@ export default function OrdersTab() {
 
   const reorder = (o: Order) => {
     track('reorder_tapped', { restaurantId: o.restaurantId });
-    // Guard: orders placed before mig 055 snapshot their modifier choices WITHOUT
-    // optionId, so one-tap reorder would silently drop every add-on and place a
-    // cheaper, wrong order. If any line has modifiers but is missing ids, send the
-    // user to the restaurant to rebuild it instead of quietly corrupting the cart.
-    const hasUnresolvableMods = o.items.some((it) =>
-      (it.modifierChoices ?? []).some((c) => !c.optionId),
-    );
-    if (hasUnresolvableMods) {
-      showAlert(t('orders.reorderTitle'), t('orders.reorderNeedsRebuild'), [
-        { text: t('common.cancel'), style: 'cancel' },
-        {
-          text: t('orders.reorderOpenMenu'),
-          onPress: () => router.push(`/restaurant/${o.restaurantId}`),
-        },
-      ]);
-      return;
-    }
     void review(o);
   };
 

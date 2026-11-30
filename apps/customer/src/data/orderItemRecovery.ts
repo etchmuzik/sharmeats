@@ -63,6 +63,25 @@ function matchesRecipe(line: RecoveryLine, expected: RecoveryLine): boolean {
   });
 }
 
+export function receiptShowsItemDecision(order: DecisionOrder, decision: ItemRecovery): boolean {
+  if (order.id !== decision.order_id || order.itemRecoveryId || order.totalEgp !== decision.order_total_egp) return false;
+  if (decision.status === 'cancelled') return order.status === 'cancelled';
+  const line = order.items[decision.line_index];
+  return decision.status === 'approved' && !!line && !!decision.replacement_line && matchesRecipe(line, decision.replacement_line);
+}
+
+/** A cancellation covers the whole order. A fresh cart may reuse only the
+ * other receipt lines, including unaffected recipes of the very same dish. */
+export function remainingOrderItems<T extends RecoveryLine>(order: {
+  id: string; status: Order['status']; itemRecoveryId?: string | null; items: readonly T[];
+}, proposal: ItemRecovery): T[] {
+  if (order.status !== 'cancelled' || proposal.status !== 'cancelled' || order.itemRecoveryId ||
+      order.id !== proposal.order_id || !Number.isInteger(proposal.line_index)) return [];
+  const affected = order.items[proposal.line_index];
+  if (!affected || !matchesRecipe(affected, proposal.original_line)) return [];
+  return order.items.filter((_, index) => index !== proposal.line_index);
+}
+
 /** A proposal read and its order can straddle a transaction. Only expose
  * a decision when both snapshots describe the same kitchen request. */
 export async function readCurrentItemRecovery(source: ItemDecisionSource, orderId: string): Promise<ItemRecovery | null> {
