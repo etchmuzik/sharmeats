@@ -46,11 +46,10 @@ export function createOrderRoleBrowser(fixture) {
   async function openContext(browser, role, metro, user, locale, customerSession) {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
       locale: locale === 'ar' ? 'ar-EG' : 'en-US', serviceWorkers: 'block', permissions: [] });
-    await ctx.route('**/*', route => {
-      const url = new URL(route.request().url());
-      return [metro.url, api.origin].includes(url.origin) || ['data:', 'blob:'].includes(url.protocol)
-        ? route.continue() : route.abort();
-    });
+    // Local requests run normally unless a scenario intercepts one. A context
+    // handler that also continues them can race the page handler during reload.
+    await ctx.route(url => ![metro.url, api.origin].includes(url.origin) &&
+      !['data:', 'blob:'].includes(url.protocol), route => route.abort());
     if (role === 'customer') {
       // The customer app uses phone OTP. Open an already authenticated fixture
       // session minted by GoTrue, exactly as a returning customer would have it.

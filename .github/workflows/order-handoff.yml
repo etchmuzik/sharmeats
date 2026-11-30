@@ -91,7 +91,7 @@ jobs:
           E2E_EVIDENCE_PATH: ${{ runner.temp }}/order-handoff.json
           E2E_BROWSER_ARTIFACTS: ${{ runner.temp }}/order-screens
           EXPO_PUBLIC_SCHEDULED_ORDERS_ENABLED: 'true'
-        run: node scripts/qa/order-handoff-browser.mjs
+        run: node scripts/qa/guard-browser-service-settings.mjs
       - name: Follow both browser orders on the kitchen and dispatch dashboards
         if: ${{ !cancelled() && steps.browser_deps.outcome == 'success' }}
         env:
