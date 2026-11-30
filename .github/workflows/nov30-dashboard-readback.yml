@@ -31,9 +31,42 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/browser-deps" --no-audit --no-fund playwright-core@1.62.1
           NODE_PATH="$RUNNER_TEMP/browser-deps/node_modules" node scripts/nov30-browser-readback.cjs live . ff7b5cdca0c0a1350b82ad3357a8896b27d4cb96
+      - name: Verify the live English and Arabic driver distance disclosure
+        run: |
+          python3 - <<'PYTHON'
+          from html.parser import HTMLParser
+          import json,os,pathlib,subprocess,time
+          class Visible(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.parts=[]
+                  self.hidden=False
+              def handle_starttag(self,tag,attrs):
+                  if tag in ('script','style'):self.hidden=True
+              def handle_endtag(self,tag):
+                  if tag in ('script','style'):self.hidden=False
+              def handle_data(self,data):
+                  if not self.hidden:self.parts.append(data)
+          root='https://sharmeats.online'
+          def fetch(path):
+              return subprocess.check_output(['curl','--silent','--fail','--show-error','--retry','2','--max-time','15',root+path+'?check=309eb45-policy'])
+          for attempt in range(15):
+              stamp=json.loads(fetch('/version.json'))['commit']
+              page=Visible()
+              page.feed(fetch('/privacy-driver/').decode())
+              copy=' '.join(' '.join(page.parts).split())
+              checks=[q in copy for q in ('November 30, 2026','we remove that point and retain the distance','عند انتهاء التوصيل، نحذف تلك النقطة ونحتفظ بالمسافة.')]
+              if all(checks):break
+              time.sleep(6)
+          assert all(checks),(stamp,checks)
+          receipt={'domain':root,'path':'/privacy-driver/','liveCommit':stamp,'dateConfirmed':checks[0],'englishRetentionConfirmed':checks[1],'arabicRetentionConfirmed':checks[2]}
+          (pathlib.Path(os.environ['RUNNER_TEMP'])/'privacy-readback.json').write_text(json.dumps(receipt,indent=2))
+          print('Verified public bilingual driver policy on',stamp)
+          PYTHON
       - uses: actions/upload-artifact@v4
         with:
           name: public-dashboard-readback
           path: |
             ${{ runner.temp }}/live-assets.json
             ${{ runner.temp }}/live-web-browser.json
+            ${{ runner.temp }}/privacy-readback.json
