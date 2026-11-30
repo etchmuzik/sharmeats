@@ -47,6 +47,7 @@ export default function JobScreen() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const handoffWriting = useRef(false);
+  const advancing = useRef(false);
   // Captures survive restarts. Upload is eligible after the server confirms delivery.
   const [proof, setProof] = useState<(NonNullable<Awaited<ReturnType<typeof getPendingProof>>> & { profileId: string }) | null>(null);
   const [capturing, setCapturing] = useState(false);
@@ -121,13 +122,23 @@ export default function JobScreen() {
 
   const doAdvance = useCallback(
     async (next: Job['status']) => {
-      if (!id || job?.handoffIssueId || (next === 'picked_up' && job?.pickupOnHold)) return;
+      if (!id || !profileId || advancing.current || job?.handoffIssueId || (next === 'picked_up' && job?.pickupOnHold)) return;
+      advancing.current = true;
       setBusy(true);
       try {
         // Give the driver a prominent disclosure immediately before Android/iOS
         // asks for background access. Do not advance to picked_up if tracking
         // cannot start: the customer and dispatch would otherwise see stale GPS.
         if (next === 'picked_up') {
+          // A missed hold or reassignment must not lead to a GPS prompt or pickup.
+          const current = await fetchJob(id, profileId);
+          if (!current || current.pickupOnHold || current.handoffIssueId || current.status !== 'ready') {
+            await load();
+            const message = !current ? 'job.assignmentChanged' : current.pickupOnHold ? 'job.pickupHoldHint'
+              : current.handoffIssueId ? 'job.handoffHold' : 'job.statusChanged';
+            toast(t(message), 'error');
+            return;
+          }
           const accepted = await confirmDriverAction(
             t('tracking.title'),
             t(Platform.OS === 'web' ? 'tracking.browserBody' : 'tracking.body'),
@@ -160,10 +171,11 @@ export default function JobScreen() {
         }
         await load();
       } finally {
+        advancing.current = false;
         setBusy(false);
       }
     },
-    [errorMessage, id, job?.pickupOnHold, job?.handoffIssueId, load, t, toast],
+    [errorMessage, id, profileId, job?.pickupOnHold, job?.handoffIssueId, load, t, toast],
   );
 
   const capturePhoto = useCallback(async () => {
@@ -351,7 +363,7 @@ export default function JobScreen() {
       >
         <DeliveryOverview
           job={job}
-          navigation={!job.pickupOnHold && !job.handoffIssueId && !['delivered', 'cancelled', 'rejected'].includes(job.status) && (
+          navigation={!loadError && !job.pickupOnHold && !job.handoffIssueId && !['delivered', 'cancelled', 'rejected'].includes(job.status) && (
             <View style={{ marginTop: spacing.xl, flexDirection: 'row', gap: spacing.md }}>
               {beforePickup(job.status) ? (
                 <NavButton
@@ -368,7 +380,7 @@ export default function JobScreen() {
               )}
             </View>
           )}
-          contact={!['delivered', 'cancelled', 'rejected'].includes(job.status) && (
+          contact={!loadError && !['delivered', 'cancelled', 'rejected'].includes(job.status) && (
             <View style={{ marginTop: spacing.md, flexDirection: 'row', gap: spacing.md }}>
               {customerDialPhone && !beforePickup(job.status) && (
                 <ContactButton

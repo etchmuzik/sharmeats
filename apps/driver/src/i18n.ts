@@ -209,6 +209,7 @@ const ENGLISH = {
   'job.staleAssignment': 'Showing the last confirmed delivery details. Reconnecting before you confirm the next step.',
   'job.handoffPaused': 'Handoff on hold',
   'job.handoffHold': 'Resolve the handoff issue above to continue.',
+  'offer.pickupHeld': 'The kitchen is waiting for the customer. This offer is on hold.',
   'job.pickupHold': 'Pickup on hold',
   'job.pickupHoldHint': 'Wait before going to the restaurant. This job will update when the kitchen can continue.',
   'job.waitingRestaurant': 'Waiting for the restaurant to finish preparing…',
@@ -484,6 +485,7 @@ const ARABIC: Record<TranslationKey, string> = {
   'job.staleAssignment': 'دي آخر تفاصيل مؤكدة للتوصيلة. بنحاول نرجّع الاتصال قبل ما تأكّد الخطوة الجاية.',
   'job.handoffPaused': 'التسليم متوقف مؤقتًا',
   'job.handoffHold': 'تابع مشكلة التسليم الموضحة أعلاه للمتابعة.',
+  'offer.pickupHeld': 'المطعم مستني رد العميل. العرض متوقف مؤقتًا.',
   'job.pickupHold': 'الاستلام متوقف مؤقتًا',
   'job.pickupHoldHint': 'استنى قبل ما تروح للمطعم. حالة التوصيلة هتتحدّث لما المطبخ يقدر يكمل.',
   'job.waitingRestaurant': 'في انتظار انتهاء المطعم من التحضير…',
@@ -662,6 +664,9 @@ export function operationalErrorKey(
   if (session) return 'common.sessionExpired';
   if (network) return 'common.connectionRetry';
 
+  if (diagnostic.includes('customer_item_decision_pending')) {
+    return failure === 'offerAccept' ? 'offer.pickupHeld' : 'job.pickupHoldHint';
+  }
   if (failure === 'offerAccept' || failure === 'offerDecline') {
     if (
       containsAny(diagnostic, [

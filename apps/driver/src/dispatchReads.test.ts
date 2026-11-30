@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { fetchJob, getEarnings, getMyDriver, getUnsettledDeliveries } from './jobs';
+import { fetchJob, getOffers, getEarnings, getMyDriver, getUnsettledDeliveries } from './jobs';
 import { getSupabase } from './supabase';
 
 vi.mock('./supabase', () => ({ getSupabase: vi.fn() }));
@@ -11,6 +11,8 @@ function fixture(data: unknown, response: { data: unknown; error: unknown } = { 
     select: vi.fn().mockReturnThis(),
     eq: vi.fn().mockReturnThis(),
     in: vi.fn().mockReturnThis(),
+    is: vi.fn().mockReturnThis(),
+    not: vi.fn().mockReturnThis(),
     gte: vi.fn().mockReturnThis(),
     order: vi.fn().mockReturnThis(),
     limit: vi.fn().mockReturnThis(),
@@ -57,4 +59,13 @@ it('treats a failed identity lookup as a recoverable error', async () => {
     auth: { getUser: async () => ({ data: { user: null }, error: new Error('network') }) },
   } as unknown as ReturnType<typeof getSupabase>);
   await expect(getMyDriver()).rejects.toThrow('network');
+});
+
+it('shows offers only for non-terminal orders with no pending kitchen decision', async () => {
+  const { q } = fixture([]);
+  expect(await getOffers('driver')).toEqual([]);
+  expect(q.select.mock.calls[0][0]).toContain('orders!inner(');
+  expect(q.eq).toHaveBeenCalledWith('driver_id', 'driver');
+  expect(q.is).toHaveBeenCalledWith('orders.item_recovery_id', null);
+  expect(q.not).toHaveBeenCalledWith('orders.status', 'in', '(cancelled,rejected,delivered)');
 });

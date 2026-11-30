@@ -247,9 +247,11 @@ export async function setOnline(online: boolean): Promise<void> {
 export async function getOffers(driverId: string): Promise<Assignment[]> {
   const { data, error } = await getSupabase()
     .from('order_assignments')
-    .select('id, order_id, status, offer_expires_at, orders(restaurant_name, zone, delivery_fee_egp, tip_egp)')
+    .select('id, order_id, status, offer_expires_at, orders!inner(restaurant_name, zone, delivery_fee_egp, tip_egp)')
     .eq('driver_id', driverId)
-    .eq('status', 'offered');
+    .eq('status', 'offered')
+    .is('orders.item_recovery_id', null)
+    .not('orders.status', 'in', '(cancelled,rejected,delivered)');
   if (error) throw error;
   return (data ?? []).map(toAssignment);
 }
@@ -277,7 +279,11 @@ function toAssignment(row: Record<string, unknown>): Assignment {
 
 /** Refresh both offers and accepted work after an assignment changes. */
 export function subscribeOffers(driverId: string, refresh: () => Promise<void>): () => void {
-  return watchDriverRows(getSupabase(), [{ table: 'order_assignments', filter: `driver_id=eq.${driverId}` }], refresh);
+  return watchDriverRows(getSupabase(), [
+    { table: 'order_assignments', filter: `driver_id=eq.${driverId}` },
+    // A kitchen hold, replacement or cancellation can update only the order.
+    { table: 'orders', filter: `assigned_driver_id=eq.${driverId}` },
+  ], refresh);
 }
 
 export function subscribeJob(orderId: string, refresh: () => Promise<void>): () => void {
