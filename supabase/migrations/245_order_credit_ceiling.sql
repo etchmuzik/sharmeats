@@ -79,4 +79,4 @@ $function$;
 revoke all on function public.issue_credit(uuid, integer, text, uuid, text) from public, anon, authenticated;
 
 comment on function public.issue_credit(uuid, integer, text, uuid, text) is
-  'Internal wallet writer. Order-linked compensation is serialized and capped at the order total. Direct account credit and wallet restorations retain their separate treatment. Mig 241.';
+  'Internal wallet writer. Order-linked compensation is serialized and capped at the order total. Direct account credit and wallet restorations retain their separate treatment. Mig 245.';

@@ -19,7 +19,7 @@ create unique index one_sla_per_order on public.credit_ledger(ref_order_id) wher
 create table public.customer_credit_balance (user_id uuid primary key, balance_egp integer, updated_at timestamptz default now());
 
 \ir ../migrations/130_admin_issue_credit.sql
-\ir ../migrations/241_order_credit_ceiling.sql
+\ir ../migrations/245_order_credit_ceiling.sql
 
 do $$
 declare

@@ -268,6 +268,10 @@ for m in "${ORDERED[@]}"; do
     229_*) marker="to_regprocedure('public.quote_checkout(uuid,uuid,integer,integer,text)') is not null and exists(select from pg_proc where pronamespace='public'::regnamespace and proname='place_order' and 'p_expected_total_egp'=any(proargnames))" ;;
     230_*) marker="to_regprocedure('public.dispatch_offer_driver(uuid,uuid,uuid)') is not null and pg_get_functiondef('public.driver_respond(uuid,boolean)'::regprocedure) like '%OFFER_EXPIRED%'" ;;
     231_*) marker="to_regprocedure('public.get_my_order_recovery(uuid)') is not null" ;;
+    # Adopt receipt, credit and settlement DDL previously applied under a draft number.
+    245_order_credit_ceiling.sql) marker="position('ORDER_CREDIT_LIMIT_EXCEEDED' in pg_get_functiondef(to_regprocedure('public.issue_credit(uuid,integer,text,uuid,text)'))) > 0 and exists(select 1 from private.local_staging_migrations where filename in ('238_order_credit_ceiling.sql', '241_order_credit_ceiling.sql'))" ;;
+    246_cash_entry_receipts.sql) marker="to_regclass('public.driver_cash_entry_receipts') is not null and to_regprocedure('public.record_cash_entry_once(uuid,uuid,integer,text)') is not null and exists(select 1 from private.local_staging_migrations where filename in ('237_cash_entry_receipts.sql', '239_cash_entry_receipts.sql', '242_cash_entry_receipts.sql'))" ;;
+    247_settlement_period_exclusivity.sql) marker="exists(select 1 from pg_constraint where conrelid=to_regclass('public.restaurant_settlements') and contype='x' and conname='restaurant_settlements_nonoverlapping_periods') and exists(select 1 from private.local_staging_migrations where filename in ('240_settlement_period_exclusivity.sql', '243_settlement_period_exclusivity.sql'))" ;;
   esac
   record="insert into private.local_staging_migrations(filename) values ('$m')"
   if [ -n "$marker" ] && [ "$(psql_scalar "select $marker")" = t ]; then

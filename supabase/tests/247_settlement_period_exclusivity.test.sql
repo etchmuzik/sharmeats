@@ -8,7 +8,7 @@ create table public.restaurant_settlements (
   status text not null default 'draft',
   unique (restaurant_id, period_start, period_end)
 );
-\ir ../migrations/243_settlement_period_exclusivity.sql
+\ir ../migrations/247_settlement_period_exclusivity.sql
 do $$
 declare
   merchant uuid := gen_random_uuid();

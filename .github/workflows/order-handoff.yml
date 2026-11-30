@@ -43,6 +43,16 @@ jobs:
           supabase start --workdir "$RUNNER_TEMP/handoff" --exclude studio,imgproxy,edge-runtime,logflare,vector,supavisor,inbucket > "$RUNNER_TEMP/handoff/start.log" 2>&1 || { tail -40 "$RUNNER_TEMP/handoff/start.log"; exit 1; }
       - name: Apply the ordered migrations and staging fixtures
         run: bash scripts/staging-local-up.sh
+      - name: Reopen a staging database from the previous audit revision
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 54322
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -c "update private.local_staging_migrations as m set filename = names.previous from (values ('245_order_credit_ceiling.sql', '241_order_credit_ceiling.sql'), ('246_cash_entry_receipts.sql', '242_cash_entry_receipts.sql'), ('247_settlement_period_exclusivity.sql', '243_settlement_period_exclusivity.sql')) as names(current, previous) where m.filename = names.current"
+          bash scripts/staging-local-up.sh
+          test "$(psql -XAtc "select count(*) from private.local_staging_migrations where filename in ('245_order_credit_ceiling.sql', '246_cash_entry_receipts.sql', '247_settlement_period_exclusivity.sql')")" = 3
       - name: Confirm checkout and dispatch contracts
         env:
           PGHOST: 127.0.0.1
