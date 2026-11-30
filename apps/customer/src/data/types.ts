@@ -108,6 +108,14 @@ export interface Vertical {
   icon?: string;
 }
 
+export interface RestaurantAvailability {
+  isOpen: boolean;
+  reason: 'open' | 'manual_closed' | 'paused' | 'outside_hours';
+  evaluatedAt: number;
+  nextOpenAt: number | null;
+  scheduleConfigured: boolean;
+}
+
 export interface Restaurant {
   id: string;
   slug: string;
@@ -128,6 +136,8 @@ export interface Restaurant {
   distanceMeters: number;
   touristSafe: boolean;
   isOpen: boolean;
+  /** Null when live availability could not be verified. Fixtures use their declared isOpen. */
+  availability?: RestaurantAvailability | null;
   isOpen24h?: boolean;
   promo?: string;
   featured?: boolean;
@@ -608,7 +618,7 @@ export interface SavedItem {
   image: string;
   isAvailable: boolean;
   restaurantName: string;
-  restaurantIsOpen: boolean;
+  restaurantIsOpen: boolean | null;
   restaurantIsActive: boolean;
   savedAt: number;
 }

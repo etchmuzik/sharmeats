@@ -1,3 +1,5 @@
+import { effectiveIsOpen, availabilityLabel, cairoTime } from '../../src/lib/openHours';
+import { scheduledOrdersEnabled } from '../../src/lib/scheduledOrders';
 import { useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
@@ -77,6 +79,18 @@ export default function ItemModal() {
   );
   const [loadError, setLoadError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [hoursRetry, setHoursRetry] = useState(0);
+  const restaurantId = item?.restaurantId;
+  useEffect(() => {
+    if (!restaurantId) return;
+    let current = true;
+    db.restaurants.get(restaurantId).then(fresh => {
+      if (!current) return;
+      setRestaurant(fresh);
+      if (!fresh) setLoadError(true);
+    }).catch(() => { if (current) setLoadError(true); });
+    return () => { current = false; };
+  }, [restaurantId, hoursRetry, reloadKey]);
   // Dismiss to the parent restaurant when there's no history (deep link / cold
   // launch into the item modal); otherwise just pop the modal.
   const goBack = useGoBack(
@@ -126,10 +140,6 @@ export default function ItemModal() {
         setLoadError(true);
       }
       if (i) {
-        db.restaurants
-          .get(i.restaurantId)
-          .then((r) => { setRestaurant(r); if (!r) setLoadError(true); })
-          .catch(() => setLoadError(true));
         if (editingLine) {
           // Edit mode: rebuild selection state from saved line.
           const initial: SelectionMap = {};
@@ -243,8 +253,11 @@ export default function ItemModal() {
   const conflictKey = JSON.stringify([item.id, choices.map(c => [c.optionId, c.quantity ?? 1]), conflicts]);
   const blocked = hasConflict && acknowledgedConflict !== conflictKey;
 
+  const restaurantOpen = effectiveIsOpen(restaurant);
+  const venueBlocksAdd = !isEditing && !restaurantOpen && restaurant.availability !== null && !scheduledOrdersEnabled();
+
   const saveLine = () => {
-    if (submitLock.current || !item.isAvailable || !requiredOk || blocked) return;
+    if (submitLock.current || venueBlocksAdd || !item.isAvailable || !requiredOk || blocked) return;
     submitLock.current = true;
 
     const payload = {
@@ -461,17 +474,26 @@ export default function ItemModal() {
       </ScrollView>
 
       <View style={[styles.bottom, { paddingBottom: 24 + insets.bottom }]}>
+        {!restaurantOpen && (
+          <View style={{ paddingBottom: 8 }}>
+            <Text style={[styles.qtyLabel, dir.text]}>{t(availabilityLabel(restaurant))}</Text>
+            {!!restaurant.availability?.nextOpenAt && <Text style={dir.text}>{t('restaurant.reopensAt', {
+              time: cairoTime(restaurant.availability.nextOpenAt, locale, true),
+            })}</Text>}
+            {restaurant.availability === null && <Pressable accessibilityRole="button" onPress={() => setHoursRetry(n => n + 1)}><Text style={[styles.editLink, dir.text]}>{t('common.retry')}</Text></Pressable>}
+          </View>
+        )}
         <PrimaryButton
           testID={isEditing ? 'item-update-cart' : 'item-add-to-cart'}
           label={
-            !item.isAvailable ? t('saved.unavailable') : isConfirmingAdd
+            venueBlocksAdd ? t(availabilityLabel(restaurant)) : !item.isAvailable ? t('saved.unavailable') : isConfirmingAdd
               ? `✓ ${t('item.added')}`
               : isEditing
               ? t('item.updateLine', { amount: formatEgp(linePrice, locale) })
               : t('item.addToCart', { amount: formatEgp(linePrice, locale) })
           }
           onPress={onSubmit}
-          disabled={!item.isAvailable || !requiredOk || blocked || isConfirmingAdd}
+          disabled={venueBlocksAdd || !item.isAvailable || !requiredOk || blocked || isConfirmingAdd}
           style={isConfirmingAdd ? styles.addConfirmation : undefined}
         />
       </View>

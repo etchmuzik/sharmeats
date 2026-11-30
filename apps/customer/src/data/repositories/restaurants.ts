@@ -1,3 +1,4 @@
+import { fixtureAvailability } from '../../lib/openHours';
 import { PUBLIC_RESTAURANTS } from '../mock/restaurants';
 import type { Cuisine, Restaurant, Review, VerticalId } from '../types';
 
@@ -25,6 +26,10 @@ const delay = <T>(value: T, ms = 80): Promise<T> =>
 const publicRestaurantIds = new Set(PUBLIC_RESTAURANTS.map((restaurant) => restaurant.id));
 
 export const restaurantsRepo = {
+  async availabilitySlots(id: string, times: number[]) {
+    const restaurant = PUBLIC_RESTAURANTS.find(r => r.id === id);
+    return restaurant ? times.map(time => fixtureAvailability(restaurant, time)) : [];
+  },
   async list(filter?: { cuisine?: Cuisine; query?: string; verticalId?: VerticalId }): Promise<Restaurant[]> {
     let out = PUBLIC_RESTAURANTS.filter((r) => r.verticalId === (filter?.verticalId ?? 'food'));
     if (filter?.cuisine) {

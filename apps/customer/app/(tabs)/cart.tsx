@@ -1,3 +1,4 @@
+import { effectiveIsOpen } from '../../src/lib/openHours';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, Text, View } from 'react-native';
 import { Swipeable } from 'react-native-gesture-handler';
@@ -231,7 +232,7 @@ export default function CartTab() {
       // "Near you" — short distance + open. Local-friendly options surface
       // because the data we have is already zone-tagged to Sharm residential.
       const candidates = rs
-        .filter((r) => r.isOpen)
+        .filter(effectiveIsOpen)
         .sort((a, b) => a.distanceMeters - b.distanceMeters || b.rating - a.rating)
         .slice(0, 4);
       if (!cancelled) setNearby(candidates);

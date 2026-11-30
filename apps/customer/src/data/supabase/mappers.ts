@@ -142,6 +142,7 @@ export function rowToRestaurant(r: RestaurantRow): Restaurant {
     distanceMeters: r.distance_meters,
     touristSafe: r.tourist_safe,
     isOpen: r.is_open,
+    availability: null,
     isOpen24h: r.is_open_24h ?? undefined,
     promo: r.promo ?? undefined,
     featured: r.featured ?? undefined,

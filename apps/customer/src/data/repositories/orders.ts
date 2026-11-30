@@ -37,6 +37,7 @@ const delay = <T>(value: T, ms = 80): Promise<T> =>
   new Promise((resolve) => setTimeout(() => resolve(value), ms));
 
 const orders = new Map<string, Order>();
+const checkoutReceipts = new Map<string, string>();
 const subscribers = new Map<string, Set<(o: Order) => void>>();
 
 function shortCode(): string {
@@ -121,6 +122,9 @@ export const ordersRepo = {
   async itemRecovery(_orderId: string): Promise<ItemRecovery | null> { return null; },
   async decideItemRecovery(_id: string, _decision: ItemDecision): Promise<ItemRecovery> { throw new Error('No pending kitchen request'); },
   async getRecovery(_orderId: string): Promise<null> { return null; },
+  async findCheckoutReceipt(checkoutKey: string): Promise<string | null> {
+    return checkoutReceipts.get(checkoutKey) ?? null;
+  },
   async create(input: CreateOrderInput): Promise<Order> {
     // Keep mock mode subject to the same launch policy as the live adapter.
     // Otherwise a stale local wallet could look safe in development and only
@@ -129,8 +133,12 @@ export const ordersRepo = {
 
     // The snapshot must come from the MERCHANT, exactly as mig 157's trigger
     // derives it server-side. Defaults to food only when the fixture is absent.
-    const restaurantVerticalId =
-      (await restaurantsRepo.get(input.restaurantId))?.verticalId ?? 'food';
+    const restaurant = await restaurantsRepo.get(input.restaurantId);
+    const receipt = input.idempotencyKey && checkoutReceipts.get(input.idempotencyKey);
+    const prior = receipt ? orders.get(receipt) : null;
+    if (prior) return prior;
+    if (restaurant && !restaurant.isOpen) throw new Error('MERCHANT_CLOSED');
+    const restaurantVerticalId = restaurant?.verticalId ?? 'food';
     const subtotal = input.items.reduce((acc, ci) => {
       const mods = ci.modifierChoices.reduce((m, c) => m + c.priceDeltaEgp, 0);
       return acc + (ci.basePriceEgp + mods) * ci.quantity;
@@ -187,6 +195,7 @@ export const ordersRepo = {
       promoCode: discount > 0 ? input.promoCode?.trim().toUpperCase() : undefined,
     };
     orders.set(id, o);
+    if (input.idempotencyKey) checkoutReceipts.set(input.idempotencyKey, id);
     scheduleStatusProgression(id);
     return delay(o, 200);
   },

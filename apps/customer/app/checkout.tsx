@@ -21,7 +21,7 @@ import { useDirection } from '../src/lib/direction';
 import { priceForLine, useCart } from '../src/store/cart';
 import { useSession, type Currency } from '../src/store/session';
 import { db } from '../src/data';
-import type { Address, AllergyKey, CheckoutQuote, DropoffPreference, PaymentMethod, Restaurant } from '../src/data/types';
+import type { Address, AllergyKey, CheckoutQuote, DropoffPreference, PaymentMethod } from '../src/data/types';
 import { formatEgp, formatNumber, formatTime } from '../src/lib/format';
 import { prepareReorder } from '../src/lib/prepareCart';
 import { describeReorderChanges } from '../src/lib/reorderCheck';
@@ -36,6 +36,8 @@ import { customerErrorKey } from '../src/lib/customerError';
 import { radioAccessibilityState } from '../src/lib/accessibility';
 import { LEGAL_URLS, openLegal } from '../src/legal';
 import { scheduledOrdersEnabled } from '../src/lib/scheduledOrders';
+import { availabilityLabel, cairoTime, effectiveIsOpen } from '../src/lib/openHours';
+import { useCheckoutAvailability } from '../src/lib/useCheckoutAvailability';
 import {
   cashTenderForTotal,
   composeDriverDropoffNote,
@@ -82,7 +84,12 @@ export default function Checkout() {
 
   const [address, setAddress] = useState<Address | null>(null);
   const [payment, setPayment] = useState<PaymentMethod | null>(null);
-  const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
+  const availability = useCheckoutAvailability(restaurantId, canSchedule);
+  const restaurant = availability.restaurant;
+  const checkoutKey = useCart(s => s.checkoutKey);
+  const [findingReceipt, setFindingReceipt] = useState(false);
+  const receiptInFlight = useRef(false);
+  const [receiptMessage, setReceiptMessage] = useState<string | null>(null);
   const [tipEgp, setTipEgp] = useState(0);
   const [placing, setPlacing] = useState(false);
   const placementInFlight = useRef(false);
@@ -139,19 +146,32 @@ export default function Checkout() {
   // A usable contact number needs at least 8 digits (handles +20 / spaces).
   const phoneValid = contactPhone.replace(/\D/g, '').length >= 8;
 
-  // Generate 8 half-hour slots starting at the next half hour, capped at ~4h.
-  const scheduleSlots = useMemo<number[]>(() => {
-    if (!canSchedule) return [];
-    const now = Date.now();
-    const firstSlot = new Date(now);
-    firstSlot.setSeconds(0, 0);
-    firstSlot.setMinutes(firstSlot.getMinutes() < 30 ? 30 : 60);
-    const slots: number[] = [];
-    for (let i = 0; i < 8; i++) {
-      slots.push(firstSlot.getTime() + i * 30 * 60_000);
+  const openNow = !!restaurant && effectiveIsOpen(restaurant);
+  const scheduleSlots = (availability.slots ?? []).filter(slot => slot.isOpen).map(slot => slot.evaluatedAt);
+  const timingConfirmed = effectiveScheduledFor === null ? openNow : scheduleSlots.includes(effectiveScheduledFor);
+
+  const findReceipt = async (key: string) => {
+    if (receiptInFlight.current) return false;
+    receiptInFlight.current = true;
+    setFindingReceipt(true);
+    setReceiptMessage(null);
+    try {
+      const receiptId = await db.orders.findCheckoutReceipt(key);
+      if (useCart.getState().checkoutKey !== key) return false;
+      if (receiptId) {
+        void clearEverywhere();
+        router.replace(`/order/${receiptId}`);
+        return true;
+      }
+      setReceiptMessage(t('checkout.receiptMissing'));
+    } catch {
+      if (useCart.getState().checkoutKey === key) setReceiptMessage(t('checkout.receiptUnavailable'));
+    } finally {
+      receiptInFlight.current = false;
+      setFindingReceipt(false);
     }
-    return slots;
-  }, [canSchedule]);
+    return false;
+  };
 
   // Aggregate distinct allergens across all cart lines.
   const aggregateAllergens = useMemo<AllergyKey[]>(() => {
@@ -187,10 +207,6 @@ export default function Checkout() {
     }, []),
   );
 
-  useEffect(() => {
-    if (!restaurantId) return;
-    db.restaurants.get(restaurantId).then(setRestaurant);
-  }, [restaurantId]);
 
   // Re-quote every input that contributes to the amount the customer accepts.
   useEffect(() => {
@@ -250,7 +266,7 @@ export default function Checkout() {
   // user picked one, else now + the restaurant's high prep estimate + a 5-min
   // dispatch buffer (mirrors dispatch_buffer_minutes default in mig 079).
   const promisedTime = useMemo<string | null>(() => {
-    if (effectiveScheduledFor) return formatTime(new Date(effectiveScheduledFor), locale);
+    if (effectiveScheduledFor) return cairoTime(effectiveScheduledFor, locale);
     if (!restaurant) return null;
     const mins = (restaurant.prepTimeHigh || 30) + 5;
     return formatTime(new Date(Date.now() + mins * 60_000), locale);
@@ -323,7 +339,7 @@ export default function Checkout() {
       !restaurant ||
       !address ||
       !payment || !currentQuote || currentQuote.belowMinimum || outOfRange ||
-      quoteState !== 'ok' || reviewRequired || placing || promoChecking ||
+      quoteState !== 'ok' || !timingConfirmed || reviewRequired || placing || receiptInFlight.current || promoChecking ||
       lines.length === 0 ||
       !phoneValid ||
       cashTenderInvalid
@@ -341,9 +357,10 @@ export default function Checkout() {
     // route to the real order rather than show an error and strand the customer
     // on a basket that no longer matches what was placed.
     let placedOrderId: string | null = null;
+    let idempotencyKey: string | null = null;
     try {
       // place_order (server-authoritative). Returns the created order.
-      const idempotencyKey = await useCart.getState().reserveCheckoutKey(lines);
+      idempotencyKey = await useCart.getState().reserveCheckoutKey(lines);
       const order = await db.orders.create({
         restaurantId: restaurant.id,
         restaurantName: restaurant.name,
@@ -424,9 +441,11 @@ export default function Checkout() {
         void clearEverywhere();
         router.replace(`/order/${placedOrderId}`);
       } else {
-        checkoutMetrics.rejected(e);
         const key = customerErrorKey(e, 'placeOrder');
+        if (key === 'error.placeOrderFailed' && idempotencyKey && await findReceipt(idempotencyKey)) return;
+        checkoutMetrics.rejected(e);
         setPaymentError(t(key));
+        if (key === 'error.merchantClosed') availability.retry();
         if (['error.orderSelectionChanged', 'error.orderPriceChanged', 'error.modifierInvalid', 'error.modifierSelection',
           'error.itemNotFound', 'error.itemUnavailable', 'error.belowMinOrder'].includes(key)) setReviewRequired(true);
       }
@@ -582,13 +601,31 @@ export default function Checkout() {
           </View>
         </View>
 
-        {/* canSchedule gate from main: scheduled orders stay hidden until
-            operating-hours validation and delayed kitchen/dispatch release make
-            the promise truthful. Labels use onInk, not white — the active chip
-            fills with `ink`, which inverts between themes. */}
+        {availability.checked && !timingConfirmed && (
+          <View style={styles.card} accessibilityRole="alert">
+            <Text style={[styles.cardTitle, dir.text]}>{effectiveScheduledFor !== null
+              ? t('checkout.slotUnavailable')
+              : t(restaurant ? availabilityLabel(restaurant) : 'restaurant.availabilityUnknown')}</Text>
+            {!!restaurant?.availability?.nextOpenAt && <Text style={dir.text}>{t('restaurant.reopensAt', {
+              time: cairoTime(restaurant.availability.nextOpenAt, locale, true),
+            })}</Text>}
+            <Pressable accessibilityRole="button" onPress={availability.retry}>
+              <Text style={[styles.cardTitle, dir.text]}>{t('common.retry')}</Text>
+            </Pressable>
+          </View>
+        )}
+        {checkoutKey && !placing && (
+          <View style={styles.card}>
+            <Pressable accessibilityRole="button" disabled={findingReceipt} onPress={() => { if (!placementInFlight.current) void findReceipt(checkoutKey); }}>
+              <Text style={[styles.cardTitle, dir.text]}>{t('checkout.findReceipt')}</Text>
+            </Pressable>
+            {receiptMessage && <Text accessibilityRole="alert" style={dir.text}>{receiptMessage}</Text>}
+          </View>
+        )}
         {canSchedule && (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>{t('checkout.timing')}</Text>
+            <Text style={dir.text}>{t('checkout.sharmTime')}</Text>
             <View style={styles.timingRow}>
               <Pressable
                 onPress={() => {
@@ -596,8 +633,9 @@ export default function Checkout() {
                   setScheduledFor(null);
                 }}
                 accessibilityRole="radio"
+                disabled={!openNow}
                 accessibilityLabel={t('checkout.timingAsap')}
-                accessibilityState={radioAccessibilityState(scheduledFor === null)}
+                accessibilityState={{ ...radioAccessibilityState(scheduledFor === null), disabled: !openNow }}
                 style={[styles.timingChipAsap, scheduledFor === null && styles.timingChipActive]}>
                 <Icon name="bolt" size={14} color={scheduledFor === null ? colors.onInk : colors.accent} />
                 <Text style={[styles.timingChipText, scheduledFor === null && { color: colors.onInk }]}>
@@ -614,21 +652,29 @@ export default function Checkout() {
                       setScheduledFor(slot);
                     }}
                     accessibilityRole="radio"
-                    accessibilityLabel={formatTime(new Date(slot), locale)}
+                    accessibilityLabel={cairoTime(slot, locale)}
                     accessibilityState={radioAccessibilityState(isSel)}
                     style={[styles.timingChip, isSel && styles.timingChipActive]}>
                     <Text style={[styles.timingChipText, isSel && { color: colors.onInk }]}>
-                      {formatTime(new Date(slot), locale)}
+                      {cairoTime(slot, locale)}
                     </Text>
                   </Pressable>
                 );
               })}
             </View>
-            {scheduledFor !== null && (
+            {availability.checked && !scheduleSlots.length && (
+              <View>
+                <Text style={dir.text}>{t(availability.slotsComplete ? 'checkout.noAvailableSlots' : 'checkout.slotsUnverified')}</Text>
+                {!availability.slotsComplete && timingConfirmed && <Pressable accessibilityRole="button" onPress={availability.retry}>
+                  <Text style={[styles.cardTitle, dir.text]}>{t('common.retry')}</Text>
+                </Pressable>}
+              </View>
+            )}
+            {scheduledFor !== null && timingConfirmed && (
               <View style={styles.scheduledLineRow}>
                 <Icon name="calendar" size={15} color={colors.sea} />
                 <Text style={styles.scheduledLine}>
-                  {t('checkout.scheduledFor', { time: formatTime(new Date(scheduledFor), locale) })}
+                  {t('checkout.scheduledFor', { time: cairoTime(scheduledFor, locale) })}
                 </Text>
               </View>
             )}
@@ -963,7 +1009,7 @@ export default function Checkout() {
           onPress={place}
           loading={placing}
           disabled={
-            placing ||
+            placing || findingReceipt || !timingConfirmed ||
             !address ||
             !payment ||
             lines.length === 0 ||

@@ -1,3 +1,4 @@
+import { availabilityForIds } from './availability';
 import { getSupabase } from './client';
 import { rowToAddress, rowToPaymentMethod, rowToUser } from './mappers';
 import type {
@@ -230,15 +231,17 @@ export const userRepoSupabase = {
   },
 
   /**
-   * Saved DISHES (mig 139), newest first. One RPC returns the item and its
-   * restaurant's display state, so the Saved screen needs no client-side join.
+   * Saved dishes, newest first, with the current ordering state from the same
+   * merchant schedule used at checkout.
    * Unavailable items and closed restaurants ARE returned — the screen greys
    * them out instead of hiding them.
    */
   async listFavoriteItems(): Promise<SavedItem[]> {
     const { data, error } = await getSupabase().rpc('my_favorite_items');
     if (error) throw error;
-    return ((data ?? []) as FavoriteItemRow[]).map((r) => ({
+    const rows = (data ?? []) as FavoriteItemRow[];
+    const hours = await availabilityForIds(rows.filter(row => row.restaurant_is_active).map(row => row.restaurant_id));
+    return rows.map((r) => ({
       menuItemId: r.menu_item_id,
       restaurantId: r.restaurant_id,
       name: r.item_name,
@@ -247,7 +250,7 @@ export const userRepoSupabase = {
       image: r.image ?? '',
       isAvailable: r.is_available,
       restaurantName: r.restaurant_name,
-      restaurantIsOpen: r.restaurant_is_open,
+      restaurantIsOpen: hours.get(r.restaurant_id)?.isOpen ?? null,
       restaurantIsActive: r.restaurant_is_active,
       savedAt: new Date(r.created_at).getTime(),
     }));

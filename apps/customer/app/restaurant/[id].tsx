@@ -29,7 +29,7 @@ import { useDirection } from '../../src/lib/direction';
 import { useCart } from '../../src/store/cart';
 import { tap, selection } from '../../src/haptics';
 import { useFavorite } from '../../src/lib/favorites';
-import { effectiveIsOpen, closedReasonKey } from '../../src/lib/openHours';
+import { effectiveIsOpen, availabilityLabel, cairoTime } from '../../src/lib/openHours';
 import { track } from '../../src/lib/analytics';
 import { useSession } from '../../src/store/session';
 
@@ -143,7 +143,6 @@ export default function RestaurantDetail() {
   // MERCHANT_CLOSED at checkout. We still show the menu (browsing is fine), but
   // disable add-to-cart and surface a clear banner.
   const open = effectiveIsOpen(restaurant);
-  const closedReason = closedReasonKey(restaurant);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.surface }}>
@@ -201,9 +200,14 @@ export default function RestaurantDetail() {
           {!open && (
             <View style={styles.closedBanner} accessibilityRole="alert">
               <Text style={styles.closedTitle}>
-                {closedReason === 'fridayPrayer' ? t('restaurant.fridayPrayer') : t('restaurant.closed')}
+                {t(availabilityLabel(restaurant))}
               </Text>
-              <Text style={styles.closedBody}>{t('restaurant.closedBanner')}</Text>
+              <Text style={styles.closedBody}>{restaurant.availability?.nextOpenAt
+                ? t('restaurant.reopensAt', { time: cairoTime(restaurant.availability.nextOpenAt, locale, true) })
+                : t(restaurant.availability === null ? 'restaurant.availabilityRetry' : 'restaurant.closedBanner')}</Text>
+              {restaurant.availability === null && <Pressable accessibilityRole="button" onPress={() => setReloadKey(n => n + 1)}>
+                <Text style={styles.closedTitle}>{t('common.retry')}</Text>
+              </Pressable>}
             </View>
           )}
 
@@ -286,10 +290,8 @@ export default function RestaurantDetail() {
               {(itemsBySection.get(sec.id) ?? []).map((it) => (
                 <Pressable
                   key={it.id}
-                  onPress={() => open && router.push(`/item/${it.id}` as never)}
-                  disabled={!open}
-                  accessibilityState={{ disabled: !open }}
-                  style={({ pressed }) => [styles.item, pressed && open && { opacity: 0.93 }]}>
+                  onPress={() => router.push(`/item/${it.id}` as never)}
+                  style={({ pressed }) => [styles.item, pressed && { opacity: 0.93 }]}>
                   <View style={{ flex: 1, paddingRight: 12 }}>
                     <Text style={styles.itemName}>{it.name}</Text>
                     <Text style={styles.itemDesc} numberOfLines={2}>

@@ -136,9 +136,9 @@ function SavedItemRow({ item }: { item: SavedItem }) {
   const orderable = item.isAvailable && item.restaurantIsOpen && item.restaurantIsActive;
   const reason = !item.isAvailable
     ? t('saved.unavailable')
-    : !item.restaurantIsOpen || !item.restaurantIsActive
+    : !item.restaurantIsActive || item.restaurantIsOpen === false
       ? t('saved.restaurantClosed')
-      : null;
+      : item.restaurantIsOpen === null ? t('restaurant.availabilityUnknown') : null;
 
   return (
     <View style={[styles.row, !orderable && styles.rowDim]}>

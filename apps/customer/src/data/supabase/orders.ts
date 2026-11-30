@@ -62,6 +62,16 @@ export interface DriverLocation {
 }
 
 export const ordersRepoSupabase = {
+  async findCheckoutReceipt(checkoutKey: string): Promise<string | null> {
+    const client = getSupabase();
+    const { data: { user }, error: authError } = await client.auth.getUser();
+    if (authError) throw authError;
+    if (!user) throw new Error('Not authenticated');
+    const { data, error } = await client.from('orders').select('id')
+      .eq('user_id', user.id).eq('idempotency_key', checkoutKey).maybeSingle();
+    if (error) throw error;
+    return data?.id ?? null;
+  },
   async create(input: CreateOrderInput): Promise<Order> {
     const sb = getSupabase();
     const {
