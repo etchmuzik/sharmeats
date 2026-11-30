@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { signedApi } from './order-decision-browser.mjs';
+
+const fixtureId = n => 'e2e10000-0000-4000-8000-' + String(n).padStart(12, '0');
+
+export async function verifyScheduledKitchen({ page, metro, locale, fixture, output }) {
+  const ar = locale === 'ar';
+  const venue = fixtureId(1), address = fixtureId(ar ? 6 : 7);
+  const [buyer, ops] = await Promise.all([signedApi(fixture, fixture.users['customer_' + locale]), signedApi(fixture, fixture.users.ops)]);
+  const [dropoff] = await buyer('addresses?select=geo&id=eq.' + address);
+  const [[quote], [estimate]] = await Promise.all([
+    buyer('rpc/quote_checkout', { p_restaurant_id: venue, p_address_id: address, p_subtotal_egp: 100 }),
+    buyer('rpc/delivery_feasibility', { p_restaurant_id: venue, p_dropoff: dropoff.geo }),
+  ]);
+  assert.ok(estimate.in_range && Number.isInteger(estimate.eta_minutes));
+  const scheduled = new Date(Date.now() + estimate.eta_minutes * 60_000 + 45_000).toISOString();
+  const [receipt] = await buyer('rpc/place_order', { p_restaurant_id: venue, p_address_id: address,
+    p_cart: [{ item_id: fixtureId(21), quantity: 1, modifier_option_ids: [], expected_item_name: 'Plain falafel', expected_base_price_egp: 100 }],
+    p_payment_method: 'cash_on_delivery', p_idempotency_key: randomUUID(), p_customer_phone: '+201000000000',
+    p_expected_total_egp: quote.total_egp, p_scheduled_for: scheduled });
+  const id = receipt.id;
+  const report = { id, locale, stage: 'acknowledge ticket', scheduledFor: scheduled };
+  const row = section => page.getByTestId('kitchen-queue-' + section + '-' + id);
+  const read = async () => (await buyer('orders?' + new URLSearchParams({ id: 'eq.' + id,
+    select: 'id,short_code,status,scheduled_for,kitchen_start_at,kitchen_ready_by,item_recovery_id' })))[0];
+  const dateText = value => new Intl.DateTimeFormat(ar ? 'ar-EG' : 'en-GB', { timeZone: 'Africa/Cairo',
+    weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(value));
+  const targets = async order => {
+    const target = page.getByTestId('kitchen-targets-' + id);
+    // Use the order's saved dates and the kitchen time zone for both viewports.
+    await target.getByText((ar ? 'بدء التحضير ' : 'Start prep ') + dateText(order.kitchen_start_at) +
+      (ar ? ' بتوقيت القاهرة' : ' (Cairo time)'), { exact: true }).waitFor();
+    await target.getByText((ar ? 'يُجهّز بحلول ' : 'Ready by ') + dateText(order.kitchen_ready_by) +
+      (ar ? ' بتوقيت القاهرة' : ' (Cairo time)'), { exact: true }).waitFor();
+  };
+  try {
+    await page.goto(metro.url + '/home', { waitUntil: 'domcontentloaded' });
+    const order = await read();
+    assert.equal(order.status, 'placed');
+    const start = Date.parse(order.kitchen_start_at);
+    assert.ok(Date.now() < start && start < Date.parse(order.kitchen_ready_by));
+    report.startsAt = order.kitchen_start_at;
+    report.readyBy = order.kitchen_ready_by;
+    const action = (section, label) => row(section).getByRole('button', { name: (ar ? label + ' للطلب ' : label + ' for order ') + order.short_code, exact: true });
+    await row('new').getByRole('button', { name: (ar ? 'قبول الطلب ' : 'Accept order ') + order.short_code, exact: true }).click();
+    await row('upcoming').waitFor();
+    await targets(order);
+    assert.equal(await action('upcoming', ar ? 'بدء التحضير' : 'Start preparing').count(), 0);
+    assert.equal((await read()).status, 'accepted');
+    await row('upcoming').getByRole('button', { name: ar ? /^فتح الطلب / : /^Open order / }).click();
+    await page.waitForURL(url => url.pathname === '/order/' + id);
+    await targets(order);
+    await page.screenshot({ path: join(output, 'restaurant-schedule-detail-' + locale + '.png') });
+    await page.goBack();
+    await row('upcoming').waitFor();
+    await page.screenshot({ path: join(output, 'restaurant-schedule-upcoming-' + locale + '.png') });
+    assert.ok(Date.now() < start);
+    report.stage = 'wait for preparation window';
+    const prepare = action('kitchen', ar ? 'بدء التحضير' : 'Start preparing');
+    await prepare.waitFor({ timeout: Math.max(60_000, start - Date.now() + 25_000) });
+    assert.ok(Date.now() >= start);
+    assert.equal(await row('upcoming').count(), 0);
+    assert.equal((await read()).status, 'accepted');
+    report.openedWithoutNavigation = true;
+    const [advanced] = await Promise.all([page.waitForResponse(response =>
+      response.url() === fixture.url.replace(/\/$/, '') + '/rest/v1/rpc/advance_order_status' && response.request().method() === 'POST'), prepare.click()]);
+    assert.ok(advanced.ok());
+    assert.equal((await read()).status, 'preparing');
+    report.stage = 'hold for a customer decision';
+    await row('kitchen').getByRole('button', { name: ar ? /^فتح الطلب / : /^Open order / }).click();
+    await page.getByRole('button', { name: ar ? 'صنف غير متوفر' : 'Item unavailable', exact: true }).click();
+    const [hold] = await Promise.all([page.waitForResponse(response =>
+      response.url() === fixture.url.replace(/\/$/, '') + '/rest/v1/rpc/propose_order_item_recovery' && response.request().method() === 'POST'),
+      page.getByRole('button', { name: ar ? 'إرسال للعميل' : 'Send to customer', exact: true }).click()]);
+    assert.ok(hold.ok());
+    const proposal = await hold.json();
+    assert.equal(proposal.status, 'pending');
+    await page.goBack();
+    await row('held').waitFor();
+    assert.equal(await action('held', ar ? 'تحديد كجاهز' : 'Mark ready').count(), 0);
+    assert.equal((await read()).item_recovery_id, proposal.id);
+    await page.screenshot({ path: join(output, 'restaurant-schedule-held-' + locale + '.png') });
+    Object.assign(report, { heldWithoutAdvancing: true, stage: 'passed' });
+  } finally {
+    writeFileSync(join(output, 'restaurant-schedule-' + locale + '.json'), JSON.stringify(report, null, 2));
+    await ops('rpc/advance_order_status', { p_order_id: id, p_new_status: 'cancelled', p_note: null });
+  }
+}

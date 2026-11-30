@@ -44,6 +44,7 @@ import { notifyWarning, tapHeavy, tapLight } from '../lib/haptics';
 import { useLocale } from '../locale';
 import { kitchenAddress, kitchenChoices } from '../orders';
 import { kitchenTime } from '../kitchenTime';
+import { KitchenTargets } from './KitchenTargets';
 
 /** Seconds an unaccepted ticket may wait before it reads as a warning. */
 const WARN_AFTER_S = 60;
@@ -299,6 +300,8 @@ export function OrderRow({
           </Text>
         </View>
       </Pressable>
+
+      <KitchenTargets order={order} />
 
       {/* [H-REST3] Live wait timer on an unaccepted ticket. Text, not just hue. */}
       {unacked && waiting !== 'calm' && (

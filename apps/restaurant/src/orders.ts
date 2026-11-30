@@ -1,4 +1,5 @@
 import type { RealtimeChannel } from '@supabase/supabase-js';
+import { isKitchenHeld, kitchenStartAt } from '@sharmeats/kitchen-queue';
 import { getSupabase } from './supabase';
 import type { TranslationKey } from './i18n';
 
@@ -112,6 +113,10 @@ export interface RestaurantOrder {
   items: OrderItem[];
   kitchen_notes: string | null;
   scheduled_for: string | null;
+  sla_minutes?: number | null;
+  kitchen_prep_minutes?: number | null;
+  kitchen_start_at?: string | null;
+  kitchen_ready_by?: string | null;
   placed_at: string;
   // [H-REST2] Authoritative allergy briefing for the kitchen (food safety).
   aggregate_allergens: AllergenKey[] | null;
@@ -165,7 +170,22 @@ export function brandShortName(name: string): string {
 const ORDER_SELECT =
   'id, short_code, restaurant_id, status, payment_method, payment_status, fulfillment_type,' +
   ' total_egp, item_recovery_id, handoff_issue_id, address_snapshot, items, kitchen_notes, scheduled_for, placed_at,' +
-  ' aggregate_allergens, customer_phone';
+  ' aggregate_allergens, customer_phone, sla_minutes';
+
+const KITCHEN_TARGET_COLUMNS = 'kitchen_prep_minutes,kitchen_start_at,kitchen_ready_by';
+
+async function readKitchenOrder<T>(
+  select: (columns: string) => PromiseLike<{ data: T; error: { code: string; message: string } | null }>,
+): Promise<T> {
+  let result = await select(ORDER_SELECT + ',' + KITCHEN_TARGET_COLUMNS);
+  if (result.error && ['42703', 'PGRST204'].includes(result.error.code)
+    && /\b(kitchen_prep_minutes|kitchen_start_at|kitchen_ready_by)\b/.test(result.error.message)) {
+    // An older API can still supply the saved delivery slot and its original SLA.
+    result = await select(ORDER_SELECT);
+  }
+  if (result.error) throw result.error;
+  return result.data;
+}
 
 /**
  * place_order snapshots the original addresses row with to_jsonb(), so the
@@ -283,13 +303,12 @@ export async function getActiveOrders(
 ): Promise<RestaurantOrder[]> {
   const ids = Array.isArray(restaurantIds) ? restaurantIds : [restaurantIds];
   if (ids.length === 0) return [];
-  const { data, error } = await getSupabase()
+  const data = await readKitchenOrder(columns => getSupabase()
     .from('orders')
-    .select(ORDER_SELECT)
+    .select(columns)
     .in('restaurant_id', ids)
     .or('and(status.not.in.(delivered,cancelled,rejected),or(payment_method.eq.cash_on_delivery,payment_status.eq.paid)),and(status.eq.delivered,fulfillment_type.eq.self_delivery,payment_method.eq.cash_on_delivery,payment_status.eq.pending)')
-    .order('placed_at', { ascending: true });
-  if (error) throw error;
+    .order('placed_at', { ascending: true }));
   return (data ?? []).map((row) =>
     normalizeRestaurantOrder(row as unknown as Record<string, unknown>),
   );
@@ -297,12 +316,11 @@ export async function getActiveOrders(
 
 /** Read a single order by id (RLS-scoped to the staffer's restaurant). */
 export async function getOrder(orderId: string): Promise<RestaurantOrder | null> {
-  const { data, error } = await getSupabase()
+  const data = await readKitchenOrder(columns => getSupabase()
     .from('orders')
-    .select(ORDER_SELECT)
+    .select(columns)
     .eq('id', orderId)
-    .maybeSingle();
-  if (error) throw error;
+    .maybeSingle());
   return data
     ? normalizeRestaurantOrder(data as unknown as Record<string, unknown>)
     : null;
@@ -401,8 +419,9 @@ export function needsCashConfirmation(row: RestaurantOrder): boolean {
     row.payment_method === 'cash_on_delivery' && row.payment_status === 'pending';
 }
 
-export function nextKitchenStep(order: RestaurantOrder): { next: OrderStatus; label: TranslationKey } | undefined {
-  if (order.item_recovery_id) return;
+export function nextKitchenStep(order: RestaurantOrder, nowMs = Date.now()): { next: OrderStatus; label: TranslationKey } | undefined {
+  if (order.item_recovery_id || (order.status === 'accepted' || order.status === 'preparing') && isKitchenHeld(order)) return;
+  if (order.status === 'accepted' && (kitchenStartAt(order) ?? -Infinity) > nowMs) return;
   if (order.status === 'accepted') return { next: 'preparing', label: 'queue.startPreparing' };
   if (order.status === 'preparing') return { next: 'ready', label: 'queue.markReady' };
   if (order.fulfillment_type !== 'self_delivery') return;

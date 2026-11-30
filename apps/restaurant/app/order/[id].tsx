@@ -7,6 +7,7 @@ import { useToast } from '../../src/components/Toast';
 import { Icon } from '../../src/components/Icon';
 import { ItemRecovery } from '../../src/components/ItemRecovery';
 import { HandoffRequest } from '../../src/components/HandoffRequest';
+import { KitchenTargets } from '../../src/components/KitchenTargets';
 import { AllergenBanner } from '../../src/components/AllergenBanner';
 import { ContactButtons } from '../../src/components/ContactButtons';
 import {
@@ -172,6 +173,7 @@ export default function OrderDetail() {
       >
         {/* Allergy briefing — first, so it can't be missed. */}
         <AllergenBanner allergens={order.aggregate_allergens} />
+        <KitchenTargets order={order} />
 
         {/* Items */}
         <View style={{ borderWidth: 1, borderColor: colors.line, borderRadius: radius.xl, backgroundColor: colors.surface, padding: spacing.lg, gap: spacing.md }}>

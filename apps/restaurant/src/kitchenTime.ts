@@ -1,6 +1,6 @@
 import type { RestaurantLocale } from './i18n';
 
-export function kitchenTime(instant: string, locale: RestaurantLocale, withDate = false): string {
+export function kitchenTime(instant: string | number, locale: RestaurantLocale, withDate = false): string {
   const date = new Date(instant);
   if (!Number.isFinite(date.getTime())) return '—';
   return new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', {

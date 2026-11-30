@@ -7,7 +7,8 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { verifyKitchenDecision } from './order-decision-browser.mjs';
 import { verifyCustomerMenuStock } from './customer-menu-stock-browser.mjs';
-import { verifyCheckoutAvailability } from './order-availability-browser.mjs';
+import { verifyCheckoutAvailability, verifySavedAddressRecovery } from './order-availability-browser.mjs';
+import { verifyScheduledKitchen } from './restaurant-scheduled-kitchen.mjs';
 import { verifyRestaurantStock } from './order-restaurant-stock-browser.mjs';
 import { verifyCustomerMapRecovery } from './customer-map-tiles.mjs';
 import { verifyPortionReceipt, verifyPortionRequest, verifyPortionRows } from './order-portion-distribution.mjs';
@@ -231,6 +232,11 @@ async function verifyCustomer(browser, metro, user, result) {
       await verifyPortionRows(tracking.getByTestId(/^receipt-line-/), locale === 'ar' ? 'الصوص لوحده' : 'Sauce on the side', true);
       await tracking.getByText(/2 × Cheese/).first().waitFor();
     });
+    await check('address-recovery', async page => {
+      await page.goto(metro.url + '/order/' + checkout.receiptId, { waitUntil: 'domcontentloaded' });
+      await page.getByTestId('order-tracking-screen').waitFor();
+      await verifySavedAddressRecovery({ page, metro, locale, output, basket: checkout.basket });
+    });
     await check('availability', async page => {
       // Initialize the app origin before restoring the saved placement attempt.
       await page.goto(metro.url + '/order/' + checkout.receiptId, { waitUntil: 'domcontentloaded' });
@@ -238,7 +244,7 @@ async function verifyCustomer(browser, metro, user, result) {
       await verifyCheckoutAvailability({ page, metro, fixture, locale, output, ...checkout });
     });
   } else {
-    for (const name of ['customized-receipt', 'availability']) {
+    for (const name of ['customized-receipt', 'address-recovery', 'availability']) {
       customerChecks.push({ locale, check: name, status: 'blocked', prerequisite: 'checkout' });
     }
   }
@@ -333,6 +339,26 @@ async function verifyChatLink(page, metro, role, result) {
   if (role === 'driver') await page.getByText(arabic ? 'المطعم' : 'Restaurant', { exact: true }).first().waitFor();
 }
 
+async function checkScheduledKitchen(browser, metro, user, locale) {
+  let context;
+  try {
+    context = await openContext(browser, 'restaurant', metro, user, locale);
+    await signInStaff(context.page, metro, 'restaurant', user);
+    await verifyScheduledKitchen({ page: context.page, metro, locale, fixture, output });
+    console.log('PASS restaurant scheduled kitchen', locale);
+  } catch (error) {
+    recordFailure('restaurant', locale, error, 'scheduled-kitchen');
+    if (context) {
+      if (context.errors.length) console.error('restaurant scheduled kitchen', locale, context.errors.join(', '));
+      await context.page.screenshot({ path: resolve(output, 'restaurant-schedule-' + locale + '-failure.png'),
+        mask: [context.page.locator('input[type="password"], input[type="email"]')] }).catch(() => {});
+    }
+  } finally {
+    await context?.ctx.close();
+    saveProgress();
+  }
+}
+
 saveProgress();
 const browser = await chromium.launch({ headless: true });
 try {
@@ -372,6 +398,7 @@ try {
           await context?.ctx.close();
           saveProgress();
         }
+        if (role === 'restaurant') await checkScheduledKitchen(browser, metro, user, result.locale);
       }
     } catch (error) {
       recordFailure(role, 'startup', error);

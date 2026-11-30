@@ -137,3 +137,16 @@ it('keeps a held kitchen ticket visible while withholding preparation and self-d
   expect(nextKitchenStep({ ...order, status:'preparing', fulfillment_type:'self_delivery' })).toBeUndefined();
   expect(nextKitchenStep({ ...order, item_recovery_id:null })?.next).toBe('preparing');
 });
+
+it('offers preparation only after the saved window and holds it for unresolved handoffs', () => {
+  const start = '2026-12-01T21:45:00Z';
+  const order = normalizeRestaurantOrder({ ...rawOrder(null), status: 'accepted',
+    scheduled_for: '2026-12-01T22:30:00Z', kitchen_start_at: start, sla_minutes: 30 });
+  expect(nextKitchenStep(order, Date.parse(start) - 1)).toBeUndefined();
+  expect(nextKitchenStep(order, Date.parse(start))?.next).toBe('preparing');
+  expect(nextKitchenStep({ ...order, status: 'preparing', handoff_issue_id: 'request' })).toBeUndefined();
+  const oldTicket = { ...order, kitchen_start_at: undefined };
+  expect(nextKitchenStep(oldTicket, Date.parse('2026-12-01T21:59:59Z'))).toBeUndefined();
+  expect(nextKitchenStep(oldTicket, Date.parse('2026-12-01T22:00:00Z'))?.next).toBe('preparing');
+  expect(nextKitchenStep({ ...order, status: 'ready', fulfillment_type: 'self_delivery', handoff_issue_id: 'request' })?.next).toBe('picked_up');
+});

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   Platform,
   Pressable,
   RefreshControl,
@@ -12,6 +13,7 @@ import {
   View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { kitchenStartAt, kitchenWorklist } from '@sharmeats/kitchen-queue';
 import * as Notifications from 'expo-notifications';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -75,6 +77,7 @@ export default function Home() {
 
   const [kitchen, setKitchen] = useState<KitchenContext | null>(null);
   const [orders, setOrders] = useState<RestaurantOrder[]>([]);
+  const [now, setNow] = useState(Date.now);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [noRestaurant, setNoRestaurant] = useState(false);
@@ -127,9 +130,12 @@ export default function Home() {
     }
   }, []);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  useFocusEffect(useCallback(() => {
+    const sync = () => { setNow(Date.now()); void load(); };
+    sync();
+    const sub = AppState.addEventListener('change', state => { if (state === 'active') sync(); });
+    return () => sub.remove();
+  }, [load]));
 
   // [H-REST1] Preload the in-app chime; release on unmount.
   useEffect(() => {
@@ -408,10 +414,15 @@ export default function Home() {
     () => visibleOrders.filter((o) => o.status === 'placed'),
     [visibleOrders],
   );
-  const inKitchen = useMemo(
-    () => visibleOrders.filter((o) => o.status === 'accepted' || o.status === 'preparing'),
-    [visibleOrders],
-  );
+  const worklist = useMemo(() => kitchenWorklist(visibleOrders, now), [visibleOrders, now]);
+  const nextStart = worklist.upcoming.length > 0 ? kitchenStartAt(worklist.upcoming[0]) : null;
+  useEffect(() => {
+    if (nextStart === null) return;
+    // The window opens even when there is no order mutation or realtime event.
+    const delay = Math.min(2_147_000_000, Math.max(1, nextStart - Date.now()));
+    const timer = setTimeout(() => setNow(Date.now()), delay);
+    return () => clearTimeout(timer);
+  }, [nextStart, now]);
   const ready = useMemo(
     () => visibleOrders.filter((o) => ['ready', 'picked_up', 'out_for_delivery'].includes(o.status)),
     [visibleOrders],
@@ -422,11 +433,13 @@ export default function Home() {
     () =>
       [
         { key: 'new' as const, title: t('queue.new'), accent: true, data: incoming },
-        { key: 'kitchen' as const, title: t('queue.inKitchen'), accent: false, data: inKitchen },
+        { key: 'kitchen' as const, title: t('queue.inKitchen'), accent: false, data: worklist.active },
+        { key: 'held' as const, title: t('queue.held'), accent: true, data: worklist.held },
         { key: 'cash' as const, title: t('queue.cashDue'), accent: true, data: cashDue },
         { key: 'ready' as const, title: t('queue.ready'), accent: false, data: ready },
+        { key: 'upcoming' as const, title: t('queue.upcoming'), accent: false, data: worklist.upcoming },
       ].filter((section) => section.data.length > 0),
-    [incoming, inKitchen, ready, cashDue, t],
+    [incoming, worklist, ready, cashDue, t],
   );
 
   if (loading) {
@@ -542,11 +555,11 @@ export default function Home() {
           const brandTag = kitchen?.isMultiBrand
             ? brandById.get(item.restaurant_id)?.shortName
             : undefined;
-          const next = nextKitchenStep(item);
+          const next = nextKitchenStep(item, now);
           const primary = next ? { label: t(next.label), run: () => doAdvance(item, next.next) }
             : needsCashConfirmation(item) ? { label: t('queue.recordCash'), run: () => askCash(item) } : undefined;
           return (
-            <View style={homeStyles.orderItem}>
+            <View testID={'kitchen-queue-' + section.key + '-' + item.id} style={homeStyles.orderItem}>
               <OrderRow order={item} busy={busyIds.has(item.id)} brandTag={brandTag} muted={muted}
                 warnedIds={warnedIds.current} onOpenDetail={() => router.push(`/order/${item.id}`)}
                 primary={primary}
