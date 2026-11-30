@@ -20,6 +20,11 @@ name: Customize a pizza in the native customer app
     direction: DOWN
 - tapOn: "Add toppings: Extra mozzarella"
 - assertVisible: ${QUOTED_BUTTON}
+- scrollUntilVisible:
+    element: ${INCREASE_MOZZARELLA}
+    direction: DOWN
+- tapOn: ${INCREASE_MOZZARELLA}
+- assertVisible: ${DOUBLE_QUOTE}
 - tapOn:
     id: item-add-to-cart
 - extendedWaitUntil:
@@ -32,7 +37,27 @@ name: Customize a pizza in the native customer app
     timeout: 20000
 - assertVisible: ".*Margherita DOP.*"
 - assertVisible: ".*Gluten-free.*"
+- assertVisible: ".*2 × Extra mozzarella.*"
+- assertVisible: ${DOUBLE_CHECKOUT}
+- takeScreenshot: ${SCREEN}-two-portions
+- tapOn: ".*Margherita DOP.*2 × Extra mozzarella.*"
+- extendedWaitUntil:
+    visible:
+      id: item-update-cart
+    timeout: 20000
+- scrollUntilVisible:
+    element: ${DECREASE_MOZZARELLA}
+    direction: DOWN
+- tapOn: ${DECREASE_MOZZARELLA}
+- assertVisible: ${UPDATE_QUOTE}
+- tapOn:
+    id: item-update-cart
+- extendedWaitUntil:
+    visible: ${CART_TITLE}
+    timeout: 20000
+- assertVisible: ".*Gluten-free.*"
 - assertVisible: ".*Extra mozzarella.*"
+- assertNotVisible: ".*2 × Extra mozzarella.*"
 - assertVisible: ${CHECKOUT_PRICE}
 - takeScreenshot: ${SCREEN}
 - tapOn: ${CLEAR_CART}
