@@ -24,3 +24,9 @@ name: Sign in using the secure field's native Return action
 - extendedWaitUntil:
     visible: 'Simulator Test Kitchen'
     timeout: 30000
+# iOS may present the Passwords system sheet after authentication. Dismiss
+# this disposable-account prompt before the next app launch.
+- tapOn:
+    text: 'Not Now'
+    optional: true
+- assertNotVisible: 'Save Password\?'

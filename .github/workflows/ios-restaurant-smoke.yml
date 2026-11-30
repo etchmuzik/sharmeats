@@ -68,5 +68,6 @@ jobs:
             ${{ runner.temp }}/ios-restaurant/signed-in-kitchen.png
             ${{ runner.temp }}/ios-restaurant/restored-cold-order.png
             ${{ runner.temp }}/ios-restaurant/transport-evidence.json
+            ${{ runner.temp }}/ios-restaurant/post-auth-screen-state.json
             ${{ runner.temp }}/ios-restaurant/evidence.json
           if-no-files-found: warn

@@ -46,10 +46,23 @@ if ! maestro --device "$sim" test --test-output-dir="$out/signin" -e IOS_SMOKE_P
 fi
 # Save only the known authenticated screen. Do not publish credential-entry debug captures.
 xcrun simctl io "$sim" screenshot "$out/signed-in-kitchen.png"
-xcrun simctl terminate "$sim" eg.sharmeats.restaurant
 curl -fsS -X POST http://127.0.0.1:54325/fixture/cold-start >/dev/null
-xcrun simctl openurl "$sim" 'sharmeatsrestaurant://order/1c5b3856-5b76-4224-8c01-5ed4a0c3ec9a'
-maestro --device "$sim" test --test-output-dir="$out/detail" "$root/.maestro/native/ios-restaurant/cold-order.yaml"
+if ! maestro --device "$sim" test --test-output-dir="$out/detail" "$root/.maestro/native/ios-restaurant/cold-order.yaml"; then
+  # Keep only recognized screen names and states. The raw accessibility tree
+  # never enters the console, an artifact, or persistent storage.
+  maestro --device "$sim" hierarchy 2>/dev/null | node -e '
+    const fs = require("node:fs");
+    const tree = fs.readFileSync(0, "utf8");
+    const markers = {namedKitchen: /Simulator Test Kitchen/, orderQueue: /Order queue/,
+      fixtureOrder: /SE-IOS300/, signInForm: /restaurant-email-input|Restaurant email/,
+      passwordSheet: /Save Password/i, openConfirmation: /open (in|this page).*restaurant/i,
+      safari: /MobileSafari|com.apple.mobilesafari/i, springboard: /com.apple.springboard|SpringBoard/,
+      restaurantBundle: /eg\.sharmeats\.restaurant/, routeMissing: /Unmatched Route|Page could not be found/i};
+    const states = Object.fromEntries(Object.entries(markers).map(([k,v]) => [k, v.test(tree)]));
+    console.log(JSON.stringify({hierarchyAvailable: tree.trim().length > 0, ...states}));
+  ' >"$out/post-auth-screen-state.json" || true
+  exit 1
+fi
 curl -fsS http://127.0.0.1:54325/fixture/evidence | jq --arg simulator "$sim" '. + {simulator: $sim}' >"$out/evidence.json"
 xcrun simctl io "$sim" screenshot "$out/restored-cold-order.png"
 cat "$out/evidence.json"

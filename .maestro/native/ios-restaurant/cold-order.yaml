@@ -1,6 +1,12 @@
 appId: eg.sharmeats.restaurant
 name: Restore the signed-in restaurant order after process termination
 ---
+# Start and verify the cold launch inside one connected automation session.
+- stopApp: eg.sharmeats.restaurant
+- openLink: 'sharmeatsrestaurant://order/1c5b3856-5b76-4224-8c01-5ed4a0c3ec9a'
+- tapOn:
+    text: 'Open'
+    optional: true
 - extendedWaitUntil:
     visible: 'SE-IOS300'
     timeout: 90000
