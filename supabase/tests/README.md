@@ -77,7 +77,7 @@ roles and an `auth.uid()` stub.
 
 ## Round-one role capabilities on staging
 
-The order-handoff CI job runs `role_foundation_staging.sql` after it applies the full migration ledger. The fixture creates temporary merchant, operations and rider identities, exercises the authenticated RPCs for migrations 225–228, and rolls back every grant and profile. To repeat it after `bash scripts/staging-local-up.sh`:
+The PostgreSQL security test harness loads migrations 077, 104 and 225 and checks the cash and scorecard role guards. The order-handoff CI job runs `role_foundation_staging.sql` after it applies the full ledger. This fixture creates temporary merchant, operations and rider identities, checks the capabilities introduced by migrations 226–228, and rolls back every grant and profile. To repeat it after `bash scripts/staging-local-up.sh`:
 
 ```bash
 PGPASSWORD=postgres psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f supabase/tests/role_foundation_staging.sql

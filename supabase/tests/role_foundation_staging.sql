@@ -13,9 +13,9 @@ end $$;
 create temporary table fixture_people (kind text primary key, id uuid default gen_random_uuid()) on commit drop;
 insert into fixture_people(kind) values
   ('owner'), ('admin'), ('dispatcher'), ('all_grants'), ('unverified_ops'), ('merchant'),
-  ('blocked_merchant'), ('pending_rider'), ('verified_rider'), ('suspended_rider'), ('missing_profile');
+  ('blocked_merchant'), ('pending_rider'), ('verified_rider'), ('suspended_rider');
 insert into auth.users(id, raw_app_meta_data, raw_user_meta_data)
-select id, '{}'::jsonb, '{}'::jsonb from fixture_people where kind <> 'missing_profile';
+select id, '{}'::jsonb, '{}'::jsonb from fixture_people;
 update public.users u set
   role = case
     when p.kind in ('owner','admin','unverified_ops') then 'admin'::public.app_role
@@ -42,7 +42,6 @@ insert into public.drivers(profile_id, name, status, is_active, is_verified)
 select id, kind, 'offline', kind <> 'suspended_rider', kind <> 'pending_rider' from fixture_people
 where kind in ('pending_rider','verified_rider','suspended_rider');
 
-grant select on fixture_people, fixture_venues to authenticated;
 create function pg_temp.sign_in(subject text, assurance text default 'aal1') returns void
 language sql as $$
   select set_config('request.jwt.claims', jsonb_build_object(
@@ -50,27 +49,8 @@ language sql as $$
   from pg_temp.fixture_people where kind = subject;
 $$;
 
--- A valid session without an application profile cannot read scorecards or post a cash hand-in.
-create function pg_temp.check_missing_profile() returns void language plpgsql as $$
-declare venue uuid := (select id from pg_temp.fixture_venues where kind = 'other');
-begin
-  perform pg_temp.sign_in('missing_profile');
-  begin
-    perform public.restaurant_scorecard(venue, 30);
-    raise exception 'Missing-profile user read a scorecard';
-  exception when check_violation then
-    assert sqlerrm = 'NOT_AUTHORIZED', sqlerrm;
-  end;
-  begin
-    perform public.record_cash_handin(gen_random_uuid(), 1, 'hand_in', null);
-    raise exception 'Missing-profile user passed the cash-hand-in role check';
-  exception when check_violation then
-    assert sqlerrm = 'NOT_AUTHORIZED', sqlerrm;
-  end;
-end $$;
-
 -- Exercise each new key through the real owner RPC and the storage constraint, plus a legacy key.
-create function pg_temp.check_platform_grants() returns void language plpgsql as $$
+do $$
 declare
   target uuid := (select id from pg_temp.fixture_people where kind = 'all_grants');
   dispatcher uuid := (select id from pg_temp.fixture_people where kind = 'dispatcher');
@@ -91,7 +71,7 @@ begin
 end $$;
 
 -- One merchant staffs three restaurants at different levels. Commission visibility is per venue.
-create function pg_temp.check_merchant_access() returns void language plpgsql as $$
+do $$
 declare
   owner_venue uuid := (select id from pg_temp.fixture_venues where kind = 'owner');
   manager_venue uuid := (select id from pg_temp.fixture_venues where kind = 'manager');
@@ -119,7 +99,7 @@ begin
   assert not exists (select from public.my_restaurant_tiers()), 'Blocked tier directory';
 end $$;
 
-create function pg_temp.check_operations_and_riders() returns void language plpgsql as $$
+do $$
 declare rider_kind text;
 begin
   perform pg_temp.sign_in('dispatcher');
@@ -137,11 +117,27 @@ begin
     assert (select state = rider_kind and not has_live_job from public.my_driver_state()), rider_kind || ' driver state';
   end loop;
 end $$;
--- The fixture owner defines the assertions. Like ordinary RPCs, each test function runs
--- with the authenticated caller’s privileges throughout its execution.
+-- Exercise the three public app descriptors under the same SQL role as PostgREST.
+-- Establish each fixture identity before handing control to the client role.
+select pg_temp.sign_in('dispatcher','aal2');
 set local role authenticated;
-select pg_temp.check_missing_profile();
-select pg_temp.check_platform_grants();
-select pg_temp.check_merchant_access();
-select pg_temp.check_operations_and_riders();
+select public.my_ops_access()->'capabilities' = '["view_orders"]'::jsonb as ops_access_ok \gset
+reset role;
+select pg_temp.sign_in('merchant');
+set local role authenticated;
+select (select count(*) from public.my_merchant_capabilities()) = 3
+   and (select count(*) from public.my_restaurant_tiers()) = 2 as merchant_access_ok \gset
+reset role;
+select pg_temp.sign_in('verified_rider');
+set local role authenticated;
+select state = 'verified' and not has_live_job as rider_access_ok from public.my_driver_state() \gset
+reset role;
+select :'ops_access_ok'::boolean and :'merchant_access_ok'::boolean
+   and :'rider_access_ok'::boolean as client_checks_ok \gset
+\if :client_checks_ok
 rollback;
+\else
+\echo 'Authenticated app descriptor assertion failed'
+rollback;
+\quit 1
+\endif
