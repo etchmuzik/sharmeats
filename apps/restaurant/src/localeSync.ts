@@ -1,23 +1,3 @@
-/**
- * Push the merchant staffer's chosen language to `public.users.locale`.
- *
- * WHY THIS EXISTS: every server-side push localizes per recipient from
- * users.locale (supabase/functions/expo-push/index.ts -> copy.ts resolveCopy).
- * The restaurant app persisted its EN/AR choice only to AsyncStorage, so
- * Arabic-selecting merchant staff still received order_placed_merchant,
- * low_rating and settlement_* pushes in English. The Arabic copy exists for
- * every one of those events — only the per-user locale signal the server reads
- * was missing.
- *
- * DESIGN NOTES
- *  - Best-effort and non-blocking. A language tap on a kitchen tablet must
- *    never show a spinner or an error; a missed write is fixed by the next
- *    switch, and the worst case is one push in the previous language.
- *  - Mirrors apps/driver/src/localeSync.ts and
- *    apps/customer/src/lib/localeSync.ts. `users_update_self` RLS plus the
- *    column-level UPDATE grant on users.locale scope the write to the caller's
- *    own row.
- */
 import { getSupabase, isSupabaseConfigured } from './supabase';
 import type { RestaurantLocale } from './i18n';
 
@@ -27,6 +7,7 @@ import type { RestaurantLocale } from './i18n';
  */
 export async function syncLocaleToProfile(
   locale: RestaurantLocale,
+  profileId: string,
 ): Promise<boolean> {
   if (!isSupabaseConfigured()) return false;
   try {
@@ -34,11 +15,18 @@ export async function syncLocaleToProfile(
     const {
       data: { user },
     } = await sb.auth.getUser();
-    if (!user) return false;
+    if (!user || user.id !== profileId) return false;
+    // A customer can authenticate here too. Only active kitchen staff should
+    // inherit the shared tablet's preference; the RPC omits blocked/non-members.
+    const { data: memberships, error: membershipError } = await sb
+      .rpc('my_merchant_capabilities')
+      .contains('capabilities', ['view_orders'])
+      .limit(1);
+    if (membershipError || !memberships?.length) return false;
     const { error } = await sb
       .from('users')
       .update({ locale })
-      .eq('id', user.id);
+      .eq('id', profileId);
     return !error;
   } catch {
     // Signed out, offline, or a transient failure. Deliberately silent.

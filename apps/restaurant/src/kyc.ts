@@ -1,4 +1,5 @@
 import { getSupabase } from './supabase';
+import { translate, type TranslationKey } from './i18n';
 import { getMyRestaurant } from './orders';
 
 export type KycStatus = 'pending' | 'approved' | 'rejected';
@@ -26,6 +27,16 @@ const KYC_IMAGE_TYPES: Record<string, string> = {
   'image/webp': 'webp',
 };
 
+class KycUploadError extends Error {
+  constructor(readonly translationKey: TranslationKey) {
+    super(translate('en', translationKey));
+  }
+}
+
+export function kycUploadErrorKey(error: unknown): TranslationKey {
+  return error instanceof KycUploadError ? error.translationKey : 'kyc.uploadRetry';
+}
+
 export function validateRestaurantKycUpload(
   docType: string,
   mimeType: string,
@@ -36,9 +47,9 @@ export function validateRestaurantKycUpload(
   }
   const normalizedMime = mimeType.trim().toLowerCase();
   const extension = KYC_IMAGE_TYPES[normalizedMime];
-  if (!extension) throw new Error('Upload a JPEG, PNG, or WebP image');
-  if (!Number.isFinite(size) || size <= 0) throw new Error('The selected document is empty');
-  if (size > MAX_KYC_FILE_BYTES) throw new Error('Choose an image smaller than 5 MB');
+  if (!extension) throw new KycUploadError('kyc.imageFormat');
+  if (!Number.isFinite(size) || size <= 0) throw new KycUploadError('kyc.emptyImage');
+  if (size > MAX_KYC_FILE_BYTES) throw new KycUploadError('kyc.imageSize');
   return { contentType: normalizedMime, extension };
 }
 
@@ -66,9 +77,9 @@ export async function uploadKycDocument(
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) throw new Error('Not signed in');
+  if (!user) throw new KycUploadError('kyc.signInAgain');
   const ctx = await getMyRestaurant();
-  if (!ctx) throw new Error('No restaurant');
+  if (!ctx) throw new KycUploadError('kyc.noRestaurant');
 
   const res = await fetch(uri);
   const blob = await res.blob();
