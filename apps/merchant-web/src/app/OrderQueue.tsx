@@ -257,7 +257,7 @@ export function OrderQueue({
           <span>
             {realtimeState === 'error'
               ? 'The live queue could not refresh. Existing orders are still shown, but new changes are not verified.'
-              : 'Reconnecting live order updates…'}
+              : realtimeState === 'connecting' ? 'Connecting to live orders…' : 'Reconnecting live order updates…'}
           </span>
           {realtimeState === 'error' && (
             <button
@@ -283,6 +283,14 @@ export function OrderQueue({
           allow notifications for this site in your browser settings.
         </div>
       )}
+      <div className="queue-overview">
+        <nav className="queue-jumps" aria-label="Jump to an order stage">
+          <a href="#queue-new">New <b>{incoming.length}</b></a>
+          <a href="#queue-kitchen">In kitchen <b>{inKitchen.length}</b></a>
+          <a href="#queue-ready">Ready / out <b>{ready.length}</b></a>
+        </nav>
+        {realtimeState === 'connected' && <span className="queue-live"><i aria-hidden />Live updates</span>}
+      </div>
       <div className="merchant-lanes">
         <Column title="New orders" count={incoming.length} kind="new">
           {incoming.map((o) => (
@@ -351,7 +359,7 @@ function Column({ title, count, kind, children }: {
 }) {
   const { icon, empty } = laneDetails[kind];
   return (
-    <section className={`merchant-lane lane-${kind}`}>
+    <section id={`queue-${kind}`} tabIndex={-1} className={`merchant-lane lane-${kind}`}>
       <div className="merchant-lane-head">
         <span className="lane-symbol"><Icon name={icon} size={19} /></span>
         <h2>{title}</h2>

@@ -1,3 +1,4 @@
+import { EditorialTitle } from '../src/components/CoastalType';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -403,10 +404,10 @@ export default function Home() {
           <ThemeToggle />
         </View>
       </View>
-      <Text accessibilityRole="header" style={{ marginHorizontal: spacing.xl, marginTop: spacing.xl, fontSize: font.sizes.huge, fontWeight: '800', letterSpacing: -1.3, color: colors.ink, textAlign: direction.textAlign }}>
+      <EditorialTitle accessibilityRole="header" style={{ marginHorizontal: spacing.xl, marginTop: spacing.md, fontSize: 43, fontWeight: '800', letterSpacing: -1.3, color: colors.ink, textAlign: direction.textAlign }}>
         {t('nav.deliveries')}
-      </Text>
-      <View style={{ marginHorizontal: spacing.xl, marginVertical: spacing.lg, flexDirection: 'row', gap: spacing.md, alignItems: 'center' }}>
+      </EditorialTitle>
+      <View style={{ marginHorizontal: spacing.xl, marginVertical: spacing.md, flexDirection: 'row', gap: spacing.md, alignItems: 'center' }}>
         <AvatarButton name={driver.name} />
         <View style={{ flex: 1, minWidth: 0, gap: spacing.xs }}>
           <Text selectable style={{ color: colors.ink, fontSize: font.sizes.lg, fontWeight: '700', textAlign: direction.textAlign }}>

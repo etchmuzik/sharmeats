@@ -192,7 +192,7 @@ export function OrderRow({
         {
           borderWidth: waiting === 'calm' ? 1 : 2,
           borderColor,
-          borderRadius: radius.xl,
+          borderRadius: radius.md,
           borderCurve: 'continuous',
           backgroundColor: colors.surface,
           padding: spacing.lg,
@@ -262,7 +262,8 @@ export function OrderRow({
               selectable
               style={{
                 fontWeight: '800',
-                fontSize: font.sizes.xxl,
+                fontSize: 25,
+                fontVariant: ['tabular-nums'],
                 color: colors.ink,
                 writingDirection: 'ltr',
               }}

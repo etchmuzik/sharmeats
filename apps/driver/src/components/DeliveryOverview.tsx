@@ -1,3 +1,4 @@
+import { EditorialTitle } from './CoastalType';
 import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import type { Job } from '../jobs';
@@ -34,9 +35,9 @@ export function DeliveryOverview({ job, navigation, contact }: Props) {
           </View>
           <Text selectable accessibilityLabel={t('job.codeA11y', { code: job.short_code })} style={{ color: colors.harborMuted, fontWeight: '600', writingDirection: 'ltr', fontVariant: ['tabular-nums'] }}>{job.short_code}</Text>
         </View>
-        <Text accessibilityRole="header" style={{ color: colors.onHarbor, fontSize: font.sizes.xxxl, fontWeight: '800', textAlign: direction.textAlign }}>
+        <EditorialTitle accessibilityRole="header" style={{ color: colors.onHarbor, fontSize: 34, fontWeight: '800', textAlign: direction.textAlign }}>
           {job.restaurant_name}
-        </Text>
+        </EditorialTitle>
         {!['delivered', 'cancelled', 'rejected'].includes(job.status) && (
           <DeliveryCountdown etaAt={job.eta_at} beforePickup={beforePickup(job.status)} />
         )}

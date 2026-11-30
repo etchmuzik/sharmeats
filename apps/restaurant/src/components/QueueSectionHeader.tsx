@@ -2,6 +2,7 @@
  * Section divider in the kitchen queue ("New", "In kitchen", "Ready").
  * The "New" section is accented so the eye lands there first on a busy tablet.
  */
+import { EditorialTitle } from './CoastalType';
 import { Text, View } from 'react-native';
 import { font, radius, spacing } from '../theme';
 import { useLocale } from '../locale';
@@ -34,17 +35,17 @@ export function QueueSectionHeader({ title, count, accent }: Props) {
       {/* TalkBack's "navigate by heading" gesture is the only fast way through
           a long queue; without the role a kitchen worker must swipe past every
           ticket to reach the next section. */}
-      <Text
+      <EditorialTitle
         accessibilityRole="header"
         style={{
-          fontSize: font.sizes.lg,
+          fontSize: 23,
           fontWeight: '700',
           color: accent ? colors.accentText : colors.ink2,
           writingDirection: direction,
         }}
       >
         {title}
-      </Text>
+      </EditorialTitle>
       <View
         style={{
           minWidth: 22,

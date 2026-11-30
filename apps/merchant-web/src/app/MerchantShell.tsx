@@ -40,7 +40,7 @@ export function MerchantShell({ name, role, page, children, action }: {
         <div className="merchant-identity">
           <div className="merchant-account">
             <span className="merchant-store"><Icon name="store" size={20} /></span>
-            <span><strong>{name}</strong><small>{role}</small></span>
+            <span><strong dir="auto">{name}</strong><small>{role}</small></span>
           </div>
           {action}
         </div>
@@ -61,7 +61,7 @@ export function MerchantAuth({ title, children }: { title: string; children: Rea
             {children}
           </div>
         </div>
-        <div className="merchant-auth-photo" aria-hidden="true" />
+        <div className="merchant-auth-photo" aria-hidden="true"><span lang="ar" dir="rtl">شرم الشيخ</span><strong>Sharm el-Sheikh</strong></div>
       </div>
     </main>
   );

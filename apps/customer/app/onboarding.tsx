@@ -84,7 +84,7 @@ export default function Onboarding() {
       <Pressable key={locale} accessibilityRole="radio" accessibilityState={{ checked: locale === session.locale }}
         onPress={() => changeLanguage(locale)} style={styles.tool}><Text style={styles.toolText}>{LOCALE_LABELS[locale]}</Text></Pressable>)}</View>}
     {!mood ? <>
-      <View style={[styles.cover, { height: Math.max(180, Math.min(365, onboardingHeroHeight(height) - 50)) }]}>
+      <View style={[styles.cover, { minHeight: Math.max(180, Math.min(365, onboardingHeroHeight(height) - 50)) }]}>
         <Image accessible={false} source={require('../assets/coastal/welcome.webp')} resizeMode="cover" style={styles.coverImage} />
         <LinearGradient pointerEvents="none" colors={['transparent', 'rgba(7,31,21,0.05)', 'rgba(7,31,21,0.88)']} style={styles.coverImage} />
         <Text ref={title} accessible accessibilityRole="header" style={[styles.heroTitle, dir.text, { fontFamily: face.regular }]}>
@@ -120,14 +120,14 @@ const useStyles = makeStyles(c => ({
   screen: { flex: 1, backgroundColor: c.bg },
   top: { alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4, marginBottom: 10 },
   tools: { gap: 8, alignItems: 'center' }, tool: { minHeight: 44, justifyContent: 'center', alignItems: 'center', gap: 5, paddingHorizontal: 3 },
-  toolText: { color: c.ink, fontSize: 13, fontWeight: '600' }, link: { color: c.sea, textDecorationLine: 'underline', fontSize: 14, fontWeight: '650' },
+  toolText: { color: c.ink, fontSize: 13, fontWeight: '600' }, link: { color: c.sea, textDecorationLine: 'underline', fontSize: 14, fontWeight: '600' },
   languages: { flexWrap: 'wrap', gap: 12, borderBottomWidth: 1, borderBottomColor: c.line, paddingBottom: 5, marginBottom: 10 },
   cover: { borderRadius: 20, overflow: 'hidden', justifyContent: 'flex-end', backgroundColor: c.sea },
   coverImage: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
   heroTitle: { color: '#fff9ea', fontSize: 47, marginHorizontal: 18, marginVertical: 16, letterSpacing: -0.7 },
   choices: { marginTop: 10 }, choice: { minHeight: 72, alignItems: 'center', gap: 12, borderBottomWidth: 1, borderColor: c.line, paddingVertical: 8 },
   choicePhoto: { width: 58, height: 55, borderRadius: 11, backgroundColor: c.bgSoft },
-  choiceBody: { flex: 1 }, choiceTitle: { flexShrink: 1, fontSize: 17, fontWeight: '650', color: c.ink },
+  choiceBody: { flex: 1 }, choiceTitle: { flexShrink: 1, fontSize: 17, fontWeight: '600', color: c.ink },
   secondary: { color: c.ink2, fontSize: 13, marginTop: 3 },
   preview: { gap: 13 }, back: { minHeight: 44, alignItems: 'center', alignSelf: 'flex-start', gap: 5 },
   display: { fontSize: 39, color: c.ink }, budget: { minHeight: 53, gap: 10, alignItems: 'center', justifyContent: 'space-between', borderTopWidth: 1, borderColor: c.line },

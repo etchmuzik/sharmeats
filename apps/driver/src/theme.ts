@@ -1,7 +1,7 @@
 /**
  * Driver app design tokens. Mirrors the Sharm Eats brand (same palette as the
- * customer app + packages/tokens). The driver app leans on `sea` (teal) as its
- * primary accent to visually distinguish it from the customer app's coral.
+ * customer app + packages/tokens). The driver uses forest for shift controls
+ * and keeps semantic colors separate for offers, payouts and warnings.
  *
  * Two palettes, one contract: `lightColors` uses the shared coastal neutrals.
  * `darkColors` is its counterpart. Anything that RENDERS must read the active
@@ -51,16 +51,16 @@ export interface Palette {
   ink3: string;
   line: string;
   /**
-   * Teal FILL. Deliberately identical in both themes: it is the background of
+   * Forest FILL. Deliberately identical in both themes: it is the background of
    * primary buttons that carry a white label, and those labels are 14–16px
    * bold — small text by WCAG, so they need 4.5:1, not the 3:1 large-text
-   * allowance. White holds 4.80:1 on this teal. Lightening it for the dark
+   * allowance. The same forest fill keeps white button labels readable in both themes. Lightening it for the dark
    * canvas (the obvious move) would drop those labels to ~3.2:1 and below.
    * For teal as TEXT on a dark canvas, use `accentText`.
    */
   accent: string;
   /**
-   * The DEEPER teal for text and icons, mostly on `accentSoft` chips — the
+   * The DEEPER accent for text and icons, mostly on `accentSoft` chips — the
    * countdown figure, the hotel-handoff badge, the avatar monogram. Despite the
    * name it is never a fill anywhere in this app.
    *
@@ -73,7 +73,7 @@ export interface Palette {
   accentDark: string;
   accentSoft: string;
   /**
-   * Teal as ordinary TEXT or an ICON on the canvas / a card ("Sign out", the
+   * Forest as ordinary TEXT or an ICON on the canvas / a card ("Sign out", the
    * sign-in links). Same split, and same reason, as the greenText / redText /
    * amberText trio below: a value tuned as a FILL fails AA as small text, so
    * the two roles cannot share one token.
@@ -124,20 +124,20 @@ export interface Palette {
 }
 
 export const lightColors: Palette = {
-  harbor: '#103f43',
-  onHarbor: '#fffdfa',
-  harborMuted: '#cee2de',
-  bg: '#faf9f6',
-  bgSoft: '#f2efea',
-  sand: '#eee8de',
-  ink: '#141210',
-  ink2: '#554f49',
-  ink3: '#706a64',
-  line: '#e8e3d4',
-  accent: '#0e7c91', // sea teal — driver primary
-  accentDark: '#0a5f70',
-  accentSoft: '#dff0f3',
-  accentText: '#0e7c91', // 4.66:1 on bg — the fill value already passes in light
+  harbor: '#284737',
+  onHarbor: '#fffbed',
+  harborMuted: '#dce8d7',
+  bg: '#f8f5eb',
+  bgSoft: '#eeede1',
+  sand: '#e6e3d3',
+  ink: '#1c3028',
+  ink2: '#435348',
+  ink3: '#59665a',
+  line: '#d6d8c8',
+  accent: '#296049',
+  accentDark: '#214d3c',
+  accentSoft: '#e0eddd',
+  accentText: '#296049',
   coral: '#ff5a3c',
   green: '#2e8a5d',
   greenSoft: '#e2f1ea',
@@ -150,11 +150,11 @@ export const lightColors: Palette = {
   amberText: '#8a5a10', // 5.31:1 on amberSoft, 5.83:1 on white
   star: '#e8a317',
   white: '#fffdfa',
-  surface: '#fffdfa',
+  surface: '#fffdf5',
   onAccent: '#fffdfa',
   onInk: '#fffdfa', //     19.48:1 on the light ink slab
-  onInkMuted: '#cfd6da', // 13.45:1 — was hardcoded in ActiveJobCard
-  onInkFaint: '#8d979c', //  6.63:1 — was hardcoded in ActiveJobCard
+  onInkMuted: '#d5e3d4',
+  onInkFaint: '#a8bba9',
 };
 
 /**
@@ -162,11 +162,6 @@ export const lightColors: Palette = {
  * identity survives the inversion instead of turning into a generic slate app.
  * Canvas and neutrals are shared with the customer app's dark palette so the
  * two surfaces still look like one product.
- *
- * Contrast, measured against `bg` (#100F0E):
- *   ink #F4F1EC 17.0:1   ink2 #B5AFA7 8.8:1   ink3 #8B847C 5.19:1
- *   accentText #1D9CB5 5.90:1   accentDark #35B4CC 7.80:1
- *   coral #FF7A5C 7.47:1   star #E8A317 8.83:1
  *
  * The semantic trio INVERTS its light-mode relationship. In light, the *Text
  * variants are DARKENED to carry contrast on a pale soft background; here the
@@ -180,20 +175,20 @@ export const lightColors: Palette = {
  * what defines the panel edge. A stronger lift reads as grey plastic.
  */
 export const darkColors: Palette = {
-  harbor: '#143e42',
-  onHarbor: '#fffdfa',
-  harborMuted: '#cee2de',
-  bg: '#100F0E',
-  bgSoft: '#171615',
-  sand: '#232120',
-  ink: '#F4F1EC',
-  ink2: '#B5AFA7',
-  ink3: '#8B847C',
-  line: '#2A2726',
-  accent: '#0e7c91', // unchanged: see the note on Palette.accent
-  accentDark: '#35B4CC', // inverted: 6.13:1 on accentSoft, matching light's 6.21:1
-  accentSoft: '#0E2A31',
-  accentText: '#1D9CB5', // 5.90:1 on bg, 5.46:1 on surface, 4.64:1 on accentSoft
+  harbor: '#284737',
+  onHarbor: '#fffbed',
+  harborMuted: '#dce8d7',
+  bg: '#101b16',
+  bgSoft: '#17231c',
+  sand: '#223128',
+  ink: '#f4f3e9',
+  ink2: '#b9c4b8',
+  ink3: '#99a99a',
+  line: '#37463b',
+  accent: '#296049',
+  accentDark: '#b4ddbc',
+  accentSoft: '#263c2f',
+  accentText: '#9ed1aa',
   coral: '#FF7A5C',
   green: '#4FBF85',
   greenSoft: '#12291E',
@@ -206,7 +201,7 @@ export const darkColors: Palette = {
   amberText: '#E8B45C',
   star: '#E8A317',
   white: '#fffdfa',
-  surface: '#1A1817',
+  surface: '#19271f',
   onAccent: '#fffdfa',
   // Inverted against the now near-white `ink` slab. Ratios mirror the light
   // hierarchy: faint lands at 6.06:1 against light's 6.63:1.

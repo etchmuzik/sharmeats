@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { CoastalTypeProvider } from '../src/components/CoastalType';
 import { AppState } from 'react-native';
 import { Stack } from 'expo-router';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -38,16 +39,18 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
-        <ThemeProvider>
-          <LanguageProvider>
-            <AuthProvider>
-              <ToastProvider>
-                <ThemedStatusBar />
-                <DriverStack />
-              </ToastProvider>
-            </AuthProvider>
-          </LanguageProvider>
-        </ThemeProvider>
+        <CoastalTypeProvider>
+          <ThemeProvider>
+            <LanguageProvider>
+              <AuthProvider>
+                <ToastProvider>
+                  <ThemedStatusBar />
+                  <DriverStack />
+                </ToastProvider>
+              </AuthProvider>
+            </LanguageProvider>
+          </ThemeProvider>
+        </CoastalTypeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );
@@ -80,29 +83,30 @@ function DriverStack() {
     <Stack
       screenOptions={{
         contentStyle: { backgroundColor: colors.bg },
-        headerStyle: { backgroundColor: colors.bg },
-        // accentText, not accent: the back button is a tinted LABEL, and the
-        // fill-tuned teal fails AA as small text on the dark canvas.
-        headerTintColor: colors.accentText,
-        headerTitleStyle: { color: colors.ink, fontWeight: '700' },
+        headerStyle: { backgroundColor: colors.harbor },
+        headerLargeStyle: { backgroundColor: colors.harbor },
+        headerLargeTitleStyle: { color: colors.onHarbor },
+        headerTintColor: colors.onHarbor,
+        headerTitleStyle: { color: colors.onHarbor, fontWeight: '700' },
         // Native-stack does not expose a safe right-aligned title on iOS.
         // Centering Arabic keeps the title visually balanced on Android and
         // preserves native title/back gestures without forceRTL or a restart.
         headerTitleAlign: locale === 'ar' ? 'center' : undefined,
         headerShadowVisible: false,
+        statusBarStyle: 'light',
         headerBackButtonDisplayMode: 'minimal',
       }}
     >
       <Stack.Protected guard={!session}>
-        <Stack.Screen name="index" options={{ headerShown: false }} />
-        <Stack.Screen name="signin" options={{ headerShown: false }} />
+        <Stack.Screen name="index" options={{ headerShown: false, statusBarStyle: 'auto' }} />
+        <Stack.Screen name="signin" options={{ headerShown: false, statusBarStyle: 'auto' }} />
       </Stack.Protected>
       <Stack.Protected guard={Boolean(session)}>
         <Stack.Screen
           name="home"
           options={{
             title: t('nav.deliveries'),
-            headerShown: false,
+            headerShown: false, statusBarStyle: 'auto',
           }}
         />
         <Stack.Screen name="job/[id]" options={{ title: t('nav.delivery') }} />
