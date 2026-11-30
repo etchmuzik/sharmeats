@@ -78,7 +78,20 @@ jobs:
       - name: Customer iOS production export
         if: matrix.surface == 'apps/customer'
         working-directory: apps/customer
+        env:
+          EXPO_NO_DOTENV: '1'
+          EXPO_PUBLIC_USE_SUPABASE: 'false'
         run: npm run export
+
+      - name: Retain the customer iOS fixture bundle for simulator testing
+        if: matrix.surface == 'apps/customer' && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: customer-ios-fixture
+          path: apps/customer/.export
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 3
 
       - name: Lint
         if: contains(fromJSON('["apps/admin-web", "apps/merchant-web", "landing"]'), matrix.surface)
