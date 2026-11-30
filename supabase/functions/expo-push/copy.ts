@@ -39,6 +39,7 @@ export const FALLBACK_COPY: Record<Locale, PushCopy> = {
 // already knows them when N7 lands.
 export const COPY: Record<Locale, Record<string, PushCopy>> = {
   en: {
+    order_item_decision: { title: 'A choice is unavailable', body: 'Open your order to review the kitchen’s options.' },
     order_paid: { title: 'Payment confirmed', body: 'Your order is confirmed and sent to the kitchen.' },
     order_accepted: { title: 'Order accepted', body: 'The restaurant is preparing your order.' },
     order_ready: { title: 'Order ready', body: 'Your order is ready and waiting for pickup.' },
@@ -72,6 +73,7 @@ export const COPY: Record<Locale, Record<string, PushCopy>> = {
     kyc_submitted: { title: 'New KYC document', body: 'A new KYC document is awaiting review.' },
   },
   ar: {
+    order_item_decision: { title: 'أحد اختياراتك غير متوفر', body: 'افتح طلبك لمراجعة الخيارات التي يقترحها المطعم.' },
     order_paid: { title: 'تم تأكيد الدفع', body: 'تم تأكيد طلبك وإرساله إلى المطبخ.' },
     order_accepted: { title: 'المطعم قبل طلبك', body: 'جاري تحضير طلبك الآن.' },
     order_ready: { title: 'الطلب جاهز', body: 'طلبك جاهز وبانتظار الاستلام.' },
@@ -103,6 +105,7 @@ export const COPY: Record<Locale, Record<string, PushCopy>> = {
     kyc_submitted: { title: 'مستند تحقق جديد', body: 'هناك مستند تحقق جديد بانتظار المراجعة.' },
   },
   ru: {
+    order_item_decision: { title: 'Позиция недоступна', body: 'Откройте заказ, чтобы посмотреть варианты ресторана.' },
     order_paid: { title: 'Оплата подтверждена', body: 'Ваш заказ подтверждён и отправлен на кухню.' },
     order_accepted: { title: 'Ресторан принял заказ', body: 'Ваш заказ уже готовится.' },
     order_ready: { title: 'Заказ готов', body: 'Ваш заказ готов и ждёт получения.' },
@@ -134,6 +137,7 @@ export const COPY: Record<Locale, Record<string, PushCopy>> = {
     kyc_submitted: { title: 'Новый документ KYC', body: 'Новый документ KYC ожидает проверки.' },
   },
   it: {
+    order_item_decision: { title: 'Un articolo non è disponibile', body: 'Apri l’ordine per vedere le opzioni proposte dal ristorante.' },
     order_paid: { title: 'Pagamento confermato', body: 'Il tuo ordine è confermato e inviato alla cucina.' },
     order_accepted: { title: 'Ordine accettato', body: 'Il ristorante sta preparando il tuo ordine.' },
     order_ready: { title: 'Ordine pronto', body: 'Il tuo ordine è pronto per il ritiro.' },
@@ -165,6 +169,7 @@ export const COPY: Record<Locale, Record<string, PushCopy>> = {
     kyc_submitted: { title: 'Nuovo documento KYC', body: 'Un nuovo documento KYC è in attesa di revisione.' },
   },
   de: {
+    order_item_decision: { title: 'Ein Artikel ist nicht verfügbar', body: 'Öffne deine Bestellung, um die Vorschläge des Restaurants zu prüfen.' },
     order_paid: { title: 'Zahlung bestätigt', body: 'Deine Bestellung ist bestätigt und in der Küche.' },
     order_accepted: { title: 'Bestellung angenommen', body: 'Das Restaurant bereitet deine Bestellung zu.' },
     order_ready: { title: 'Bestellung fertig', body: 'Deine Bestellung ist fertig und wartet auf Abholung.' },

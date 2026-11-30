@@ -69,6 +69,7 @@ test_files=(
   "supabase/tests/222_featured_merchandising_and_trigger_acl.test.sql"
   "supabase/tests/229_order_customization_and_checkout.test.sql"
   "supabase/tests/233_timed_modifier_stock.test.sql"
+  "supabase/tests/235_order_item_recovery.test.sql"
   "supabase/tests/20260815044226_enforce_admin_mfa_authority.test.sql"
   "supabase/tests/20260815044230_push_retry_state_machine.test.sql"
   "supabase/tests/20260815044234_enforce_order_modifier_invariants.test.sql"

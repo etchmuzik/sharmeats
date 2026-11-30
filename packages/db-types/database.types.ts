@@ -2983,6 +2983,7 @@ export type Database = {
           history: Json
           id: string
           idempotency_key: string | null
+          item_recovery_id: string | null
           items: Json
           kitchen_notes: string | null
           payment_label: string
@@ -3045,6 +3046,7 @@ export type Database = {
           history?: Json
           id?: string
           idempotency_key?: string | null
+          item_recovery_id: string | null
           items: Json
           kitchen_notes?: string | null
           payment_label: string
@@ -3107,6 +3109,7 @@ export type Database = {
           history?: Json
           id?: string
           idempotency_key?: string | null
+          item_recovery_id?: string | null
           items?: Json
           kitchen_notes?: string | null
           payment_label?: string
@@ -6151,6 +6154,18 @@ export type Database = {
         }[]
       }
       ops_stats_text: { Args: { p_scope: string }; Returns: string }
+      decide_order_item_recovery: {
+        Args: { p_proposal_id: string; p_decision: string }
+        Returns: Json
+      }
+      get_order_item_recovery: {
+        Args: { p_order_id: string }
+        Returns: Json
+      }
+      propose_order_item_recovery: {
+        Args: { p_order_id: string; p_line_index: number; p_expected_line: Json; p_replacement_id?: string | null; p_previous_id?: string | null }
+        Returns: Json
+      }
       option_in_stock: {
         Args: { "": Database["public"]["Tables"]["modifier_options"]["Row"] }
         Returns: boolean
