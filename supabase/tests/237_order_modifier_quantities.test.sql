@@ -162,3 +162,26 @@ begin
   perform dblink_disconnect('menu'),dblink_disconnect('checkout');
 end;
 $race$;
+
+-- A kitchen must distinguish the same total number of extras across different meals.
+begin;
+do $portion_distribution$
+declare
+  f race_quantity_fixture%rowtype;
+  two_portions jsonb; single_portion jsonb; receipt uuid;
+begin
+  select * into strict f from race_quantity_fixture;
+  perform set_config('test.customer',f.owner_id::text,true);
+  perform merchant_save_modifier_group(f.item,f.addon,'Extras','addons',true,1,1,f.options);
+  perform set_config('test.customer',f.buyer::text,true);
+  two_portions:=f.line||jsonb_build_object('quantity',1,'expected_modifier_prices',jsonb_build_object(f.cheese::text,24),'modifier_quantities',jsonb_build_object(f.cheese::text,2));
+  single_portion:=(f.line-'modifier_quantities')||jsonb_build_object('quantity',2,'expected_modifier_prices',jsonb_build_object(f.cheese::text,12));
+  select r.id into strict receipt from place_order(f.venue,f.address_id,jsonb_build_array(two_portions,single_portion),'cash_on_delivery') r;
+  assert (select subtotal_egp=348 and jsonb_array_length(items)=2 from orders where id=receipt);
+  assert (select count(*)=2 from order_items where order_id=receipt);
+  assert exists(select 1 from order_items where order_id=receipt and quantity=1 and line_total=124
+    and modifiers_snapshot->0->>'optionName'='2 × Cheese');
+  assert exists(select 1 from order_items where order_id=receipt and quantity=2 and line_total=224
+    and modifiers_snapshot->0->>'optionName'='Cheese');
+end $portion_distribution$;
+rollback;

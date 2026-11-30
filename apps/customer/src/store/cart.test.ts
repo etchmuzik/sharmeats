@@ -313,3 +313,15 @@ describe('durable checkout identity', () => {
     await expect(cart.reserveCheckoutKey(cart.lines)).rejects.toThrow('disk full');
   });
 });
+
+it('keeps two extra portions on one meal separate from one extra on each of two meals', () => {
+  useCart.setState({ restaurantId: null, restaurantName: null, lines: [] });
+  const cheese = { modifierId: 'extras', modifierName: 'Extras', optionId: 'cheese', optionName: 'Cheese', priceDeltaEgp: 15 };
+  const meal = { ...LINE, name: 'Lunch', basePriceEgp: 100 };
+  useCart.getState().add({ ...meal, quantity: 1, modifierChoices: [{ ...cheese, optionName: '2 × Cheese',
+    catalogOptionName: 'Cheese', unitPriceDeltaEgp: 15, quantity: 2, priceDeltaEgp: 30 }] });
+  useCart.getState().add({ ...meal, quantity: 1, modifierChoices: [cheese] });
+  useCart.getState().add({ ...meal, quantity: 1, modifierChoices: [cheese] });
+  expect(useCart.getState().lines.map(line => [line.quantity, line.modifierChoices[0].quantity ?? 1])).toEqual([[1,2],[2,1]]);
+  expect(useCart.getState().subtotal()).toBe(360);
+});
