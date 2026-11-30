@@ -1,3 +1,4 @@
+import { claimQueuedOrderMessage } from './queuedOrderMessage.ts';
 // Supabase Edge Function — Expo push fan-out (Sharm Eats).
 //
 // Internal function called by RPCs/webhooks (service-role auth) to push order
@@ -62,6 +63,8 @@ interface PushBody {
   // pushes that are not about an order (campaigns, wallet credit with no order).
   // See the orderId/route contract note below.
   orderId?: string;
+  supportMessageId?: string;
+  enqueuedMessageId?: string;
   // Optional explicit recipients; otherwise we resolve from the order.
   recipientUserIds?: string[];
   // Optional custom copy (marketing campaigns) — overrides the COPY map.
@@ -207,17 +210,28 @@ Deno.serve(async (req: Request) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
     );
 
+    // The database has already persisted a unique row for this transition. Only
+    // one edge invocation may fan it out, including after a duplicate HTTP call.
+    const queuedId = body.enqueuedMessageId;
+    if (queuedId && !await claimQueuedOrderMessage(admin, queuedId, body.event, orderId)) {
+      return new Response('ok (queued message already handled or expired)', { status: 200 });
+    }
+
     // Resolve recipients: explicit, else the order's customer.
     let userIds = body.recipientUserIds ?? [];
     if (userIds.length === 0 && orderId) {
-      const { data: order } = await admin
+      const { data: order, error: orderError } = await admin
         .from('orders')
         .select('user_id')
         .eq('id', orderId)
         .single();
+      if (queuedId && orderError) return new Response('order lookup unavailable', { status: 503 });
       if (order?.user_id) userIds = [order.user_id];
     }
-    if (userIds.length === 0) return new Response('ok (no recipients)', { status: 200 });
+    if (userIds.length === 0) {
+      if (queuedId) await suppressMessage(admin, queuedId, 'no_recipient');
+      return new Response('ok (no recipients)', { status: 200 });
+    }
 
     // ---- Notification preferences (mig 138) --------------------------------
     //
@@ -251,6 +265,7 @@ Deno.serve(async (req: Request) => {
         );
       }
       if (userIds.length === 0) {
+        if (queuedId) await suppressMessage(admin, queuedId, 'opted_out');
         return new Response('ok (all recipients opted out)', { status: 200 });
       }
     }
@@ -265,7 +280,9 @@ Deno.serve(async (req: Request) => {
       .select('id, token, user_id')
       .in('user_id', userIds);
     if (error) {
-      // push_tokens not provisioned yet — no-op, don't fail the order flow.
+      // The outbox reclaims a queued handoff on transient lookup failures.
+      if (queuedId) return new Response('token lookup unavailable', { status: 503 });
+      // Legacy direct senders tolerate installations without the token table.
       return new Response('ok (push_tokens unavailable)', { status: 200 });
     }
     const validTokens = (tokens ?? []).filter(
@@ -317,10 +334,11 @@ Deno.serve(async (req: Request) => {
     //
     // Recording NEVER blocks the send: outboxMsg is null on any failure (including
     // the outbox tables not being deployed) and everything below still runs.
-    const outboxMsg = await recordMessage(admin, {
+    const outboxMsg = queuedId ? { id: queuedId, recorded: true } : await recordMessage(admin, {
       event: body.event,
       orderId,
       recipientUserIds: userIds,
+      supportMessageId: body.supportMessageId,
       route: body.route,
       vertical,
       customTitle,
@@ -357,6 +375,11 @@ Deno.serve(async (req: Request) => {
       tokenId: t.id ?? null,
     }));
     const attempts = outboxMsg ? await recordAttempts(admin, outboxMsg.id, seeds) : [];
+    if (queuedId && (attempts.length !== seeds.length || attempts.some(attempt => !attempt.attemptId))) {
+      // Avoid an untracked provider send. The database can recover an empty
+      // claim; token-specific retries own every attempt already persisted.
+      return new Response('token attempts unavailable', { status: 503 });
+    }
     const attemptIdByToken = new Map<string, string | null>(
       attempts.map((a) => [a.token, a.attemptId]),
     );
