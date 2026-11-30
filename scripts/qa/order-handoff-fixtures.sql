@@ -36,6 +36,7 @@ insert into public.addresses(id,user_id,kind,label,hotel_id,hotel_name,room_numb
   ('e2e10000-0000-4000-8000-000000000007',:'customer_en','hotel','Hotel reception','e2e00000-0000-4000-8000-000000000002','Fixture Hotel','101','reception',st_setsrid(st_makepoint(34.3310,27.9105),4326)::geography);
 insert into public.drivers(id,profile_id,name,status,is_verified,is_active,home_zone,current_geo,last_ping_at) values
   ('e2e10000-0000-4000-8000-000000000008',:'driver_a','First test rider','online',true,true,'naama',st_setsrid(st_makepoint(34.3305,27.9107),4326)::geography,now()),
-  ('e2e10000-0000-4000-8000-000000000009',:'driver_b','Second test rider','online',true,true,'naama',st_setsrid(st_makepoint(34.3330,27.9105),4326)::geography,now());
+  -- Closer to pickup than the two online demo riders in seed.sql.
+  ('e2e10000-0000-4000-8000-000000000009',:'driver_b','Second test rider','online',true,true,'naama',st_setsrid(st_makepoint(34.3306,27.9107),4326)::geography,now());
 update public.zones set dispatch_mode='auto' where id='naama';
 commit;
