@@ -222,6 +222,22 @@ export function DispatchBoard({
     () => orders.filter((o) => o.assigned_driver_id),
     [orders],
   );
+  const [linkedTicket, setLinkedTicket] = useState('');
+  useEffect(() => {
+    const readFragment = () => {
+      const hash = window.location.hash;
+      setLinkedTicket(/^#order-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(hash) ? hash.slice(1).toLowerCase() : '');
+    };
+    readFragment();
+    window.addEventListener('hashchange', readFragment);
+    return () => window.removeEventListener('hashchange', readFragment);
+  }, []);
+  const linkedTicketAvailable = needsDispatch.some(order => 'order-' + order.id === linkedTicket)
+    || assigned.some(order => 'order-' + order.id === linkedTicket);
+  useEffect(() => {
+    if (linkedTicketAvailable) document.getElementById(linkedTicket)?.focus();
+  }, [linkedTicket, linkedTicketAvailable]);
+
   // "Online" here means REACHABLE, not merely flagged online — same rule
   // nearest_drivers applies since migration 201. A driver whose app stopped
   // reporting is not someone this count should promise ops they have.
@@ -331,6 +347,11 @@ export function DispatchBoard({
         </div>
       )}
 
+      {linkedTicket && !linkedTicketAvailable && (realtimeState === 'polling' || realtimeState === 'connected') && (
+        <p role="status" className="mb-3 rounded-lg border border-line p-3">
+          {label('This order is no longer on the dispatch board.', 'هذا الطلب لم يعد موجودًا في لوحة التوزيع.')}
+        </p>
+      )}
       <dl aria-label={label('Dispatch totals','إجمالي التوزيع')} className="dispatch-totals">
         <Stat label={label('Needs dispatch','بانتظار التوزيع')} value={needsDispatch.length} icon="clock" emphasis={needsDispatch.length > 0} />
         <Stat label={label('Assigned / en route','عرض مرسل أو قيد التوصيل')} value={assigned.length} icon="scooter" />
@@ -348,7 +369,7 @@ export function DispatchBoard({
             {needsDispatch.length === 0 ? (
               <EmptyHint icon="check">{label('No orders waiting for a driver.','لا توجد طلبات بانتظار سائق.')}</EmptyHint>
             ) : needsDispatch.map((order) => (
-              <article key={order.id} className={`order-ticket ${selected?.id === order.id ? 'is-selected' : ''}`}>
+              <article id={`order-${order.id}`} tabIndex={-1} key={order.id} className={`order-ticket ${selected?.id === order.id ? 'is-selected' : ''}`}>
                 <div className="ticket-top">
                   <span className="ticket-code">{order.short_code}</span>
                   <div className="ticket-state"><ElapsedChip arabic={arabic} placedAt={order.placed_at} nowMs={nowMs} /><span className="stage-tag">{readable(order.status, arabic)}</span></div>
@@ -374,7 +395,7 @@ export function DispatchBoard({
             <section className="board-panel">
               <div className="panel-heading"><h2>{label('In progress','جارٍ التنفيذ')}</h2><span className="section-count">{assigned.length}</span></div>
               {assigned.map((order) => (
-                <article className="assigned-ticket" key={order.id}>
+                <article id={`order-${order.id}`} tabIndex={-1} className="assigned-ticket" key={order.id}>
                   <div className="assigned-main"><span className="ticket-code">{order.short_code}</span><h3 dir="auto">{order.restaurant_name}</h3></div>
                   <div className="assigned-progress"><span className="stage-tag">{readable(order.status, arabic)}</span>
                     <span className="assigned-rider"><Icon name="scooter" size={15} />{order.rider ? label('Accepted','قَبِل السائق') : label('Awaiting driver','بانتظار قبول السائق')} · {driverName(order.assigned_driver_id)}</span></div>

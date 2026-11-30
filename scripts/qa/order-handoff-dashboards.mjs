@@ -1,6 +1,7 @@
 // Check the same two browser-placed orders through both Next.js dashboards,
 // using separate signed-in roles against the disposable Supabase API.
 import assert from 'node:assert/strict';
+import { verifyPhoneBoards } from './order-handoff-phone.mjs';
 import { verifyOperatorSupportRun } from './operator-support-browser.mjs';
 import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -20,6 +21,7 @@ assert.ok(Array.isArray(orders), 'Read browser-confirmed checkout orders');
 const root = fileURLToPath(new URL('../../apps/', import.meta.url));
 const checked = [];
 const responseTimes = [];
+const desktopViewport = { width: 1280, height: 900 };
 
 async function startDashboard(surface, port) {
   const child = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'dev', '--hostname', '127.0.0.1', '--port', String(port)], {
@@ -40,7 +42,7 @@ async function startDashboard(surface, port) {
   throw new Error(surface + ' did not start');
 }
 
-async function openBoard(browser, origin, role, locale) {
+async function openBoard(browser, origin, role, locale, viewport = desktopViewport) {
   const account = fixture.users[role];
   const auth = await fetch(api.origin + '/auth/v1/token?grant_type=password', {
     method: 'POST', redirect: 'error', headers: { apikey: fixture.anonKey, 'Content-Type': 'application/json' },
@@ -49,7 +51,7 @@ async function openBoard(browser, origin, role, locale) {
   assert.equal(auth.status, 200, 'Dashboard fixture login');
   const session = await auth.json();
   assert.equal(session.user.id, account.id);
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: locale === 'ar' ? 'ar-EG' : 'en-US',
+  const ctx = await browser.newContext({ viewport, isMobile: viewport !== desktopViewport, hasTouch: viewport !== desktopViewport, locale: locale === 'ar' ? 'ar-EG' : 'en-US',
     serviceWorkers: 'block', permissions: [] });
   ctx.setDefaultTimeout(45000);
   await ctx.route('**/*', route => {
@@ -82,9 +84,12 @@ async function checkOrder(browser, sites, row) {
       [ops.page, sites.ops.origin, 'dispatch', opsTicket.getByText('Handoff Kitchen', { exact: true })],
     ].map(async ([page, origin, surface, target]) => {
       const start = performance.now();
-      await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await page.goto(origin + '/#order-' + id, { waitUntil: 'domcontentloaded' });
       await target.waitFor();
-      responseTimes.push({ locale, surface, metric: 'navigation_to_visible_order_ms', ms: Math.round(performance.now() - start) });
+      await page.waitForFunction(orderId => document.activeElement?.id === 'order-' + orderId, id);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1),
+        'Desktop ' + surface + ' must fit the viewport');
+      responseTimes.push({ locale, surface, viewport: desktopViewport, metric: 'navigation_to_visible_order_ms', ms: Math.round(performance.now() - start) });
     }));
     for (const text of ['Size: Large', 'Extras: 2 × Cheese', arabic ? 'الصوص لوحده' : 'Sauce on the side',
       arabic ? 'بدون: Onion' : 'No: Onion']) await ticket.getByText(text, { exact: false }).first().waitFor();
@@ -108,17 +113,18 @@ async function checkOrder(browser, sites, row) {
       ['dispatch', opsTicket.getByText(arabic ? 'قيد التجهيز' : 'Preparing', { exact: true })],
     ].map(async ([surface, target]) => {
       await target.waitFor();
-      responseTimes.push({ locale, surface, metric: 'start_preparation_to_visible_update_ms', ms: Math.round(performance.now() - actionStart) });
+      responseTimes.push({ locale, surface, viewport: desktopViewport, metric: 'start_preparation_to_visible_update_ms', ms: Math.round(performance.now() - actionStart) });
     }));
     for (const [name, view] of [['merchant', merchant.page], ['dispatch', ops.page]]) {
       await view.screenshot({ path: join(output, name + '-' + locale + '-handoff.png') });
     }
-    checked.push({ locale, orderId: id, merchantAction: 'preparing', dispatchObserved: 'preparing' });
+    checked.push({ locale, orderId: id, viewport: desktopViewport, merchantAction: 'preparing', dispatchObserved: 'preparing' });
     console.log('PASS merchant and dispatch', locale);
   } finally { await Promise.all([merchant.ctx.close(), ops.ctx.close()]); }
 }
 
 const browser = await chromium.launch({ headless: true });
+const phoneBrowser = await chromium.launch({ headless: true, args: ['--blink-settings=minimumFontSize=24,minimumLogicalFontSize=24'] });
 const sites = {};
 try {
   sites.merchant = await startDashboard('merchant-web', 3187);
@@ -129,6 +135,7 @@ try {
       const row = orders.find(order => order.customerLocale === locale);
       assert.ok(row, 'No confirmed browser checkout for ' + locale);
       await checkOrder(browser, sites, row);
+      await verifyPhoneBoards({ browser: phoneBrowser, sites, row, openBoard, output, api, responseTimes, checked });
     } catch (error) { failures.push(error); }
   }
   try {
@@ -138,6 +145,6 @@ try {
 } finally {
   sites.ops?.stop();
   sites.merchant?.stop();
-  await browser.close();
+  await Promise.all([browser.close(), phoneBrowser.close()]);
   writeFileSync(join(output, 'dashboard-evidence.json'), JSON.stringify({ checked, responseTimes, timingScope: 'Disposable loopback Supabase and Next.js development servers' }, null, 2));
 }

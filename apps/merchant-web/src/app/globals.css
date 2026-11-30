@@ -152,6 +152,8 @@ button.intake-control:hover { box-shadow: inset 0 0 0 1px currentColor; }
   .merchant-ticket { padding: 14px; }
   .merchant-mast-inner { flex-wrap: wrap; justify-content: space-between; gap: 0 12px; padding-top: 5px; }
   .merchant-brand img { width: 109px; }
+  .ticket-action { min-height: 44px; }
+  .merchant-nav, .merchant-identity { flex-wrap: wrap; }
   .merchant-nav { order: 2; flex-basis: 100%; margin-inline-start: 0; }
   .merchant-nav a { min-height: 43px; }
   .merchant-identity { padding-block: 14px; }
