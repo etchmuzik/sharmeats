@@ -7,6 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { verifyKitchenDecision } from './order-decision-browser.mjs';
 import { verifyCheckoutAvailability } from './order-availability-browser.mjs';
+import { verifyRestaurantStock } from './order-restaurant-stock-browser.mjs';
 import { verifyPortionReceipt, verifyPortionRequest, verifyPortionRows } from './order-portion-distribution.mjs';
 import { createOrderRoleBrowser } from './order-role-browser.mjs';
 import { verifyOrderSupport } from './order-support-browser.mjs';
@@ -262,6 +263,7 @@ try {
           assert.ok(dimensions.page <= dimensions.viewport + 1, role + ' content overflows the phone viewport');
           await page.screenshot({ path: resolve(output, role + '-' + result.locale + '.png') });
           await verifyChatLink(page, metro, role, result);
+          if (role === 'restaurant') await verifyRestaurantStock({ page, metro, api, locale: result.locale, output });
           if (role === 'customer') await verifyKitchenDecision({ page, metro, api, fixture, locale:result.locale, output });
           completed.push({ role, customerLocale: result.locale, deliveredOrderId: result.orderId,
             browserCheckoutOrderId: browserCheckouts.get(result.locale)?.browserCheckoutOrderId });

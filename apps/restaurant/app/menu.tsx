@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
 import {
   ActivityIndicator,
+  AppState,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -14,9 +16,10 @@ import { useToast } from '../src/components/Toast';
 import { isManagerPlus } from '../src/capabilities';
 import { BusyPrep } from '../src/components/BusyPrep';
 import { ChoiceStock } from '../src/components/ChoiceStock';
+import { RestockTimer } from '../src/components/RestockTimer';
 import { Icon } from '../src/components/Icon';
 import { getMyKitchen } from '../src/orders';
-import { getMenuItems, setItemAvailability, type MenuItem } from '../src/menu';
+import { getMenuItems, menuRefreshDelay, setItemAvailability, type MenuItem } from '../src/menu';
 import { font, radius, spacing } from '../src/theme';
 import { useThemeColors } from '../src/themeProvider';
 import { useLocale } from '../src/locale';
@@ -24,9 +27,7 @@ import { captureError } from '../src/lib/crash';
 import { operationalErrorKey } from '../src/operationalErrors';
 
 /**
- * Menu availability screen ("86-ing"). Staff flip a dish out-of-stock from the
- * tablet; place_order enforces `is_available`, so new orders for a sold-out item
- * are rejected immediately. Optimistic toggle with rollback on failure.
+ * The tablet shows verified dish stock and the kitchen's next restock deadline.
  */
 export default function Menu() {
   const colors = useThemeColors();
@@ -35,6 +36,7 @@ export default function Menu() {
   const { direction, isRtl, t } = useLocale();
 
   const requestNumber = useRef(0);
+  const pendingLoad = useRef<number | null>(null);
   const selectedBrand = useRef<string | null>(null);
   const [canManage, setCanManage] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -42,6 +44,7 @@ export default function Menu() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState('');
+  const [timerFor, setTimerFor] = useState<string | null>(null);
   const stockWrites = useRef(new Set<string>());
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
   // [P06 Stage 3] Multi-brand 86 fix: this screen silently operated on the
@@ -55,11 +58,15 @@ export default function Menu() {
   const load = useCallback(
     async (brandId: string | null = selectedBrand.current) => {
       const request = ++requestNumber.current;
+      pendingLoad.current = request;
       try {
         const kitchen = await getMyKitchen();
         if (request !== requestNumber.current) return;
         if (!kitchen || kitchen.brands.length === 0) {
+          selectedBrand.current = null;
           setItems([]);
+          setBrands([]);
+          setCanManage(false);
           setSelectedBrandId(null);
           setFailed(false);
           return;
@@ -92,6 +99,7 @@ export default function Menu() {
         });
         toast(t(operationalErrorKey('menuLoad')), 'error');
       } finally {
+        if (pendingLoad.current === request) pendingLoad.current = null;
         if (request === requestNumber.current) setLoading(false);
       }
     },
@@ -102,6 +110,7 @@ export default function Menu() {
     (brandId: string) => {
       if (brandId === selectedBrandId) return;
       selectedBrand.current = brandId;
+      setTimerFor(null);
       setItems([]);
       setLoading(true);
       void load(brandId);
@@ -109,10 +118,26 @@ export default function Menu() {
     [selectedBrandId, load],
   );
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     void load();
-    return () => { requestNumber.current++; };
-  }, [load]);
+    const subscription = AppState.addEventListener('change', state => { if (state === 'active') void load(); });
+    return () => { requestNumber.current++; subscription.remove(); };
+  }, [load]));
+
+  // Check the earliest deadline and other devices' overrides while this menu
+  // is visible. Only a fresh read can return an expired dish to the menu.
+  useFocusEffect(useCallback(() => {
+    if (!selectedBrandId) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    async function readStock() {
+      if (!cancelled && AppState.currentState !== 'background' && AppState.currentState !== 'inactive'
+        && selectedBrand.current === selectedBrandId) await load(selectedBrandId);
+      if (!cancelled) timer = setTimeout(() => void readStock(), 15_000);
+    }
+    timer = setTimeout(() => void readStock(), failed ? 15_000 : menuRefreshDelay(items));
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [failed, items, load, selectedBrandId]));
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
@@ -121,23 +146,28 @@ export default function Menu() {
   }, [load, selectedBrandId]);
 
   const toggle = useCallback(
-    async (item: MenuItem) => {
+    async (item: MenuItem, available: boolean, minutes?: number) => {
       if (stockWrites.current.has(item.id)) return;
       stockWrites.current.add(item.id);
-      const next = !item.is_available;
       setBusyIds(new Set(stockWrites.current));
       try {
-        await setItemAvailability(item.id, next);
-        setItems(prev => prev.map(i => i.id === item.id ? { ...i, is_available: next } : i));
+        const result = await setItemAvailability(item.id, available, minutes);
+        if (selectedBrand.current !== result.item.restaurant_id) return;
+        // Earlier full-menu reads must not overwrite a later verified change.
+        setItems(prev => prev.map(i => i.id === item.id ? result.item : i));
+        if (pendingLoad.current !== null) void load(item.restaurant_id);
+        if (result.confirmed) setTimerFor(current => current === item.id ? null : current);
+        else toast(t('menu.stockReadback'), 'info');
       } catch (e) {
-        // A lost response may follow a committed write. Read stock from the same brand.
-        if (selectedBrand.current === item.restaurant_id) await load(item.restaurant_id);
+        if (selectedBrand.current !== item.restaurant_id) return;
+        setFailed(true);
         captureError(e, {
           where: 'restaurant.menu.setAvailability',
           itemId: item.id,
-          intendedAvailable: next,
+          intendedAvailable: available,
         });
         toast(t(operationalErrorKey('menuUpdate')), 'error');
+        await load(item.restaurant_id);
       } finally {
         stockWrites.current.delete(item.id);
         setBusyIds(new Set(stockWrites.current));
@@ -271,7 +301,7 @@ export default function Menu() {
                 </View>
                 <Switch
                   value={item.is_available}
-                  onValueChange={() => toggle(item)}
+                  onValueChange={available => void toggle(item, available)}
                   disabled={failed || busyIds.has(item.id)}
                   trackColor={{ true: colors.green, false: colors.line }}
                   // Literal white: the thumb rides a coloured track, not a surface,
@@ -282,6 +312,12 @@ export default function Menu() {
                     availability: item.is_available ? t('menu.available') : t('menu.outOfStock'),
                   })}
                 />
+              </View>
+              <View style={{ paddingHorizontal: spacing.lg, direction }}>
+                <RestockTimer name={item.name} kind="dish" restockAt={item.is_available ? null : item.restock_at}
+                  expanded={timerFor === item.id} disabled={failed || busyIds.has(item.id)}
+                  onExpand={() => setTimerFor(current => current === item.id ? null : item.id)}
+                  onSet={minutes => void toggle(item, false, minutes)} />
               </View>
               <ChoiceStock itemId={item.id} itemName={item.name} />
               </View>
