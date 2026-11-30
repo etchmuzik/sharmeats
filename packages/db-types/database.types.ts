@@ -5517,6 +5517,16 @@ export type Database = {
         status: string
       }[]
       }
+      get_checkout_delivery_slots: {
+        Args: { p_restaurant_id: string; p_address_id: string; p_times: string[] }
+        Returns: {
+          delivery_at: string
+          available: boolean
+          reason: string
+          prep_start_at: string | null
+          pickup_at: string | null
+        }[]
+      }
       get_dispatch_offer_receipt: {
         Args: { p_request_id: string }
         Returns: {
