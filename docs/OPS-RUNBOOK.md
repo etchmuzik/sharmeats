@@ -100,16 +100,15 @@ carries the Telegram bot token inside `ops_alert_webhook_url`.
 
 ### Restore procedure
 
-PITR is not available on this plan. Restoring means loading the dump into a new
-database:
+Use the restore drill to load and verify a new local scratch database.
 
 ```bash
-createdb -T template0 restored
-psql -d restored -c 'create extension if not exists postgis'   # REQUIRED, see below
-psql -d restored -f <stamp>/roles.sql
-psql -d restored -f <stamp>/schema.sql
-psql -d restored -c 'set session_replication_role = replica' -f <stamp>/data.sql
+scripts/restore-backup.sh <backup-dir> restored
 ```
+
+The default native drill preserves existing cluster roles. For a full rehearsal
+on an empty local PostgreSQL cluster, follow the [role recovery procedure](RESTORE-DRILL.md#cluster-role-recovery).
+Source login credentials are provisioned separately.
 
 Two things that will bite you if you skip them:
 

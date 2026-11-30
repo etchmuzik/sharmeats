@@ -247,6 +247,8 @@ jobs:
           sudo apt-get install -y "postgresql-${pg_major}-postgis-3"
       - name: Test security and governance migrations in isolated PostgreSQL
         run: ./scripts/test-security-migrations.sh
+      - name: Rehearse password-free roles in two isolated clusters
+        run: ./scripts/test-native-role-backup.sh
 
   # Two guards for failures that every other job in this file was blind to.
   # Both are pure repo inspection: no install, no network, seconds to run.

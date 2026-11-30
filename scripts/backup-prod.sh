@@ -22,11 +22,9 @@
 #   BACKUP_DIR=/Volumes/ext ./scripts/backup-prod.sh
 #
 # RESTORE (rehearse this BEFORE you need it — an untested backup is a guess):
-#   createdb resttest
-#   psql -d resttest -f <stamp>/roles.sql
-#   psql -d resttest -f <stamp>/schema.sql
-#   psql -d resttest -c 'set session_replication_role = replica' -f <stamp>/data.sql
-#   then spot-check row counts against the manifest.
+#   scripts/restore-backup.sh <stamp> resttest
+#   On a dedicated, fresh local initdb cluster, add --restore-cluster-roles
+#   to rehearse the password-free global role state as well as the database.
 # The session_replication_role=replica is REQUIRED for the data step: the dump
 # has circular FKs (users<->addresses, users<->payment_methods), so loading with
 # triggers/FK checks active fails partway. Also expected: spatial_ref_sys data
@@ -70,8 +68,6 @@ mark_failed() {
     esac
   fi
 }
-# EXIT (not ERR): an explicit `exit 1` in the size checks bypasses ERR traps.
-trap mark_failed EXIT
 
 # Password resolution, in order:
 #   1. SUPABASE_DB_PASSWORD in the environment (ad-hoc runs)
@@ -105,7 +101,11 @@ command -v supabase >/dev/null 2>&1 || SUPABASE_CMD="npx --yes supabase"
 SUPABASE_CMD="${SUPABASE_CMD:-supabase}"
 
 umask 077
-mkdir -p "${OUT}"
+mkdir -p "${BACKUP_DIR}"
+# Reserve the timestamp before arming quarantine: a concurrent run that loses
+# this race must never rename or overwrite the first run's restore point.
+mkdir "${OUT}" || { echo "ERROR: could not reserve a new backup directory" >&2; exit 1; }
+trap mark_failed EXIT
 chmod 700 "${BACKUP_DIR}" "${OUT}"
 
 echo "→ backing up ${PROJECT_REF} to ${OUT}"
@@ -168,14 +168,8 @@ if [[ "${USE_NATIVE}" -eq 1 ]]; then
   export PGPASSWORD="${SUPABASE_DB_PASSWORD}"
   PG_CONN="postgresql://postgres.${PROJECT_REF}@${POOLER_HOST}:${POOLER_PORT}/postgres"
 
-  echo "  · roles (native pg_dump cannot dump cluster roles — see manifest)"
-  cat > "${OUT}/roles.sql" <<'EOF'
--- NOT CAPTURED by the native pg_dump path: cluster-level roles live outside the
--- database and need `supabase db dump --role-only` (Docker) or pg_dumpall
--- --roles-only with superuser access, which Supabase's pooler does not grant.
--- On restore, recreate roles from supabase/migrations/ (they are all declared
--- there) before loading schema.sql.
-EOF
+  echo "  · roles (password-free definitions, settings and memberships)"
+  ROLE_DIGEST="$(python3 "${SCRIPT_DIR}/lib/cluster-roles.py" capture "${OUT}/roles.sql" "${PG_CONN}")"
 
   echo "  · schema (DDL, RLS policies, functions)"
   pg_dump "${PG_CONN}" --schema-only --no-owner \
@@ -215,7 +209,8 @@ done
   echo "taken_by: $(whoami)@$(hostname)"
   if [[ "${USE_NATIVE}" -eq 1 ]]; then
     echo "dump_engine: native pg_dump $(pg_dump --version 2>/dev/null | awk '{print $3}')"
-    echo "roles_captured: NO — see roles.sql for the restore note"
+    echo "roles_captured: native-password-free-v1"
+    echo "roles_sha256: ${ROLE_DIGEST}"
   else
     echo "dump_engine: supabase cli $(${SUPABASE_CMD} --version 2>/dev/null | head -1)"
     echo "roles_captured: yes"
@@ -291,6 +286,10 @@ if [[ -n "${MIRROR_DIR:-}" ]]; then
           echo "  ⚠ mirror verify FAILED on ${f}: ${a} bytes here, ${b} bytes there" >&2
         fi
       done
+      if [[ "${USE_NATIVE}" -eq 1 ]] && ! cmp -s "${OUT}/roles.sql" "${MIRROR_DIR}/${STAMP}/roles.sql"; then
+        mirror_ok=0
+        echo "  ⚠ mirror verify FAILED on password-free role archive" >&2
+      fi
       if [[ "${mirror_ok}" -eq 1 ]]; then
         mirror_note="ok — ${MIRROR_DIR}/${STAMP}"
         echo "  · mirrored to ${MIRROR_DIR}/${STAMP} (byte-verified)"

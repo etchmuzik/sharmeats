@@ -638,8 +638,9 @@ Two things the script cannot do for you:
   and a database dump does not contain the files. Export it separately.
 
 **A backup you have never restored is an assumption, not a backup.** Rehearse a
-restore into a scratch database (`roles.sql` → `schema.sql` → `data.sql`) at
-least once, and confirm row counts against the manifest.
+restore with `scripts/restore-backup.sh <backup-dir>` and confirm row counts.
+Follow the [cluster role recovery procedure](RESTORE-DRILL.md#cluster-role-recovery)
+for a password-free rehearsal on a fresh local cluster.
 
 > **First drill PASSED 2026-07-27** — backup `20260727T030334Z` restored into a
 > local scratch database and verified: 43 restaurants, 1,038 menu items, 109
