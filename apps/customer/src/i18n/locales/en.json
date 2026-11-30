@@ -532,6 +532,7 @@
   "orders.reorderPending": "Your last checkout may already have created an order. Check it before starting another.",
   "orders.reorderReviewCheckout": "Review checkout",
   "orders.reorderLoadingCart": "Your saved cart is still loading. Try again in a moment.",
+  "orders.reorderSameKitchen": "The meals from this order will replace your current items and their customizations.",
   "orders.reorderReplaceBody": "Your cart from {current} will be replaced with the items from {next}.",
   "orders.reorderReplaceTitle": "Replace your current cart?",
   "orders.reorderKeep": "Keep my cart",

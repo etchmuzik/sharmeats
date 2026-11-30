@@ -532,6 +532,7 @@
   "orders.reorderPending": "Возможно, ваш последний заказ уже оформлен. Проверьте его, прежде чем начать новый.",
   "orders.reorderReviewCheckout": "Проверить заказ",
   "orders.reorderLoadingCart": "Сохранённая корзина ещё загружается. Попробуйте чуть позже.",
+  "orders.reorderSameKitchen": "Блюда из этого заказа заменят товары в корзине вместе с выбранными добавками и изменениями.",
   "orders.reorderReplaceBody": "Содержимое корзины из {current} будет заменено товарами из {next}.",
   "orders.reorderReplaceTitle": "Заменить текущую корзину?",
   "orders.reorderKeep": "Оставить мою корзину",

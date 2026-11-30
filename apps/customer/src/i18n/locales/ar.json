@@ -532,6 +532,7 @@
   "orders.reorderPending": "ممكن يكون طلبك الأخير اتسجّل بالفعل. راجعه قبل ما تبدأ طلب تاني.",
   "orders.reorderReviewCheckout": "راجع الطلب الأخير",
   "orders.reorderLoadingCart": "لسه بنحمّل سلّتك المحفوظة. جرّب تاني بعد لحظة.",
+  "orders.reorderSameKitchen": "أصناف الطلب ده هتستبدل الأصناف اللي في سلّتك وتعديلاتها.",
   "orders.reorderReplaceBody": "هنستبدل محتويات سلّتك من {current} بالأصناف من {next}.",
   "orders.reorderReplaceTitle": "تستبدل سلّتك الحالية؟",
   "orders.reorderKeep": "احتفظ بسلّتي",

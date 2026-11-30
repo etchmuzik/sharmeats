@@ -532,6 +532,7 @@
   "orders.reorderPending": "Il tuo ultimo ordine potrebbe essere già stato registrato. Controllalo prima di iniziarne un altro.",
   "orders.reorderReviewCheckout": "Controlla il checkout",
   "orders.reorderLoadingCart": "Stiamo caricando il tuo carrello salvato. Riprova tra poco.",
+  "orders.reorderSameKitchen": "I piatti di questo ordine sostituiranno gli articoli nel carrello e le loro personalizzazioni.",
   "orders.reorderReplaceBody": "Gli articoli di {current} nel carrello saranno sostituiti con quelli di {next}.",
   "orders.reorderReplaceTitle": "Sostituire il carrello attuale?",
   "orders.reorderKeep": "Mantieni il carrello",

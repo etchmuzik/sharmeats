@@ -73,8 +73,12 @@ export function useReorder(origin: 'orders_tab' | 'saved_preset') {
       }
       const occupied = cart.lines.length > 0;
       const approved = reorderConsent(cart, prepared);
+      const venueName = (name: string) => identity.locale === 'ar' ? '\u2068' + name + '\u2069' : name;
+      const replacement = cart.restaurantId === order.restaurantId || !cart.restaurantName
+        ? t('orders.reorderSameKitchen')
+        : t('orders.reorderReplaceBody', { current: venueName(cart.restaurantName), next: venueName(restaurant.name) });
       const message = [
-        occupied && t('orders.reorderReplaceBody', { current: cart.restaurantName || t('tabs.cart'), next: restaurant.name }),
+        occupied && replacement,
         describeReorderChanges(prepared.changes, t, amount => formatEgp(amount, identity.locale)),
       ].filter(Boolean).join('\n\n') || t('orders.reorderCartChanged');
       alert(t(occupied ? 'orders.reorderReplaceTitle' : 'orders.reorderChangesTitle'), message, [

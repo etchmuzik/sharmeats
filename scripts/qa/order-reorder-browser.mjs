@@ -55,7 +55,7 @@ export async function verifyReorder({ page, metro, row, output, api, receiptKey 
     await visit('/home');
     const readsBefore = menuReads;
     await page.getByRole('button', { name, exact: true }).click();
-    await dialog.getByRole('button', { name: labels['orders.reorderReplace'] }).waitFor();
+    await dialog.getByText(labels['orders.reorderSameKitchen'], { exact: true }).waitFor();
     await page.screenshot({ path: join(output, 'reorder-cart-review-' + locale + '.png') });
     await dialog.getByRole('button', { name: labels['orders.reorderReplace'] }).click();
     await page.waitForURL(url => url.pathname === '/cart');

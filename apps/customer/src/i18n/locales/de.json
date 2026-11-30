@@ -532,6 +532,7 @@
   "orders.reorderPending": "Deine letzte Bestellung wurde möglicherweise schon aufgegeben. Prüfe sie, bevor du erneut bestellst.",
   "orders.reorderReviewCheckout": "Bestellung prüfen",
   "orders.reorderLoadingCart": "Dein gespeicherter Warenkorb wird geladen. Versuche es gleich noch einmal.",
+  "orders.reorderSameKitchen": "Die Gerichte aus dieser Bestellung ersetzen deine bisherigen Artikel samt Anpassungen.",
   "orders.reorderReplaceBody": "Der Inhalt deines Warenkorbs von {current} wird durch die Artikel von {next} ersetzt.",
   "orders.reorderReplaceTitle": "Aktuellen Warenkorb ersetzen?",
   "orders.reorderKeep": "Warenkorb behalten",
