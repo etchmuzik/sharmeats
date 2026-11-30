@@ -96,7 +96,12 @@ jobs:
           # Use that JDK without asking an external resolver to provision another.
           sed -i '/^plugins { id("org.gradle.toolchains.foojay-resolver-convention").version("1.0.0") }$/d' node_modules/@react-native/gradle-plugin/settings.gradle.kts
           cd android
-          ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --max-workers=2 --no-daemon --info -Porg.gradle.java.installations.auto-download=false
+          # Android release lint loads enough compiler classes to exhaust the template's
+          # 512 MiB metaspace. Run Kotlin in the same JVM to bound total runner memory.
+          ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 \
+            '-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=1536m -Dfile.encoding=UTF-8' \
+            -Pkotlin.compiler.execution.strategy=in-process -Porg.gradle.java.installations.auto-download=false \
+            --max-workers=1 --no-parallel --no-daemon --stacktrace
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/native-${{ matrix.app }}.apk"
       - name: Enable hardware acceleration
         run: |
