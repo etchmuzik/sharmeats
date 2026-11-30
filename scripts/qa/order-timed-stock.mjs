@@ -24,7 +24,7 @@ export async function checkTimedStock({ rpc, rows, one, fixture, dbUrl }) {
     p_customer_phone:'+201000000000',p_idempotency_key:key,
   });
   let orderId;
-  sql('update cron.job set active=false where ' + jobs);
+  sql('select cron.alter_job(jobid, active := false) from cron.job where ' + jobs);
   try {
     await item(false, { p_duration_minutes:15 });
     const kitchen = await one('cook','menu_items',dishFilter);
@@ -73,7 +73,7 @@ export async function checkTimedStock({ rpc, rows, one, fixture, dbUrl }) {
   } finally {
     // Each cleanup is independent so a failed assertion cannot leave the local clock jobs disabled.
     const cleanup = await Promise.allSettled([item(true),option(true)]);
-    sql('update cron.job set active=true where ' + jobs);
+    sql('select cron.alter_job(jobid, active := true) from cron.job where ' + jobs);
     for (const result of cleanup) if (result.status==='rejected') throw result.reason;
   }
 }
