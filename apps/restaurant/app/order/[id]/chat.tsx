@@ -26,12 +26,10 @@ import { font, radius, spacing } from '../../../src/theme';
 import { useThemeColors } from '../../../src/themeProvider';
 import { useLocale } from '../../../src/locale';
 
-/** Friendly label for the OTHER party's role on a bubble. */
-function roleLabel(role: MessageRole): string {
-  if (role === 'customer') return 'Customer';
-  if (role === 'driver') return 'Driver';
-  return 'Restaurant';
-}
+const chatRoleKey = {
+  customer: 'chat.customer', driver: 'chat.driver', merchant_staff: 'chat.restaurant',
+  restaurant: 'chat.restaurant', dispatcher: 'chat.support', admin: 'chat.support',
+} as const satisfies Record<MessageRole, string>;
 
 /**
  * In-app order chat for the kitchen. The restaurant staffer's own messages are
@@ -40,7 +38,7 @@ function roleLabel(role: MessageRole): string {
  */
 export default function Chat() {
   const colors = useThemeColors();
-  const { t } = useLocale();
+  const { t, locale, direction, isRtl } = useLocale();
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const { session } = useAuth();
@@ -64,13 +62,13 @@ export default function Chat() {
       setMessages(rows);
       // Clear the unread badge for this thread; ignore failures (non-critical).
       markThreadRead(id).catch(() => {});
-    } catch (e) {
-      toast(e instanceof Error ? e.message : 'Could not load messages', 'error');
+    } catch {
+      toast(t('chat.loadError'), 'error');
     } finally {
       setLoading(false);
       scrollToEnd();
     }
-  }, [id, toast, scrollToEnd]);
+  }, [id, toast, scrollToEnd, t]);
 
   useEffect(() => {
     load();
@@ -111,16 +109,16 @@ export default function Chat() {
     try {
       await sendMessage(id, body);
       // The Realtime INSERT echoes our own message back and appends it.
-    } catch (e) {
+    } catch {
       setDraft(body); // restore so the staffer can retry
-      toast(e instanceof Error ? e.message : 'Could not send message', 'error');
+      toast(t('chat.sendError'), 'error');
     } finally {
       setSending(false);
     }
-  }, [id, draft, sending, toast]);
+  }, [id, draft, sending, toast, t]);
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.bg, direction }}>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -158,7 +156,7 @@ export default function Chat() {
                   >
                     {!mine ? (
                       <Text style={{ fontSize: font.sizes.xs, color: colors.ink3, marginBottom: 2, marginLeft: spacing.sm }}>
-                        {roleLabel(m.sender_role)}
+                        {t(chatRoleKey[m.sender_role])}
                       </Text>
                     ) : null}
                     <View
@@ -177,7 +175,7 @@ export default function Chat() {
                       </Text>
                     </View>
                     <Text style={{ fontSize: font.sizes.xs, color: colors.ink3, marginTop: 2, marginHorizontal: spacing.sm }}>
-                      {new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      {new Date(m.created_at).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}
                     </Text>
                   </View>
                 );
@@ -204,10 +202,12 @@ export default function Chat() {
             value={draft}
             onChangeText={setDraft}
             placeholder={t('chat.inputPlaceholder')}
+            accessibilityLabel={t('chat.inputPlaceholder')}
             placeholderTextColor={colors.ink3}
             multiline
             style={{
               flex: 1,
+              textAlign: isRtl ? 'right' : 'left',
               maxHeight: 120,
               borderWidth: 1,
               borderColor: colors.line,

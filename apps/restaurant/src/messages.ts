@@ -15,7 +15,7 @@ import { getSupabase } from './supabase';
  * refetch the full thread on SUBSCRIBED to close the reconnect/join-window gap).
  */
 
-export type MessageRole = 'customer' | 'driver' | 'restaurant';
+export type MessageRole = 'customer' | 'driver' | 'merchant_staff' | 'restaurant' | 'dispatcher' | 'admin';
 
 export interface OrderMessage {
   id: string;

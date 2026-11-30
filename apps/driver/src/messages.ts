@@ -16,7 +16,7 @@ export interface OrderMessage {
   id: string;
   order_id: string;
   sender_id: string;
-  sender_role: 'customer' | 'driver' | 'restaurant';
+  sender_role: 'customer' | 'driver' | 'merchant_staff' | 'restaurant' | 'dispatcher' | 'admin';
   body: string;
   created_at: string;
   read_at: string | null;

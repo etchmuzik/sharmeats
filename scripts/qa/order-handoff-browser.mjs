@@ -95,6 +95,12 @@ async function openContext(browser, role, metro, user, locale) {
         selectedAddressId: 'e2e10000-0000-4000-8000-00000000000' + (locale === 'ar' ? '6' : '7'),
       }));
     }, { session, key: 'sb-' + api.hostname.split('.')[0] + '-auth-token', locale });
+  } else {
+    // A returning kitchen/driver stores its language separately from the browser and customer.
+    const key = role === 'driver' ? 'sharmeats.driver.locale' : 'restaurant:locale';
+    await ctx.addInitScript(({ key, locale }) => {
+      if (!localStorage.getItem(key)) localStorage.setItem(key, locale);
+    }, { key, locale });
   }
   const page = await ctx.newPage();
   const errors = [];
@@ -295,6 +301,26 @@ async function readDelivery(page, metro, role, result) {
   }
 }
 
+async function verifyChatLink(page, metro, role, result) {
+  const prefix = role === 'driver' ? '/job/' : '/order/';
+  const pathname = prefix + result.orderId + '/chat';
+  const start = performance.now();
+  await page.goto(metro.url + pathname, { waitUntil: 'domcontentloaded' });
+  for (const body of result.chatBodies) await page.getByText(body, { exact: true }).waitFor();
+  const other = proof.results.find(order => order.orderId !== result.orderId);
+  for (const body of other.chatBodies) assert.equal(await page.getByText(body, { exact: true }).count(), 0);
+  assert.equal(new URL(page.url()).pathname, pathname);
+  recordVisibleOrder(role, result.locale, start, 'order_chat_link_to_visible_messages_ms');
+  if (role === 'customer') return;
+  const arabic = result.locale === 'ar';
+  const composer = page.getByRole('textbox', { name: arabic ? 'اكتب رسالة…' : 'Type a message…', exact: true });
+  await composer.waitFor();
+  assert.equal(await composer.evaluate(input => getComputedStyle(input).textAlign), arabic ? 'right' : 'left');
+  assert.equal(await page.getByRole('button', { name: arabic ? 'إرسال رسالة' : 'Send message', exact: true }).isDisabled(), true);
+  await page.getByText(arabic ? 'العميل' : 'Customer', { exact: true }).first().waitFor();
+  if (role === 'driver') await page.getByText(arabic ? 'المطعم' : 'Restaurant', { exact: true }).first().waitFor();
+}
+
 saveProgress();
 const browser = await chromium.launch({ headless: true });
 try {
@@ -317,6 +343,7 @@ try {
           const dimensions = await page.evaluate(() => ({ page: document.documentElement.scrollWidth, viewport: innerWidth }));
           assert.ok(dimensions.page <= dimensions.viewport + 1, role + ' content overflows the phone viewport');
           await page.screenshot({ path: resolve(output, role + '-' + result.locale + '.png') });
+          await verifyChatLink(page, metro, role, result);
           completed.push({ role, customerLocale: result.locale, deliveredOrderId: result.orderId,
             browserCheckoutOrderId: browserOrders.get(result.locale) });
           console.log('PASS browser', role, result.locale);

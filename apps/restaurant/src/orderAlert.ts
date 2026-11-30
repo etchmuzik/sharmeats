@@ -9,5 +9,6 @@ export function merchantAlertOrderId(data: Record<string, unknown> | undefined):
 export function merchantAlertDestination(data: Record<string, unknown> | undefined): '/kyc' | `/order/${string}` | null {
   if (data?.event === 'kyc_approved' || data?.event === 'kyc_rejected') return '/kyc';
   const id = merchantAlertOrderId(data);
-  return id ? `/order/${id}` : null;
+  if (!id) return null;
+  return data?.event === 'new_message' ? `/order/${id}/chat` : `/order/${id}`;
 }

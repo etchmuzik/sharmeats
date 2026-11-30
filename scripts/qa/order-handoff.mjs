@@ -196,6 +196,17 @@ async function runCase(locale) {
   console.log(`PASS ${locale} automatic offer, reassignment and reconnect`);
   await advance('cook', id, 'preparing');
   await advance('cook', id, 'ready');
+  const chatBodies = locale === 'ar'
+    ? ['سأستلم الطلب عند المدخل.', 'أضفنا الصوص في علبة منفصلة.']
+    : ['I will meet the driver at reception.', 'We packed the sauce separately.'];
+  await rpc(who, 'send_order_message', { p_order_id: id, p_body: chatBodies[0] });
+  await rpc('cook', 'send_order_message', { p_order_id: id, p_body: chatBodies[1] });
+  const chat = await rows('driver_b', 'order_messages', {
+    order_id: 'eq.' + id, select: 'sender_role,body', order: 'created_at.asc',
+  });
+  assert.deepEqual(chat, chatBodies.map((body, index) => ({
+    body, sender_role: index === 0 ? 'customer' : 'merchant_staff',
+  })));
   const interruption = { orderId: id, customer: who, rpc, advance, state, signIn };
   const pickup = await checkHandoffContact({ ...interruption, kind: 'restaurant_closed' });
   await advance('driver_b', id, 'picked_up');
@@ -233,7 +244,7 @@ async function runCase(locale) {
   assert.equal(posted.delta_egp, final.total_egp);
   await one('driver_b', 'driver_earnings', { order_id: 'eq.' + id, select: 'order_id' });
   assert.equal((await rows(who, 'orders', { idempotency_key: 'eq.' + place.p_idempotency_key, select: 'id' })).length, 1);
-  results.push({ locale, address: addressKind, orderId: id, subtotalEgp: expectedSubtotal, meals: 2, extraPortionsPerMeal: 2, handoffInterruptions: [pickup, dropoff], proofReceiptRecovered: true,
+  results.push({ locale, address: addressKind, orderId: id, chatBodies, subtotalEgp: expectedSubtotal, meals: 2, extraPortionsPerMeal: 2, handoffInterruptions: [pickup, dropoff], proofReceiptRecovered: true,
     totalEgp: final.total_egp, customerTracking: final.status, payment: final.payment_status,
     pushRequested: false, driverOffers: ['declined', 'accepted'], cashEntries: 1 });
   console.log(`PASS ${locale} ${addressKind}: a customized COD order reached one paid receipt`);

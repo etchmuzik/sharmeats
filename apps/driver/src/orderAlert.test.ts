@@ -3,7 +3,7 @@ import { driverAlertDestination } from './orderAlert';
 
 it('routes accepted pickup updates to the job and new or cancelled assignments to the work queue', () => {
   const orderId = 'e2e10000-0000-4000-8000-000000000002';
-  for (const event of ['new_message', 'driver_handoff_update', 'driver_pickup_update', 'order_ready_pickup']) {
+  for (const event of ['driver_handoff_update', 'driver_pickup_update', 'order_ready_pickup']) {
     expect(driverAlertDestination({ event, orderId, route: '/signin' })).toBe(`/job/${orderId}`);
     expect(driverAlertDestination({ event, orderId: '../somewhere' })).toBeNull();
   }
@@ -17,4 +17,11 @@ it('opens the driver account screen associated with its notification', () => {
   expect(driverAlertDestination({ event: 'tier_promoted', route: '/rewards' })).toBeNull();
   expect(driverAlertDestination({ event: 'settlement_paid', route: '/history' })).toBe('/history');
   expect(driverAlertDestination({ event: 'kyc_rejected', route: '/signin' })).toBe('/kyc');
+});
+
+
+it('opens the conversation for the referenced job when a new order message arrives', () => {
+  const orderId = 'e2e10000-0000-4000-8000-000000000002';
+  expect(driverAlertDestination({ event: 'new_message', orderId, route: '/home' })).toBe(`/job/${orderId}/chat`);
+  expect(driverAlertDestination({ event: 'new_message', orderId: undefined })).toBeNull();
 });
