@@ -3,18 +3,28 @@ name: Sign in to the native restaurant queue on iOS
 ---
 - extendedWaitUntil:
     visible:
-      id: restaurant-email-input
+      id: restaurant-password-input
     timeout: 90000
-- tapOn:
-    id: restaurant-email-input
-- inputText: cook@fixture.invalid
+# Start in the secure field while the iOS keyboard is still hidden. Return
+# dismisses it without submitting because the email field is still empty.
 - tapOn:
     id: restaurant-password-input
 - inputText: ${IOS_SMOKE_PASSWORD}
-- hideKeyboard
+- pressKey: enter
+- scrollUntilVisible:
+    element:
+      id: restaurant-email-input
+- tapOn:
+    id: restaurant-email-input
+- inputText: cook@fixture.invalid
+- pressKey: enter
+- scrollUntilVisible:
+    element:
+      id: restaurant-signin-button
+      enabled: true
 - tapOn:
     id: restaurant-signin-button
+    enabled: true
 - extendedWaitUntil:
     visible: 'Simulator Test Kitchen'
     timeout: 30000
-- takeScreenshot: signed-in-kitchen

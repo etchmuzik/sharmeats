@@ -13,7 +13,7 @@ permissions:
 jobs:
   restaurant:
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 75
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
     steps:
@@ -27,9 +27,29 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Identify the exact simulator build inputs
+        id: source
+        run: |
+          version="$(git rev-parse HEAD:apps/restaurant)-$(git hash-object scripts/qa/ios-restaurant-build.sh)"
+          echo "key=ios-restaurant-release-26.5-${{ runner.arch }}-$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: simulator
+        with:
+          key: ${{ steps.source.outputs.key }}
+          path: ${{ runner.temp }}/ios-restaurant/restaurant-simulator.zip
       - name: Install restaurant dependencies
+        if: steps.simulator.outputs.cache-hit != 'true'
         working-directory: apps/restaurant
         run: npm ci --no-audit --no-fund
+      - name: Build the standalone restaurant iOS Simulator Release
+        if: steps.simulator.outputs.cache-hit != 'true'
+        timeout-minutes: 53
+        run: bash scripts/qa/ios-restaurant-build.sh
+      - uses: actions/cache/save@v4
+        if: steps.simulator.outputs.cache-hit != 'true'
+        with:
+          key: ${{ steps.source.outputs.key }}
+          path: ${{ runner.temp }}/ios-restaurant/restaurant-simulator.zip
       - name: Install the pinned Maestro simulator driver
         run: |
           cd "$RUNNER_TEMP"
@@ -38,12 +58,15 @@ jobs:
           unzip -q maestro.zip -d native-tools
           echo "$RUNNER_TEMP/native-tools/maestro/bin" >> "$GITHUB_PATH"
       - name: Exercise real iOS sign-in and cold order against a loopback fixture
+        timeout-minutes: 16
         run: bash scripts/qa/ios-restaurant-smoke.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: ios-restaurant-simulator
           path: |
-            ${{ runner.temp }}/ios-restaurant/**/*.png
+            ${{ runner.temp }}/ios-restaurant/signed-in-kitchen.png
+            ${{ runner.temp }}/ios-restaurant/restored-cold-order.png
+            ${{ runner.temp }}/ios-restaurant/transport-evidence.json
             ${{ runner.temp }}/ios-restaurant/evidence.json
           if-no-files-found: warn

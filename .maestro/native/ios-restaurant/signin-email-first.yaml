@@ -1,0 +1,26 @@
+appId: eg.sharmeats.restaurant
+name: Sign in using the secure field's native Return action
+---
+- extendedWaitUntil:
+    visible:
+      id: restaurant-email-input
+    timeout: 30000
+- tapOn:
+    id: restaurant-email-input
+- inputText: cook@fixture.invalid
+# Close the email keyboard before exposing and tapping the secure field.
+- pressKey: enter
+- scrollUntilVisible:
+    element:
+      id: restaurant-password-input
+    centerElement: true
+- tapOn:
+    id: restaurant-password-input
+    retryTapIfNoChange: true
+- inputText: ${IOS_SMOKE_PASSWORD}
+# The actual password TextInput's onSubmitEditing calls submit() when both
+# fields are nonempty, permitting the normal iOS keyboard submission path.
+- pressKey: enter
+- extendedWaitUntil:
+    visible: 'Simulator Test Kitchen'
+    timeout: 30000
