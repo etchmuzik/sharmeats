@@ -4,6 +4,7 @@ import { verifyPortionRows } from './order-portion-distribution.mjs';
 import assert from 'node:assert/strict';
 import { verifyPhoneBoards } from './order-handoff-phone.mjs';
 import { verifyOperatorSupportRun } from './operator-support-browser.mjs';
+import { verifyBrowserDeliveries } from './order-browser-deliveries.mjs';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -153,6 +154,7 @@ try {
     checked.push(...await verifyOperatorSupportRun({ browser, origin: sites.ops.origin, fixture, output }));
   } catch (error) { failures.push(error); }
   if (failures.length) throw new AggregateError(failures, 'Dashboard acceptance failed');
+  await verifyBrowserDeliveries({ browser, sites, openBoard, fixture, orders, output, api });
 } finally {
   sites.ops?.stop();
   sites.merchant?.stop();

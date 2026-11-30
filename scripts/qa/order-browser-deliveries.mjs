@@ -1,0 +1,235 @@
+import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { createOrderRoleBrowser } from './order-role-browser.mjs';
+import { verifyPortionRows } from './order-portion-distribution.mjs';
+
+const gps = { latitude: 27.9107, longitude: 34.3305, accuracy: 8 };
+const photo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a+LkAAAAASUVORK5CYII=', 'base64');
+const orderFields = 'id,user_id,short_code,status,payment_status,payment_method,total_egp,subtotal_egp,items,rider,assigned_driver_id,address_snapshot';
+
+async function signInReader(fixture, user) {
+  const response = await fetch(new URL('/auth/v1/token?grant_type=password', fixture.url), {
+    method: 'POST', redirect: 'error', headers: { apikey: fixture.anonKey, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: user.email, password: user.password }),
+  });
+  assert.equal(response.status, 200, 'Disposable test account authentication');
+  const session = await response.json();
+  assert.equal(session.user.id, user.id);
+  return async (table, filters) => {
+    const url = new URL('/rest/v1/' + table, fixture.url);
+    url.search = new URLSearchParams(filters).toString();
+    const read = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(15000),
+      headers: { apikey: fixture.anonKey, Authorization: 'Bearer ' + session.access_token } });
+    assert.ok(read.ok, table + ' signed read returned ' + read.status);
+    return read.json();
+  };
+}
+
+function one(rows, name) {
+  assert.equal(rows.length, 1, 'Expected one ' + name);
+  return rows[0];
+}
+
+function rpc(page, api, name, matches) {
+  return page.waitForResponse(response => response.request().method() === 'POST'
+    && response.url() === api.origin + '/rest/v1/rpc/' + name
+    && matches(response.request().postDataJSON())).then(response => {
+      assert.ok(response.ok(), name + ' returned ' + response.status());
+      return response;
+    });
+}
+
+async function confirm(page, action, expectedText) {
+  const dialog = page.waitForEvent('dialog').then(async shown => {
+    const text = shown.message();
+    await shown.accept();
+    assert.ok(text.includes(expectedText), 'Driver confirmation must describe the action or exact amount');
+  });
+  await Promise.all([dialog, action()]);
+}
+
+async function waitForPresence(reader, driver) {
+  const deadline = Date.now() + 45000;
+  while (Date.now() < deadline) {
+    const current = one(await reader('drivers', { id: 'eq.' + driver.id, select: 'status,last_ping_at' }), 'driver');
+    if (current.status === 'online' && Date.now() - Date.parse(current.last_ping_at) < 60000) return;
+    await delay(500);
+  }
+  throw new Error('Driver did not publish fresh foreground availability');
+}
+
+async function acceptOffer({ driver, driverPage, reader, buyer, ops, sites, api, row }) {
+  const id = row.browserCheckoutOrderId;
+  const ar = row.customerLocale === 'ar';
+  await ops.page.goto(sites.ops.origin + '/#order-' + id, { waitUntil: 'domcontentloaded' });
+  const ticket = ops.page.locator('#order-' + id);
+  await ticket.getByText(row.shortCode, { exact: true }).waitFor();
+  const order = one(await buyer('orders', { id: 'eq.' + id, select: 'assigned_driver_id' }), 'dispatch order');
+  let source = 'automatic offer';
+  if (!order.assigned_driver_id) {
+    await ticket.getByRole('button', { name: ar ? /أرسل عرضًا لسائق/ : /Offer to driver/ }).click();
+    const roster = ops.page.locator('#driver-roster').getByRole('button').filter({ hasText: driver.name });
+    await Promise.all([
+      rpc(ops.page, api, 'dispatch_offer_driver', body => body.p_order_id === id && body.p_driver_id === driver.id),
+      roster.click(),
+    ]);
+    source = 'dispatcher selected driver';
+  } else {
+    assert.equal(order.assigned_driver_id, driver.id, 'Open the actual assigned driver');
+  }
+  const assignment = one(await reader('order_assignments', { order_id: 'eq.' + id,
+    driver_id: 'eq.' + driver.id, status: 'eq.offered', select: 'id' }), 'active offer');
+  await driverPage.bringToFront();
+  await Promise.all([
+    rpc(driverPage, api, 'driver_respond', body => body.p_assignment_id === assignment.id && body.p_accept === true),
+    driverPage.getByRole('button', { name: ar ? /^قبول العرض من Handoff Kitchen/ : /^Accept offer from Handoff Kitchen/ }).click(),
+  ]);
+  await driverPage.waitForURL(url => url.pathname === '/job/' + id);
+  const accepted = one(await reader('order_assignments', { order_id: 'eq.' + id, status: 'eq.accepted',
+    select: 'id,driver_id' }), 'accepted offer');
+  assert.equal(accepted.id, assignment.id);
+  assert.equal(accepted.driver_id, driver.id);
+  return { source, assignmentId: assignment.id };
+}
+
+async function drive({ page, api, row, output }) {
+  const id = row.browserCheckoutOrderId;
+  const ar = row.customerLocale === 'ar';
+  const button = name => page.getByRole('button', { name, exact: true });
+  const statusChange = status => rpc(page, api, 'advance_order_status', body => body.p_order_id === id && body.p_new_status === status);
+  await Promise.all([
+    rpc(page, api, 'driver_ping', body => body.p_lat === gps.latitude && body.p_lng === gps.longitude),
+    statusChange('picked_up'),
+    confirm(page, () => button(ar ? 'تم الاستلام من المطعم' : 'Picked up from restaurant').click(),
+      ar ? 'أبقِ هذه الصفحة مفتوحة' : 'Keep this tab open'),
+  ]);
+  await Promise.all([statusChange('out_for_delivery'), button(ar ? 'بدء التوصيل' : 'Start delivery').click()]);
+  const camera = page.getByRole('button', { name: ar ? /التقط صورة تسليم اختيارية|التقط صورة التسليم المطلوبة/ : /Take (?:an optional|the required) handoff photo/ });
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), camera.click()]);
+  await chooser.setFiles({ name: 'stage-handoff.png', mimeType: 'image/png', buffer: photo });
+  await button(ar ? 'إعادة تصوير صورة التسليم' : 'Retake the handoff photo').waitFor();
+  await page.screenshot({ path: join(output, 'browser-delivery-driver-' + row.customerLocale + '.png') });
+  await Promise.all([
+    statusChange('delivered'),
+    rpc(page, api, 'mark_cod_collected', body => body.p_order_id === id && Number(body.p_amount) === row.totalEgp),
+    rpc(page, api, 'confirm_uploaded_delivery_proof', body => body.p_order_id === id),
+    confirm(page, () => button(ar ? 'إكمال التوصيل' : 'Complete delivery').click(), String(row.totalEgp)),
+  ]);
+  await page.waitForURL(url => url.pathname === '/home');
+}
+
+async function verifyReceipt({ page, metro, row, output }) {
+  const ar = row.customerLocale === 'ar';
+  await page.goto(metro.url + '/order/' + row.browserCheckoutOrderId, { waitUntil: 'domcontentloaded' });
+  const receipt = page.getByTestId('order-tracking-screen');
+  await receipt.getByText(ar ? /^مدفوع\s*·/ : /^Paid\s*·/).first().waitFor();
+  await receipt.getByText(ar ? 'تم التسليم' : 'Delivered', { exact: true }).first().waitFor();
+  await receipt.getByText('#' + row.shortCode, { exact: false }).first().waitFor();
+  await verifyPortionRows(receipt.getByTestId(/^receipt-line-/), ar ? 'الصوص لوحده' : 'Sauce on the side', true);
+  const total = receipt.getByText(ar ? 'الإجمالي' : 'Total', { exact: true }).locator('..');
+  const amount = (await total.innerText()).replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+    .replace(/[^0-9]/g, '');
+  assert.equal(amount, String(row.totalEgp), 'Customer sees the amount the driver collected');
+  await total.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: join(output, 'browser-delivery-receipt-' + row.customerLocale + '.png') });
+}
+
+export async function verifyBrowserDeliveries({ browser, sites, openBoard, fixture, orders, output, api }) {
+  const { serve, openContext, signInStaff } = createOrderRoleBrowser(fixture);
+  const driverMetro = await serve('driver', 8464);
+  const results = [];
+  const failures = [];
+  let customerMetro;
+  try {
+    customerMetro = await serve('customer', 8465);
+    const reads = Object.fromEntries(await Promise.all(['customer_ar', 'customer_en', 'driver_a', 'driver_b', 'ops'].map(async name =>
+      [name, await signInReader(fixture, fixture.users[name])])));
+    const drivers = await reads.ops('drivers', { profile_id: 'in.(' + fixture.users.driver_a.id + ',' + fixture.users.driver_b.id + ')',
+      select: 'id,profile_id,name' });
+    assert.equal(drivers.length, 2);
+    for (const row of orders) {
+      const id = row.browserCheckoutOrderId;
+      const locale = row.customerLocale;
+      const ar = locale === 'ar';
+      const buyer = reads['customer_' + locale];
+      const scope = { id: 'eq.' + id, select: orderFields };
+      const record = { locale, orderId: id, shortCode: row.shortCode, stage: 'ready order' };
+      results.push(record);
+      const contexts = [];
+      let current;
+      try {
+        const initial = one(await buyer('orders', scope), 'customer order');
+        assert.equal(initial.user_id, fixture.users['customer_' + locale].id);
+        assert.equal(initial.status, 'ready');
+        assert.equal(initial.short_code, row.shortCode);
+        assert.equal(initial.total_egp, row.totalEgp);
+        assert.equal(initial.subtotal_egp, row.subtotalEgp);
+        assert.equal(initial.payment_method, 'cash_on_delivery');
+        assert.deepEqual(await reads[ar ? 'customer_en' : 'customer_ar']('orders', scope), []);
+        const driver = drivers.find(item => item.id === initial.assigned_driver_id)
+          ?? drivers.find(item => item.profile_id === fixture.users[ar ? 'driver_a' : 'driver_b'].id);
+        const driverRole = driver.profile_id === fixture.users.driver_a.id ? 'driver_a' : 'driver_b';
+        const reader = reads[driverRole];
+        record.driver = driverRole;
+        record.stage = 'driver availability';
+        const driverSession = await openContext(browser, 'driver', driverMetro, fixture.users[driverRole], locale);
+        contexts.push(driverSession.ctx);
+        current = driverSession;
+        await driverSession.ctx.grantPermissions(['geolocation', 'camera'], { origin: driverMetro.url });
+        await driverSession.ctx.setGeolocation(gps);
+        await signInStaff(current.page, driverMetro, 'driver', fixture.users[driverRole]);
+        const toggle = current.page.getByLabel(ar ? 'استقبال عروض التوصيل' : 'Receive delivery offers', { exact: true });
+        await toggle.waitFor();
+        if (!(await toggle.isChecked())) {
+          await confirm(current.page, () => toggle.click(), ar ? 'أبقِ هذه الصفحة مفتوحة' : 'Keep this tab open');
+        }
+        await waitForPresence(reader, driver);
+        const ops = await openBoard(browser, sites.ops.origin, 'ops', locale);
+        contexts.push(ops.ctx);
+        record.stage = 'driver offer';
+        record.assignment = await acceptOffer({ driver, driverPage: current.page, reader, buyer, ops, sites, api, row });
+        const assigned = one(await buyer('orders', scope), 'customer order with driver');
+        assert.equal(assigned.rider.id, driver.id);
+        assert.equal(assigned.assigned_driver_id, driver.id);
+        record.stage = 'pickup, delivery, cash and proof';
+        await drive({ page: current.page, api, row, output });
+        record.stage = 'financial and ownership readback';
+        const final = one(await buyer('orders', scope), 'delivered customer order');
+        assert.deepEqual(final.items, initial.items);
+        assert.deepEqual(final.address_snapshot, initial.address_snapshot);
+        assert.equal(final.total_egp, initial.total_egp);
+        assert.equal(final.subtotal_egp, initial.subtotal_egp);
+        assert.equal(final.status, 'delivered');
+        assert.equal(final.payment_status, 'paid');
+        assert.equal(final.assigned_driver_id, driver.id);
+        const cash = one(await reader('driver_cash_ledger', { ref_order_id: 'eq.' + id, select: 'driver_id,delta_egp' }), 'cash entry');
+        assert.equal(cash.driver_id, driver.id);
+        assert.equal(cash.delta_egp, final.total_egp);
+        const earnings = one(await reader('driver_earnings', { order_id: 'eq.' + id, select: 'driver_id' }), 'earnings entry');
+        assert.equal(earnings.driver_id, driver.id);
+        const proof = one(await reads.ops('delivery_proofs', { order_id: 'eq.' + id, select: 'driver_id,storage_path' }), 'private proof receipt');
+        assert.equal(proof.driver_id, driver.id);
+        assert.ok(proof.storage_path.startsWith(driver.profile_id + '/' + id + '-'));
+        record.stage = 'customer paid receipt';
+        current = await openContext(browser, 'customer', customerMetro, fixture.users['customer_' + locale], locale);
+        contexts.push(current.ctx);
+        await verifyReceipt({ page: current.page, metro: customerMetro, row, output });
+        Object.assign(record, { stage: 'passed', subtotalEgp: final.subtotal_egp, totalEgp: final.total_egp,
+          lines: row.lines, payment: final.payment_status, finalStatus: final.status, cashEntries: 1, earningsEntries: 1, privatePhotoReceipts: 1 });
+        console.log('PASS browser checkout to paid receipt', locale, row.shortCode);
+      } catch (error) {
+        console.error('FAIL browser delivery', locale, record.stage, error.message, current?.errors ?? []);
+        await current?.page.screenshot({ path: join(output, 'browser-delivery-failed-' + locale + '.png'), timeout: 3000 }).catch(() => {});
+        failures.push(error);
+      } finally { await Promise.all(contexts.map(ctx => ctx.close())); }
+    }
+    if (failures.length) throw new AggregateError(failures, 'Same-order browser delivery acceptance');
+  } finally {
+    customerMetro?.close();
+    driverMetro.close();
+    writeFileSync(join(output, 'browser-delivery-evidence.json'), JSON.stringify({ appliedTo: 'The two customer browser checkout order IDs',
+      staging: 'Disposable local Supabase, Chromium-controlled foreground GPS and synthetic handoff photo', results }, null, 2));
+  }
+}
