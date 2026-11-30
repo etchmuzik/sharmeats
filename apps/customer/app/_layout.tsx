@@ -32,7 +32,7 @@ export default function RootLayout() {
   const hydrated = useSession((s) => s.hydrated);
 
   // Route notification taps (order updates, chat, support) to the right screen.
-  useNotificationRouting();
+  useNotificationRouting(hydrated);
 
   // Keep the properties attached to EVERY event in step with the session.
   // Registered centrally so no call site has to remember them, and so

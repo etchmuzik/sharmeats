@@ -24,6 +24,10 @@ const menuId = 'e2e10000-0000-4000-8000-000000000002';
 const roles = process.env.E2E_BROWSER_ROLE ? [process.env.E2E_BROWSER_ROLE] : ['customer', 'restaurant', 'driver'];
 assert.ok(roles.every(role => ['customer', 'driver', 'restaurant'].includes(role)));
 const completed = [];
+const responseTimes = [];
+function recordVisibleOrder(role, locale, start, metric = 'navigation_to_visible_order_ms') {
+  responseTimes.push({ role, locale, metric, ms: Math.round(performance.now() - start) });
+}
 const browserOrders = new Map();
 const browserOrderCodes = new Map();
 const failures = [];
@@ -39,7 +43,8 @@ function recordFailure(role, locale, error) {
 
 function saveProgress() {
   writeFileSync(resolve(output, 'browser-evidence.json'), JSON.stringify({
-    scope: 'React Native Web / Chromium / loopback Supabase', completed, failures,
+    scope: 'React Native Web / Chromium / loopback Supabase', completed, failures, responseTimes,
+    timingScope: { server: 'Expo Metro development', backend: 'loopback Supabase', viewport: { width: 390, height: 844 } },
     checkoutOrders: Array.from(browserOrders, ([customerLocale, browserCheckoutOrderId]) => ({ customerLocale, browserCheckoutOrderId, shortCode: browserOrderCodes.get(customerLocale) })),
   }, null, 2) + '\n');
 }
@@ -227,10 +232,12 @@ async function customer(page, metro, result) {
   const tracking = page.getByTestId('order-tracking-screen');
   await tracking.getByText('Handoff meal', { exact: true }).waitFor();
   await tracking.getByText(/2 × Cheese/).first().waitFor();
+  const navigationStart = performance.now();
   await page.goto(metro.url + '/order/' + result.orderId, { waitUntil: 'domcontentloaded' });
   await page.getByTestId('order-tracking-screen').waitFor();
   const itemName = page.getByTestId('order-tracking-screen').getByText('Handoff meal', { exact: true });
   await itemName.waitFor();
+  recordVisibleOrder('customer', result.locale, navigationStart);
   assert.equal(await itemName.evaluate(element => getComputedStyle(element).textAlign), ar ? 'right' : 'left',
     'The receipt item text must align with the selected language');
   await page.getByText(/Extras.*Cheese/).first().waitFor();
@@ -241,9 +248,11 @@ async function customer(page, metro, result) {
 
 async function readDelivery(page, metro, role, result) {
   const id = (role === 'restaurant' && browserOrders.get(result.locale)) || result.orderId;
+  const navigationStart = performance.now();
   await page.goto(metro.url + (role === 'restaurant' ? '/order/' : '/job/') + id, { waitUntil: 'domcontentloaded' });
   if (role === 'restaurant') {
     await page.getByText('Handoff meal', { exact: false }).first().waitFor();
+    recordVisibleOrder(role, result.locale, navigationStart);
     await page.getByText(/Large/).first().waitFor();
     await page.getByText(/Cheese/).first().waitFor();
     await page.getByText(result.locale === 'ar' ? /الصوص لوحده/ : /Sauce on the side/).first().waitFor();
@@ -255,6 +264,7 @@ async function readDelivery(page, metro, role, result) {
     // A cold deep link should reload this rider's own completed assignment.
     await page.getByText(/Handoff Kitchen/).first().waitFor();
     await page.getByText(result.address === 'hotel' ? /Fixture Hotel|Hotel reception/ : /شارع السلام|البيت/).first().waitFor();
+    recordVisibleOrder(role, result.locale, navigationStart);
     // Drop the network as the reopened route reads its assignment. The app
     // shell remains on screen, as it does on the installed driver's phone.
     const connection = page.context();
@@ -265,12 +275,14 @@ async function readDelivery(page, metro, role, result) {
       await route.abort('internetdisconnected');
     };
     await page.route(assignment, disconnect);
+    let reconnectStart;
     try {
       await page.reload({ waitUntil: 'domcontentloaded' });
       await page.getByRole('button', { name: /^(Retry|إعادة المحاولة)$/ }).waitFor();
       assert.equal(await page.evaluate(() => navigator.onLine), false);
     } finally {
       await page.unroute(assignment, disconnect);
+      reconnectStart = performance.now();
       await connection.setOffline(false);
     }
     // No tap or additional navigation: the realtime/poll fallback must restore
@@ -278,6 +290,7 @@ async function readDelivery(page, metro, role, result) {
     await page.getByText(/Handoff Kitchen/).first().waitFor();
     await page.getByText(result.address === 'hotel' ? /Fixture Hotel|Hotel reception/ : /شارع السلام|البيت/).first().waitFor();
     assert.equal(new URL(page.url()).pathname, '/job/' + id);
+    recordVisibleOrder(role, result.locale, reconnectStart, 'network_restored_to_visible_job_ms');
   }
 }
 
