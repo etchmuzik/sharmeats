@@ -251,7 +251,7 @@ async function runCase(locale) {
   console.log(`PASS ${locale} ${addressKind}: a customized COD order reached one paid receipt`);
 }
 
-try {
+async function verifyHandoff() {
   const settings = stackSettings();
   api = new URL(settings.url);
   assert.ok(api.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(api.hostname) && api.port === '54321',
@@ -271,6 +271,7 @@ try {
   for (const locale of ['ar', 'en']) await runCase(locale);
   const evidence = { scope: 'role-authenticated loopback Supabase HTTP; no device or hosted provider', results };
   if (process.env.E2E_EVIDENCE_PATH) writeFileSync(process.env.E2E_EVIDENCE_PATH, JSON.stringify(evidence, null, 2) + '\n');
+  if (process.env.E2E_HANDOFF_SCOPE === 'native-notifications') return;
   evidence.itemRecovery = await checkItemRecovery({ rpc, one, fixture });
   evidence.timedStock = await checkTimedStock({ rpc, rows, one, fixture, dbUrl });
   const chatOutput = execFileSync('deno', ['run','--allow-net=127.0.0.1:54321','--allow-env','--allow-run=psql','scripts/qa/order-chat-push.ts'], {
@@ -289,7 +290,9 @@ try {
   evidence.cardRefund = JSON.parse(cardEvidence);
   console.log('PASS signed legacy card cancellation and one provider-simulated full refund');
   if (process.env.E2E_EVIDENCE_PATH) writeFileSync(process.env.E2E_EVIDENCE_PATH, JSON.stringify(evidence, null, 2) + '\n');
-} catch (error) {
+}
+
+verifyHandoff().catch(error => {
   console.error(error.message);
   process.exitCode = 1;
-}
+});

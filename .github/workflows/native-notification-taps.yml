@@ -42,6 +42,7 @@ jobs:
           cache-dependency-path: apps/${{ matrix.role }}/package-lock.json
       - name: Prepare signed orders and assigned driver in local Supabase
         env:
+          E2E_HANDOFF_SCOPE: native-notifications
           E2E_BROWSER_ACCOUNTS_PATH: ${{ runner.temp }}/private-actors.json
           E2E_EVIDENCE_PATH: ${{ runner.temp }}/fixture-receipts.json
           NATIVE_ROLE: ${{ matrix.role }}
@@ -111,5 +112,5 @@ jobs:
           path: |
             ${{ runner.temp }}/native-notification-evidence/**/*.png
             ${{ runner.temp }}/native-notification-evidence/failure.xml
-            ${{ runner.temp }}/native-notification-evidence/accepted-destinations.json
+            ${{ runner.temp }}/native-notification-evidence/*.json
           if-no-files-found: ignore

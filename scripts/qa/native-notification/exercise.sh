@@ -13,6 +13,9 @@ finish() {
   kill "$fixture_pid" 2>/dev/null || true
   if ((status)); then
     adb exec-out screencap -p > "$out/failure.png" || true
+    # Extract native exception classes and known map startup errors without recording session data.
+    adb logcat -d -b crash | sed -nE 's/.*(FATAL EXCEPTION: [a-zA-Z0-9._-]+).*/\1/p; s/.*(java\.[a-zA-Z0-9.]+Exception):.*/\1/p; /API key not found/s/.*/Google Maps API key not found/p' | tail -20 || true
+    if adb shell pidof -s "$app_id" >/dev/null; then echo 'App process present at failure'; else echo 'App process stopped at failure'; fi
     adb shell uiautomator dump /sdcard/notification-failure.xml >/dev/null && adb pull /sdcard/notification-failure.xml "$out/failure.xml" >/dev/null || true
   fi
 }
@@ -37,6 +40,11 @@ for mode in cold background; do
     done
     if adb shell pidof -s "$app_id" >/dev/null; then echo 'App process remained alive before cold tap' >&2; exit 1; fi
   fi
+  # Home animation may finish after input keyevent returns, collapsing a shade opened too early.
+  for retry in {1..12}; do
+    if adb shell dumpsys window | grep -E "mCurrentFocus=.*(launcher|Launcher)" >/dev/null; then break; fi
+    sleep 1
+  done
   adb shell cmd statusbar expand-notifications
   expected=$(python3 -c 'import json,re,sys; print(".*"+re.escape(json.load(open(sys.argv[1]))[sys.argv[2]])+".*")' "$RUNNER_TEMP/native-notification-expected.json" "$mode")
   maestro test --test-output-dir="$out/$mode" -e APP_ID="$app_id" -e TITLE="Sharm Eats $mode" -e MODE="$mode" \
@@ -44,6 +52,8 @@ for mode in cold background; do
   new_pid=$(adb shell pidof -s "$app_id" | tr -d '\r')
   test -n "$new_pid"
   if [[ "$mode" == cold ]]; then test "$app_pid" != "$new_pid"; else test "$app_pid" = "$new_pid"; fi
+  jq --arg mode "$mode" '{role, orderId, lifecycle: $mode, verifiedContent: .[$mode]}' \
+    "$RUNNER_TEMP/native-notification-expected.json" > "$out/$mode-accepted.json"
   echo "PASS $role $mode OS notification tap, verified destination and app process identity"
 done
 cp "$RUNNER_TEMP/native-notification-expected.json" "$out/accepted-destinations.json"

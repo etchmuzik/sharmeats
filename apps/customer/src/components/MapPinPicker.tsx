@@ -6,6 +6,7 @@ import { Icon } from './Icon';
 import { font, radius } from '../theme';
 import { makeStyles, useThemeColors } from '../themeProvider';
 import { selection, success } from '../haptics';
+import { nativeMapUnconfigured } from '../lib/nativeMaps';
 
 export interface LatLng {
   lat: number;
@@ -174,9 +175,9 @@ export function MapPinPicker({
         </Pressable>
       </View>
 
-      <Text style={styles.hint}>
+      {(locating || value || !nativeMapUnconfigured()) && <Text style={styles.hint}>
         {locating ? labels.locating : value ? labels.pinned : labels.hint}
-      </Text>
+      </Text>}
       {error === 'denied' && Platform.OS === 'web' && (
         <Text accessibilityRole="alert" style={styles.error}>{labels.denied}</Text>
       )}

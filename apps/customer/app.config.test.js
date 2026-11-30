@@ -58,12 +58,14 @@ describe('customer production build configuration', () => {
     delete process.env.GOOGLE_MAPS_API_KEY_ANDROID;
     delete process.env.GOOGLE_SERVICES_JSON;
     expect(createConfig().expo.android.config).toBeUndefined();
+    expect(createConfig().expo.extra.androidMapsConfigured).toBe(false);
 
     process.env.EAS_BUILD_PROFILE = 'production';
     process.env.EAS_BUILD_PLATFORM = 'android';
     process.env.GOOGLE_MAPS_API_KEY_ANDROID = 'maps-key';
     process.env.GOOGLE_SERVICES_JSON = '/secure/google-services.json';
     const config = createConfig();
+    expect(config.expo.extra.androidMapsConfigured).toBe(true);
     expect(config.expo.android.googleServicesFile).toBe('/secure/google-services.json');
     expect(config.expo.android.config.googleMaps.apiKey).toBe('maps-key');
   });
