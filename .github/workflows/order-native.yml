@@ -1,4 +1,4 @@
-name: Native customer customization
+name: Native order acceptance
 on:
   push:
     branches: [codex/final-release-audit-20261130]
@@ -7,11 +7,16 @@ on:
       - "scripts/qa/native-order-android.sh"
       - ".maestro/native/**"
       - "apps/customer/**"
+      - "apps/restaurant/**"
+      - "scripts/qa/native-restaurant-android.sh"
   pull_request:
     paths:
       - '.github/workflows/order-native.yml'
       - '.maestro/native/**'
       - 'scripts/qa/native-order-android.sh'
+      - 'scripts/qa/native-restaurant-android.sh'
+      - 'apps/restaurant/app/**'
+      - 'apps/restaurant/src/orders.ts'
       - 'apps/customer/app/item/**'
       - 'apps/customer/src/components/ModifierGroup.tsx'
       - 'apps/customer/src/store/cart.ts'
@@ -19,10 +24,14 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: native-order-${{ github.ref }}
+  group: native-roles-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   android:
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [customer, restaurant]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -31,20 +40,40 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-          cache-dependency-path: apps/customer/package-lock.json
+          cache-dependency-path: apps/${{ matrix.app }}/package-lock.json
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
       - name: Install app and Maestro
         run: |
-          (cd apps/customer && npm ci --no-audit --no-fund)
+          (cd "apps/${{ matrix.app }}" && npm ci --no-audit --no-fund)
           curl -fsSL --retry 3 https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.13.0/maestro.zip -o "$RUNNER_TEMP/maestro.zip"
           echo "ccc536679ed35e3a84b7e9e5c364f2371204c291fb331fec8c00e3e496dda5ff  $RUNNER_TEMP/maestro.zip" | sha256sum --check --status
           unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP/native-tools"
           echo "$RUNNER_TEMP/native-tools/maestro/bin" >> "$GITHUB_PATH"
-      - name: Build the customer APK with the local fixture catalog
-        working-directory: apps/customer
+      - uses: supabase/setup-cli@v1
+        if: matrix.app == 'restaurant'
+        with:
+          version: 2.99.0
+      - name: Prepare the restaurant account and orders on loopback
+        if: matrix.app == 'restaurant'
+        env:
+          E2E_BROWSER_ACCOUNTS_PATH: ${{ runner.temp }}/native-accounts.json
+          E2E_EVIDENCE_PATH: ${{ runner.temp }}/native-orders.json
+        run: |
+          sed -i 's/^\[local_smtp\]$/[inbucket]/' supabase/config.toml
+          mkdir -p "$RUNNER_TEMP/handoff/supabase"
+          cp supabase/config.toml "$RUNNER_TEMP/handoff/supabase/"
+          supabase start --workdir "$RUNNER_TEMP/handoff" --exclude studio,imgproxy,edge-runtime,logflare,vector,supavisor,inbucket > "$RUNNER_TEMP/supabase.log" 2>&1 || { tail -40 "$RUNNER_TEMP/supabase.log"; exit 1; }
+          bash scripts/staging-local-up.sh
+          node scripts/qa/order-handoff.mjs
+          echo "EXPO_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321" >> "$GITHUB_ENV"
+          anon_key=$(jq -er .anonKey "$E2E_BROWSER_ACCOUNTS_PATH")
+          echo "::add-mask::$anon_key"
+          echo "EXPO_PUBLIC_SUPABASE_ANON_KEY=$anon_key" >> "$GITHUB_ENV"
+      - name: Build the installed APK with the embedded candidate bundle
+        working-directory: apps/${{ matrix.app }}
         env:
           CI: '1'
           NODE_ENV: production
@@ -56,18 +85,25 @@ jobs:
           # This ephemeral prebuild must use the embedded candidate bundle on every launch.
           node -e "const fs = require('node:fs'), app = require('./app.json'); app.expo.updates.enabled = false; fs.writeFileSync('app.json', JSON.stringify(app));"
           node node_modules/expo/bin/cli prebuild --platform android --no-install
+          if [[ "${{ matrix.app }}" == restaurant ]]; then
+            # Permit the emulator's forwarded loopback address only in this generated APK.
+            mkdir -p android/app/src/main/res/xml
+            echo '<network-security-config><base-config cleartextTrafficPermitted="false"/><domain-config cleartextTrafficPermitted="true"><domain>127.0.0.1</domain></domain-config></network-security-config>' > android/app/src/main/res/xml/native_fixture_network.xml
+            sed -i 's/<application /<application android:networkSecurityConfig="@xml\/native_fixture_network" /' android/app/src/main/AndroidManifest.xml
+            grep -q 'android:networkSecurityConfig="@xml/native_fixture_network"' android/app/src/main/AndroidManifest.xml
+          fi
           # Every RN Gradle plugin project uses JDK 17, installed by setup-java above.
           # Use that JDK without asking an external resolver to provision another.
           sed -i '/^plugins { id("org.gradle.toolchains.foojay-resolver-convention").version("1.0.0") }$/d' node_modules/@react-native/gradle-plugin/settings.gradle.kts
           cd android
           ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --max-workers=2 --no-daemon --info -Porg.gradle.java.installations.auto-download=false
-          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/native-customer.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/native-${{ matrix.app }}.apk"
       - name: Enable hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Exercise English and Arabic cart customization
+      - name: Exercise the installed application
         uses: reactivecircus/android-emulator-runner@v2.38.0
         with:
           api-level: 35
@@ -75,9 +111,9 @@ jobs:
           target: google_apis
           profile: pixel_6
           disable-animations: true
-          script: bash scripts/qa/native-order-android.sh
+          script: bash scripts/qa/native-${{ matrix.app == 'customer' && 'order' || 'restaurant' }}-android.sh
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && matrix.app == 'customer'
         with:
           name: customer-native-cart
           path: |
@@ -85,4 +121,10 @@ jobs:
             ${{ runner.temp }}/native-order/failure.xml
             ${{ runner.temp }}/native-order/device.log
             ${{ runner.temp }}/native-order/maestro-*/**
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.app == 'restaurant'
+        with:
+          name: restaurant-native-order
+          path: ${{ runner.temp }}/native-staff-evidence
           if-no-files-found: warn

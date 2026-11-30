@@ -1,0 +1,10 @@
+appId: eg.sharmeats.restaurant
+name: Reopen a persisted restaurant session into its staged order
+---
+- stopApp
+- openLink: sharmeatsrestaurant://order/${ORDER_ID}
+- extendedWaitUntil:
+    visible: ${ORDER_CODE}
+    timeout: 30000
+- assertVisible: ".*(Delivered|تم التوصيل).*"
+- assertVisible: ${ORDER_TOTAL}

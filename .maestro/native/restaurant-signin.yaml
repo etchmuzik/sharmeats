@@ -1,0 +1,22 @@
+appId: eg.sharmeats.restaurant
+name: Sign in to the kitchen on the local fixture
+---
+- launchApp:
+    permissions:
+      all: allow
+- extendedWaitUntil:
+    visible:
+      id: restaurant-email-input
+    timeout: 30000
+- tapOn:
+    id: restaurant-email-input
+- inputText: ${COOK_EMAIL}
+- tapOn:
+    id: restaurant-password-input
+- inputText: ${COOK_PASSWORD}
+- hideKeyboard
+- tapOn:
+    id: restaurant-signin-button
+- extendedWaitUntil:
+    visible: "Order queue|طلبات المطعم"
+    timeout: 30000

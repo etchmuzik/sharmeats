@@ -11,7 +11,7 @@ create function auth_role() returns app_role language sql as $$select current_se
 create table public.drivers(id uuid primary key, name text, profile_id uuid);
 create table public.orders(id uuid primary key);
 \ir ../migrations/104_driver_cash_reconciliation.sql
-\ir ../migrations/239_cash_entry_receipts.sql
+\ir ../migrations/242_cash_entry_receipts.sql
 do $$
 declare
   driver uuid := gen_random_uuid();
