@@ -21,6 +21,11 @@ create or replace function is_merchant_staff(uuid) returns boolean language sql 
 $$select exists(select from public.merchant_staff where profile_id=auth.uid() and restaurant_id=$1)$$;
 create policy menu_items_read on public.menu_items for select using(is_available);
 alter table menu_items enable row level security;
+-- Match 153's parent-row visibility for nested customer reads.
+alter table modifiers enable row level security;
+create policy stock_fixture_visible_groups on modifiers for select using(exists(select from menu_items i where i.id=modifiers.item_id));
+alter table modifier_options enable row level security;
+create policy stock_fixture_visible_options on modifier_options for select using(exists(select from modifiers g where g.id=modifier_options.modifier_id));
 grant select on restaurants,menu_items,modifiers,modifier_options to anon,authenticated;
 grant update on menu_items to authenticated;
 create policy menu_items_fixture_staff on menu_items for update using(is_merchant_staff(restaurant_id));
@@ -71,6 +76,7 @@ begin
  perform merchant_set_modifier_option_available(f.opt,true);
  perform set_config('test.customer',f.buyer::text,true);
  assert not exists(select from menu_items where id=f.dish);
+ assert not exists(select from modifier_options where id=f.opt),'a paused parent also conceals its extras';
  assert not exists(select from search_catalog('Falafel'));
  assert (select not is_available from my_favorite_items());
  select * into prepared from prepare_cart(f.venue,cart);
@@ -84,6 +90,7 @@ begin
  update menu_items set restock_at=clock_timestamp()-interval '2 seconds' where id=f.dish;
  execute 'set local role authenticated';
  assert (select not is_available and item_in_stock(menu_items) from menu_items where id=f.dish);
+ assert (select option_in_stock(modifier_options) from modifier_options where id=f.opt),'extras become readable with their parent';
  assert (select is_available from search_catalog('Falafel')) and (select is_available from my_favorite_items());
  select * into prepared from prepare_cart(f.venue,cart);
  assert prepared.issues='[]' and prepared.subtotal_egp=110;
