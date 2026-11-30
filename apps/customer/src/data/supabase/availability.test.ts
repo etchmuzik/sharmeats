@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { availabilityLabel, cairoTime, confirmedDeliveryTime, deliveryTimeLabels, effectiveIsOpen, upcomingSlots } from '../../lib/openHours';
+import { availabilityLabel, cairoTime, checkoutTimeAvailable, confirmedDeliveryTime, deliveryTimeLabels, effectiveIsOpen, upcomingSlots } from '../../lib/openHours';
 import { PUBLIC_RESTAURANTS } from '../mock/restaurants';
 import { availabilitySlots, withAvailability } from './availability';
 
@@ -70,4 +70,19 @@ it('labels each repeated Cairo hour distinctly when the DST clock moves back', (
     expect(confirmedDeliveryTime(first, locale)).toBe(labels.get(first));
     expect(confirmedDeliveryTime(second, locale)).toBe(labels.get(second));
   }
+});
+
+it('retires a previous selection when the restaurant disappears or the database clock passes the slot', async () => {
+  const base = PUBLIC_RESTAURANTS[0];
+  const time = upcomingSlots(friday)[0];
+  rpc.mockResolvedValueOnce({ data: [hours(base.id, 'paused', friday)] })
+    .mockResolvedValueOnce({ data: [hours(base.id, 'open', time)] });
+  const [paused] = await withAvailability([base]);
+  expect(checkoutTimeAvailable(paused, null, [time])).toBe(false);
+  expect(checkoutTimeAvailable(paused, time, [time])).toBe(true);
+  expect(checkoutTimeAvailable(null, time, [time])).toBe(false);
+  expect(checkoutTimeAvailable({ ...base, availability: null }, time, [time])).toBe(false);
+  const [afterSlot] = await withAvailability([base]);
+  expect(checkoutTimeAvailable(afterSlot, time, [time])).toBe(false);
+  expect(checkoutTimeAvailable(afterSlot, null, [])).toBe(true);
 });

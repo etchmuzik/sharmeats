@@ -26,12 +26,13 @@ export function useCheckoutAvailability(id: string | null, canSchedule: boolean)
       try {
         const restaurant = await db.restaurants.get(restaurantId);
         if (!active) return;
+        const canCheckSlots = canSchedule && !!restaurant && restaurant.availability !== null;
         setSnapshot(previous => ({ id: restaurantId, restaurant,
-          slots: previous?.id === restaurantId && restaurant?.availability !== null ? previous.slots : null,
-          slotsComplete: previous?.id === restaurantId && previous.slotsComplete && restaurant?.availability !== null,
-          slotsPending: canSchedule && !!restaurant && restaurant.availability !== null,
+          slots: previous?.id === restaurantId && canCheckSlots ? previous.slots : null,
+          slotsComplete: previous?.id === restaurantId && previous.slotsComplete && canCheckSlots,
+          slotsPending: canCheckSlots,
         }));
-        if (!canSchedule || !restaurant || restaurant.availability === null) return;
+        if (!canCheckSlots || !restaurant) return;
         // The live schedule uses the database clock. Local fixtures declare
         // a static availability and use the simulator clock for sample slots.
         const now = restaurant.availability?.evaluatedAt ?? Date.now();

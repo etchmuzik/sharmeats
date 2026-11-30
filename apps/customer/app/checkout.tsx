@@ -36,7 +36,7 @@ import { customerErrorKey } from '../src/lib/customerError';
 import { radioAccessibilityState } from '../src/lib/accessibility';
 import { LEGAL_URLS, openLegal } from '../src/legal';
 import { scheduledOrdersEnabled } from '../src/lib/scheduledOrders';
-import { availabilityLabel, cairoTime, deliveryTimeLabels, effectiveIsOpen } from '../src/lib/openHours';
+import { availabilityLabel, cairoTime, checkoutTimeAvailable, deliveryTimeLabels, effectiveIsOpen } from '../src/lib/openHours';
 import { useCheckoutAvailability } from '../src/lib/useCheckoutAvailability';
 import {
   cashTenderForTotal,
@@ -148,7 +148,7 @@ export default function Checkout() {
   const openNow = !!restaurant && effectiveIsOpen(restaurant);
   const scheduleSlots = useMemo(() => (availability.slots ?? []).filter(slot => slot.isOpen).map(slot => slot.evaluatedAt), [availability.slots]);
   const slotLabels = useMemo(() => deliveryTimeLabels(scheduleSlots, locale), [scheduleSlots, locale]);
-  const timingConfirmed = effectiveScheduledFor === null ? openNow : scheduleSlots.includes(effectiveScheduledFor);
+  const timingConfirmed = checkoutTimeAvailable(restaurant, effectiveScheduledFor, scheduleSlots);
 
   const findReceipt = async (key: string) => {
     if (receiptInFlight.current) return false;

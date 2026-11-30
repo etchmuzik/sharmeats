@@ -9,6 +9,13 @@ export function openRestaurants(restaurants: readonly Restaurant[]): Restaurant[
   return restaurants.filter(effectiveIsOpen);
 }
 
+export function checkoutTimeAvailable(restaurant: Restaurant | null, selected: number | null, openSlots: readonly number[]): boolean {
+  if (!restaurant || restaurant.availability === null) return false;
+  if (selected === null) return effectiveIsOpen(restaurant);
+  const now = restaurant.availability?.evaluatedAt ?? Date.now();
+  return selected > now && openSlots.includes(selected);
+}
+
 export function availabilityLabel(r: Restaurant): 'restaurant.availabilityUnknown' | 'restaurant.ordersPaused' | 'restaurant.closed' {
   if (r.availability === null) return 'restaurant.availabilityUnknown';
   return r.availability?.reason === 'paused' ? 'restaurant.ordersPaused' : 'restaurant.closed';
