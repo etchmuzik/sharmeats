@@ -498,11 +498,6 @@ export default function Checkout() {
               <View style={{ flex: 1 }}>
                 <Text style={styles.hotelName}>{addrText}</Text>
                 {!!handoffText && <Text style={styles.handoff}>{handoffText}</Text>}
-                {address?.kind === 'hotel' && (
-                  <View style={styles.tagWrap}>
-                    <Text style={styles.tag}>{t('address.verifiedHotelTag')}</Text>
-                  </View>
-                )}
               </View>
             </View>
           ) : (
@@ -1050,16 +1045,6 @@ const useStyles = makeStyles((colors) => ({
   pin: { width: 38, height: 38, borderRadius: 11, backgroundColor: colors.sea, alignItems: 'center', justifyContent: 'center' },
   hotelName: { fontSize: font.sizes.xl, fontWeight: font.weights.bold, color: colors.ink },
   handoff: { fontSize: font.sizes.md, color: colors.ink2, marginTop: 2 },
-  tagWrap: { marginTop: 8, alignSelf: 'flex-start' },
-  tag: {
-    backgroundColor: colors.seaSoft,
-    color: colors.sea,
-    fontSize: font.sizes.xs,
-    fontWeight: font.weights.bold,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: radius.pill,
-  },
   cartLine: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   cartQty: { backgroundColor: colors.sand, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 3 },
   cartQtyText: { fontSize: font.sizes.md, fontWeight: font.weights.bold, color: colors.ink },
