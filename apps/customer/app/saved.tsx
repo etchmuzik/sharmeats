@@ -8,11 +8,10 @@ import { font, radius, shadow } from '../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../src/themeProvider';
 import { useT } from '../src/i18n';
 import { db, isBackendLive } from '../src/data';
-import { mergeFavorites } from '../src/store/favoritesMerge';
 import { useSession } from '../src/store/session';
 import { formatEgp } from '../src/lib/format';
 import { tap } from '../src/haptics';
-import { useFavoriteItem } from '../src/lib/favorites';
+import { syncFavoriteRestaurantsFromServer, useFavoriteItem } from '../src/lib/favorites';
 import { useDirection } from '../src/lib/direction';
 import type { Restaurant } from '../src/data/types';
 import { readSavedDishes, readSavedPlaces, type SavedDish, type SavedList } from '../src/lib/savedLists';
@@ -27,8 +26,11 @@ type Tab = 'items' | 'places';
  * is the main reason to keep a list like this. Only the ADD action is disabled.
  */
 export default function Saved() {
-  const account = useSession(s => s.isSignedIn ? s.phone : null);
-  return <SavedLists key={account ?? 'guest'} />;
+  const hydrated = useSession(s => s.hydrated);
+  const version = useSession(s => s.favoriteIdentityVersion);
+  const colors = useThemeColors();
+  if (!hydrated) return <View style={{ flex: 1, justifyContent: 'center', backgroundColor: colors.bg }}><ActivityIndicator color={colors.accent} /></View>;
+  return <SavedLists key={version} />;
 }
 
 function SavedLists() {
@@ -40,8 +42,6 @@ function SavedLists() {
   const t = useT();
   const [tab, setTab] = useState<Tab>('items');
   const favoriteIds = useSession(s => s.favoriteIds);
-  const syncedPlaceIds = useSession(s => s.syncedFavoriteIds);
-  const removedPlaceIds = useSession(s => s.pendingFavoriteRemovals);
   const itemIds = useSession(s => s.favoriteItemIds);
   const removals = useSession(s => s.pendingFavoriteItemRemovals);
   const signedIn = useSession(s => s.isSignedIn && !!s.phone && s.phone !== 'guest');
@@ -74,23 +74,12 @@ function SavedLists() {
       }
       async function placesForAccount() {
         if (!signedIn || !isBackendLive) return readSavedPlaces(favoriteIds, previous.current.places, venue);
-        const start = useSession.getState();
-        let server: string[];
-        try {
-          server = await db.user.listFavorites();
-        } catch {
-          const cached = await readSavedPlaces(favoriteIds, previous.current.places, venue);
-          return { ...cached, failed: true };
-        }
-        const now = useSession.getState();
-        if (request !== latest || now.phone !== start.phone || now.favoriteIds !== start.favoriteIds ||
-          now.syncedFavoriteIds !== syncedPlaceIds || now.pendingFavoriteRemovals !== removedPlaceIds) return null;
-        const { merged, synced, needsRemoval } = mergeFavorites(now.favoriteIds, server, now.syncedFavoriteIds, now.pendingFavoriteRemovals);
-        const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
-        if (!sameIds(merged, now.favoriteIds) || !sameIds(synced, now.syncedFavoriteIds) || !sameIds(needsRemoval, now.pendingFavoriteRemovals)) {
-          now.mergeFavoritesFromServer(server);
-        }
-        return readSavedPlaces(merged, previous.current.places, venue);
+        const version = useSession.getState().favoriteIdentityVersion;
+        const verified = await syncFavoriteRestaurantsFromServer();
+        const session = useSession.getState();
+        if (request !== latest || session.favoriteIdentityVersion !== version) return null;
+        const places = await readSavedPlaces(session.favoriteIds, previous.current.places, venue);
+        return verified ? places : { ...places, failed: true };
       }
       void placesForAccount().then(result => {
         if (latest !== request || !result) return;
@@ -115,7 +104,7 @@ function SavedLists() {
       sub.remove();
       if (typeof window !== 'undefined') window.removeEventListener?.('online', refresh);
     };
-  }, [favoriteIds, syncedPlaceIds, removedPlaceIds, itemIds, removals, signedIn, revision]));
+  }, [favoriteIds, itemIds, removals, signedIn, revision]));
 
   const status = tab === 'items' ? items : places;
   const visibleItems = (items?.rows ?? []).filter(row => !removals.includes(row.menuItemId));
@@ -220,7 +209,7 @@ function SavedItemRow({ item, onRemove }: { item: SavedDish; onRemove: (id: stri
       : item.restaurantIsOpen === null ? t('restaurant.availabilityUnknown') : null;
 
   return (
-    <View style={[styles.row, !orderable && styles.rowDim]}>
+    <View style={styles.row}>
       <Pressable
         onPress={() => {
           tap();
@@ -230,9 +219,9 @@ function SavedItemRow({ item, onRemove }: { item: SavedDish; onRemove: (id: stri
         accessibilityRole="button" accessibilityLabel={[item.name, item.restaurantName, formatEgp(item.priceEgp, locale), reason].filter(Boolean).join(', ')}
         style={[styles.rowBody, dir.row, dir.isRtl ? { paddingLeft: 52 } : { paddingRight: 52 }]}>
         {item.image ? (
-          <Image source={{ uri: item.image }} style={styles.thumb} />
+          <Image source={{ uri: item.image }} style={[styles.thumb, !orderable && styles.thumbDim]} />
         ) : (
-          <View style={[styles.thumb, styles.thumbEmpty]} />
+          <View style={[styles.thumb, styles.thumbEmpty, !orderable && styles.thumbDim]} />
         )}
         <View style={{ flex: 1 }}>
           <Text style={[styles.itemName, dir.text]} numberOfLines={2}>
@@ -318,8 +307,7 @@ const useStyles = makeStyles((colors) => ({
     gap: 12,
     padding: 12,
   },
-  // Dimmed, not hidden: the dish is still saved, just not orderable now.
-  rowDim: { opacity: 0.55 },
+  thumbDim: { opacity: 0.55 },
   thumb: { width: 64, height: 64, borderRadius: radius.md, backgroundColor: colors.line2 },
   thumbEmpty: { backgroundColor: colors.line2 },
   itemName: { fontSize: font.sizes.xl, fontWeight: font.weights.bold, color: colors.ink },
