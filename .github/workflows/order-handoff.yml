@@ -12,7 +12,7 @@ permissions:
   contents: read
 concurrency:
   group: handoff-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   handoff:
     runs-on: ubuntu-latest
@@ -41,8 +41,30 @@ jobs:
           psql -v ON_ERROR_STOP=1 -c "select 'public.quote_checkout(uuid,uuid,integer,integer,text)'::regprocedure, 'public.driver_respond(uuid,boolean)'::regprocedure;"
       - name: Place and deliver Arabic resident and English hotel orders
         env:
+          E2E_BROWSER_ACCOUNTS_PATH: ${{ runner.temp }}/order-qa-accounts.json
           E2E_EVIDENCE_PATH: ${{ runner.temp }}/order-handoff.json
         run: node scripts/qa/order-handoff.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install app and browser dependencies
+        run: |
+          for app in customer restaurant driver; do (cd "apps/$app" && npm ci --no-audit --no-fund); done
+          npm install --prefix "$RUNNER_TEMP/handoff-browser" --no-audit --no-fund playwright@1.58.2
+          "$RUNNER_TEMP/handoff-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Verify the customer, kitchen and driver routes in Chromium
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/handoff-browser/node_modules/playwright
+          E2E_BROWSER_ACCOUNTS_PATH: ${{ runner.temp }}/order-qa-accounts.json
+          E2E_EVIDENCE_PATH: ${{ runner.temp }}/order-handoff.json
+          E2E_BROWSER_ARTIFACTS: ${{ runner.temp }}/order-screens
+        run: node scripts/qa/order-handoff-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: order-route-screens
+          path: ${{ runner.temp }}/order-screens
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: always()
         with:

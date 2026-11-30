@@ -30,9 +30,25 @@ DB_USER=postgres
 DB_NAME=postgres
 export PGPASSWORD=postgres
 
-psql_file() { # $1 = absolute path to a .sql file
-  psql -X -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" \
-       -v ON_ERROR_STOP=1 -q -f "$1"
+psql_file() {
+  local file="$1"
+  case "${file##*/}" in
+    187_e0_governance_repair.sql)
+      # Use a credentialless fixture subject for the historical owner grant
+      # and its audit records. A fresh staging database has no production users.
+      local owner_id='e2e00000-0000-4000-8000-000000000187' release_id
+      release_id=$(sed -nE "s/^values \\('([0-9a-f-]{36})', 'active', true,.*/\\1/p" "$file")
+      [[ "$release_id" =~ ^[0-9a-f-]{36}$ ]] || die 'Unknown migration 187 bootstrap subject'
+      { echo "insert into auth.users(id) values ('$owner_id') on conflict do nothing;"
+        sed "s/$release_id/$owner_id/g" "$file"; } |
+        psql -X -1 -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -q
+      return ;;
+    204_backfill_app_review_demo_financials.sql)
+      # This repair targets three historical orders. Preserve its exact-set
+      # assertions if this database actually has deliveries missing financials.
+      if [ "$(psql_scalar "select exists(select from public.orders o where o.status='delivered' and not exists(select from public.order_financials f where f.order_id=o.id))")" = 'f' ]; then return; fi ;;
+  esac
+  psql -X -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -f "$file"
 }
 psql_scalar() { # $1 = SQL returning a single value
   psql -X -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" \
