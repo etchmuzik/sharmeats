@@ -28,8 +28,8 @@ export async function verifyScheduledKitchen({ page, metro, locale, fixture, out
     select: 'id,short_code,status,scheduled_for,kitchen_start_at,kitchen_ready_by,item_recovery_id' })))[0];
   const dateText = value => new Intl.DateTimeFormat(ar ? 'ar-EG' : 'en-GB', { timeZone: 'Africa/Cairo',
     weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(value));
-  const targets = async order => {
-    const target = page.getByTestId('kitchen-targets-' + id);
+  const targets = async (scope, order) => {
+    const target = scope.getByTestId('kitchen-targets-' + id);
     // Use the order's saved dates and the kitchen time zone for both viewports.
     await target.getByText((ar ? 'بدء التحضير ' : 'Start prep ') + dateText(order.kitchen_start_at) +
       (ar ? ' بتوقيت القاهرة' : ' (Cairo time)'), { exact: true }).waitFor();
@@ -47,12 +47,12 @@ export async function verifyScheduledKitchen({ page, metro, locale, fixture, out
     const action = (section, label) => row(section).getByRole('button', { name: (ar ? label + ' للطلب ' : label + ' for order ') + order.short_code, exact: true });
     await row('new').getByRole('button', { name: (ar ? 'قبول الطلب ' : 'Accept order ') + order.short_code, exact: true }).click();
     await row('upcoming').waitFor();
-    await targets(order);
+    await targets(row('upcoming'), order);
     assert.equal(await action('upcoming', ar ? 'بدء التحضير' : 'Start preparing').count(), 0);
     assert.equal((await read()).status, 'accepted');
     await row('upcoming').getByRole('button', { name: ar ? /^فتح الطلب / : /^Open order / }).click();
     await page.waitForURL(url => url.pathname === '/order/' + id);
-    await targets(order);
+    await targets(page.getByTestId('kitchen-detail-' + id), order);
     await page.screenshot({ path: join(output, 'restaurant-schedule-detail-' + locale + '.png') });
     await page.goBack();
     await row('upcoming').waitFor();

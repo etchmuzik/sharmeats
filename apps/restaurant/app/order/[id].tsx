@@ -143,7 +143,7 @@ export default function OrderDetail() {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg, direction }}>
+    <View testID={'kitchen-detail-' + order.id} style={{ flex: 1, backgroundColor: colors.bg, direction }}>
       <View style={{ backgroundColor: colors.masthead }}>
         <View style={styles.ticketHeader}>
           <View style={styles.ticketIdentity}>
