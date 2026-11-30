@@ -3,6 +3,7 @@ import { useFocusEffect } from 'expo-router';
 import { db } from '../data';
 import type { MenuItem } from '../data/types';
 import { chooseMoodItem, moodTerms, type Mood } from '../lib/moodPreference';
+import { openRestaurants } from '../lib/openHours';
 import { useSession } from '../store/session';
 
 type Pick = { status: 'loading' | 'error' } | { status: 'ready'; item: MenuItem | null; substitute: boolean };
@@ -13,7 +14,7 @@ async function pickFor(mood: Mood, under100: boolean) {
     ? db.menus.searchPriced(term, 100, false)
     : db.menus.search(term, 12)));
   const [restaurants, groups] = await Promise.all([db.restaurants.list({ verticalId: 'food' }), batches(terms)]);
-  const available = new Set(restaurants.filter(kitchen => kitchen.isOpen).map(kitchen => kitchen.id));
+  const available = new Set(openRestaurants(restaurants).map(kitchen => kitchen.id));
   const first = chooseMoodItem(groups.flat(), terms, available, under100);
   if (first || !under100 || mood !== 'beach') return { item: first, substitute: false };
   const alternatives = ['koshary', 'koshari', 'كشري'];
