@@ -28,7 +28,7 @@ export interface OpsOrder {
   placed_at: string;
   eta_at: string;
   scheduled_for?: string | null;
-  sla_minutes?: number;
+  sla_minutes?: number | null;
 }
 
 export interface OpsDriver {

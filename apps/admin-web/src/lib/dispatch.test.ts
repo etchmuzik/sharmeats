@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  dispatchOfferAt,
   isPingStale,
   lastSeenLabel,
   isDispatchable,
@@ -127,4 +128,14 @@ describe('groupDispatchExceptions', () => {
       { orderId:'later', reasons:['undispatched'], age:11 },
     ]);
   });
+});
+
+it('matches the SQL dispatch window for ASAP, legacy estimates and nonpositive lead times', () => {
+  const scheduled_for = '2026-11-30T22:30:00Z';
+  const service = Date.parse(scheduled_for);
+  expect(dispatchOfferAt({ scheduled_for: null })).toBeNull();
+  expect(dispatchOfferAt({ scheduled_for, sla_minutes: null })).toBe(service - 30 * 60_000);
+  expect(dispatchOfferAt({ scheduled_for, sla_minutes: 0 })).toBe(service);
+  expect(dispatchOfferAt({ scheduled_for, sla_minutes: -2 })).toBe(service);
+  expect(dispatchOfferAt({ scheduled_for, sla_minutes: 45 })).toBe(service - 45 * 60_000);
 });

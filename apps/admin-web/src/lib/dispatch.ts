@@ -127,9 +127,9 @@ export function groupDispatchExceptions(rows: DispatchExceptionRow[]) {
 }
 
 /** Earliest instant for a live driver offer, using the estimate captured at checkout. */
-export function dispatchOfferAt(order: { scheduled_for?: string | null; sla_minutes?: number }): number | null {
+export function dispatchOfferAt(order: { scheduled_for?: string | null; sla_minutes?: number | null }): number | null {
   if (!order.scheduled_for) return null;
   const service = Date.parse(order.scheduled_for);
   if (!Number.isFinite(service)) return Infinity;
-  return service - Math.max(0, order.sla_minutes ?? 0) * 60_000;
+  return service - Math.max(0, order.sla_minutes ?? 30) * 60_000;
 }
