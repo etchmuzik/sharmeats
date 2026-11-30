@@ -33,6 +33,10 @@ apps=("$out"/install/*.app)
 [[ ${#apps[@]} == 1 && -d "${apps[0]}" ]]
 echo 'Installing the standalone restaurant app on the booted iPhone'
 xcrun simctl install "$sim" "${apps[0]}"
+if [[ "${IOS_SMOKE_DRIVER:-maestro}" == xctest ]]; then
+  bash "$root/scripts/qa/ios-restaurant-xctest/run.sh" "$sim" "$out"
+  exit 0
+fi
 xcrun simctl launch "$sim" eg.sharmeats.restaurant
 cd "$out"
 if ! maestro --device "$sim" test --test-output-dir="$out/signin" -e IOS_SMOKE_PASSWORD="$IOS_SMOKE_PASSWORD" "$root/.maestro/native/ios-restaurant/signin.yaml"; then

@@ -6,6 +6,7 @@ on:
       - '.github/workflows/ios-restaurant-smoke.yml'
       - '.maestro/native/ios-restaurant/**'
       - 'scripts/qa/ios-restaurant-*'
+      - 'scripts/qa/ios-restaurant-xctest/**'
       - 'apps/restaurant/**'
   workflow_dispatch:
 permissions:
@@ -15,6 +16,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 75
     env:
+      IOS_SMOKE_DRIVER: xctest
       DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
     steps:
       - uses: actions/checkout@v5
@@ -51,6 +53,7 @@ jobs:
           key: ${{ steps.source.outputs.key }}
           path: ${{ runner.temp }}/ios-restaurant/restaurant-simulator.zip
       - name: Install the pinned Maestro simulator driver
+        if: env.IOS_SMOKE_DRIVER != 'xctest'
         run: |
           cd "$RUNNER_TEMP"
           curl -fsSL --retry 3 https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.13.0/maestro.zip -o maestro.zip
