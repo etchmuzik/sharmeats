@@ -1,21 +1,33 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'react-native';
 import { useThemeColors } from '../themeProvider';
+import bag from '../../assets/delivery-objects/bag.png';
+import cloche from '../../assets/delivery-objects/cloche.png';
+import hotel from '../../assets/delivery-objects/hotel.png';
+import pin from '../../assets/delivery-objects/pin.png';
+import receipt from '../../assets/delivery-objects/receipt.png';
+import route from '../../assets/delivery-objects/route.png';
+import scooter from '../../assets/delivery-objects/scooter.png';
 
 /**
- * Semantic icon wrapper over @expo/vector-icons (Ionicons), replacing the
- * emoji-as-UI that rendered inconsistently across platforms and read poorly to
- * screen readers. Screens reference icons by INTENT (`location`, `cart`), not by
- * glyph name, so the icon set can be swapped in one place.
- *
- * Icons paired with a visible text label are decorative → hidden from the
- * accessibility tree by default (the label carries the meaning). Pass
- * `accessibilityLabel` for an icon that stands alone.
+ * The delivery illustrations retain their original colors in both themes.
+ * Interface controls use theme-colored Ionicons. Both are decorative unless
+ * the caller supplies a standalone accessibility label.
  */
-export type IconName =
-  | 'location'
+const DELIVERY_OBJECTS = {
+  cart: bag,
+  mealReady: cloche,
+  hotel,
+  location: pin,
+  orderReceipt: receipt,
+  deliveryRoute: route,
+  scooter,
+};
+
+type DeliveryIconName = keyof typeof DELIVERY_OBJECTS;
+type GlyphName =
   | 'search'
   | 'history' // a previous search, replayed
-  | 'cart'
   | 'card'
   | 'cash'
   | 'wallet' // vodafone cash / mobile money
@@ -30,7 +42,6 @@ export type IconName =
   | 'chevronForward'
   | 'chevronBack'
   | 'chevronDown'
-  | 'hotel'
   | 'beach'
   | 'handoff'
   | 'door'
@@ -52,21 +63,24 @@ export type IconName =
   | 'gift' // invite friends / referrals
   | 'share'
   | 'person'
-  | 'scooter'
   | 'motorbike'
   | 'bicycle'
   | 'car'
   | 'home'
   | 'doc'; // legal documents (terms / privacy)
 
-const MAP: Record<IconName, keyof typeof Ionicons.glyphMap> = {
+export type IconName = DeliveryIconName | GlyphName;
+
+function isDeliveryObject(name: IconName): name is DeliveryIconName {
+  return name in DELIVERY_OBJECTS;
+}
+
+const MAP: Record<GlyphName, keyof typeof Ionicons.glyphMap> = {
   dish: 'restaurant-outline',
   pill: 'medkit-outline',
   appearance: 'contrast-outline',
-  location: 'location-outline',
   search: 'search-outline',
   history: 'time-outline',
-  cart: 'bag-handle-outline',
   card: 'card-outline',
   cash: 'cash-outline',
   wallet: 'phone-portrait-outline',
@@ -81,7 +95,6 @@ const MAP: Record<IconName, keyof typeof Ionicons.glyphMap> = {
   chevronForward: 'chevron-forward',
   chevronBack: 'chevron-back',
   chevronDown: 'chevron-down',
-  hotel: 'business-outline',
   beach: 'umbrella-outline',
   handoff: 'hand-left-outline',
   door: 'log-out-outline',
@@ -100,7 +113,6 @@ const MAP: Record<IconName, keyof typeof Ionicons.glyphMap> = {
   gift: 'gift-outline',
   share: 'share-social-outline',
   person: 'person-outline',
-  scooter: 'bicycle-outline',
   motorbike: 'bicycle-outline',
   bicycle: 'bicycle-outline',
   car: 'car-outline',
@@ -110,20 +122,18 @@ const MAP: Record<IconName, keyof typeof Ionicons.glyphMap> = {
 
 // Filled variants for icons that have an active state (nav tabs mostly).
 // Only intents with a meaningful "on" state need an entry; others fall back.
-const FILLED_MAP: Partial<Record<IconName, keyof typeof Ionicons.glyphMap>> = {
-  cart: 'bag-handle',
+const FILLED_MAP: Partial<Record<GlyphName, keyof typeof Ionicons.glyphMap>> = {
   search: 'search',
   receipt: 'receipt',
   gift: 'gift',
   person: 'person',
-  location: 'location',
   star: 'star',
   chat: 'chatbubble-ellipses',
   bell: 'notifications',
   home: 'home',
 };
 
-export function resolveGlyph(name: IconName, active: boolean): keyof typeof Ionicons.glyphMap {
+export function resolveGlyph(name: GlyphName, active: boolean): keyof typeof Ionicons.glyphMap {
   if (active && FILLED_MAP[name]) return FILLED_MAP[name] as keyof typeof Ionicons.glyphMap;
   return MAP[name];
 }
@@ -137,15 +147,26 @@ type Props = {
   accessibilityLabel?: string;
 };
 
-export function Icon({ name, size, color, active = false, accessibilityLabel }: Props) {
-  // The default ink color has to be resolved from the ACTIVE palette, so it
-  // cannot be a default parameter value the way it was — a default parameter is
-  // evaluated against whatever `colors` was imported at module load.
+export function Icon({ name, size = 18, color, active = false, accessibilityLabel }: Props) {
   const colors = useThemeColors();
+  if (isDeliveryObject(name)) {
+    return (
+      <Image
+        source={DELIVERY_OBJECTS[name]}
+        resizeMode="contain"
+        style={{ width: size, height: size }}
+        accessible={!!accessibilityLabel}
+        accessibilityElementsHidden={!accessibilityLabel}
+        importantForAccessibility={accessibilityLabel ? 'yes' : 'no-hide-descendants'}
+        accessibilityLabel={accessibilityLabel}
+        accessibilityRole={accessibilityLabel ? 'image' : undefined}
+      />
+    );
+  }
   return (
     <Ionicons
       name={resolveGlyph(name, active)}
-      size={size ?? 18}
+      size={size}
       color={color ?? colors.ink}
       accessibilityElementsHidden={!accessibilityLabel}
       importantForAccessibility={accessibilityLabel ? 'yes' : 'no-hide-descendants'}

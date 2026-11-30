@@ -253,7 +253,7 @@ export default function CartTab() {
         contentContainerStyle={[styles.emptyWrap, { paddingTop: insets.top + 40 }]}>
         <ThemedStatusBar />
         <View style={styles.emptyVisual} accessible={false}>
-          <Icon name="cart" size={38} color={colors.sea} />
+          <Icon name="cart" size={58} />
         </View>
         <Text style={[styles.emptyTitle, dir.text]}>{t('empty.cart.title')}</Text>
         <Text style={[styles.emptySub, dir.text]}>{t('empty.cart.body')}</Text>

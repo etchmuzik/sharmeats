@@ -190,7 +190,7 @@ export default function OrdersTab() {
         }}
         ListEmptyComponent={
           <EmptyState
-            icon="receipt"
+            icon="orderReceipt"
             title={t('empty.orders.title')}
             body={t('empty.orders.body')}
             cta={{ label: t('empty.orders.cta'), onPress: () => router.push('/(tabs)/home') }}

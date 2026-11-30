@@ -19,7 +19,7 @@ export const MAIN_TABS: readonly MainTabDefinition[] = [
   { key: 'home', icon: 'home', tKey: 'tabs.home', path: '/(tabs)/home' },
   { key: 'browse', icon: 'search', tKey: 'tabs.browse', path: '/(tabs)/browse' },
   { key: 'cart', icon: 'cart', tKey: 'tabs.cart', path: '/(tabs)/cart' },
-  { key: 'orders', icon: 'receipt', tKey: 'tabs.orders', path: '/(tabs)/orders' },
+  { key: 'orders', icon: 'orderReceipt', tKey: 'tabs.orders', path: '/(tabs)/orders' },
   { key: 'profile', icon: 'person', tKey: 'tabs.profile', path: '/(tabs)/profile' },
 ] as const;
 

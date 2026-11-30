@@ -109,7 +109,8 @@ export function TabBar() {
             style={active ? styles.tabOn : styles.tab}>
             <View>
               <View style={active ? undefined : styles.iconDim}>
-                <Icon name={tab.icon} active={active} size={21} color={active ? colors.inkDeep : colors.onAccent} />
+                <Icon name={tab.icon} active={active} size={tab.key === 'cart' || tab.key === 'orders' ? 25 : 21}
+                  color={active ? colors.inkDeep : colors.onAccent} />
               </View>
               {tab.key === 'cart' && cartCount > 0 && (
                 <Animated.View style={[styles.badge, { transform: [{ scale }] }]}>

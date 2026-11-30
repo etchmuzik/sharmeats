@@ -541,7 +541,7 @@ export default function Checkout() {
           {address ? (
             <View style={[styles.addr, dir.row]}>
               <View style={styles.pin}>
-                <Icon name="location" size={18} color={colors.onAccent} />
+                <Icon name="location" size={26} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.hotelName}>{addrText}</Text>
@@ -567,7 +567,7 @@ export default function Checkout() {
               accessibilityLabel={t('address.add')}
               style={[styles.addAddr, dir.row]}>
               <View style={styles.pin}>
-                <Icon name="location" size={18} color={colors.onAccent} />
+                <Icon name="location" size={26} />
               </View>
               <Text style={styles.addAddrText}>{t('address.add')}</Text>
               <Icon name="chevronForward" size={20} color={colors.ink3} />
@@ -1132,7 +1132,7 @@ const useStyles = makeStyles((colors) => ({
     backgroundColor: colors.bgSoft,
   },
   addAddrText: { flex: 1, fontSize: font.sizes.xl, color: colors.ink, fontWeight: font.weights.bold },
-  pin: { width: 38, height: 38, borderRadius: 11, backgroundColor: colors.sea, alignItems: 'center', justifyContent: 'center' },
+  pin: { width: 38, height: 38, borderRadius: 11, backgroundColor: colors.sand, alignItems: 'center', justifyContent: 'center' },
   hotelName: { fontSize: font.sizes.xl, fontWeight: font.weights.bold, color: colors.ink },
   handoff: { fontSize: font.sizes.md, color: colors.ink2, marginTop: 2 },
   cartLine: { flexDirection: 'row', alignItems: 'center', gap: 12 },

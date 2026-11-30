@@ -19,7 +19,7 @@ import { findPricedMeals } from '../../src/lib/findPricedMeals';
 import { CuisinePill } from '../../src/components/CuisinePill';
 import { CuisineChip } from '../../src/components/CuisineChip';
 import { RestaurantCard } from '../../src/components/RestaurantCard';
-import { Icon } from '../../src/components/Icon';
+import { Icon, type IconName } from '../../src/components/Icon';
 import { db } from '../../src/data';
 import type { Cuisine, ItemFlag, MenuItem, Restaurant } from '../../src/data/types';
 import { useT } from '../../src/i18n';
@@ -80,10 +80,10 @@ const FLAG_FILTERS: { key: 'vegetarian' | 'glutenfree'; tKey: string; emoji: str
 type SortKey = 'recommended' | 'rating' | 'fee' | 'fastest';
 
 // 'recommended' keeps the backend's default ordering (rating-weighted).
-const SORTS: { key: SortKey; tKey: string; emoji: string }[] = [
-  { key: 'recommended', tKey: 'browse.sortRecommended', emoji: '' },
+const SORTS: { key: SortKey; tKey: string; emoji?: string; icon?: IconName }[] = [
+  { key: 'recommended', tKey: 'browse.sortRecommended' },
   { key: 'rating', tKey: 'browse.sortRating', emoji: '⭐' },
-  { key: 'fee', tKey: 'browse.sortFee', emoji: '🛵' },
+  { key: 'fee', tKey: 'browse.sortFee', icon: 'scooter' },
   { key: 'fastest', tKey: 'browse.sortFastest', emoji: '⏱' },
 ];
 
@@ -414,6 +414,7 @@ export default function BrowseTab() {
               key={s.key}
               label={t(s.tKey)}
               emoji={s.emoji}
+              icon={s.icon}
               active={sort === s.key}
               onPress={() => setSort(s.key)}
             />

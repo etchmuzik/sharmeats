@@ -496,8 +496,7 @@ export default function OrderTracking() {
             <View style={styles.destMarker}>
               <Icon
                 name="location"
-                size={20}
-                color={colors.onAccent}
+                size={24}
                 accessibilityLabel={t('order.deliveryLocation')}
               />
             </View>
@@ -563,7 +562,10 @@ export default function OrderTracking() {
           <View style={{ flex: 1 }}>
             {terminal ? (
               <View testID="order-terminal-heading">
-                <Text style={[styles.etaLbl, dir.text]}>{t('order.receiptHeading')}</Text>
+                <View style={[styles.receiptHeading, dir.row]}>
+                  <Icon name="orderReceipt" size={24} />
+                  <Text style={[styles.etaLbl, dir.text]}>{t('order.receiptHeading')}</Text>
+                </View>
                 <Text accessibilityRole="header" style={[styles.etaBig, isCancelled && { color: colors.red }, dir.text]}>
                   {t(terminal.key)}
                 </Text>
@@ -665,6 +667,7 @@ export default function OrderTracking() {
                   </Text>
                   {!!detail && <Text style={[styles.stTime, dir.text]}>{detail}</Text>}
                 </View>
+                {status === 'now' && s.key === 'ready' && <Icon name="mealReady" size={30} />}
               </View>
             );
           })}
@@ -1073,11 +1076,11 @@ const useStyles = makeStyles((colors) => ({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: colors.accent,
+    backgroundColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 3,
-    borderColor: colors.white,
+    borderColor: colors.accent,
   },
   riderMarker: {
     width: 34,
@@ -1119,6 +1122,7 @@ const useStyles = makeStyles((colors) => ({
 
   etaRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
   etaLbl: { fontSize: font.sizes.sm, color: colors.ink2, fontWeight: font.weights.bold, letterSpacing: 0.6, textTransform: 'uppercase' },
+  receiptHeading: { alignItems: 'center', gap: 6 },
   etaBig: { fontSize: 36, fontWeight: font.weights.extrabold, color: colors.ink, marginTop: 4, letterSpacing: -1 },
   etaMin: { fontSize: font.sizes.lg, color: colors.ink2, fontWeight: font.weights.bold },
   slaChip: { backgroundColor: colors.seaSoft, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.pill },

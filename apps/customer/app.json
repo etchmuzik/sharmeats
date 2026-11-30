@@ -24,7 +24,7 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#100e12"
+        "backgroundColor": "#F7F2E8"
       },
       "package": "eg.sharmeats.customer"
     },

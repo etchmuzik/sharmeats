@@ -11,6 +11,7 @@ import { useSession } from '../store/session';
 import { font, radius, shadow } from '../theme';
 import { makeStyles } from '../themeProvider';
 import { PressableScale } from './PressableScale';
+import { Icon } from './Icon';
 
 // TabBar floats at `bottom: max(insets.bottom, 14)` with a 52px pill height —
 // anchor this banner just above it so the two never overlap.
@@ -109,7 +110,8 @@ export function ActiveOrderBanner({ inline = false }: { inline?: boolean }) {
           {order.restaurantName}
         </Text>
       </View>
-      <View style={styles.trackBtn}>
+      <View style={[styles.trackBtn, dir.row]}>
+        <Icon name="deliveryRoute" size={22} />
         <Text style={styles.trackText}>{t('banner.track')}</Text>
       </View>
     </PressableScale>
@@ -140,6 +142,8 @@ const useStyles = makeStyles((colors) => ({
   restaurant: { color: colors.onInkMuted, fontSize: font.sizes.sm, marginTop: 1 },
   trackBtn: {
     backgroundColor: colors.accent,
+    alignItems: 'center',
+    gap: 4,
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: radius.pill,
