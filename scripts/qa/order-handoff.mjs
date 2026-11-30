@@ -78,6 +78,10 @@ async function signIn(who) {
 }
 
 async function setup() {
+  const isolated = execFileSync('psql', [dbUrl, '-XAtq', '-v', 'ON_ERROR_STOP=1', '-c',
+    "select not exists(select from public.platform_settings where key='functions_base_url' and coalesce(value #>> '{}','') <> '')"],
+    { cwd: root, encoding: 'utf8' }).trim();
+  assert.equal(isolated, 't', 'The push-off acceptance stack requires an empty Functions transport URL');
   for (const who of ['customer_ar', 'customer_en', 'cook', 'driver_a', 'driver_b', 'ops']) {
     const email = who + '.' + attemptRun + '@order-handoff.example.test';
     const password = 'Qa1!' + randomBytes(20).toString('hex');

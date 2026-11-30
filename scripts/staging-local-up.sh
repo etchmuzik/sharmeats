@@ -36,6 +36,13 @@ psql_stream() {
 psql_file() {
   local file="$1"
   case "${file##*/}" in
+    018_push_fanout.sql)
+      # This historical migration seeded the hosted Functions URL. A disposable
+      # database has no delivery provider. Its local outbox still runs, while
+      # direct notification callers see that no transport is configured.
+      { echo "insert into public.platform_settings(key,value) values ('functions_base_url',to_jsonb(''::text)) on conflict (key) do nothing;"
+        cat "$file"; } | psql_stream
+      return ;;
     187_e0_governance_repair.sql)
       # Use a credentialless fixture subject for the historical owner grant
       # and its audit records. A fresh staging database has no production users.
