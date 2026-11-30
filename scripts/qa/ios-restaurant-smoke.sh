@@ -2,7 +2,9 @@
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 out="${RUNNER_TEMP:?}/ios-restaurant"
-mkdir -p "$out"
+# Expo 57 caches its devicectl probe before creating this directory on a
+# fresh runner. Create the CLI's default settings directory without logging in.
+mkdir -p "$out" "$HOME/.expo"
 export CI=1 EXPO_OFFLINE=1 EXPO_NO_DOTENV=1 EXPO_NO_TELEMETRY=1 MAESTRO_CLI_NO_ANALYTICS=1
 export EXPO_PUBLIC_SUPABASE_URL=http://127.0.0.1:54325 EXPO_PUBLIC_SUPABASE_ANON_KEY=ios-fixture-public
 export SENTRY_DISABLE_AUTO_UPLOAD=true COCOAPODS_DISABLE_STATS=true
