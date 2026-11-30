@@ -53,9 +53,9 @@ describe('MenuManager locked append paths', () => {
     localStorage.clear();
     render(<MerchantLanguageProvider><LanguageSwitch /><MenuManager restaurantId="restaurant-1" editable /></MerchantLanguageProvider>);
     fireEvent.click(await screen.findByRole('button', { name: /^Item$/i }));
-    fireEvent.change(screen.getByLabelText('Item name'), { target: { value: 'Grilled fish' } });
+    fireEvent.change(screen.getByLabelText(/Item name/), { target: { value: 'Grilled fish' } });
     fireEvent.click(screen.getByRole('button', { name: 'العربية' }));
-    expect(await screen.findByLabelText('اسم الصنف')).toHaveValue('Grilled fish');
+    expect(await screen.findByLabelText(/اسم الصنف/)).toHaveValue('Grilled fish');
     expect(rpc).not.toHaveBeenCalled();
   });
 

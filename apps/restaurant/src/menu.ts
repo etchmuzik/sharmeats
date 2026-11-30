@@ -38,6 +38,46 @@ export async function setItemAvailability(itemId: string, available: boolean): P
   const { error } = await getSupabase()
     .from('menu_items')
     .update({ is_available: available })
-    .eq('id', itemId);
+    .eq('id', itemId).select('id').single();
+  if (error) throw error;
+}
+
+export interface StockGroup {
+  id: string;
+  name: string;
+  modifier_options: { id: string; name: string; is_available: boolean; sort_order: number }[];
+}
+
+export async function getItemChoices(itemId: string): Promise<StockGroup[]> {
+  const { data, error } = await getSupabase().from('modifiers')
+    .select('id,name,modifier_options(id,name,is_available,sort_order)')
+    .eq('item_id', itemId).order('sort_order').order('id');
+  if (error) throw error;
+  return ((data ?? []) as StockGroup[]).map(group => ({
+    ...group, modifier_options: [...group.modifier_options].sort((a, b) => a.sort_order - b.sort_order || a.id.localeCompare(b.id)),
+  }));
+}
+
+export async function setChoiceAvailability(optionId: string, available: boolean): Promise<void> {
+  const { error } = await getSupabase().rpc('merchant_set_modifier_option_available', { p_option_id: optionId, p_available: available });
+  if (error) throw error;
+}
+
+export interface BusyWindow {
+  busy_until: string | null;
+  busy_extra_minutes: number;
+}
+
+export async function getBusyWindow(restaurantId: string): Promise<BusyWindow> {
+  const { data, error } = await getSupabase().from('restaurants').select('busy_until,busy_extra_minutes')
+    .eq('id', restaurantId).single();
+  if (error) throw error;
+  return data as BusyWindow;
+}
+
+export async function setBusyWindow(restaurantId: string, extra: number, duration: number): Promise<void> {
+  const { error } = await getSupabase().rpc('set_busy_mode', {
+    p_restaurant_id: restaurantId, p_extra_minutes: extra, p_duration_minutes: duration,
+  });
   if (error) throw error;
 }

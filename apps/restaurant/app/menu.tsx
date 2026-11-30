@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -11,6 +11,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useToast } from '../src/components/Toast';
+import { isManagerPlus } from '../src/capabilities';
+import { BusyPrep } from '../src/components/BusyPrep';
+import { ChoiceStock } from '../src/components/ChoiceStock';
 import { Icon } from '../src/components/Icon';
 import { getMyKitchen } from '../src/orders';
 import { getMenuItems, setItemAvailability, type MenuItem } from '../src/menu';
@@ -31,10 +34,15 @@ export default function Menu() {
   const { toast } = useToast();
   const { direction, isRtl, t } = useLocale();
 
+  const requestNumber = useRef(0);
+  const selectedBrand = useRef<string | null>(null);
+  const [canManage, setCanManage] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [items, setItems] = useState<MenuItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState('');
+  const stockWrites = useRef(new Set<string>());
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
   // [P06 Stage 3] Multi-brand 86 fix: this screen silently operated on the
   // LOWEST-id brand only, so a cloud-kitchen operator could never 86 an item
@@ -45,11 +53,15 @@ export default function Menu() {
   const [selectedBrandId, setSelectedBrandId] = useState<string | null>(null);
 
   const load = useCallback(
-    async (brandId?: string | null) => {
+    async (brandId: string | null = selectedBrand.current) => {
+      const request = ++requestNumber.current;
       try {
         const kitchen = await getMyKitchen();
+        if (request !== requestNumber.current) return;
         if (!kitchen || kitchen.brands.length === 0) {
           setItems([]);
+          setSelectedBrandId(null);
+          setFailed(false);
           return;
         }
         const sorted = [...kitchen.brands].sort((a, b) =>
@@ -64,17 +76,23 @@ export default function Menu() {
           brandId && sorted.some((b) => b.restaurantId === brandId)
             ? brandId
             : sorted[0].restaurantId;
+        selectedBrand.current = target;
         setSelectedBrandId(target);
+        setCanManage(isManagerPlus(sorted.find(b => b.restaurantId === target)?.staffRole));
         const rows = await getMenuItems(target);
+        if (request !== requestNumber.current) return;
         setItems(rows);
+        setFailed(false);
       } catch (e) {
+        if (request !== requestNumber.current) return;
+        setFailed(true);
         captureError(e, {
           where: 'restaurant.menu.load',
           requestedRestaurantId: brandId ?? null,
         });
         toast(t(operationalErrorKey('menuLoad')), 'error');
       } finally {
-        setLoading(false);
+        if (request === requestNumber.current) setLoading(false);
       }
     },
     [toast, t],
@@ -83,6 +101,8 @@ export default function Menu() {
   const selectBrand = useCallback(
     (brandId: string) => {
       if (brandId === selectedBrandId) return;
+      selectedBrand.current = brandId;
+      setItems([]);
       setLoading(true);
       void load(brandId);
     },
@@ -90,7 +110,8 @@ export default function Menu() {
   );
 
   useEffect(() => {
-    load();
+    void load();
+    return () => { requestNumber.current++; };
   }, [load]);
 
   const refresh = useCallback(async () => {
@@ -101,15 +122,16 @@ export default function Menu() {
 
   const toggle = useCallback(
     async (item: MenuItem) => {
+      if (stockWrites.current.has(item.id)) return;
+      stockWrites.current.add(item.id);
       const next = !item.is_available;
-      setBusyIds((s) => new Set(s).add(item.id));
-      // Optimistic flip.
-      setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, is_available: next } : i)));
+      setBusyIds(new Set(stockWrites.current));
       try {
         await setItemAvailability(item.id, next);
+        setItems(prev => prev.map(i => i.id === item.id ? { ...i, is_available: next } : i));
       } catch (e) {
-        // Roll back on failure.
-        setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, is_available: !next } : i)));
+        // A lost response may follow a committed write. Read stock from the same brand.
+        if (selectedBrand.current === item.restaurant_id) await load(item.restaurant_id);
         captureError(e, {
           where: 'restaurant.menu.setAvailability',
           itemId: item.id,
@@ -117,14 +139,11 @@ export default function Menu() {
         });
         toast(t(operationalErrorKey('menuUpdate')), 'error');
       } finally {
-        setBusyIds((s) => {
-          const nextSet = new Set(s);
-          nextSet.delete(item.id);
-          return nextSet;
-        });
+        stockWrites.current.delete(item.id);
+        setBusyIds(new Set(stockWrites.current));
       }
     },
-    [toast, t],
+    [toast, t, load],
   );
 
   const filtered = useMemo(() => {
@@ -180,7 +199,11 @@ export default function Menu() {
           </View>
         )}
 
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginVertical: spacing.sm }}>
+        {selectedBrandId && <BusyPrep key={selectedBrandId} restaurantId={selectedBrandId} editable={canManage} />}
+        {failed && <Pressable accessibilityRole="button" onPress={refresh} style={{ minHeight: 48, justifyContent: 'center' }}>
+          <Text style={{ color: colors.redText }}>{t('menu.loadError')} · {t('home.retry')}</Text>
+        </Pressable>}
+        {!failed && <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginVertical: spacing.sm }}>
           <Icon name={outCount ? 'alert' : 'check'} size={20} color={outCount ? colors.amberText : colors.greenText} />
           <Text style={{ flex: 1, fontSize: font.sizes.lg, fontWeight: '700', color: colors.ink, writingDirection: direction }}>
           {outCount === 0
@@ -189,7 +212,7 @@ export default function Menu() {
               ? t('menu.outCountOne')
               : t('menu.outCountMany', { count: outCount })}
           </Text>
-        </View>
+        </View>}
 
         <TextInput
           value={query}
@@ -213,7 +236,7 @@ export default function Menu() {
           }}
         />
 
-        {filtered.length === 0 ? (
+        {failed && items.length === 0 ? null : filtered.length === 0 ? (
           <View style={{ alignItems: 'center', paddingVertical: spacing.xxxl * 2, gap: spacing.sm }}>
             <Icon name="restaurant" size={36} color={colors.ink3} accessibilityLabel={t('menu.noItemsA11y')} />
             <Text style={{ fontSize: font.sizes.base, color: colors.ink2 }}>
@@ -223,8 +246,8 @@ export default function Menu() {
         ) : (
           <View style={{ borderWidth: 1, borderColor: colors.line, borderRadius: radius.xl, backgroundColor: colors.surface, overflow: 'hidden' }}>
             {filtered.map((item, index) => (
+              <View key={item.id}>
               <View
-                key={item.id}
                 style={{
                   flexDirection: 'row',
                   alignItems: 'center',
@@ -249,7 +272,7 @@ export default function Menu() {
                 <Switch
                   value={item.is_available}
                   onValueChange={() => toggle(item)}
-                  disabled={busyIds.has(item.id)}
+                  disabled={failed || busyIds.has(item.id)}
                   trackColor={{ true: colors.green, false: colors.line }}
                   // Literal white: the thumb rides a coloured track, not a surface,
                   // so it should stay white on both themes like a native switch.
@@ -259,6 +282,8 @@ export default function Menu() {
                     availability: item.is_available ? t('menu.available') : t('menu.outOfStock'),
                   })}
                 />
+              </View>
+              <ChoiceStock itemId={item.id} itemName={item.name} />
               </View>
             ))}
           </View>

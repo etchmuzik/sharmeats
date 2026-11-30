@@ -9,6 +9,7 @@ import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import type { MerchantContext, MerchantOrder } from '@/lib/types';
 import { MERCHANT_QUEUE_FILTER } from '@/lib/merchantQueue';
+import { BusyPrep } from './BusyPrep';
 import { OrderQueue } from './OrderQueue';
 import { SignOutButton } from './SignOutButton';
 import { OrderQueueSkeleton } from './Skeleton';
@@ -260,6 +261,7 @@ export default function DashboardPage() {
         <h1 lang={language}>{text('Order board', 'لوحة الطلبات')}</h1>
         <TodayStrip restaurantId={ctx.restaurantId} />
       </div>
+      <BusyPrep key={ctx.restaurantId} restaurantId={ctx.restaurantId} editable={mayToggleOpen} />
       <OrderQueue context={ctx} initialOrders={initialOrders} />
 
       <div className="merchant-reports" aria-label="Restaurant reports">
