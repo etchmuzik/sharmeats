@@ -124,6 +124,7 @@ export function ItemChoices({ itemId, itemName, editable }: { itemId: string; it
   const [revision, setRevision] = useState(0);
   const mounted = useRef(true);
   const stockLock = useRef(false);
+  const stockIntent = useRef<{ id: string; available: boolean; timed: boolean } | null>(null);
   const panelId = useId();
   const refresh = useCallback(() => setRevision(value => value + 1), []);
 
@@ -143,7 +144,15 @@ export function ItemChoices({ itemId, itemName, editable }: { itemId: string; it
           .select('id,name,style,required,min_select,max_select,sort_order,modifier_options(id,name,price_delta_egp,is_default,is_available:option_in_stock,restock_at,max_quantity,sort_order)')
           .eq('item_id', itemId).order('sort_order').order('id');
         if (error) throw error;
-        if (current) setGroups((data as ChoiceGroup[]).map(g => ({ ...g, modifier_options: [...g.modifier_options].sort((a,b) => a.sort_order - b.sort_order || a.id.localeCompare(b.id)) })));
+        if (!current) return;
+        const fresh = (data as ChoiceGroup[]).map(g => ({ ...g, modifier_options: [...g.modifier_options].sort((a,b) => a.sort_order - b.sort_order || a.id.localeCompare(b.id)) }));
+        setGroups(fresh);
+        const intent = stockIntent.current;
+        if (intent) {
+          const option = fresh.flatMap(group => group.modifier_options).find(option => option.id === intent.id);
+          if (!option || option.is_available !== intent.available || (!intent.available && !!option.restock_at !== intent.timed)) setError('stock');
+          stockIntent.current = null;
+        }
       } catch {
         if (current) setError('load');
       } finally {
@@ -155,32 +164,39 @@ export function ItemChoices({ itemId, itemName, editable }: { itemId: string; it
   }, [itemId, open, revision]);
 
   useEffect(() => {
-    if (!open || editing || busy || loading || error) return;
+    if (!open || editing || busy || loading) return;
     const deadlines = groups.flatMap(g => g.modifier_options)
       .flatMap(o => !o.is_available && o.restock_at ? [Date.parse(o.restock_at)] : []);
     // Read back authoritative stock at expiry or when the tablet regains focus.
     // A device clock ahead of the server rereads after a short delay.
-    const timer = deadlines.length ? setTimeout(refresh, Math.max(5_000, Math.min(2_000_000_000, Math.min(...deadlines) - Date.now() + 100))) : undefined;
-    window.addEventListener('focus', refresh);
-    return () => { clearTimeout(timer); window.removeEventListener('focus', refresh); };
+    const delay = error ? 30_000 : Math.max(5_000, Math.min(60_000, Math.min(...deadlines) - Date.now() + 100));
+    const checkVisible = () => { if (document.visibilityState === 'visible') refresh(); };
+    const timer = setInterval(checkVisible, delay);
+    window.addEventListener('focus', checkVisible);
+    window.addEventListener('online', checkVisible);
+    return () => { clearInterval(timer); window.removeEventListener('focus', checkVisible); window.removeEventListener('online', checkVisible); };
   }, [groups, open, editing, busy, loading, error, refresh]);
 
-  async function setStock(option: Choice, available: boolean, restockAt?: string) {
-    if (stockLock.current) return;
+  async function setStock(option: Choice, available: boolean, duration?: number) {
+    if (stockLock.current || stockIntent.current) return;
     stockLock.current = true;
     setBusy(true);
     setError(null);
     try {
-      const { error } = await createSupabaseBrowserClient().rpc('merchant_set_modifier_option_available', {
-        p_option_id: option.id, p_available: available, ...(restockAt && { p_restock_at: restockAt }),
+      await createSupabaseBrowserClient().rpc('merchant_set_modifier_option_available', {
+        p_option_id: option.id, p_available: available, ...(duration !== undefined && { p_duration_minutes: duration }),
       });
-      if (error) throw error;
-      if (mounted.current) { setTimerFor(null); refresh(); }
     } catch {
-      if (mounted.current) setError('stock');
+      // A committed update can lose its response. Read the current option before offering another write.
     } finally {
       stockLock.current = false;
-      if (mounted.current) setBusy(false);
+      if (mounted.current) {
+        stockIntent.current = { id: option.id, available, timed: duration !== undefined };
+        setTimerFor(null);
+        setLoading(true);
+        setBusy(false);
+        refresh();
+      }
     }
   }
 
@@ -225,10 +241,9 @@ export function ItemChoices({ itemId, itemName, editable }: { itemId: string; it
               {timerFor === o.id && <form className="flex flex-wrap items-end gap-2" onSubmit={event => {
                 event.preventDefault();
                 const duration = Number(minutes);
-                const deadline = new Date(Date.now() + duration * 60_000);
-                if (Number.isSafeInteger(duration) && duration > 0 && Number.isFinite(deadline.getTime())) void setStock(o, false, deadline.toISOString());
+                if (Number.isInteger(duration) && duration >= 1 && duration <= 10080) void setStock(o, false, duration);
               }}>
-                <label>{text('Sold out for (minutes)', 'مدة عدم التوفر (دقائق)')}<input className={input} type="number" min="1" step="1" required value={minutes} onChange={e => setMinutes(e.target.value)} /></label>
+                <label>{text('Sold out for (minutes)', 'مدة عدم التوفر (دقائق)')}<input className={input} type="number" min="1" max="10080" step="1" required value={minutes} onChange={e => setMinutes(e.target.value)} /></label>
                 <button type="submit" className={button} disabled={busy}>{text('Set timer', 'ضبط المؤقت')}</button>
                 {!o.is_available && o.restock_at && <button type="button" className={button} disabled={busy} onClick={() => setStock(o, false)}>{text('Keep sold out until I restock', 'إبقاء الاختيار غير متوفر حتى أفعّله')}</button>}
               </form>}
@@ -243,7 +258,7 @@ export function ItemChoices({ itemId, itemName, editable }: { itemId: string; it
             </div>)}
           </section>)}
           {error === 'delete' && <p role="alert">{text('Could not confirm removal. Refresh to check the current menu.', 'تعذر تأكيد الحذف. حدّث البيانات للتحقق من القائمة.')} <button className={button} onClick={refresh}>{text('Refresh', 'تحديث')}</button></p>}
-          {error === 'stock' && <p role="alert">{text('Could not confirm stock. Refresh before trying again.', 'تعذّر تأكيد التوفر. حدّث البيانات قبل المحاولة مرة أخرى.')} <button className={button} onClick={refresh}>{text('Refresh', 'تحديث')}</button></p>}
+          {error === 'stock' && <p role="alert">{text('Current stock differs from the requested change.', 'التوفر الحالي يختلف عن التغيير المطلوب.')} <button className={button} onClick={refresh}>{text('Refresh', 'تحديث')}</button></p>}
           {editable && <button className={button} onClick={() => setEditing({ id: crypto.randomUUID(), name: '', style: 'list', required: false, min_select: 0, max_select: 1, sort_order: 0, modifier_options: [newOption(0)] })}>{text('Add choice group', 'إضافة مجموعة اختيارات')}</button>}
         </>}
     </div>}

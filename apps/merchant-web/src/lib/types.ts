@@ -90,5 +90,6 @@ export interface MenuItem {
   image: string;
   flags: ItemFlag[];
   is_available: boolean;
+  restock_at?: string | null;
   sort_order: number;
 }

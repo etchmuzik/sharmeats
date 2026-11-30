@@ -6,6 +6,7 @@ import { verifyPhoneBoards } from './order-handoff-phone.mjs';
 import { verifyOperatorSupportRun } from './operator-support-browser.mjs';
 import { verifyBrowserDeliveries } from './order-browser-deliveries.mjs';
 import { verifyMerchantHours } from './merchant-service-hours.mjs';
+import { verifyMerchantDishStock } from './merchant-dish-stock.mjs';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -161,6 +162,8 @@ try {
     catch (error) { failures.push(error); }
   }
   try { await verifyMerchantHours({ browser: phoneBrowser, origin: sites.merchant.origin, openBoard, api, fixture, output }); }
+  catch (error) { failures.push(error); }
+  try { await verifyMerchantDishStock({ browser: phoneBrowser, origin: sites.merchant.origin, openBoard, api, fixture, output }); }
   catch (error) { failures.push(error); }
   if (failures.length) throw new AggregateError(failures, 'Dashboard acceptance failed');
 } finally {

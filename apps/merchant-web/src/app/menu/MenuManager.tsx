@@ -2,6 +2,7 @@
 
 import { useMerchantLanguage } from '../MerchantLanguage';
 import { ItemChoices } from './ItemChoices';
+import { DishStock, type RefreshMenu } from './DishStock';
 import { safeDisplayError } from '@/lib/displayError';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -37,44 +38,61 @@ export function MenuManager({
 }) {
   const { text } = useMerchantLanguage();
   const { toast } = useToast();
-  const localizeError = useRef(text);
-  localizeError.current = text;
   const [sections, setSections] = useState<MenuSection[]>([]);
   const [items, setItems] = useState<MenuItem[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const load = useCallback(async () => {
-    const supabase = createSupabaseBrowserClient();
-    const [{ data: secs, error: sectionsError }, { data: its, error: itemsError }] =
-      await Promise.all([
-        supabase
-          .from('menu_sections')
-          .select('id, restaurant_id, name, sort_order')
-          .eq('restaurant_id', restaurantId)
-          .order('sort_order', { ascending: true }),
-        supabase
-          .from('menu_items')
-          .select(
-            'id, restaurant_id, section_id, name, description, price_egp, image, flags, is_available, sort_order',
-          )
-          .eq('restaurant_id', restaurantId)
-          .order('sort_order', { ascending: true }),
+  const [readFailed, setReadFailed] = useState(false);
+  const readVersion = useRef(0);
+  const load: RefreshMenu = useCallback(async () => {
+    const version = ++readVersion.current;
+    try {
+      const db = createSupabaseBrowserClient();
+      const [sectionsResult, itemsResult] = await Promise.all([
+        db.from('menu_sections').select('id, restaurant_id, name, sort_order')
+          .eq('restaurant_id', restaurantId).order('sort_order', { ascending: true }),
+        db.from('menu_items').select('id, restaurant_id, section_id, name, description, price_egp, image, flags, is_available:item_in_stock, restock_at, sort_order')
+          .eq('restaurant_id', restaurantId).order('sort_order', { ascending: true }),
       ]);
-    if (sectionsError || itemsError) {
-      setLoading(false);
-      toast(localizeError.current('Could not refresh the menu. Check your connection and try again.', 'تعذر تحديث القائمة. تحقق من الاتصال وأعد المحاولة.'), 'error');
-      return false;
+      if (sectionsResult.error || itemsResult.error || !Array.isArray(sectionsResult.data) || !Array.isArray(itemsResult.data)) {
+        throw new Error('Menu snapshot unavailable');
+      }
+      if (version !== readVersion.current) return null;
+      const rows = itemsResult.data as MenuItem[];
+      setSections(sectionsResult.data as MenuSection[]);
+      setItems(rows);
+      setReadFailed(false);
+      return rows;
+    } catch {
+      if (version === readVersion.current) setReadFailed(true);
+      return null;
+    } finally {
+      if (version === readVersion.current) setLoading(false);
     }
-    setSections((secs as MenuSection[]) ?? []);
-    setItems((its as MenuItem[]) ?? []);
-    setLoading(false);
-    return true;
-  }, [restaurantId, toast]);
+  }, [restaurantId]);
 
   useEffect(() => {
     setLoading(true);
-    load();
+    void load();
+    const recover = () => { if (document.visibilityState === 'visible') void load(); };
+    window.addEventListener('online', recover);
+    window.addEventListener('focus', recover);
+    document.addEventListener('visibilitychange', recover);
+    return () => {
+      readVersion.current++;
+      window.removeEventListener('online', recover);
+      window.removeEventListener('focus', recover);
+      document.removeEventListener('visibilitychange', recover);
+    };
   }, [load]);
+
+  useEffect(() => {
+    const deadlines = items.flatMap(row => !row.is_available && row.restock_at ? [Date.parse(row.restock_at)] : []).filter(Number.isFinite);
+    // Other cooks can change stock during the shift. Refresh visible menus at least once a minute.
+    const wait = readFailed ? 30_000 : Math.max(5_000, Math.min(60_000, Math.min(...deadlines) - Date.now() + 100));
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') void load(); }, wait);
+    return () => clearInterval(timer);
+  }, [items, readFailed, load]);
 
   const addSection = async () => {
     const supabase = createSupabaseBrowserClient();
@@ -107,13 +125,17 @@ export function MenuManager({
             const section = sections.find((candidate) => candidate.id === item.section_id);
             return section ? [{ sectionName: section.name, itemName: item.name }] : [];
           })}
-          onImported={load}
+          onImported={async () => (await load()) !== null}
         />
       )}
 
+      {readFailed && <div role="alert" className="rounded-lg border border-line p-3">
+        {text('Could not verify the menu. Reconnecting automatically.', 'تعذّر التحقق من القائمة. جارٍ إعادة الاتصال تلقائيًا.')}
+        {' '}<button type="button" className="min-h-11 rounded-lg border border-line px-3" onClick={() => load()}>{text('Check menu', 'تحقق من القائمة')}</button>
+      </div>}
       {loading ? (
         <div className="py-6 text-center text-sm text-ink3">{text('Loading menu…', 'جارٍ تحميل القائمة…')}</div>
-      ) : sections.length === 0 ? (
+      ) : sections.length === 0 && readFailed ? null : sections.length === 0 ? (
         <div className="py-6 text-center text-sm text-ink3">
           {editable
             ? text('No sections yet. Add one to start building the menu.', 'لا توجد أقسام بعد. أضف قسماً لبدء إنشاء القائمة.')
@@ -125,9 +147,7 @@ export function MenuManager({
             key={section.id}
             section={section}
             items={items.filter((it) => it.section_id === section.id)}
-            onChanged={async () => {
-              await load();
-            }}
+            onChanged={load}
             editable={editable}
           />
         ))
@@ -144,7 +164,7 @@ function SectionBlock({
 }: {
   section: MenuSection;
   items: MenuItem[];
-  onChanged: () => void | Promise<void>;
+  onChanged: RefreshMenu;
   editable: boolean;
 }) {
   const { text } = useMerchantLanguage();
@@ -215,9 +235,9 @@ function SectionBlock({
           <ItemRow
             item={item}
             onEdit={() => setEditing(item)}
-            onChanged={onChanged}
             editable={editable}
           />
+          <DishStock item={item} refresh={onChanged} />
           <ItemChoices itemId={item.id} itemName={item.name} editable={editable} />
           </div>
         ))}
@@ -242,30 +262,13 @@ function SectionBlock({
 function ItemRow({
   item,
   onEdit,
-  onChanged,
   editable,
 }: {
   item: MenuItem;
   onEdit: () => void;
-  onChanged: () => void | Promise<void>;
   editable: boolean;
 }) {
   const { text } = useMerchantLanguage();
-  const { toast } = useToast();
-
-  // NOT gated by `editable`. Migration 136 deliberately leaves is_available
-  // unprivileged so the 'staff' tier can 86 a sold-out dish without hunting
-  // for a manager — gating it here would remove the one action that tier
-  // exists to protect. The DB permits this for every merchant_staff row.
-  const toggleAvailable = async () => {
-    const supabase = createSupabaseBrowserClient();
-    const { error } = await supabase
-      .from('menu_items')
-      .update({ is_available: !item.is_available })
-      .eq('id', item.id);
-    if (error) return toast(permissionDeniedCopy(error) ?? safeDisplayError(error, { fallback: text('Could not update the menu. Please try again.', 'تعذر تعديل القائمة. حاول مرة أخرى.') }), 'error');
-    await onChanged();
-  };
 
   return (
     <div
@@ -284,14 +287,6 @@ function ItemRow({
         )}
       </div>
       <div className="text-sm font-bold tabular-nums">{item.price_egp} EGP</div>
-      <button
-        onClick={toggleAvailable}
-        className={`rounded-md px-2 py-1 text-[10px] font-bold uppercase ${
-          item.is_available ? 'bg-greensoft text-green' : 'bg-sand text-ink3'
-        }`}
-      >
-        {item.is_available ? text('In stock', 'متوفر') : text('Out', 'نفد')}
-      </button>
       {editable && (
         <button
           onClick={onEdit}
@@ -344,7 +339,6 @@ function ItemEditor({
       price_egp: Math.max(0, price),
       image,
       flags,
-      is_available: available,
     };
     const { error } = item
       ? await supabase.from('menu_items').update(payload).eq('id', item.id)
@@ -356,7 +350,7 @@ function ItemEditor({
           p_price_egp: payload.price_egp,
           p_image: payload.image,
           p_flags: payload.flags,
-          p_is_available: payload.is_available,
+          p_is_available: available,
         });
     setSaving(false);
     if (error) return toast(permissionDeniedCopy(error) ?? safeDisplayError(error, { fallback: text('Could not update the menu. Please try again.', 'تعذر تعديل القائمة. حاول مرة أخرى.') }), 'error');
@@ -406,7 +400,7 @@ function ItemEditor({
         </div>
       </div>
 
-      <label className="flex items-center gap-2 text-sm font-semibold text-ink2">
+      {!item && <label className="flex items-center gap-2 text-sm font-semibold text-ink2">
         <input
           type="checkbox"
           checked={available}
@@ -414,7 +408,7 @@ function ItemEditor({
           className="h-4 w-4 accent-green"
         />
         {text('In stock (available to order)', 'متوفر للطلب')}
-      </label>
+      </label>}
 
       <div className="flex items-center justify-between pt-1">
         <div className="flex gap-2">

@@ -60,8 +60,8 @@ it('schedules an explicit restoration and lets staff replace it with an indefini
     data: [{ ...stored, modifier_options: [option] }], error: null,
   }) };
   mocks.from.mockReturnValue(query);
-  mocks.rpc.mockImplementation(async (_name: string, args: { p_available: boolean; p_restock_at?: string }) => {
-    option = { ...option, is_available: args.p_available, restock_at: args.p_restock_at ?? null };
+  mocks.rpc.mockImplementation(async (_name: string, args: { p_available: boolean; p_duration_minutes?: number }) => {
+    option = { ...option, is_available: args.p_available, restock_at: args.p_duration_minutes ? new Date(Date.now() + args.p_duration_minutes * 60_000).toISOString() : null };
     return { error: null };
   });
   render(<MerchantLanguageProvider><LanguageSwitch /><ItemChoices itemId="burger" itemName="Burger" editable={false} /></MerchantLanguageProvider>);
@@ -74,7 +74,7 @@ it('schedules an explicit restoration and lets staff replace it with an indefini
   expect(Date.parse(option.restock_at!)).toBeGreaterThanOrEqual(earliest);
   expect(Date.parse(option.restock_at!)).toBeLessThanOrEqual(Date.now() + 45 * 60_000);
   expect(mocks.rpc).toHaveBeenLastCalledWith('merchant_set_modifier_option_available', {
-    p_option_id: 'large', p_available: false, p_restock_at: option.restock_at,
+    p_option_id: 'large', p_available: false, p_duration_minutes: 45,
   });
   fireEvent.click(screen.getByRole('button', { name: 'العربية' }));
   fireEvent.click(screen.getByRole('button', { name: 'مؤقت التوفر · Large' }));
@@ -96,4 +96,26 @@ it('saves a per-serving repeat limit only on extras, independently of the distin
     p_max_select: 1, p_options: [expect.objectContaining({ id: 'large', price_delta_egp: 10, max_quantity: 3 })],
   }));
   await screen.findByText('Size');
+});
+
+it('confirms a committed add-on stock change after a lost reply and failed read without another write', async () => {
+  let missingRead = false;
+  let available = true;
+  const query = { select: () => query, eq: () => query, order: () => query, then: (resolve: (v: unknown) => void) => {
+    if (missingRead) return resolve({ data: null, error: { message: 'Offline' } });
+    resolve({ data: [{ ...stored, modifier_options: [{ ...stored.modifier_options[0], is_available: available }] }], error: null });
+  } };
+  mocks.from.mockReturnValue(query);
+  mocks.rpc.mockImplementation(async () => { available = false; missingRead = true; throw new Error('Response lost'); });
+  render(<ItemChoices itemId="burger" itemName="Burger" editable={false} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Choices for Burger' }));
+  const stock = await screen.findByRole('button', { name: 'In stock · Large' });
+  fireEvent.click(stock);
+  fireEvent.click(stock);
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  expect(screen.queryByRole('button', { name: 'In stock · Large' })).toBeNull();
+  missingRead = false;
+  fireEvent.click(retry);
+  expect(await screen.findByRole('button', { name: 'In stock · Large' })).toHaveAttribute('aria-pressed', 'false');
+  expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith('merchant_set_modifier_option_available', { p_option_id: 'large', p_available: false });
 });

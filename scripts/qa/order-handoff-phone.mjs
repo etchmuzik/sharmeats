@@ -1,3 +1,4 @@
+import { readyAfterLostReply } from './merchant-ticket-readback.mjs';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 
@@ -93,20 +94,25 @@ export async function verifyPhoneBoards({ browser, sites, row, openBoard, output
     await dialog.getByRole('button', { name: ar ? 'الاحتفاظ بالطلب' : 'Keep order', exact: true }).tap();
     await dialog.waitFor({ state: 'hidden' });
     const start = performance.now();
-    const [response] = await Promise.all([
-      merchant.page.waitForResponse(r => r.url() === api.origin + '/rest/v1/rpc/advance_order_status'
-        && r.request().postDataJSON()?.p_new_status === 'ready'),
-      ready.tap(),
-    ]);
-    assert.ok(response.ok());
+    let readback;
+    if (ar) {
+      readback = await readyAfterLostReply({ page: merchant.page, api, id, ready });
+    } else {
+      const [response] = await Promise.all([
+        merchant.page.waitForResponse(r => r.url() === api.origin + '/rest/v1/rpc/advance_order_status'
+          && r.request().postDataJSON()?.p_new_status === 'ready'),
+        ready.tap(),
+      ]);
+      assert.ok(response.ok());
+    }
     await Promise.all([
       ['merchant', merchant.page.locator('#queue-ready #order-' + id).getByText(shortCode, { exact: true })],
       ['dispatch', ops.ticket.getByText(ar ? 'جاهز' : 'Ready', { exact: true })],
     ].map(async ([surface, target]) => {
       await target.waitFor();
-      responseTimes.push({ locale, surface, viewport: profile, metric: 'mark_ready_to_visible_update_ms', ms: Math.round(performance.now() - start) });
+      responseTimes.push({ locale, surface, viewport: profile, metric: ar ? 'mark_ready_with_interrupted_readback_ms' : 'mark_ready_to_visible_update_ms', ms: Math.round(performance.now() - start) });
     }));
-    checked.push({ locale, orderId: id, viewport: profile, merchantAction: 'ready', dispatchObserved: 'ready',
+    checked.push({ locale, orderId: id, viewport: profile, ...(readback && { readyReadback: readback }), merchantAction: 'ready', dispatchObserved: 'ready',
       dispatchKeptOrder: true, merchantLayout: kitchen.layout, dispatchLayout: ops.layout, kitchenAction, dispatchAction, recoveryAction, kitchenNotes: spacing });
     console.log('PASS mobile merchant and dispatch', locale, '390px viewport, 24px minimum fonts, deep links, touch and ready handoff');
   } catch (error) {
