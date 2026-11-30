@@ -40,6 +40,20 @@ insert into public.modifier_options(id,modifier_id,name,price_delta_egp,is_defau
   ('e2e10000-0000-4000-8000-000000000004','e2e10000-0000-4000-8000-000000000012','Cheese',15,false),
   ('e2e10000-0000-4000-8000-000000000005','e2e10000-0000-4000-8000-000000000013','Onion',0,true);
 update public.modifier_options set max_quantity=3 where id='e2e10000-0000-4000-8000-000000000004';
+-- Stock controls have their own catalog rows. A paused timer never changes an
+-- in-flight checkout or the kitchen's customer-order recovery ingredients.
+insert into public.menu_items(id,restaurant_id,section_id,name,price_egp,sort_order)
+  select f.id, m.restaurant_id, m.section_id, f.name, 18, 950
+  from public.menu_items m cross join (values
+    ('e2e10000-0000-4000-8000-000000000401'::uuid,'Timer dish EN'),
+    ('e2e10000-0000-4000-8000-000000000402'::uuid,'Timer dish AR')) f(id,name)
+  where m.id='e2e10000-0000-4000-8000-000000000002';
+insert into public.modifiers(id,item_id,name,style) values
+  ('e2e10000-0000-4000-8000-000000000411','e2e10000-0000-4000-8000-000000000401','Stock test extras','addons'),
+  ('e2e10000-0000-4000-8000-000000000412','e2e10000-0000-4000-8000-000000000402','Stock test extras','addons');
+insert into public.modifier_options(id,modifier_id,name,price_delta_egp) values
+  ('e2e10000-0000-4000-8000-000000000421','e2e10000-0000-4000-8000-000000000411','Timer extra EN',2),
+  ('e2e10000-0000-4000-8000-000000000422','e2e10000-0000-4000-8000-000000000412','Timer extra AR',2);
 insert into public.addresses(id,user_id,kind,label,street_text,building,geo) values
   ('e2e10000-0000-4000-8000-000000000006',:'customer_ar','street','البيت','شارع السلام','12',st_setsrid(st_makepoint(34.3310,27.9105),4326)::geography);
 insert into public.addresses(id,user_id,kind,label,hotel_id,hotel_name,room_number,handoff,geo) values
