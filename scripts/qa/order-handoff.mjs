@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { checkHandoffContact } from './order-handoff-interruptions.mjs';
 import { checkItemRecovery } from './order-item-recovery.mjs';
+import { checkDispatchReceipts } from './order-dispatch-receipt.mjs';
 import { checkScheduledDispatch } from './order-scheduled-dispatch.mjs';
 import { checkKitchenProgress } from './order-kitchen-progress.mjs';
 import { checkTimedStock } from './order-timed-stock.mjs';
@@ -292,7 +293,7 @@ async function verifyHandoff() {
   evidence.cardRefund = JSON.parse(cardEvidence);
   console.log('PASS signed legacy card cancellation and one provider-simulated full refund');
   const failureMessages = [];
-  for (const [key,check] of [['kitchenProgress',checkKitchenProgress],['scheduledDispatch',checkScheduledDispatch]]) {
+  for (const [key,check] of [['kitchenProgress',checkKitchenProgress],['scheduledDispatch',checkScheduledDispatch],['dispatchReceipts',checkDispatchReceipts]]) {
     try {
       evidence[key] = await check({ rpc, one, rows, fixture, dbUrl, cookId:users.cook.id });
     } catch (error) {

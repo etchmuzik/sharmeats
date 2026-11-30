@@ -5498,6 +5498,26 @@ export type Database = {
           status: string
         }[]
       }
+      dispatch_offer_driver_once: {
+        Args: { p_request_id: string; p_order_id: string; p_driver_id: string; p_previous_offer_id: string | null }
+        Returns: {
+        request_id: string
+        order_id: string
+        driver_id: string
+        assignment_id: string
+        status: string
+      }[]
+      }
+      get_dispatch_offer_receipt: {
+        Args: { p_request_id: string }
+        Returns: {
+        request_id: string
+        order_id: string
+        driver_id: string
+        assignment_id: string
+        status: string
+      }[]
+      }
       dispatch_offer_at: {
         Args: { p_scheduled_for: string | null; p_sla_minutes: number }
         Returns: string | null
