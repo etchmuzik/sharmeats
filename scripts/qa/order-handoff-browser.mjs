@@ -24,6 +24,22 @@ const roles = process.env.E2E_BROWSER_ROLE ? [process.env.E2E_BROWSER_ROLE] : ['
 assert.ok(roles.every(role => ['customer', 'driver', 'restaurant'].includes(role)));
 const completed = [];
 const browserOrders = new Map();
+const failures = [];
+
+function recordFailure(role, locale, error) {
+  let detail = String(error.message).split('\n').slice(0, 8).join('\n');
+  for (const user of Object.values(fixture.users)) {
+    detail = detail.replaceAll(user.email, '[fixture login]').replaceAll(user.password, '[redacted]');
+  }
+  failures.push({ role, customerLocale: locale });
+  console.error('FAIL browser', role, locale, detail);
+}
+
+function saveProgress() {
+  writeFileSync(resolve(output, 'browser-evidence.json'), JSON.stringify({
+    scope: 'React Native Web / Chromium / loopback Supabase', completed, failures,
+  }, null, 2) + '\n');
+}
 
 async function serve(role, port) {
   const child = spawn(process.execPath, ['node_modules/expo/bin/cli', 'start', '--offline', '--localhost', '--port', String(port), '--max-workers', '2'], {
@@ -187,12 +203,15 @@ const browser = await chromium.launch({ headless: true });
 try {
   for (const role of roles) {
     const port = { customer: 8461, restaurant: 8462, driver: 8463 }[role];
-    const metro = await serve(role, port);
+    let metro;
     try {
+      metro = await serve(role, port);
       for (const result of proof.results) {
         const user = fixture.users[role === 'customer' ? 'customer_' + result.locale : role === 'restaurant' ? 'cook' : 'driver_b'];
-        const { page, ctx, errors } = await openContext(browser, role, metro, user, result.locale);
+        let context;
         try {
+          context = await openContext(browser, role, metro, user, result.locale);
+          const { page } = context;
           if (role === 'customer') await customer(page, metro, result);
           else {
             await signInStaff(page, metro, role, user);
@@ -205,13 +224,22 @@ try {
             browserCheckoutOrderId: browserOrders.get(result.locale) });
           console.log('PASS browser', role, result.locale);
         } catch (error) {
-          if (errors.length) console.error(role, result.locale, errors.join(', '));
-          await page.screenshot({ path: resolve(output, role + '-' + result.locale + '-failure.png'),
-            mask: [page.locator('input[type="password"], input[type="email"]'), page.getByTestId(role + '-email-input')] }).catch(() => {});
-          throw error;
-        } finally { await ctx.close(); }
+          recordFailure(role, result.locale, error);
+          if (context) {
+            const { page, errors } = context;
+            if (errors.length) console.error(role, result.locale, errors.join(', '));
+            await page.screenshot({ path: resolve(output, role + '-' + result.locale + '-failure.png'),
+              mask: [page.locator('input[type="password"], input[type="email"]'), page.getByTestId(role + '-email-input')] }).catch(() => {});
+          }
+        } finally {
+          await context?.ctx.close();
+          saveProgress();
+        }
       }
-    } finally { metro.close(); }
+    } catch (error) {
+      recordFailure(role, 'startup', error);
+      saveProgress();
+    } finally { metro?.close(); }
   }
-  writeFileSync(resolve(output, 'browser-evidence.json'), JSON.stringify({ scope: 'React Native Web / Chromium / loopback Supabase', completed }, null, 2) + '\n');
+  if (failures.length) process.exitCode = 1;
 } finally { await browser.close(); }
