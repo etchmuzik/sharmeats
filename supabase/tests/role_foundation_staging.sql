@@ -49,14 +49,12 @@ language sql as $$
     'sub', id, 'role', 'authenticated', 'aal', assurance)::text, true)
   from pg_temp.fixture_people where kind = subject;
 $$;
-set local role authenticated;
 
 -- A valid session without an application profile cannot read scorecards or post a cash hand-in.
-do $$
+create function pg_temp.check_missing_profile() returns void language plpgsql as $$
 declare venue uuid := (select id from pg_temp.fixture_venues where kind = 'other');
 begin
   perform pg_temp.sign_in('missing_profile');
-  raise notice 'Checking scorecard access for a session without a profile';
   begin
     perform public.restaurant_scorecard(venue, 30);
     raise exception 'Missing-profile user read a scorecard';
@@ -64,7 +62,6 @@ begin
     assert sqlerrm = 'NOT_AUTHORIZED', sqlerrm;
   end;
   begin
-    raise notice 'Checking cash-hand-in access for a session without a profile';
     perform public.record_cash_handin(gen_random_uuid(), 1, 'hand_in', null);
     raise exception 'Missing-profile user passed the cash-hand-in role check';
   exception when check_violation then
@@ -73,7 +70,7 @@ begin
 end $$;
 
 -- Exercise each new key through the real owner RPC and the storage constraint, plus a legacy key.
-do $$
+create function pg_temp.check_platform_grants() returns void language plpgsql as $$
 declare
   target uuid := (select id from pg_temp.fixture_people where kind = 'all_grants');
   dispatcher uuid := (select id from pg_temp.fixture_people where kind = 'dispatcher');
@@ -94,7 +91,7 @@ begin
 end $$;
 
 -- One merchant staffs three restaurants at different levels. Commission visibility is per venue.
-do $$
+create function pg_temp.check_merchant_access() returns void language plpgsql as $$
 declare
   owner_venue uuid := (select id from pg_temp.fixture_venues where kind = 'owner');
   manager_venue uuid := (select id from pg_temp.fixture_venues where kind = 'manager');
@@ -122,7 +119,7 @@ begin
   assert not exists (select from public.my_restaurant_tiers()), 'Blocked tier directory';
 end $$;
 
-do $$
+create function pg_temp.check_operations_and_riders() returns void language plpgsql as $$
 declare rider_kind text;
 begin
   perform pg_temp.sign_in('dispatcher');
@@ -140,4 +137,11 @@ begin
     assert (select state = rider_kind and not has_live_job from public.my_driver_state()), rider_kind || ' driver state';
   end loop;
 end $$;
+-- The fixture owner defines the assertions. Like ordinary RPCs, each test function runs
+-- with the authenticated caller’s privileges throughout its execution.
+set local role authenticated;
+select pg_temp.check_missing_profile();
+select pg_temp.check_platform_grants();
+select pg_temp.check_merchant_access();
+select pg_temp.check_operations_and_riders();
 rollback;

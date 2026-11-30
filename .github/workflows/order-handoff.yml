@@ -46,7 +46,7 @@ jobs:
           db=$(docker ps -aq --filter 'name=supabase_db_' | head -1)
           if [ -n "$db" ]; then
             docker inspect --format 'Database running={{.State.Running}} OOMKilled={{.State.OOMKilled}}' "$db"
-            docker logs --since 2m "$db" 2>&1 | grep -Ei 'signal|out of memory|segmentation|PANIC:|FATAL:' | tail -10 || true
+            docker logs --since 2m "$db" 2>&1 | grep -Ei 'terminated by signal|out of memory|segmentation|PANIC:' | tail -5 || true
           fi
           exit 1
       - name: Confirm checkout and dispatch contracts
