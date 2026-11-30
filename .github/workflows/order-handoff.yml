@@ -5,6 +5,7 @@ on:
       - 'apps/**'
       - 'supabase/**'
       - 'scripts/qa/**'
+      - 'scripts/order-journey-metrics.sql'
       - 'scripts/staging-local-up.sh'
       - '.github/workflows/order-handoff.yml'
   workflow_dispatch:
@@ -76,6 +77,17 @@ jobs:
         run: |
           for app in merchant-web admin-web; do (cd "apps/$app" && npm ci --no-audit --no-fund); done
           node scripts/qa/order-handoff-dashboards.mjs
+      - name: Verify the support-intervention KPI and record staging cohorts
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 54322
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          createdb order_metrics_qa
+          psql -X -d order_metrics_qa -v "report_sql=$(cat scripts/order-journey-metrics.sql)" -f scripts/qa/order-journey-metrics.test.sql
+          mkdir -p "$RUNNER_TEMP/order-screens"
+          psql -X -v ON_ERROR_STOP=1 --csv -f scripts/order-journey-metrics.sql > "$RUNNER_TEMP/order-screens/staging-order-metrics.csv"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
