@@ -98,6 +98,10 @@ async function drive({ page, api, row, output, reader, driverId }) {
   const id = row.browserCheckoutOrderId;
   const ar = row.customerLocale === 'ar';
   const button = name => page.getByRole('button', { name, exact: true });
+  const bagCount = row.lines.reduce((total, line) => total + line.meals, 0);
+  assert.equal(bagCount, 3, 'The customized checkout contains three meals across two recipe lines');
+  const expectedBag = ar ? 'عدد القطع في الحقيبة · ' + bagCount.toLocaleString('ar-EG') : bagCount + ' items in the bag';
+  await page.getByTestId('driver-bag-count').filter({ hasText: expectedBag }).waitFor();
   const statusChange = status => rpc(page, api, 'advance_order_status', body => body.p_order_id === id && body.p_new_status === status);
   await Promise.all([
     rpc(page, api, 'driver_ping', body => body.p_lat === gps.latitude && body.p_lng === gps.longitude),
