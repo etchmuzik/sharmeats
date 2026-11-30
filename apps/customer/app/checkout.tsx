@@ -460,6 +460,7 @@ export default function Checkout() {
 
   return (
     <KeyboardAvoidingView
+      testID="checkout-screen"
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       style={{ flex: 1, backgroundColor: colors.bg }}>
       <ThemedStatusBar />

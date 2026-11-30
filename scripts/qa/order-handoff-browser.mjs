@@ -152,18 +152,19 @@ async function customer(page, metro, result) {
   await agree.waitFor({ state: 'hidden' });
   const dish = page.getByRole('button', { name: /^Handoff meal(?:,|$)/ });
   await dish.waitFor();
-  const label = page.getByText(new RegExp(removal + '[\\s\\S]*' + note)).first();
+  const label = page.getByText(new RegExp(removal + '[\\s\\S]*' + note)).filter({ visible: true }).first();
   await label.waitFor();
   await dish.click();
   assert.equal(await page.getByLabel(ar ? 'تعليمات خاصة' : 'Special instructions', { exact: true }).inputValue(), note);
   await page.getByTestId('item-update-cart').click();
   await page.getByTestId('cart-checkout').click();
-  await page.getByTestId('checkout-place-order').waitFor();
-  await page.getByText(new RegExp(removal + '[\\s\\S]*' + note)).first().waitFor();
+  const checkout = page.getByTestId('checkout-screen').filter({ visible: true });
+  await checkout.getByTestId('checkout-place-order').waitFor();
+  await checkout.getByText(new RegExp(removal + '[\\s\\S]*' + note)).filter({ visible: true }).first().waitFor();
   await page.screenshot({ path: resolve(output, 'customer-' + result.locale + '-checkout.png') });
   const [placement] = await Promise.all([
     page.waitForResponse(r => r.request().method() === 'POST' && r.url() === api.origin + '/rest/v1/rpc/place_order'),
-    page.getByTestId('checkout-place-order').click(),
+    checkout.getByTestId('checkout-place-order').click(),
   ]);
   assert.equal(placement.status(), 200, 'Customer checkout must create a cash order');
   const request = placement.request().postDataJSON();
@@ -188,16 +189,17 @@ async function customer(page, metro, result) {
   browserOrders.set(result.locale, receipt.id);
   saveProgress();
   await page.waitForURL(url => url.pathname === '/order/' + receipt.id);
-  await page.getByTestId('order-tracking-screen').getByText('Handoff meal', { exact: true }).waitFor();
+  const tracking = page.getByTestId('order-tracking-screen').filter({ visible: true });
+  await tracking.getByText('Handoff meal', { exact: true }).waitFor();
   await page.goto(metro.url + '/order/' + result.orderId, { waitUntil: 'domcontentloaded' });
-  await page.getByTestId('order-tracking-screen').waitFor();
-  const itemName = page.getByTestId('order-tracking-screen').getByText('Handoff meal', { exact: true });
+  await tracking.waitFor();
+  const itemName = tracking.getByText('Handoff meal', { exact: true });
   await itemName.waitFor();
   assert.equal(await itemName.evaluate(element => getComputedStyle(element).textAlign), ar ? 'right' : 'left',
     'The receipt item text must align with the selected language');
-  await page.getByText(/Extras.*Cheese/).first().waitFor();
-  await page.getByText(note, { exact: false }).first().scrollIntoViewIfNeeded();
-  assert.ok((await page.locator('body').innerText()).includes(ar ? 'مدفوع' : 'Paid'));
+  await tracking.getByText(/Extras.*Cheese/).filter({ visible: true }).first().waitFor();
+  await tracking.getByText(note, { exact: false }).filter({ visible: true }).first().scrollIntoViewIfNeeded();
+  assert.ok((await tracking.innerText()).includes(ar ? 'مدفوع' : 'Paid'));
   await verifyOrderSupport({ page, api, orderId: result.orderId, locale: result.locale });
 }
 
@@ -205,12 +207,12 @@ async function readDelivery(page, metro, role, result) {
   const id = (role === 'restaurant' && browserOrders.get(result.locale)) || result.orderId;
   await page.goto(metro.url + (role === 'restaurant' ? '/order/' : '/job/') + id, { waitUntil: 'domcontentloaded' });
   if (role === 'restaurant') {
-    await page.getByText('Handoff meal', { exact: false }).first().waitFor();
-    await page.getByText(/Large/).first().waitFor();
-    await page.getByText(/Cheese/).first().waitFor();
-    await page.getByText(result.locale === 'ar' ? /الصوص لوحده/ : /Sauce on the side/).first().waitFor();
+    await page.getByText('Handoff meal', { exact: false }).filter({ visible: true }).first().waitFor();
+    await page.getByText(/Large/).filter({ visible: true }).first().waitFor();
+    await page.getByText(/Cheese/).filter({ visible: true }).first().waitFor();
+    await page.getByText(result.locale === 'ar' ? /الصوص لوحده/ : /Sauce on the side/).filter({ visible: true }).first().waitFor();
     if (browserOrders.has(result.locale)) {
-      await page.getByText(result.locale === 'ar' ? /بدون: Onion/ : /No: Onion/).first().waitFor();
+      await page.getByText(result.locale === 'ar' ? /بدون: Onion/ : /No: Onion/).filter({ visible: true }).first().waitFor();
       const detail = checkoutDetails.get(result.locale);
       await page.goto(metro.url + '/home', { waitUntil: 'domcontentloaded' });
       const accept = page.getByRole('button', { name: 'Accept order ' + detail.shortCode, exact: true })
@@ -227,8 +229,8 @@ async function readDelivery(page, metro, role, result) {
     }
   } else {
     // A cold deep link should reload this rider's own completed assignment.
-    await page.getByText(/Handoff Kitchen/).first().waitFor();
-    await page.getByText(result.address === 'hotel' ? /Fixture Hotel|Hotel reception/ : /شارع السلام|البيت/).first().waitFor();
+    await page.getByText(/Handoff Kitchen/).filter({ visible: true }).first().waitFor();
+    await page.getByText(result.address === 'hotel' ? /Fixture Hotel|Hotel reception/ : /شارع السلام|البيت/).filter({ visible: true }).first().waitFor();
     // Drop the network as the reopened route reads its assignment. The app
     // shell remains on screen, as it does on the installed driver's phone.
     const connection = page.context();
@@ -249,8 +251,8 @@ async function readDelivery(page, metro, role, result) {
     }
     // No tap or additional navigation: the realtime/poll fallback must restore
     // the same authorized order automatically once connectivity returns.
-    await page.getByText(/Handoff Kitchen/).first().waitFor();
-    await page.getByText(result.address === 'hotel' ? /Fixture Hotel|Hotel reception/ : /شارع السلام|البيت/).first().waitFor();
+    await page.getByText(/Handoff Kitchen/).filter({ visible: true }).first().waitFor();
+    await page.getByText(result.address === 'hotel' ? /Fixture Hotel|Hotel reception/ : /شارع السلام|البيت/).filter({ visible: true }).first().waitFor();
     assert.equal(new URL(page.url()).pathname, '/job/' + id);
   }
 }

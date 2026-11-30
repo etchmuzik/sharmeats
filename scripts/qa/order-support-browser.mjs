@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 export async function verifyOrderSupport({ page, api, orderId, locale }) {
   assert.ok(['ar', 'en'].includes(locale));
   const labels = JSON.parse(readFileSync(new URL('../../apps/customer/src/i18n/locales/' + locale + '.json', import.meta.url)));
-  await page.getByRole('button', { name: labels['order.getHelp'], exact: true }).last().click();
+  const tracking = page.getByTestId('order-tracking-screen').filter({ visible: true });
+  await tracking.getByRole('button', { name: labels['order.getHelp'], exact: true }).last().click();
   await page.waitForURL(url => url.pathname === '/help' && url.searchParams.get('orderId') === orderId);
   const reason = page.getByRole('radio', { name: labels['orderHelp.food_safety'], exact: true });
   await reason.click();
@@ -24,7 +25,7 @@ export async function verifyOrderSupport({ page, api, orderId, locale }) {
     await route.abort('failed');
   }, { times: 1 });
   await submit.click();
-  await page.getByText(labels['orderHelp.sendError'], { exact: true }).waitFor();
+  await page.getByText(labels['orderHelp.sendError'], { exact: true }).filter({ visible: true }).waitFor();
   assert.equal(await details.inputValue(), 'QA: Please review the sealed meal.');
   const [retried] = await Promise.all([
     page.waitForResponse(r => r.url() === url && r.request().method() === 'POST'),
@@ -36,7 +37,7 @@ export async function verifyOrderSupport({ page, api, orderId, locale }) {
   assert.equal(receipt.id, accepted.id);
   assert.equal(receipt.case_id, accepted.case_id);
   await page.waitForURL(loc => loc.pathname === '/support' && loc.searchParams.get('caseId') === receipt.case_id);
-  const sent = page.getByText(receipt.body, { exact: true });
+  const sent = page.getByText(receipt.body, { exact: true }).filter({ visible: true });
   await sent.waitFor();
   assert.equal(await sent.count(), 1);
   const followup = page.getByRole('textbox', { name: labels['support.placeholder'], exact: true });
@@ -51,5 +52,5 @@ export async function verifyOrderSupport({ page, api, orderId, locale }) {
   assert.notEqual(second.id, receipt.id);
   await page.goBack();
   await page.waitForURL(loc => loc.pathname === '/order/' + orderId);
-  await page.getByTestId('order-tracking-screen').waitFor();
+  await tracking.waitFor();
 }
