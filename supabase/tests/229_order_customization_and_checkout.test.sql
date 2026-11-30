@@ -54,6 +54,7 @@ create function public.place_order(uuid,uuid,jsonb,text,integer,text,text,timest
 \ir ../migrations/20260815044234_enforce_order_modifier_invariants.sql
 \ir ../migrations/221_enforce_server_payment_gate.sql
 \ir ../migrations/229_order_customization_and_checkout.sql
+\ir ../migrations/234_order_choice_consent.sql
 
 create function pg_temp.opt(id uuid,name text,delta integer) returns jsonb language sql immutable as $$
  select jsonb_build_array(jsonb_build_object('id',id,'name',name,'price_delta_egp',delta,'is_default',false))
@@ -112,6 +113,26 @@ begin
       'cash_on_delivery',p_tip=>5,p_expected_total_egp=>181);
     raise exception 'offsetting changes accepted';
   exception when check_violation then assert sqlerrm='ORDER_PRICE_CHANGED'; end;
+  line := line || jsonb_build_object('expected_item_name','Meal','expected_modifier_labels',
+     jsonb_build_object(large::text,jsonb_build_array('Size','Large'),cheese::text,jsonb_build_array('Extras','Cheese')));
+  cart := jsonb_build_array(line);
+  update modifier_options set name='Peanut sauce' where id=cheese;
+  begin
+    perform place_order(venue,addr,cart,'cash_on_delivery',p_tip=>5,p_expected_total_egp=>181);
+    raise exception 'same-price changed option placed';
+  exception when check_violation then assert sqlerrm='ORDER_SELECTION_CHANGED'; end;
+  update modifier_options set name='Cheese' where id=cheese;
+  update modifiers set name='Remove' where id=extra_group;
+  begin
+    perform place_order(venue,addr,cart,'cash_on_delivery');
+    raise exception 'same-price renamed group placed';
+  exception when check_violation then assert sqlerrm='ORDER_SELECTION_CHANGED'; end;
+  update modifiers set name='Extras' where id=extra_group;
+  begin
+    perform place_order(venue,addr,jsonb_build_array(line || jsonb_build_object('expected_item_name','Original meal')),'cash_on_delivery');
+    raise exception 'same-price renamed dish placed';
+  exception when check_violation then assert sqlerrm='ORDER_SELECTION_CHANGED'; end;
+  assert not exists(select from orders) and not exists(select from order_items);
   select * into actual from place_order(venue,addr,cart,'cash_on_delivery',p_tip=>5,p_idempotency_key=>key,p_expected_total_egp=>181);
   receipt := actual.id;
   assert actual.total_egp=181;
