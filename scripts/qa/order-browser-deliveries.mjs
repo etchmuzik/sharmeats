@@ -6,7 +6,7 @@ import { createOrderRoleBrowser } from './order-role-browser.mjs';
 import { verifyPortionRows } from './order-portion-distribution.mjs';
 
 const gps = { latitude: 27.9107, longitude: 34.3305, accuracy: 8 };
-const photo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a+LkAAAAASUVORK5CYII=', 'base64');
+const photo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGNQaSgQT45iAGIgCwAZoAPRWv9bCgAAAABJRU5ErkJggg==', 'base64');
 const orderFields = 'id,user_id,short_code,status,payment_status,payment_method,total_egp,subtotal_egp,items,rider,assigned_driver_id,address_snapshot';
 
 async function signInReader(fixture, user) {
