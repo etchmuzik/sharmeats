@@ -142,6 +142,8 @@ describe('checkReorder — mixed and empty', () => {
   it('picks up a renamed dish so the cart never shows last month’s name', () => {
     const r = checkReorder([line()], [item({ name: 'Koshary Deluxe' })]);
     expect(r.lines[0].name).toBe('Koshary Deluxe');
+    expect(r.changes).toContainEqual({ kind: 'selection_changed', name: 'Koshary Deluxe',
+      itemId: 'i-1', previousLabel: 'Koshary' });
   });
 
   it('does not mutate its inputs', () => {
@@ -173,4 +175,14 @@ it('discloses a paid extra rising when a base price reduction hides it in the it
   const r = checkReorder([choseExtra(10)], [{ ...withExtra(20), priceEgp: 90 }]);
   expect(r.changes).toMatchObject([{ oldPriceEgp: 100, newPriceEgp: 90 },
     { name: 'Koshary · Extra sauce', oldPriceEgp: 10, newPriceEgp: 20 }]);
+});
+
+it('asks for review when the merchant renames a selected extra at the same price', () => {
+  const past = choseExtra(10);
+  const menu = withExtra(10);
+  menu.modifiers[0].options[0].name = 'Peanut sauce';
+  const result = checkReorder([past], [menu]);
+  expect(result.changes).toMatchObject([{ kind: 'selection_changed',
+    previousLabel: `${past.modifierChoices[0].modifierName} · Extra sauce`,
+    name: `${menu.modifiers[0].name} · Peanut sauce` }]);
 });

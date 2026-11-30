@@ -38,6 +38,7 @@ interface CartState {
       notes?: string;
       customerNote?: string;
       basePriceEgp?: number;
+      name?: string;
       allergens?: AllergyKey[];
     },
   ) => void;
@@ -193,12 +194,13 @@ export const useCart = create<CartState>((set, get) => ({
       return aa.every((v, i) => v === bb[i]);
     };
     const sameSig = (l: CartItem) =>
-      l.itemId === item.itemId && l.basePriceEgp === item.basePriceEgp &&
+      l.itemId === item.itemId && l.name === item.name && l.basePriceEgp === item.basePriceEgp &&
       !l.notes &&
       !item.notes &&
       l.modifierChoices.length === item.modifierChoices.length &&
       l.modifierChoices.every(c => item.modifierChoices.some(choice =>
-        choice.optionId === c.optionId && choice.priceDeltaEgp === c.priceDeltaEgp,
+        choice.optionId === c.optionId && choice.priceDeltaEgp === c.priceDeltaEgp &&
+        choice.optionName === c.optionName && choice.modifierName === c.modifierName,
       )) &&
       sameAllergens(l.allergens, item.allergens);
     const idx = baseLines.findIndex(sameSig);
@@ -265,6 +267,7 @@ export const useCart = create<CartState>((set, get) => ({
             modifierChoices: patch.modifierChoices,
             notes: patch.notes,
             customerNote: patch.customerNote,
+            name: patch.name ?? l.name,
             basePriceEgp: patch.basePriceEgp ?? l.basePriceEgp,
             allergens: patch.allergens,
           }

@@ -33,4 +33,16 @@ The isolated PostgreSQL regression uses the repository's real `place_order` writ
 
 `scripts/order-journey-metrics.sql` reports cohort sizes, samples and medians for placement to acceptance and confirmed driver assignment, linked support cases per 100 orders, and the share of terminal platform orders delivered with recorded acceptance and without recorded ops intervention. It excludes known test orders using the existing reconciliation registry. Unrecorded calls and untagged pilot orders limit interpretation. Empty cohorts have null rates. Client checkout attempts and customization rejections need separate event data.
 
+## Verified recovery paths on the feature branch
+
+| Condition | Recovery and evidence |
+|---|---|
+| The app closes while checkout is in flight | The customer app persists its order key before sending the request. A storage failure stops submission. Restart and disk failure are covered by cart regressions. PostgreSQL checks the original receipt before verifying current stock. |
+| The customer or driver misses a status notification | Customer tracking retries over HTTP every 20 seconds when the live connection fails. Driver work retries every 12 seconds after a lost subscription or failed read. Regression tests cover reconnect, stale responses, and cleanup. |
+| The kitchen loses its connection | The merchant board reloads outstanding tickets every 30 seconds. English and Arabic Chromium checks against HTTP fixtures exercised acceptance, grouped options, removals, hotel instructions, and a cash collection that can be recovered after delivery. The Arabic board fit a 393-pixel viewport. |
+| A kitchen is overloaded | A manager can add 15 or 30 minutes to prep estimates for one hour or clear the extension immediately. Readback confirms which setting took effect. The restaurant and merchant suites exercise these actions. |
+| The restaurant fails to acknowledge an order or a delivery cannot be assigned | Migration 231 records one case per order with a response deadline and an ownership claim. A two-connection PostgreSQL regression verified that only one operator can claim it. Chromium fixtures exercised claim, history, release, and verified resolution in English and Arabic. Customer tracking exposes the recovery stage without staff details. |
+
+The disposable GitHub runner has replayed the database through migration 231 and loaded the restaurant catalog and staging fixtures. The combined authenticated handoff and browser controls have their own workflow results. A passing bootstrap alone supplies no evidence of completed deliveries.
+
 Outstanding acceptance includes the combined five-surface staging journey, native Arabic/English rendering, physical handoff, provider notification receipts and client telemetry after release. Run migrations before releasing apps that use the new RPC signatures. The public feature branch is a code checkpoint; production release has its own verification.

@@ -66,6 +66,7 @@ describe('checkout quote and customer consent', () => {
     expect(mocks.rpc).toHaveBeenCalledWith('place_order', expect.objectContaining({
       p_expected_total_egp: 310, p_idempotency_key: 'same-attempt',
       p_cart: [{ item_id: 'burger', quantity: 2, modifier_option_ids: ['lg', 'ch'],
+        expected_item_name: 'Burger', expected_modifier_labels: { lg: ['Size', 'Large'], ch: ['Extra', 'Cheese'] },
         expected_base_price_egp: 100, expected_modifier_prices: { lg: 20, ch: 20 },
         notes: 'بدون: بصل\nالصوص لوحده' }],
     }));

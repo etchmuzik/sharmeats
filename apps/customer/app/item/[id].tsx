@@ -259,7 +259,7 @@ export default function ItemModal() {
       allergens: allergies.length > 0 ? allergies : undefined,
     };
     if (isEditing && lineId) {
-      updateLine(lineId, { ...payload, basePriceEgp: item.priceEgp });
+      updateLine(lineId, { ...payload, name: item.name, basePriceEgp: item.priceEgp });
     } else {
       addToCart({
         itemId: item.id,

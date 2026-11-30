@@ -21,7 +21,7 @@
  */
 import type { CartItem, MenuItem, PreparedCart, PreparedCartIssue } from '../data/types';
 import { db, isBackendLive } from '../data';
-import { checkReorder, linePriceChanges, type LineChange, type ReorderCheck } from './reorderCheck';
+import { checkReorder, lineMenuChanges, type LineChange, type ReorderCheck } from './reorderCheck';
 
 /**
  * The canonical server refusals that mean "you may not have this merchant".
@@ -125,7 +125,7 @@ function fromServer(prepared: PreparedCart, past: CartItem[]): PreparedReorder {
     .filter((l) => !unsatisfiedIndexes.has(l.index))
     .map((l) => {
       const before = past[l.index];
-      if (before) changes.push(...linePriceChanges(before, l.name, l.unitPriceEgp, l.modifierChoices));
+      if (before) changes.push(...lineMenuChanges(before, l.name, l.unitPriceEgp, l.modifierChoices));
 
       return {
         // lineId is client-local; keep the original so cart edits stay stable.

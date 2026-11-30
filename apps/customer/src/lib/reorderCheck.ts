@@ -21,7 +21,7 @@
 import type { CartItem, MenuItem } from '../data/types';
 import { validModifierCount } from './itemCustomization';
 
-export type LineChangeKind = 'removed' | 'unavailable' | 'price_up' | 'price_down' | 'modifier_gone';
+export type LineChangeKind = 'removed' | 'unavailable' | 'price_up' | 'price_down' | 'modifier_gone' | 'selection_changed';
 
 export interface LineChange {
   kind: LineChangeKind;
@@ -32,6 +32,7 @@ export interface LineChange {
   /** Price now, per unit including the still-valid modifiers. */
   newPriceEgp?: number;
   details?: string;
+  previousLabel?: string;
 }
 
 export interface ReorderCheck {
@@ -45,14 +46,25 @@ export interface ReorderCheck {
 
 /** Compare each line to its own snapshot. If two changes cancel each other
  * out, show the changed components even though the meal total is unchanged. */
-export function linePriceChanges(before: CartItem, name: string, base: number, choices: CartItem['modifierChoices']): LineChange[] {
+export function lineMenuChanges(before: CartItem, name: string, base: number, choices: CartItem['modifierChoices']): LineChange[] {
   const priceChange = (label: string, previous: number, current: number): LineChange => ({
     kind: current > previous ? 'price_up' : 'price_down', itemId: before.itemId, name: label,
     oldPriceEgp: previous, newPriceEgp: current,
   });
   const oldUnit = before.modifierChoices.reduce((sum, c) => sum + c.priceDeltaEgp, before.basePriceEgp);
   const newUnit = choices.reduce((sum, c) => sum + c.priceDeltaEgp, base);
-  if (oldUnit !== newUnit) return [priceChange(name, oldUnit, newUnit)];
+  const renamed: LineChange[] = [];
+  if (before.name && before.name !== name) {
+    renamed.push({ kind: 'selection_changed', itemId: before.itemId, name, previousLabel: before.name });
+  }
+  for (const choice of choices) {
+    const previous = before.modifierChoices.find(c => c.optionId === choice.optionId);
+    if (previous?.optionName && (previous.optionName !== choice.optionName || previous.modifierName !== choice.modifierName)) {
+      renamed.push({ kind: 'selection_changed', itemId: before.itemId,
+        name: `${choice.modifierName} · ${choice.optionName}`, previousLabel: `${previous.modifierName} · ${previous.optionName}` });
+    }
+  }
+  if (oldUnit !== newUnit) return [...renamed, priceChange(name, oldUnit, newUnit)];
 
   const changes = before.basePriceEgp === base ? [] : [priceChange(name, before.basePriceEgp, base)];
   for (const choice of choices) {
@@ -61,7 +73,7 @@ export function linePriceChanges(before: CartItem, name: string, base: number, c
       changes.push(priceChange(`${name} · ${choice.optionName}`, previous.priceDeltaEgp, choice.priceDeltaEgp));
     }
   }
-  return changes;
+  return [...renamed, ...changes];
 }
 
 /**
@@ -128,7 +140,7 @@ export function checkReorder(pastLines: CartItem[], currentMenu: MenuItem[]): Re
 
     if (invalidSelection) continue;
 
-    changes.push(...linePriceChanges(line, current.name, current.priceEgp, keptChoices));
+    changes.push(...lineMenuChanges(line, current.name, current.priceEgp, keptChoices));
 
     lines.push({
       ...line,
@@ -158,6 +170,8 @@ export function describeReorderChanges(
   return changes
     .map((c) => {
       switch (c.kind) {
+        case 'selection_changed':
+          return t('orders.reorderSelectionChanged', { previous: c.previousLabel ?? '', name: c.name });
         case 'price_up':
         case 'price_down':
           return t('orders.reorderPriceChanged', {

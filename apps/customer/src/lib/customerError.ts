@@ -22,6 +22,7 @@ export type CustomerErrorKey =
   | 'error.newUserOrderLimit'
   | 'error.otpInvalid'
   | 'error.otpResendFailed'
+  | 'error.orderSelectionChanged'
   | 'error.orderPriceChanged'
   | 'error.modifierInvalid'
   | 'error.modifierSelection'
@@ -32,6 +33,7 @@ export type CustomerErrorKey =
   | 'error.userBlocked';
 
 const checkoutErrorKeys: Record<string, CustomerErrorKey> = {
+  ORDER_SELECTION_CHANGED: 'error.orderSelectionChanged',
   ORDER_PRICE_CHANGED: 'error.orderPriceChanged',
   MODIFIER_UNAVAILABLE: 'error.modifierInvalid',
   EMPTY_CART: 'error.emptyCart',
@@ -75,6 +77,7 @@ function errorFields(error: unknown): string[] {
 /** Only emit these bounded reasons. Neither backend details nor order contents
  * belong in customization analytics. */
 const customizationReasons = {
+  ORDER_SELECTION_CHANGED: 'selection_changed',
   MODIFIER_UNAVAILABLE: 'option_unavailable',
   INVALID_MODIFIER_OPTION: 'invalid_option',
   DUPLICATE_MODIFIER_OPTION: 'duplicate_option',

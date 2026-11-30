@@ -206,7 +206,7 @@ describe('client fallback', () => {
 
 describe('separate portions of the same dish', () => {
   it('reconciles the exact submitted position after a line is dropped', async () => {
-    const first = { ...past[0], customerNote: 'قسمها نصين' };
+    const first = { ...past[0], name: 'Koshary', customerNote: 'قسمها نصين' };
     const second: CartItem = { ...first, lineId: 'guest', basePriceEgp: 65, allergens: ['eggs'], customerNote: 'Sauce separately' };
     const [serverLine] = serverResponse().lines;
     mockPrepareCart.mockResolvedValue(serverResponse({ lines: [

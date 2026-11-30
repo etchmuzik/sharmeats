@@ -35,6 +35,8 @@ function toCartPayload(items: CreateOrderInput['items']) {
   return items.map((ci) => ({
     item_id: ci.itemId,
     quantity: ci.quantity,
+    expected_item_name: ci.name,
+    expected_modifier_labels: Object.fromEntries(ci.modifierChoices.map(c => [c.optionId, [c.modifierName, c.optionName]])),
     expected_base_price_egp: ci.basePriceEgp,
     expected_modifier_prices: Object.fromEntries(ci.modifierChoices.map(c => [c.optionId, c.priceDeltaEgp])),
     modifier_option_ids: ci.modifierChoices.map((c) => c.optionId),

@@ -425,7 +425,7 @@ export default function Checkout() {
         checkoutMetrics.rejected(e);
         const key = customerErrorKey(e, 'placeOrder');
         setPaymentError(t(key));
-        if (['error.orderPriceChanged', 'error.modifierInvalid', 'error.modifierSelection',
+        if (['error.orderSelectionChanged', 'error.orderPriceChanged', 'error.modifierInvalid', 'error.modifierSelection',
           'error.itemNotFound', 'error.itemUnavailable', 'error.belowMinOrder'].includes(key)) setReviewRequired(true);
       }
     } finally {
