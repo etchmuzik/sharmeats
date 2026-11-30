@@ -13,8 +13,11 @@
  * no DSN and call sites never need to guard.
  */
 import * as Sentry from '@sentry/nextjs';
+import { dashboardEvent, queueMetric } from '../../../../packages/dashboard-telemetry/privacy';
 
 const SENTRY_DSN = process.env.NEXT_PUBLIC_SENTRY_DSN;
+const RELEASE = process.env.NEXT_PUBLIC_SENTRY_RELEASE;
+const PRODUCTION_ORIGIN = 'https://admin.sharmeats.online';
 
 let initialized = false;
 
@@ -22,12 +25,19 @@ let initialized = false;
 export function initSentry(): void {
   if (initialized) return;
   initialized = true;
-  if (!SENTRY_DSN) return;
+  if (!SENTRY_DSN || !RELEASE || window.location.origin !== PRODUCTION_ORIGIN) return;
 
   Sentry.init({
     dsn: SENTRY_DSN,
-    environment: process.env.NODE_ENV,
-    tracesSampleRate: 0.2,
+    release: RELEASE,
+    environment: 'production',
+    defaultIntegrations: false,
+    integrations: [Sentry.globalHandlersIntegration()],
+    dataCollection: { userInfo: false, cookies: false, queryParams: false, httpHeaders: { request: false, response: false }, httpBodies: [], stackFrameVariables: false, frameContextLines: 0 },
+    transportOptions: { fetchOptions: { credentials: 'omit', referrerPolicy: 'no-referrer' } },
+    sendClientReports: false,
+    beforeSend: event => dashboardEvent(event, RELEASE, PRODUCTION_ORIGIN),
+    beforeSendMetric: metric => queueMetric(metric, 'dispatch', RELEASE),
   });
 }
 

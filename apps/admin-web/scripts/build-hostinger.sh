@@ -13,6 +13,13 @@ cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 echo "→ Writing version manifest…"
 node ../../scripts/write-version-manifest.mjs --surface admin-web
 
+# A public browser ingestion key is scoped to this production dashboard. Local
+# fixtures use a different origin; an explicit empty DSN also disables reporting.
+export NEXT_PUBLIC_SENTRY_DSN="${NEXT_PUBLIC_SENTRY_DSN-https://01716dc5d521f2ae7ba1f1ac3a85973c@o4509518072512512.ingest.de.sentry.io/4512522277224528}"
+export NEXT_PUBLIC_SENTRY_RELEASE="sharmeats-admin-web@$(node -p "require('./public/version.json').commit")"
+export SENTRY_ORG="${SENTRY_ORG:-beyond-mngmt}"
+export SENTRY_PROJECT="${SENTRY_PROJECT:-sharmeats-admin-web}"
+
 echo "→ Building static SPA (STATIC_EXPORT=1)…"
 STATIC_EXPORT=1 npx next build
 
