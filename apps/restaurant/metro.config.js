@@ -10,7 +10,8 @@ const path = require('node:path');
 const config = getSentryExpoConfig(__dirname);
 
 // Each app installs its own dependencies. The file dependency lives outside its Metro root.
+const sharedKitchen = path.resolve(__dirname, '../../packages/kitchen-queue');
 const sharedTaps = path.resolve(__dirname, '../../packages/notification-taps');
-config.watchFolders = [...new Set([...config.watchFolders, sharedTaps])];
+config.watchFolders = [...new Set([...config.watchFolders, sharedTaps, sharedKitchen])];
 
 module.exports = config;

@@ -169,7 +169,7 @@ try {
   catch (error) { failures.push(error); }
   try { await verifyOperatorOfferRecovery({ browser: phoneBrowser, origin: sites.ops.origin, openBoard, fixture, output }); }
   catch (error) { failures.push(error); }
-  try { await verifyScheduledDispatch({ browser: phoneBrowser, origin: sites.ops.origin, openBoard, fixture, output }); }
+  try { await verifyScheduledDispatch({ browser: phoneBrowser, origin: sites.ops.origin, merchantOrigin: sites.merchant.origin, openBoard, fixture, output }); }
   catch (error) { failures.push(error); }
   if (failures.length) throw new AggregateError(failures, 'Dashboard acceptance failed');
 } finally {

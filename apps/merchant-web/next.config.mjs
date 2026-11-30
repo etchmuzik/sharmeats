@@ -37,6 +37,7 @@ const securityHeaders = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  transpilePackages: ['@sharmeats/kitchen-queue'],
   // Static builds generate maps only as temporary Sentry upload inputs. The
   // finalizer removes maps and sourceMappingURL comments before deployment.
   // Server-hosted builds do not expose browser maps at all.

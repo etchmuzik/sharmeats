@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'apps/**'
+      - 'packages/kitchen-queue/**'
       - 'supabase/**'
       - 'scripts/qa/**'
       - 'scripts/order-journey-metrics.sql'

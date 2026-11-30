@@ -1,5 +1,6 @@
 'use client';
 
+import { kitchenStartAt, kitchenWorklist } from '@sharmeats/kitchen-queue';
 import { safeDisplayError } from '@/lib/displayError';
 import { recordQueueSnapshot } from '@/lib/sentry';
 
@@ -293,14 +294,34 @@ export function OrderQueue({
       navigator.serviceWorker?.removeEventListener('message', fromWorker);
     };
   }, []);
-  const targetAvailable = orders.some(row => `order-${row.id}` === target);
+  const { active: inKitchen, upcoming, held } = kitchenWorklist(orders, nowMs);
+  const nextStart = upcoming.length ? kitchenStartAt(upcoming[0]) : null;
   useEffect(() => {
-    if (targetAvailable) document.getElementById(target)?.focus();
-  }, [target, targetAvailable]);
+    const tick = () => setNowMs(Date.now());
+    const onVisible = () => { if (document.visibilityState === 'visible') tick(); };
+    const timer = nextStart === null ? undefined : window.setTimeout(tick, Math.min(Math.max(0, nextStart - Date.now()), 2_147_483_647));
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', tick);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', tick);
+    };
+  }, [nextStart]);
+
+  const targetAvailable = orders.some(row => `order-${row.id}` === target);
+  const targetLane = [inKitchen, upcoming, held].findIndex(lane => lane.some(row => `order-${row.id}` === target));
+  const focusedTicket = useRef('');
+  useEffect(() => {
+    if (!targetAvailable) { focusedTicket.current = ''; return; }
+    if (focusedTicket.current !== target || document.activeElement === document.body) {
+      document.getElementById(target)?.focus();
+    }
+    focusedTicket.current = target;
+  }, [target, targetAvailable, targetLane]);
 
   const outstandingCash = orders.filter(needsCashConfirmation);
   const incoming = orders.filter((o) => o.status === 'placed');
-  const inKitchen = orders.filter((o) => ['accepted', 'preparing'].includes(o.status));
   const ready = orders.filter((o) => ['ready', 'picked_up', 'out_for_delivery'].includes(o.status));
 
   return (
@@ -357,6 +378,8 @@ export function OrderQueue({
         <nav className="queue-jumps" aria-label={text('Jump to an order stage', 'انتقل إلى مرحلة الطلب')}>
           <a href="#queue-new">{text('New', 'جديدة')} <b>{incoming.length.toLocaleString(language)}</b></a>
           <a href="#queue-kitchen">{text('In kitchen', 'في المطبخ')} <b>{inKitchen.length.toLocaleString(language)}</b></a>
+          {held.length > 0 && <a href="#queue-held">{text('On hold', 'معلّقة')} <b>{held.length.toLocaleString(language)}</b></a>}
+          {upcoming.length > 0 && <a href="#queue-scheduled">{text('Scheduled', 'مجدولة')} <b>{upcoming.length.toLocaleString(language)}</b></a>}
           <a href="#queue-ready">{text('Ready / out', 'جاهزة أو خرجت للتوصيل')} <b>{ready.length.toLocaleString(language)}</b></a>
         </nav>
         {realtimeState === 'connected' && <span className="queue-live"><i aria-hidden />{text('Live updates', 'تحديثات مباشرة')}</span>}
@@ -382,6 +405,7 @@ export function OrderQueue({
               key={o.id}
               order={o}
               {...controlsFor(o.id)}
+              nowMs={nowMs}
               onPrimary={
                 o.status === 'accepted'
                   ? { label: text('Start preparing', 'بدء التحضير'), run: () => advance(o.id, 'preparing') }
@@ -414,6 +438,16 @@ export function OrderQueue({
           ))}
         </Column>
       </div>
+      {held.length > 0 && <div className="mt-4">
+        <Column title={text('On hold · review needed', 'طلبات معلّقة للمراجعة')} count={held.length} kind="held">
+          {held.map(order => <OrderCard key={order.id} order={order} {...controlsFor(order.id)} />)}
+        </Column>
+      </div>}
+      {upcoming.length > 0 && <div className="mt-4">
+        <Column title={text('Scheduled preparation', 'مواعيد التحضير القادمة')} count={upcoming.length} kind="scheduled">
+          {upcoming.map(order => <OrderCard key={order.id} order={order} {...controlsFor(order.id)} />)}
+        </Column>
+      </div>}
       {outstandingCash.length > 0 && <section className="mt-4 space-y-2">
         <h2 className="font-bold">{text('Delivered · cash to confirm', 'تم التسليم · تحصيل بانتظار التأكيد')}</h2>
         {outstandingCash.map(order => <OrderCard key={order.id} order={order} {...controlsFor(order.id)}
@@ -426,6 +460,8 @@ export function OrderQueue({
 const laneDetails = {
   new: { icon: 'tray', empty: ['No new orders', 'لا توجد طلبات جديدة'] },
   kitchen: { icon: 'pot', empty: ['No orders in preparation', 'لا توجد طلبات قيد التحضير'] },
+  held: { icon: 'bell', empty: ['No tickets on hold', 'لا توجد طلبات معلّقة'] },
+  scheduled: { icon: 'clock', empty: ['No upcoming preparation', 'لا توجد مواعيد تحضير قادمة'] },
   ready: { icon: 'scooter', empty: ['No orders ready or out', 'لا توجد طلبات جاهزة أو خرجت للتوصيل'] },
 } as const;
 

@@ -118,3 +118,33 @@ it('locks cash confirmation across a lost reply and a failed read, then settles 
   expect(query.order).toHaveBeenCalledTimes(3);
   expect(client.rpc).toHaveBeenCalledTimes(1);
 });
+
+it('promotes a linked scheduled ticket exactly when preparation opens without recording a kitchen event', async () => {
+  const base = Date.parse('2026-11-29T18:00:00Z');
+  vi.useFakeTimers();
+  vi.setSystemTime(base);
+  try {
+    const future = { id: 'future-7', short_code: 'F7', status: 'accepted', items: [], total_egp: 100,
+      kitchen_start_at: new Date(base + 5_000).toISOString(), kitchen_ready_by: new Date(base + 905_000).toISOString(),
+      placed_at: new Date(base).toISOString(), scheduled_for: new Date(base + 1_805_000).toISOString(),
+    } as unknown as MerchantOrder;
+    const channel = { on: () => channel, subscribe: () => channel };
+    client.channel.mockReturnValue(channel);
+    client.rpc.mockClear();
+    history.replaceState(null, '', '#order-future-7');
+    const { container } = render(<ToastProvider><OrderQueue context={{ restaurantId: 'm1', restaurantName: 'Cafe', staffRole: 'manager', isOpen: true }} initialOrders={[future]} /></ToastProvider>);
+    const initial = container.querySelector('#queue-scheduled #order-future-7');
+    expect(initial).toHaveFocus();
+    expect(initial?.querySelector('time[data-testid="kitchen-ready-by"]')).toHaveAttribute('datetime', future.kitchen_ready_by);
+    expect(screen.queryByRole('button', { name: 'Start preparing' })).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(4999); });
+    expect(initial).toBeInTheDocument();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(container.querySelector('#queue-kitchen #order-future-7')).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Start preparing' })).toBeEnabled();
+    expect(client.rpc).not.toHaveBeenCalled();
+  } finally {
+    history.replaceState(null, '', '/');
+    vi.useRealTimers();
+  }
+});

@@ -17,6 +17,9 @@ export interface MerchantOrder {
   items: OrderItemSnapshot[];
   kitchen_notes: string | null;
   scheduled_for: string | null;
+  sla_minutes?: number | null;
+  kitchen_start_at?: string | null;
+  kitchen_ready_by?: string | null;
   placed_at: string;
   eta_at: string;
 }

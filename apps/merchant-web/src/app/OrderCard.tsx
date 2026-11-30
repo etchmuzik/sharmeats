@@ -1,6 +1,7 @@
 'use client';
 
 import { useId, useState } from 'react';
+import { isKitchenHeld, kitchenReadyBy, kitchenStartAt } from '@sharmeats/kitchen-queue';
 import type { MerchantOrder } from '@/lib/types';
 import { useMerchantLanguage } from './MerchantLanguage';
 import { Icon } from './Icon';
@@ -28,7 +29,7 @@ export function OrderCard({
   isNew?: boolean;
   busy?: boolean;
   checkTicket?: () => void;
-  /** When set (incoming column), shows the elapsed-since-placed urgency chip. */
+  /** Shared queue clock for elapsed and due-time displays. */
   nowMs?: number;
   onAccept?: () => void;
   onReject?: (reason?: string) => void;
@@ -76,7 +77,7 @@ export function OrderCard({
         <div>
           <div className="flex flex-wrap items-center gap-1.5">
             <h3 className="ticket-code">{order.short_code}</h3>
-            {nowMs !== undefined && <ElapsedChip placedAt={order.placed_at} nowMs={nowMs} />}
+            {order.status === 'placed' && nowMs !== undefined && <ElapsedChip placedAt={order.placed_at} nowMs={nowMs} />}
           </div>
           <div className="text-xs text-ink3">
             {new Date(order.placed_at).toLocaleTimeString(language, {
@@ -97,6 +98,7 @@ export function OrderCard({
         </div>
       </div>
 
+      {['placed', 'accepted', 'preparing'].includes(order.status) && <KitchenTiming order={order} nowMs={nowMs} />}
       {!!order.aggregate_allergens?.length && (
         <p className="mt-2 rounded-lg bg-redsoft px-3 py-2 text-sm font-bold text-red">
           {text('Allergy alert', 'تنبيه حساسية')} · {order.aggregate_allergens.map(key => allergens[key] ?? key).join(text(', ', '، '))}
@@ -219,6 +221,28 @@ export function OrderCard({
       )}
     </article>
   );
+}
+
+function KitchenTiming({ order, nowMs }: { order: MerchantOrder; nowMs?: number }) {
+  const { language, text } = useMerchantLanguage();
+  const start = kitchenStartAt(order);
+  const ready = kitchenReadyBy(order);
+  const showStart = start !== null && !!order.scheduled_for && order.status !== 'preparing';
+  if (!showStart && ready === null) return null;
+  const formatTime = (ms: number) => new Date(ms).toLocaleString(language === 'ar' ? 'ar-EG' : 'en-GB', {
+    timeZone: 'Africa/Cairo', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+  });
+  const late = nowMs !== undefined && ready !== null && nowMs > ready && !isKitchenHeld(order);
+  return <dl className="mt-2 rounded-lg bg-sand px-3 py-2 text-sm text-ink2" aria-label={text('Kitchen timing in Cairo', 'مواعيد المطبخ بتوقيت القاهرة')}>
+    {showStart && <div className="flex flex-wrap justify-between gap-x-2">
+      <dt>{text('Start prep', 'بدء التحضير')}</dt>
+      <dd><time data-testid="kitchen-start-at" dateTime={new Date(start).toISOString()}>{formatTime(start)}</time></dd>
+    </div>}
+    {ready !== null && <div className={`flex flex-wrap justify-between gap-x-2 ${late ? 'font-bold text-red' : ''}`}>
+      <dt>{late ? text('Ready target passed', 'تجاوز موعد الجاهزية') : text('Ready by', 'موعد الجاهزية')}</dt>
+      <dd><time data-testid="kitchen-ready-by" dateTime={new Date(ready).toISOString()}>{formatTime(ready)}</time></dd>
+    </div>}
+  </dl>;
 }
 
 /**
