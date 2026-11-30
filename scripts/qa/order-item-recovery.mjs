@@ -12,7 +12,7 @@ export async function checkItemRecovery({ rpc, one, fixture }) {
   const original = fixture(21);
   const alternative = fixture(22);
   const pricier = fixture(23);
-  const getOrder = (role, id) => one(role, 'orders', { id: 'eq.' + id, select: 'id,status,total_egp,items,payment_status' });
+  const getOrder = (role, id) => one(role, 'orders', { id: 'eq.' + id, select: 'id,status,total_egp,items,payment_status,item_recovery_id' });
   const [quote] = await rpc(who, 'quote_checkout', { p_restaurant_id: venue, p_address_id: address, p_subtotal_egp: 400 });
   const plain = { item_id: original, quantity: 1, modifier_option_ids: [],
     expected_base_price_egp: 100, expected_item_name: 'Plain falafel' };
@@ -43,9 +43,23 @@ export async function checkItemRecovery({ rpc, one, fixture }) {
   const originalLines = (await getOrder('cook', id)).items;
   const originalLine = originalLines[1];
   assert.deepEqual(originalLines[0], originalLine);
-  const first = await propose(alternative, originalLine);
+  const previewArgs = replacement => ({p_order_id:id,p_line_index:1,p_expected_line:originalLine,p_replacement_id:replacement});
+  const quoteProposal = replacement => rpc('cook','preview_order_item_recovery',previewArgs(replacement));
+  const sendReviewed = (replacement, checked) => rpc('cook','propose_reviewed_order_item_recovery',{
+    ...previewArgs(replacement),p_previous_id:null,p_expected_preview:checked,
+  });
+  const expensive = await quoteProposal(pricier);
+  assert.equal(expensive.reason,'different_price');
+  await assert.rejects(sendReviewed(pricier,expensive), /RECOVERY_PREVIEW_CHANGED/);
+  assert.equal((await getOrder(who,id)).item_recovery_id,null);
+  assert.equal(audit("select count(*) from private.order_item_recoveries where order_id=:'ticket'::uuid;"),'0');
+  const reviewed = await quoteProposal(alternative);
+  assert.equal(reviewed.reason,'can_replace');
+  assert.deepEqual(reviewed.original_line,originalLine);
+  const first = await sendReviewed(alternative,reviewed);
   assert.equal(first.mode, 'replace');
   assert.equal(first.proposed_total_egp, quote.total_egp);
+  assert.equal((await sendReviewed(alternative,reviewed)).id,first.id);
   assert.equal((await propose(alternative, originalLine)).id, first.id);
   const waiting = await rpc(who, 'get_order_item_recovery', { p_order_id: id });
   assert.equal(waiting.status, 'pending');
@@ -80,5 +94,5 @@ export async function checkItemRecovery({ rpc, one, fixture }) {
   assert.equal((await decide(second.id, 'cancel_order')).status, 'cancelled');
   assert.equal((await getOrder(who, id)).status, 'cancelled');
   console.log('PASS customer-approved replacement, kitchen hold, unchanged total and explicit cancellation');
-  return { dispatchClockPausedAndRestarted:true, exactDuplicateLineIndex:1, normalizedRows:3, chargedSubtotalEgp:400, approvedReplacement: true, blockedKitchenAdvance: true, priceChangeRequiredReorder: true, finalState: 'cancelled' };
+  return { ineligiblePreviewCreatedNoRequest:true, reviewedReplacementReplayed:true, dispatchClockPausedAndRestarted:true, exactDuplicateLineIndex:1, normalizedRows:3, chargedSubtotalEgp:400, approvedReplacement: true, blockedKitchenAdvance: true, priceChangeRequiredReorder: true, finalState: 'cancelled' };
 }
