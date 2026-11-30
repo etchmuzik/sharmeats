@@ -3,8 +3,8 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 out="${RUNNER_TEMP:?}/ios-restaurant"
 mkdir -p "$out"
-export MAESTRO_CLI_NO_ANALYTICS=1
-export IOS_SMOKE_PASSWORD="Kitchen$(openssl rand -hex 12)"
+export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_DRIVER_STARTUP_TIMEOUT=300000
+export IOS_SMOKE_PASSWORD="K$(openssl rand -hex 6)"
 if [[ "${GITHUB_ACTIONS:-}" == true ]]; then printf '::add-mask::%s\n' "$IOS_SMOKE_PASSWORD"; fi
 node "$root/scripts/qa/ios-restaurant-fixture.mjs" >"$out/fixture.log" 2>&1 &
 fixture_pid=$!

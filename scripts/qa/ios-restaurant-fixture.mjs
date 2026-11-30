@@ -15,7 +15,7 @@ const order = { id: '1c5b3856-5b76-4224-8c01-5ed4a0c3ec9a', short_code: 'SE-IOS3
   status: 'accepted', payment_method: 'cash_on_delivery', payment_status: 'pending', fulfillment_type: 'delivery',
   total_egp: 300, items: [{ name: 'Simulator fixture meal', quantity: 2 }], address_snapshot: null,
   aggregate_allergens: [], customer_phone: null, scheduled_for: null, placed_at: new Date().toISOString() };
-const counts = { passwordSignIns: 0, kitchenReads: 0, queueReads: 0, coldOrderReads: 0 };
+const counts = { passwordSignIns: 0, kitchenReads: 0, queueReads: 0, coldKitchenReads: 0, coldQueueReads: 0, coldOrderReads: 0 };
 let armed = false;
 
 createServer(async (req, res) => {
@@ -47,10 +47,15 @@ createServer(async (req, res) => {
   if (pathname === '/auth/v1/user') return send(200, actor);
   if (pathname === '/rest/v1/merchant_staff') {
     counts.kitchenReads++;
+    if (armed) counts.coldKitchenReads++;
     return send(200, [{ restaurant_id: restaurant, staff_role: 'owner', restaurants: { name: 'Simulator Test Kitchen', is_open: true } }]);
   }
   if (pathname === '/rest/v1/orders') {
-    if (searchParams.has('restaurant_id')) { counts.queueReads++; return send(200, []); }
+    if (searchParams.has('restaurant_id')) {
+      counts.queueReads++;
+      if (armed) counts.coldQueueReads++;
+      return send(200, []);
+    }
     if (armed && searchParams.get('id') === 'eq.' + order.id) {
       counts.coldOrderReads++;
       return send(200, req.headers.accept?.includes('vnd.pgrst.object') ? order : [order]);
