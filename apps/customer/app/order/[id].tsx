@@ -1,3 +1,4 @@
+import type { OrderRecoveryStage, OrderSyncStatus } from '../../src/data/types';
 import { receiptAmounts, receiptLineTotal, receiptPaymentKey } from '../../src/lib/orderReceipt';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Image, Linking, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -73,6 +74,8 @@ export default function OrderTracking() {
   // tapping an order push after signing out.
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'not-found' | 'error'>('loading');
   const [reloadKey, setReloadKey] = useState(0);
+  const [syncStatus, setSyncStatus] = useState<OrderSyncStatus>('live');
+  const [recovery, setRecovery] = useState<OrderRecoveryStage | null>(null);
   const [showCelebration, setShowCelebration] = useState(shouldCelebrate(celebrate));
   const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
   const [now, setNow] = useState(Date.now());
@@ -105,10 +108,14 @@ export default function OrderTracking() {
   useEffect(() => {
     if (!id) return;
     let cancelled = false;
+    let hasNewerResult = false;
+    setOrder(null);
+    setLoadState('loading');
+    setSyncStatus('live');
     db.orders
       .get(id)
       .then((o) => {
-        if (cancelled) return;
+        if (cancelled || hasNewerResult) return;
         if (o) {
           setOrder(o);
           setLoadState('ready');
@@ -117,15 +124,26 @@ export default function OrderTracking() {
         }
       })
       .catch(() => {
-        if (!cancelled) setLoadState('error');
+        if (!cancelled && !hasNewerResult) setLoadState('error');
       });
     const unsub = db.orders.subscribe(
       id,
       (o) => {
+        if (cancelled) return;
+        hasNewerResult = true;
         setOrder(o);
         setLoadState('ready');
       },
       'tracking',
+      (status) => {
+        if (cancelled) return;
+        setSyncStatus(status);
+        if (status === 'unavailable') {
+          hasNewerResult = true;
+          setOrder(null);
+          setLoadState('not-found');
+        }
+      },
     );
     // 10s granularity is plenty: the countdown renders whole minutes and the
     // stale-fix threshold is 45s. A 1s tick re-rendered the screen every second.
@@ -136,6 +154,29 @@ export default function OrderTracking() {
       clearInterval(tick);
     };
   }, [id, reloadKey]);
+
+  const activeStatus = order?.id === id ? order.status : undefined;
+  useEffect(() => {
+    setRecovery(null);
+    if (!id || !activeStatus || !['placed', 'accepted', 'preparing', 'ready'].includes(activeStatus)) return;
+    let closed = false;
+    let pending = false;
+    const refresh = async () => {
+      if (pending) return;
+      pending = true;
+      try {
+        const stage = await db.orders.getRecovery(id);
+        if (!closed) setRecovery(stage);
+      } catch {
+        // Retain the last confirmed case until a successful check clears it.
+      } finally {
+        pending = false;
+      }
+    };
+    void refresh();
+    const timer = setInterval(() => void refresh(), 30_000);
+    return () => { closed = true; clearInterval(timer); };
+  }, [id, activeStatus]);
 
   // Pre-fill the save-preset name once the order loads and is delivered.
   useEffect(() => {
@@ -463,6 +504,21 @@ export default function OrderTracking() {
       <ScrollView
         style={styles.sheet}
         contentContainerStyle={{ padding: 20, paddingBottom: 60 + insets.bottom }}>
+        {recovery && (
+          <View style={{ gap: 8, paddingBottom: 16 }}>
+            <Text accessibilityLiveRegion="polite" style={[dir.text, { color: colors.ink }]}>
+              {t(recovery === 'restaurant_confirmation' ? 'order.restaurantRecovery' : 'order.dispatchRecovery')}
+            </Text>
+            <Pressable accessibilityRole="button" onPress={() => router.push(`/help?orderCode=${order.shortCode}`)}>
+              <Text style={[styles.helpLinkText, dir.text]}>{t('order.getHelp')}</Text>
+            </Pressable>
+          </View>
+        )}
+        {(syncStatus === 'offline' || syncStatus === 'polling') && (
+          <Text accessibilityLiveRegion="polite" style={[dir.text, { color: colors.ink2, marginBottom: 12 }]}>
+            {t(syncStatus === 'offline' ? 'order.statusOffline' : 'order.statusPolling')}
+          </Text>
+        )}
         <View style={styles.grabber} />
 
         <View style={[styles.etaRow, dir.row]}>

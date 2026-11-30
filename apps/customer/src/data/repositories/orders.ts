@@ -117,6 +117,7 @@ export interface CreateOrderInput {
 }
 
 export const ordersRepo = {
+  async getRecovery(_orderId: string): Promise<null> { return null; },
   async create(input: CreateOrderInput): Promise<Order> {
     // Keep mock mode subject to the same launch policy as the live adapter.
     // Otherwise a stale local wallet could look safe in development and only

@@ -1,3 +1,4 @@
+import type { OrderRecoveryStage, OrderSyncStatus } from '../types';
 /**
  * Supabase orders adapter — RPC-backed (server authority).
  *
@@ -242,6 +243,13 @@ export const ordersRepoSupabase = {
     return typeof data === 'number' ? data : 0;
   },
 
+  async getRecovery(orderId: string): Promise<OrderRecoveryStage | null> {
+    const { data, error } = await getSupabase().rpc('get_my_order_recovery', { p_order_id: orderId });
+    if (error) throw error;
+    const stage = (Array.isArray(data) ? data[0] : data)?.stage;
+    return stage === 'restaurant_confirmation' || stage === 'driver_assignment' ? stage : null;
+  },
+
   async get(id: string): Promise<Order | null> {
     const { data, error } = await getSupabase()
       .from('orders')
@@ -296,7 +304,7 @@ export const ordersRepoSupabase = {
    * supabase-js "reuse an already-subscribed channel by name → .on() throws"
    * case for a single subscriber that remounts.
    */
-  subscribe(orderId: string, cb: (o: Order) => void, subscriberKey = 'default'): () => void {
+  subscribe(orderId: string, cb: (o: Order) => void, subscriberKey = 'default', onSync?: (status: OrderSyncStatus) => void): () => void {
     const sb = getSupabase();
     const name = `order:${orderId}:status:${subscriberKey}`;
     // supabase-js returns an EXISTING channel if one with this name is still
@@ -308,33 +316,55 @@ export const ordersRepoSupabase = {
     for (const existing of sb.getChannels()) {
       if (existing.topic === `realtime:${name}`) sb.removeChannel(existing);
     }
-    const channel = sb
-      .channel(name)
-      .on(
-        'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'orders', filter: `id=eq.${orderId}` },
-        (payload) => {
-          cb(rowToOrder(payload.new as Parameters<typeof rowToOrder>[0]));
-        },
-      )
-      .subscribe((status) => {
-        // [H-CUST2] On (re)connect, refetch the order once. supabase-js rejoins
-        // the channel after a network drop but does NOT replay events emitted
-        // during the outage, so a status change while offline would be missed.
-        // A one-shot fetch on SUBSCRIBED closes that gap (and the join-window
-        // gap between the initial fetch and the first subscribe).
-        if (status === 'SUBSCRIBED') {
-          sb.from('orders')
-            .select('*')
-            .eq('id', orderId)
-            .maybeSingle()
-            .then(({ data }) => {
-              if (data) cb(rowToOrder(data as Parameters<typeof rowToOrder>[0]));
-            });
+    let closed = false;
+    let connected = false;
+    let refreshNeeded = true;
+    let refreshing = false;
+    let eventVersion = 0;
+
+    const refresh = async () => {
+      if (refreshing || closed) return;
+      refreshing = true;
+      const version = eventVersion;
+      try {
+        const result = await sb.from('orders').select('*').eq('id', orderId).maybeSingle();
+        if (closed || version !== eventVersion) return;
+        if (result.error) throw result.error;
+        if (result.data) cb(rowToOrder(result.data));
+        refreshNeeded = false;
+        onSync?.(result.data ? (connected ? 'live' : 'polling') : 'unavailable');
+      } catch {
+        if (!closed && version === eventVersion) {
+          refreshNeeded = true;
+          onSync?.('offline');
         }
-      });
+      } finally {
+        refreshing = false;
+      }
+    };
+    const channel = sb.channel(name).on(
+      'postgres_changes',
+      { event: 'UPDATE', schema: 'public', table: 'orders', filter: `id=eq.${orderId}` },
+      (payload) => {
+        if (closed) return;
+        eventVersion++;
+        refreshNeeded = false;
+        cb(rowToOrder(payload.new as Parameters<typeof rowToOrder>[0]));
+        onSync?.('live');
+      },
+    ).subscribe((status) => {
+      if (closed) return;
+      connected = status === 'SUBSCRIBED';
+      if (!connected) onSync?.('polling');
+      void refresh();
+    });
+    const timer = setInterval(() => {
+      if (!connected || refreshNeeded) void refresh();
+    }, 20_000);
     return () => {
-      sb.removeChannel(channel);
+      closed = true;
+      clearInterval(timer);
+      void sb.removeChannel(channel);
     };
   },
 

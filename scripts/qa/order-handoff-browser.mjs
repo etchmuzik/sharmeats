@@ -23,6 +23,7 @@ const menuId = 'e2e10000-0000-4000-8000-000000000002';
 const roles = process.env.E2E_BROWSER_ROLE ? [process.env.E2E_BROWSER_ROLE] : ['customer', 'restaurant', 'driver'];
 assert.ok(roles.every(role => ['customer', 'driver', 'restaurant'].includes(role)));
 const completed = [];
+const browserOrders = new Map();
 
 async function serve(role, port) {
   const child = spawn(process.execPath, ['node_modules/expo/bin/cli', 'start', '--offline', '--localhost', '--port', String(port), '--max-workers', '2'], {
@@ -95,6 +96,7 @@ async function customer(page, metro, result) {
   await page.getByRole('radio', { name: 'Size: Large' }).click();
   await page.getByRole('checkbox', { name: 'Extras: Cheese' }).click();
   await page.getByRole('checkbox', { name: 'Ingredients: Onion' }).click();
+  await page.getByRole('button', { name: ar ? 'زيادة الكمية' : 'Increase quantity', exact: true }).click();
   await page.getByLabel(ar ? 'تعليمات خاصة' : 'Special instructions', { exact: true }).fill(note);
   await add.click();
   await page.waitForFunction(() => {
@@ -115,9 +117,29 @@ async function customer(page, metro, result) {
   await page.getByTestId('checkout-place-order').waitFor();
   await page.getByText(new RegExp(removal + '[\\s\\S]*' + note)).first().waitFor();
   await page.screenshot({ path: resolve(output, 'customer-' + result.locale + '-checkout.png') });
+  const [placement] = await Promise.all([
+    page.waitForResponse(r => r.request().method() === 'POST' && r.url() === api.origin + '/rest/v1/rpc/place_order'),
+    page.getByTestId('checkout-place-order').click(),
+  ]);
+  assert.equal(placement.status(), 200, 'Customer checkout must create a cash order');
+  const request = placement.request().postDataJSON();
+  assert.equal(request.p_payment_method, 'cash_on_delivery');
+  assert.equal(request.p_expected_total_egp, result.totalEgp);
+  assert.equal(request.p_cart.length, 1);
+  assert.equal(request.p_cart[0].quantity, 2);
+  assert.equal(request.p_cart[0].notes, removal + '\n' + note);
+  assert.deepEqual(request.p_cart[0].modifier_option_ids.toSorted(), [
+    'e2e10000-0000-4000-8000-000000000003', 'e2e10000-0000-4000-8000-000000000004',
+  ]);
+  const [receipt] = await placement.json();
+  assert.equal(receipt.total_egp, request.p_expected_total_egp);
+  assert.notEqual(receipt.id, result.orderId);
+  await page.waitForURL(url => url.pathname === '/order/' + receipt.id);
+  await page.getByTestId('order-tracking-screen').getByText('Handoff meal', { exact: true }).waitFor();
+  browserOrders.set(result.locale, receipt.id);
   await page.goto(metro.url + '/order/' + result.orderId, { waitUntil: 'domcontentloaded' });
   await page.getByTestId('order-tracking-screen').waitFor();
-  const itemName = page.getByText('Handoff meal', { exact: true });
+  const itemName = page.getByTestId('order-tracking-screen').getByText('Handoff meal', { exact: true });
   await itemName.waitFor();
   assert.equal(await itemName.evaluate(element => getComputedStyle(element).textAlign), ar ? 'right' : 'left',
     'The receipt item text must align with the selected language');
@@ -127,11 +149,16 @@ async function customer(page, metro, result) {
 }
 
 async function readDelivery(page, metro, role, result) {
-  await page.goto(metro.url + (role === 'restaurant' ? '/order/' : '/job/') + result.orderId, { waitUntil: 'domcontentloaded' });
+  const id = (role === 'restaurant' && browserOrders.get(result.locale)) || result.orderId;
+  await page.goto(metro.url + (role === 'restaurant' ? '/order/' : '/job/') + id, { waitUntil: 'domcontentloaded' });
   if (role === 'restaurant') {
     await page.getByText('Handoff meal', { exact: false }).first().waitFor();
+    await page.getByText(/Large/).first().waitFor();
     await page.getByText(/Cheese/).first().waitFor();
     await page.getByText(result.locale === 'ar' ? /الصوص لوحده/ : /Sauce on the side/).first().waitFor();
+    if (browserOrders.has(result.locale)) {
+      await page.getByText(result.locale === 'ar' ? /بدون: Onion/ : /No: Onion/).first().waitFor();
+    }
   } else {
     // A cold deep link should reload this rider's own completed assignment.
     await page.getByText(/Handoff Kitchen/).first().waitFor();
@@ -156,7 +183,8 @@ try {
           const dimensions = await page.evaluate(() => ({ page: document.documentElement.scrollWidth, viewport: innerWidth }));
           assert.ok(dimensions.page <= dimensions.viewport + 1, role + ' content overflows the phone viewport');
           await page.screenshot({ path: resolve(output, role + '-' + result.locale + '.png') });
-          completed.push({ role, customerLocale: result.locale, orderId: result.orderId });
+          completed.push({ role, customerLocale: result.locale, deliveredOrderId: result.orderId,
+            browserCheckoutOrderId: browserOrders.get(result.locale) });
           console.log('PASS browser', role, result.locale);
         } catch (error) {
           await page.screenshot({ path: resolve(output, role + '-' + result.locale + '-failure.png') }).catch(() => {});

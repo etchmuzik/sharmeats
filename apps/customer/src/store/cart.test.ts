@@ -287,3 +287,29 @@ describe('cart server sync', () => {
     expect(s.lines[0]?.lineId).not.toBe('old-id');
   });
 });
+
+describe('durable checkout identity', () => {
+  it('recovers the same key after an app restart, then creates a new one for an intentional reorder', async () => {
+    useCart.getState().clear();
+    useCart.getState().add(LINE);
+    const cart = useCart.getState();
+    const key = await cart.reserveCheckoutKey(cart.lines);
+    useCart.setState({ lines: [], restaurantId: null, restaurantName: null, checkoutKey: null, hydrated: false });
+    await useCart.getState().hydrate();
+    const restored = useCart.getState();
+    expect(await restored.reserveCheckoutKey(restored.lines)).toBe(key);
+    restored.loadFromOrder({ restaurantId: 'r1', restaurantName: 'Test', lines: restored.lines });
+    const reordered = useCart.getState();
+    expect(await reordered.reserveCheckoutKey(reordered.lines)).not.toBe(key);
+  });
+
+  it('refuses to send an order if the recovery key could not be saved', async () => {
+    const storage = (await import('@react-native-async-storage/async-storage')).default;
+    useCart.getState().clear();
+    useCart.getState().add(LINE);
+    const cart = useCart.getState();
+    await cart.reserveCheckoutKey(cart.lines);
+    vi.mocked(storage.setItem).mockRejectedValueOnce(new Error('disk full'));
+    await expect(cart.reserveCheckoutKey(cart.lines)).rejects.toThrow('disk full');
+  });
+});

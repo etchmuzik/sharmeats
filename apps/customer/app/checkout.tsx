@@ -30,6 +30,7 @@ import { success, selection } from '../src/haptics';
 import { isTrustedPaymobCheckoutUrl, localizedPayment } from '../src/lib/payments';
 import { captureError, track } from '../src/lib/analytics';
 import { createCheckoutMetrics } from '../src/lib/checkoutMetrics';
+import { newCheckoutId } from '../src/lib/checkoutId';
 import { customerErrorKey } from '../src/lib/customerError';
 import { radioAccessibilityState } from '../src/lib/accessibility';
 import { LEGAL_URLS, openLegal } from '../src/legal';
@@ -51,27 +52,6 @@ function isPrefillablePhone(phone: string | null): phone is string {
   return phone.replace(/\D/g, '').length >= 8;
 }
 
-// Crash-safe idempotency key. Tries expo-crypto's randomUUID (best), but a native
-// failure (module-init throw on some device/arch combos) must NEVER break checkout
-// render — falls back to a plain JS UUIDv4. The value only needs to be unique per
-// checkout attempt for place_order's dedup; cryptographic quality is not required.
-function makeIdempotencyKey(): string {
-  try {
-    // Lazy require so the native module is only touched here, never at module-eval.
-    const crypto = require('expo-crypto') as { randomUUID?: () => string };
-    const id = crypto?.randomUUID?.();
-    if (id) return id;
-  } catch {
-    // fall through to JS fallback
-  }
-  // RFC4122-ish v4 from Math.random — fine for a request-dedup token.
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0;
-    const v = c === 'x' ? r : (r & 0x3) | 0x8;
-    return v.toString(16);
-  });
-}
-
 export default function Checkout() {
   const colors = useThemeColors();
   const styles = useStyles();
@@ -87,18 +67,6 @@ export default function Checkout() {
   // and the server row should be retired rather than left for another device to
   // restore. Local-only clear() is for sign-out.
   const clearEverywhere = useCart((s) => s.clearEverywhere);
-
-  // [031] Idempotency key for this checkout attempt. Stable across retries
-  // (double-tap, network retry) so place_order returns the existing order
-  // instead of creating a duplicate. Reset after a successful placement so a
-  // subsequent order gets a fresh key.
-  //
-  // Generated lazily inside useRef's initializer (runs once, NOT on every
-  // render) and guarded: a native randomUUID() failure must never throw during
-  // checkout's render — it would trip the ScreenErrorBoundary. Falls back to a
-  // plain JS UUID; the value only needs to be unique-per-checkout, not crypto.
-  const idempotencyKey = useRef<string>(undefined as unknown as string);
-  if (!idempotencyKey.current) idempotencyKey.current = makeIdempotencyKey();
 
   const selectedAddressId = useSession((s) => s.selectedAddressId);
   const sessionPhone = useSession((s) => s.phone);
@@ -116,7 +84,7 @@ export default function Checkout() {
   const [tipEgp, setTipEgp] = useState(0);
   const [placing, setPlacing] = useState(false);
   const placementInFlight = useRef(false);
-  const [checkoutMetrics] = useState(() => createCheckoutMetrics(makeIdempotencyKey));
+  const [checkoutMetrics] = useState(() => createCheckoutMetrics(newCheckoutId));
   const [currencyOpen, setCurrencyOpen] = useState(false);
   const [kitchenNotes, setKitchenNotes] = useState('');
   const [dropoffPreference, setDropoffPreference] = useState<DropoffPreference | null>(null);
@@ -373,6 +341,7 @@ export default function Checkout() {
     let placedOrderId: string | null = null;
     try {
       // place_order (server-authoritative). Returns the created order.
+      const idempotencyKey = await useCart.getState().reserveCheckoutKey(lines);
       const order = await db.orders.create({
         restaurantId: restaurant.id,
         restaurantName: restaurant.name,
@@ -390,7 +359,7 @@ export default function Checkout() {
         scheduledFor: effectiveScheduledFor ?? undefined,
         promoCode: promoApplied?.code,
         customerPhone: contactPhone.trim(),
-        idempotencyKey: idempotencyKey.current,
+        idempotencyKey,
       });
       placedOrderId = order.id;
       track('order_placed', {
