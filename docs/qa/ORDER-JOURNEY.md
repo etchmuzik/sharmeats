@@ -14,7 +14,7 @@ Base checkout for this work was `origin/main` at `eff3416d` on 30 November 2026.
 
 ## Ranked work and acceptance gaps
 
-1. **A lost reply to a kitchen change.** After the customer approves or cancels, read back the decision for that order and proposal before offering another action. Verify that reopening the app or replacing a proposal cannot apply an old choice. Exercise the real customer control in both languages.
+1. **A lost reply to a kitchen change.** The customer control now checks the current order and proposal before submitting, then reads back both after the response. Local English and Arabic browser checks exercised a lost committed reply, unreadable state and changing orders mid-request. Next, run the same control against the signed staging backend. [Customer decision change](https://github.com/etchmuzik/sharmeats/commit/e90cf5022151cdb8ee4e01d1000b4301ca9e9e10)
 2. **Missed notifications on a phone.** Exercise the installed app from a closed state, in the foreground and with push disabled. Verify an order, assigned job and support conversation each open the correct record. Record operating system, transport and whether a physical device received the provider message.
 3. **An interrupted handoff outdoors.** Exercise the driver controls on a phone through reconnection, including a photo upload whose response is lost. Verify the visible next action, assignment ownership and one financial entry. A physical handoff and a gateway settlement each require their own evidence.
 4. **Accessible daily operations.** Continue testing Arabic RTL and English at large text sizes, keyboard and screen-reader navigation, fresh and stale queues, busy kitchens, sold-out extras and timed restocks. Track which surfaces and controls have actually been exercised.
@@ -28,6 +28,8 @@ The signed staging results below cover changed prices, two add-on portions per m
 - Elmenus offers restaurant discovery for Sharm el-Sheikh. A visitor should be able to start from a local restaurant or address and understand whether delivery is possible. [Elmenus Sharm](https://www.elmenus.com/%D8%B4%D8%B1%D9%85)
 - Uber Eats lets merchants price options and configure selection rules. Individual stock controls in SharmEats let a cook take one extra off sale while keeping a dish available. [Uber Eats Menu Maker](https://help.uber.com/merchants-and-restaurants/article/editing-your-uber-eats-menu/?nodeId=156909ff-4025-44c7-a200-20b339f9fa93)
 - DoorDash connects unavailable-item reporting at pickup with a customer update and menu availability. The kitchen can now propose a change after acceptance. The customer can review it from the order. [DoorDash unavailable items](https://help.doordash.com/en-us/dashers/article/item-has-run-out-is-unavailable)
+- Uber Eats documents temporary kitchen delays, busy mode and pausing new orders. In SharmEats, test whether a short-lived prep extension reaches checkout, existing tickets and an assigned driver, then expires on time. [Uber Eats merchant order guide](https://help.uber.com/en-GB/merchants-and-restaurants/article/uber-eats-orders-user-guide?nodeId=cf66954d-a1c7-4148-a011-3c2bee00a6ad)
+- Uber Eats documents asking grocery shoppers for unavailable-item preferences at checkout. A possible restaurant-specific improvement is to let a customer preselect an exact acceptable replacement. Compare the item, size, removals, allergens, extra portions and price before applying such consent. [Uber Eats replacement preferences](https://help.uber.com/en-GB/ubereats/stores/article/replacements?nodeId=0743f065-4f39-48dd-b771-cbb77c88f0df)
 
 ## Verification record
 
@@ -58,7 +60,7 @@ The unassisted completion denominator includes delivered, cancelled and rejected
 
 **Assigned rider and kitchen.** A two-session PostgreSQL test checked the outbox as the kitchen proposed and the buyer approved a replacement. The assigned rider got one order-linked update per change. The kitchen got one updated ticket after approval. The driver could not read the customer’s proposal. Delivery to a physical device still needs provider evidence.
 
-**Customer support.** Help from the order opens the right order context and offers localized reasons. Database regressions replay the same request after a lost response and verify urgent food-safety escalation independently of an unrelated case. Authenticated browser checks in both languages opened the order-linked discussion and confirmed that the reply reached the intended customer.
+**Customer support.** Help from the order opens the right order context and offers localized reasons. Database regressions replay the same request after a lost response and verify urgent food-safety escalation independently of an unrelated case. Fresh, authenticated customer pages opened the exact support case with both messages visible. Arabic took 1.26 s and English took 1.34 s, one Expo Metro development observation per language. [Direct conversation run](https://github.com/etchmuzik/sharmeats/actions/runs/46342370767)
 
 Native Arabic/English rendering, physical handoff, provider notification receipts and client telemetry after release have separate acceptance checks. Run migrations before releasing apps that use the new RPC signatures. The public feature branch is a code checkpoint; production release has its own verification.
 
@@ -70,7 +72,7 @@ Separate kitchen proposals on the same order previously collapsed into one push 
 
 The acceptance workflow records merchant and dispatch time from navigation to a visible order, and from the merchant starting preparation to the status appearing on each board. Each sample includes the role and locale. The production-build measurements below use static exports, fresh browser contexts and a disposable backend. Deployed dashboard performance needs its own samples.
 
-Both signed staging journeys have now exercised a restaurant-closed pickup and an unreachable-customer dropoff. The Arabic resident requested help and the English-speaking hotel guest confirmed availability. Those responses held delivery until the driver confirmed contact. Each order contained two meals with two portions of cheese per meal, had an EGP 300 subtotal and EGP 330 receipt, and posted one cash entry. The native-app web routes showed both restaurant tickets and restored both driver jobs after a real browser disconnect. The customer-map and dashboard steps in this run still required follow-up. [Order evidence and per-surface results](https://github.com/etchmuzik/sharmeats/actions/runs/46337314726)
+Both signed staging journeys have now exercised a restaurant-closed pickup and an unreachable-customer dropoff. The Arabic resident requested help and the English-speaking hotel guest confirmed availability. Those responses held delivery until the driver confirmed contact. Each order contained two meals with two portions of cheese per meal, had an EGP 300 subtotal and EGP 330 receipt, and posted one cash entry. The native-app web routes showed both restaurant tickets and restored both driver jobs after a real browser disconnect. The staff apps used their default display language in this run. The customer-map and dashboard steps in this run still required follow-up. [Order evidence and per-surface results](https://github.com/etchmuzik/sharmeats/actions/runs/46337314726)
 
 
 ## Five-surface staging checkpoint
@@ -86,6 +88,8 @@ Both production-build dashboards opened the requested order on a 390 × 844 view
 | Desktop navigation to a visible order | 443 ms | 443 ms | 347 ms | 336 ms |
 | Phone order link to the requested ticket | 385 ms | 342 ms | 372 ms | 370 ms |
 | Kitchen marks ready on phone to status visible on each dashboard | 73 ms | 329 ms | 122 ms | 829 ms |
+
+A subsequent signed run also verified that an ingredient removal and a separate preparation instruction occupy separate rendered lines on both localized merchant tickets. [Kitchen layout evidence](https://github.com/etchmuzik/sharmeats/actions/runs/46342937140)
 
 Each cell represents one observation. These static exports ran against a loopback staging backend with browser caching disabled. The opt-in foreground queue metric measures the database read and reconciliation. Production latency and changes in support workload require observations after release.
 
