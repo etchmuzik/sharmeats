@@ -32,6 +32,7 @@ export default function ScorecardsPage() {
   const [state, setState] = useState<State>('loading');
   const [snapshot, setSnapshot] = useState<{ days: number; rows: Scorecard[]; at: Date } | null>(null);
   const request = useRef(0);
+  const invalidate = useCallback(() => { ++request.current; }, []);
   const accountId = useRef<string | null>(null);
   const [accountRevision, setAccountRevision] = useState(0);
   const client = createSupabaseBrowserClient();
@@ -82,7 +83,7 @@ export default function ScorecardsPage() {
     const { data: { subscription } } = client.auth.onAuthStateChange((event, session) => {
       const id = session?.user.id ?? null;
       if (event !== 'SIGNED_OUT' && (accountId.current === null || id === accountId.current)) return;
-      ++request.current;
+      invalidate();
       accountId.current = id;
       setSnapshot(null);
       if (!id) {
@@ -94,22 +95,22 @@ export default function ScorecardsPage() {
       }
     });
     return () => subscription.unsubscribe();
-  }, [client, router]);
+  }, [client, router, invalidate]);
 
   useEffect(() => {
     void refresh();
     const visible = () => { if (document.visibilityState === 'visible') void refresh(); };
-    const offline = () => { ++request.current; setState('offline'); };
+    const offline = () => { invalidate(); setState('offline'); };
     window.addEventListener('online', refresh);
     window.addEventListener('offline', offline);
     document.addEventListener('visibilitychange', visible);
     return () => {
-      ++request.current;
+      invalidate();
       window.removeEventListener('online', refresh);
       window.removeEventListener('offline', offline);
       document.removeEventListener('visibilitychange', visible);
     };
-  }, [refresh, accountRevision]);
+  }, [refresh, accountRevision, invalidate]);
 
   const current = access === 'allowed' && snapshot?.days === days ? snapshot : null;
   const locale = arabic ? 'ar-EG' : 'en-GB';

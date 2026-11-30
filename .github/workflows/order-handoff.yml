@@ -52,6 +52,12 @@ jobs:
           E2E_BROWSER_ACCOUNTS_PATH: ${{ runner.temp }}/order-qa-accounts.json
           E2E_EVIDENCE_PATH: ${{ runner.temp }}/order-handoff.json
         run: node scripts/qa/order-handoff.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: order-handoff-evidence
+          path: ${{ runner.temp }}/order-handoff.json
+          if-no-files-found: ignore
       - name: Check for verified browser fixtures
         id: browser_fixtures
         if: ${{ !cancelled() }}
@@ -112,10 +118,4 @@ jobs:
         with:
           name: order-route-screens
           path: ${{ runner.temp }}/order-screens
-          if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: order-handoff-evidence
-          path: ${{ runner.temp }}/order-handoff.json
           if-no-files-found: ignore
