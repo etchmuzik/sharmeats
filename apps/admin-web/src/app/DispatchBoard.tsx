@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { safeDisplayError } from '@/lib/displayError';
 import { recordQueueSnapshot } from '@/lib/sentry';
+import { cancelDispatchOrder } from '@/lib/dispatchCancellation';
 import type { OpsDriver, OpsOrder } from '@/lib/types';
 import {
   DEFAULT_MAX_PING_AGE_SECONDS,
@@ -75,6 +76,7 @@ export function DispatchBoard({
   // Order pending cancellation confirmation (id), and whether the RPC is in flight.
   const [cancelling, setCancelling] = useState<OpsOrder | null>(null);
   const [cancelBusy, setCancelBusy] = useState(false);
+  const cancelInFlight = useRef(false);
   // Shared clock for the elapsed-since-placed chips on the needs-a-driver list —
   // one 60s interval for the whole board, not one per card.
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -267,30 +269,37 @@ export function DispatchBoard({
     [supabase, toast, previousOffer, label],
   );
 
-  const cancelOrder = useCallback(
-    async (orderId: string, reason: CancelReason) => {
-      setCancelBusy(true);
-      // advance_order_status: admin/dispatcher may move any non-terminal order
-      // to 'cancelled' (mig 054 matrix). The reason is stored in cancel_reason,
-      // and the terminal-status trigger frees any assigned driver server-side.
-      const { error } = await supabase.rpc('advance_order_status', {
-        p_order_id: orderId,
-        p_new_status: 'cancelled',
-        p_note: reason,
-      });
-      setCancelBusy(false);
-      if (error) {
-        toast(safeDisplayError(error, { fallback: label('Could not cancel this order. Please try again.','تعذّر إلغاء الطلب. حاول مرة أخرى.') }), 'error');
+  async function cancelOrder(order: OpsOrder, reason: CancelReason) {
+    if (cancelInFlight.current) return;
+    cancelInFlight.current = true;
+    setCancelBusy(true);
+    try {
+      const status = await cancelDispatchOrder(supabase, order, reason);
+      if (!['delivered', 'rejected', 'cancelled'].includes(status)) {
+        setCancelling({ ...order, status });
+        toast(label('The order moved to a new stage. Review it before confirming.',
+          'تغيّرت مرحلة الطلب. راجع الحالة الجديدة قبل التأكيد.'), 'info');
         return;
       }
-      toast(label('Order cancelled','تم إلغاء الطلب'), 'success');
       setCancelling(null);
-      if (selectedOrder === orderId) setSelectedOrder(null);
-      // Optimistic — Realtime will reconcile (terminal orders drop off the board).
-      setOrders((prev) => prev.filter((o) => o.id !== orderId));
-    },
-    [supabase, toast, selectedOrder, label],
-  );
+      setSelectedOrder(selected => selected === order.id ? null : selected);
+      setOrders(rows => rows.filter(row => row.id !== order.id));
+      if (status === 'cancelled') {
+        toast(label('Order cancelled', 'تم إلغاء الطلب'), 'success');
+      } else {
+        toast(label(`Current order status: ${readable(status)}.`, `حالة الطلب الحالية: ${readable(status, true)}.`), 'info');
+      }
+    } catch (error) {
+      toast(safeDisplayError(error, { fallback: label(
+        'Could not confirm cancellation. Check your connection. The next attempt will verify the order first.',
+        'تعذّر تأكيد الإلغاء. تحقّق من الاتصال. ستُراجع حالة الطلب أولاً في المحاولة التالية.',
+      ) }), 'error');
+    } finally {
+      cancelInFlight.current = false;
+      setCancelBusy(false);
+      setRealtimeRetryKey(key => key + 1);
+    }
+  }
 
   const driverName = (id: string | null) => drivers.find((d) => d.id === id)?.name ?? '—';
 
@@ -439,7 +448,7 @@ export function DispatchBoard({
           arabic={arabic}
           order={cancelling}
           busy={cancelBusy}
-          onConfirm={(reason) => cancelOrder(cancelling.id, reason)}
+          onConfirm={(reason) => cancelOrder(cancelling, reason)}
           onClose={() => {
             if (!cancelBusy) setCancelling(null);
           }}
@@ -496,7 +505,7 @@ function CancelDialog({
         {label(`Cancel ${order.short_code}?`,`هل تريد إلغاء الطلب ${order.short_code}؟`)}
       </h3>
       <p className="mt-1 text-sm text-ink2">
-        {order.restaurant_name} · {order.total_egp} {label('EGP. This cannot be undone.', 'ج.م. لا يمكن التراجع عن الإلغاء.')}
+        {order.restaurant_name} · {readable(order.status, arabic)} · {order.total_egp} {label('EGP. This cannot be undone.', 'ج.م. لا يمكن التراجع عن الإلغاء.')}
         {order.assigned_driver_id && label(' Any assigned driver is freed automatically.', ' سيصبح السائق المعيّن متاحًا تلقائيًا.')}
       </p>
 
@@ -552,7 +561,7 @@ function ElapsedChip({ placedAt, nowMs, arabic }: { placedAt: string; nowMs: num
 
 const arabicLabels: Record<string,string> = {
   placed:'طلب جديد', accepted:'مقبول', preparing:'قيد التجهيز', ready:'جاهز', picked_up:'تم الاستلام',
-  out_for_delivery:'في الطريق', online:'متاح', offline:'غير متصل', on_job:'في توصيل', car:'سيارة', bicycle:'دراجة',
+  delivered:'تم التسليم', rejected:'مرفوض', cancelled:'ملغي', out_for_delivery:'في الطريق', online:'متاح', offline:'غير متصل', on_job:'في توصيل', car:'سيارة', bicycle:'دراجة',
   scooter:'سكوتر', motorbike:'دراجة نارية', naama:'خليج نعمة', hadaba:'الهضبة', nabq:'نبق', old_market:'السوق القديم',
   soho:'سوهو', sharks_bay:'خليج القرش', el_salam:'السلام', mubarak_7:'مبارك ٧', el_rowaisat:'الرويسات',
   hay_el_nour:'حي النور', el_hadaba_residential:'هضبة أم السيد',
