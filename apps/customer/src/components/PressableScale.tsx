@@ -78,6 +78,7 @@ export function PressableScale({
   return (
     <AnimatedPressable
       {...rest}
+      aria-checked={rest['aria-checked'] ?? rest.accessibilityState?.checked}
       onPressIn={(e) => {
         const h = resolvePressHaptic(haptic);
         if (h) h();
