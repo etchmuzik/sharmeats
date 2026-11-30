@@ -196,6 +196,7 @@
   "legal.privacy": "Privacy Policy",
   "consent.title": "We've updated our terms",
   "consent.body": "Please review and accept our Terms of Service and Privacy Policy to keep using Sharm Eats.",
+  "consent.saveError": "We couldn’t confirm your acceptance. Check your connection and try again.",
   "consent.agree": "I agree",
   "checkout.consent": "By placing this order you agree to the Terms of Service and Privacy Policy.",
   "otp.title": "Enter the code",

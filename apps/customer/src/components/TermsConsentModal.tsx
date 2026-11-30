@@ -1,7 +1,8 @@
-import { Modal, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { font, radius, shadow } from '../theme';
 import { makeStyles, useThemeColors } from '../themeProvider';
+import { ConsentPresentation } from './ConsentPresentation';
 import { PrimaryButton } from './PrimaryButton';
 import { Icon } from './Icon';
 import { useT } from '../i18n';
@@ -13,6 +14,7 @@ interface Props {
   visible: boolean;
   /** True while the acceptance write is in flight — disables the agree button. */
   busy?: boolean;
+  saveFailed?: boolean;
   onAgree: () => void;
 }
 
@@ -23,7 +25,7 @@ interface Props {
  * already accepted the current version never sees this (the caller gates on the
  * recorded version), so it stays minimal and non-annoying.
  */
-export function TermsConsentModal({ visible, busy, onAgree }: Props) {
+export function TermsConsentModal({ visible, busy, saveFailed, onAgree }: Props) {
   const colors = useThemeColors();
   const styles = useStyles();
   const t = useT();
@@ -31,7 +33,7 @@ export function TermsConsentModal({ visible, busy, onAgree }: Props) {
   const insets = useSafeAreaInsets();
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={() => {}}>
+    <ConsentPresentation visible={visible} label={t('consent.title')}>
       <View style={styles.backdrop}>
         <View style={[styles.sheet, { paddingBottom: insets.bottom + 20 }]}>
           <View style={styles.iconWrap}>
@@ -64,6 +66,7 @@ export function TermsConsentModal({ visible, busy, onAgree }: Props) {
             </Pressable>
           </View>
 
+          {saveFailed && <Text accessibilityRole="alert" style={[styles.body, dir.text]}>{t('consent.saveError')}</Text>}
           <PrimaryButton
             label={busy ? t('common.loading') : t('consent.agree')}
             onPress={onAgree}
@@ -72,7 +75,7 @@ export function TermsConsentModal({ visible, busy, onAgree }: Props) {
           />
         </View>
       </View>
-    </Modal>
+    </ConsentPresentation>
   );
 }
 

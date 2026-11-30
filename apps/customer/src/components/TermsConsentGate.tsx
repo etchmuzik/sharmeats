@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSession } from '../store/session';
 import { db, isBackendLive } from '../data';
 import { CURRENT_TERMS_VERSION } from '../legal';
@@ -23,6 +23,8 @@ export function TermsConsentGate() {
   const phone = useSession((s) => s.phone);
   const [needsConsent, setNeedsConsent] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const writing = useRef(false);
 
   // A "guest" session carries the sentinel phone 'guest' (see onboarding). Only
   // gate real, signed-in accounts here; guests consent at checkout instead.
@@ -53,18 +55,28 @@ export function TermsConsentGate() {
   }, [isRealUser]);
 
   const agree = async () => {
+    if (writing.current) return;
+    writing.current = true;
+    setSaveFailed(false);
     setBusy(true);
     try {
       await db.user.recordTermsAcceptance(CURRENT_TERMS_VERSION);
       setNeedsConsent(false);
     } catch (e) {
       captureError(e, { where: 'consentGate.record' });
-      // In mock mode there's no backend; still dismiss so the demo isn't stuck.
-      if (!isBackendLive) setNeedsConsent(false);
+      if (!isBackendLive) {
+        setNeedsConsent(false);
+      } else {
+        // A lost response can follow a successful write. Check the recorded version before asking again.
+        const confirmed = await db.user.getMe().then(me => me.termsAcceptedVersion === CURRENT_TERMS_VERSION).catch(() => false);
+        if (confirmed) setNeedsConsent(false);
+        else setSaveFailed(true);
+      }
     } finally {
+      writing.current = false;
       setBusy(false);
     }
   };
 
-  return <TermsConsentModal visible={needsConsent} busy={busy} onAgree={agree} />;
+  return <TermsConsentModal visible={needsConsent} busy={busy} saveFailed={saveFailed} onAgree={agree} />;
 }

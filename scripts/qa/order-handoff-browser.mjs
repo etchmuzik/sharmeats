@@ -152,8 +152,15 @@ async function customer(page, metro, result) {
     return raw && JSON.parse(raw).lines?.length === 1;
   });
   await page.goto(metro.url + '/cart', { waitUntil: 'domcontentloaded' });
-  const agree = page.getByRole('button', { name: ar ? 'أوافق' : 'I agree', exact: true });
-  await page.addLocatorHandler(agree, async () => { await agree.click(); });
+  // Each disposable customer starts without a recorded terms version.
+  const consent = page.getByRole('dialog');
+  const agree = consent.getByRole('button', { name: ar ? 'أوافق' : 'I agree', exact: true });
+  const [acceptance] = await Promise.all([
+    page.waitForResponse(r => r.request().method() === 'POST' && r.url() === api.origin + '/rest/v1/rpc/record_terms_acceptance'),
+    agree.click(),
+  ]);
+  assert.ok(acceptance.ok(), 'The signed customer must record their own terms acceptance');
+  await consent.waitFor({ state: 'hidden' });
   const dish = page.getByRole('button', { name: /^Handoff meal(?:,|$)/ });
   await dish.waitFor();
   const label = page.getByText(new RegExp(removal + '[\\s\\S]*' + note)).first();
@@ -269,6 +276,7 @@ async function readDelivery(page, metro, role, result) {
   }
 }
 
+saveProgress();
 const browser = await chromium.launch({ headless: true });
 try {
   for (const role of roles) {

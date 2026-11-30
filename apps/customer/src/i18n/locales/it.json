@@ -196,6 +196,7 @@
   "legal.privacy": "Informativa sulla privacy",
   "consent.title": "Abbiamo aggiornato i termini",
   "consent.body": "Rivedi e accetta i Termini di servizio e l'Informativa sulla privacy per continuare a usare Sharm Eats.",
+  "consent.saveError": "Non è stato possibile verificare la tua accettazione. Controlla la connessione e riprova.",
   "consent.agree": "Accetto",
   "checkout.consent": "Effettuando l'ordine accetti i Termini di servizio e l'Informativa sulla privacy.",
   "otp.title": "Inserisci il codice",

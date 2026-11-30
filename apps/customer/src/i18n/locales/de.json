@@ -196,6 +196,7 @@
   "legal.privacy": "Datenschutzerklärung",
   "consent.title": "Wir haben unsere Bedingungen aktualisiert",
   "consent.body": "Bitte lies unsere Nutzungsbedingungen und Datenschutzerklärung und stimme ihnen zu, um Sharm Eats weiter zu nutzen.",
+  "consent.saveError": "Deine Zustimmung konnte nicht bestätigt werden. Prüfe die Verbindung und versuche es erneut.",
   "consent.agree": "Ich stimme zu",
   "checkout.consent": "Mit der Bestellung stimmst du den Nutzungsbedingungen und der Datenschutzerklärung zu.",
   "otp.title": "Code eingeben",
