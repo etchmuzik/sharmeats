@@ -126,7 +126,9 @@ async function registerToken(): Promise<void> {
 export async function registerForPush(): Promise<void> {
   if (!isBackendLive) return;
   try {
-    if ((await getPermissionDecision()) !== 'register') return;
+    const permission = await getPermissionDecision();
+    if (permission === 'settings_only') await unregisterPush();
+    if (permission !== 'register') return;
     await registerToken();
   } catch (e) {
     // Push is best-effort — never block app start on it.

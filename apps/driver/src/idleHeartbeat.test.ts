@@ -81,7 +81,7 @@ describe('driver idle presence', () => {
     h.backgroundPermission.mockReset().mockResolvedValue({ status: 'granted' });
     h.requestForeground.mockReset().mockResolvedValue({ status: 'granted' });
     h.requestBackground.mockReset().mockResolvedValue({ status: 'granted' });
-    h.currentPosition.mockReset().mockResolvedValue({ coords: { longitude: 34.3, latitude: 27.9 } });
+    h.currentPosition.mockReset().mockImplementation(async () => ({ timestamp: Date.now(), coords: { longitude: 34.3, latitude: 27.9 } }));
     h.rpc.mockReset().mockResolvedValue({ error: null });
   });
 
@@ -122,6 +122,13 @@ describe('driver idle presence', () => {
     );
     const options = h.startLocation.mock.calls[0]?.[1] as { timeInterval: number };
     expect(options.timeInterval).toBeLessThan(300_000 / 2);
+  });
+
+  it('keeps a cached foreground coordinate from advertising a driver as online', async () => {
+    h.currentPosition.mockResolvedValue({ timestamp: Date.now() - 180_000, coords: { longitude: 34.3, latitude: 27.9 } });
+    await expect(startIdleHeartbeat()).rejects.toThrow('A fresh location is required');
+    expect(h.rpc).not.toHaveBeenCalled();
+    expect(isIdleHeartbeatRunning()).toBe(false);
   });
 
   it('does not stack background tasks when started twice', async () => {

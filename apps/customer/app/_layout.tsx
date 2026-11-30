@@ -1,6 +1,7 @@
 import { OrderAlertProvider } from '../src/components/OrderAlert';
 import { useEffect } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
+import * as Notifications from 'expo-notifications';
 import { Stack } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -113,6 +114,14 @@ export default function RootLayout() {
     // above the root layout, would crash the app on launch).
     if (!isBackendLive || !isSupabaseConfigured()) return;
     const sb = getSupabase();
+    const receipt = Platform.OS === 'web' ? null : Notifications.addNotificationReceivedListener((notification) => {
+      if (AppState.currentState !== 'active') return;
+      const id = notification.request.content.data?.messageId;
+      if (typeof id !== 'string' || !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) return;
+      void sb.rpc('record_notification_received', { p_message_id: id }).then(({ error }) => {
+        if (error && error.code !== 'PGRST202') captureError(error, { where: 'push.foregroundReceipt' });
+      }, (error: unknown) => captureError(error, { where: 'push.foregroundReceipt' }));
+    });
     const retryFavorites = () => {
       const state = useSession.getState();
       if (state.pendingFavoriteRemovals.length || state.favoriteIds.some(id => !state.syncedFavoriteIds.includes(id))) {
@@ -131,10 +140,12 @@ export default function RootLayout() {
       if (state === 'active') {
         sb.auth.startAutoRefresh();
         retryFavorites();
+        void registerForPush();
       } else sb.auth.stopAutoRefresh();
     });
     if (AppState.currentState === 'active') sb.auth.startAutoRefresh();
     return () => {
+      receipt?.remove();
       sub.remove();
       clearInterval(retryTimer);
       if (typeof window !== 'undefined') window.removeEventListener?.('online', retryFavorites);

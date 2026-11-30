@@ -176,3 +176,27 @@ Deno.test('one failed settle write does not discard the other outcomes Expo alre
   assertEquals(summary.failed, 1);
   assertEquals(summary.deadTokens, ['ExponentPushToken[c]']);
 });
+
+Deno.test('offer fallback skips an elapsed or unknown deadline and expires live offers at Expo', async () => {
+  const deadline = new Date(Date.now() + 60_000).toISOString();
+  const rows = [
+    retryAttempt({ attemptId: 'elapsed', event: 'new_offer', offerExpiresAt: new Date(0).toISOString() }),
+    retryAttempt({ attemptId: 'unknown', event: 'new_offer' }),
+    retryAttempt({ attemptId: 'current', event: 'new_offer', offerExpiresAt: deadline }),
+  ];
+  const outcomes: RetryAttemptOutcome[] = [];
+  const messages: { expiration: number; channelId: string }[] = [];
+  await sendRetryAttempts(rows, {
+    fetchImpl: (_url, init) => {
+      messages.push(...JSON.parse(String(init?.body)));
+      return Promise.resolve(Response.json({ data: [{ status: 'ok', id: 'ticket-1' }] }));
+    },
+    settleAttempt: async (outcome) => { outcomes.push(outcome); },
+  });
+  assertEquals(messages.length, 1);
+  assertEquals(messages[0].channelId, 'offers');
+  assertEquals(messages[0].expiration, Math.floor(Date.parse(deadline) / 1000));
+  assertEquals(outcomes.map(({attemptId, status}) => [attemptId, status]), [
+    ['elapsed','permanent_failed'], ['unknown','permanent_failed'], ['current','expo_accepted'],
+  ]);
+});

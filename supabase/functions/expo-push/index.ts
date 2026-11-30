@@ -49,6 +49,7 @@ import {
 } from './outbox.ts';
 import { parseRetryAttempts, sendCurrentRetryAttempts, type CurrentRetryTarget } from './retry.ts';
 import { expoProjectBatches, isExpoPushToken } from './projectBatches.ts';
+import { DELIVERY_NOTICE_EVENTS } from './deliveryNotice.ts';
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 interface TargetToken { id: string; token: string; user_id: string; expo_project_id: string | null }
@@ -66,6 +67,8 @@ interface PushBody {
   orderId?: string;
   supportMessageId?: string;
   enqueuedMessageId?: string;
+  assignmentId?: string;
+  messageId?: string;
   // Optional explicit recipients; otherwise we resolve from the order.
   recipientUserIds?: string[];
   // Optional custom copy (marketing campaigns) — overrides the COPY map.
@@ -125,15 +128,46 @@ Deno.serve(async (req: Request) => {
     // Each row came from claim_push_retries and identifies ONE failed token. It
     // must not be converted back to recipientUserIds: doing that fans a retry
     // out to every healthy device the recipient owns.
-    if (body.mode === 'retry') {
-      const attempts = parseRetryAttempts(body.attempts);
-      if (!attempts) return new Response('invalid retry attempts', { status: 400 });
-      if (attempts.length === 0) return new Response('ok (no retry attempts)', { status: 200 });
-
+    const queuedNotice = DELIVERY_NOTICE_EVENTS.has(body.event ?? '');
+    if (body.mode === 'retry' || body.event === 'new_offer' || queuedNotice) {
       const admin = createClient(
         Deno.env.get('SUPABASE_URL')!,
         Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
       );
+      if (body.mode !== 'retry' && queuedNotice && !body.messageId) {
+        const { error } = await admin.rpc('enqueue_legacy_delivery_notice', {
+          p_event: body.event, p_order_id: body.orderId, p_recipients: body.recipientUserIds ?? null,
+        });
+        if (error) throw error;
+        return new Response('ok (checked current order transition)');
+      }
+      const claimed = body.mode === 'retry' ? parseRetryAttempts(body.attempts) : [];
+      if (!claimed) return new Response('invalid retry attempts', { status: 400 });
+      const offerRetries = claimed.filter((attempt) => attempt.event === 'new_offer');
+      const statusRetries = claimed.filter((attempt) => DELIVERY_NOTICE_EVENTS.has(attempt.event));
+      const attempts = claimed.filter((attempt) => attempt.event !== 'new_offer' && !DELIVERY_NOTICE_EVENTS.has(attempt.event));
+      if (body.event === 'new_offer' || offerRetries.length > 0) {
+        // Older queued requests cannot identify a particular offer. The signed-in
+        // driver still gets their current offers through the in-app assignment feed.
+        if (body.mode !== 'retry' && !body.assignmentId) return new Response('offer identity unavailable');
+        const { data, error } = await admin.rpc('prepare_driver_offer_push', body.mode === 'retry'
+          ? { p_retry_attempt_ids: offerRetries.map((attempt) => attempt.attemptId) }
+          : { p_assignment_id: body.assignmentId });
+        if (error) throw error;
+        const offers = parseRetryAttempts(data);
+        if (!offers) throw new Error('invalid prepared offer attempts');
+        attempts.push(...offers);
+      }
+      if (queuedNotice || statusRetries.length > 0) {
+        const { data, error } = await admin.rpc('prepare_delivery_notice_push', body.mode === 'retry'
+          ? { p_retry_attempt_ids: statusRetries.map((attempt) => attempt.attemptId) }
+          : { p_message_id: body.messageId });
+        if (error) throw error;
+        const notices = parseRetryAttempts(data);
+        if (!notices) throw new Error('invalid prepared order notices');
+        attempts.push(...notices);
+      }
+      if (attempts.length === 0) return new Response('ok (no eligible attempts)');
 
       const recipientIds = [...new Set(
         attempts

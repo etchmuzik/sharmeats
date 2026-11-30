@@ -18,6 +18,7 @@ import { useToast } from './Toast';
 import { DispatchExceptions } from './DispatchExceptions';
 import { useOpsLanguage } from '@/lib/opsLanguage';
 import { useDispatchOffers } from './useDispatchOffers';
+import { OfferNotificationIssues } from './OfferNotificationIssues';
 import { realtimeStatusAction, uniqueRealtimeChannelName } from '@/lib/webState';
 
 /**
@@ -392,6 +393,7 @@ export function DispatchBoard({
       <div className="dispatch-columns">
         <div className="dispatch-orders">
           <DispatchExceptions pendingOffers={offers.pending} orders={orders} driverName={driverName} select={chooseOrder} arabic={arabic} refreshKey={realtimeRetryKey} />
+          <OfferNotificationIssues />
           <section className="board-panel">
             <div className="panel-heading">
               <h2>{label('Needs a driver','تحتاج إلى سائق')}</h2><span className="section-count">{needsDispatch.length}</span>

@@ -3,7 +3,7 @@ import { useOrderAlert } from '../../src/components/OrderAlert';
 import type { OrderRecoveryStage, OrderSyncStatus } from '../../src/data/types';
 import { receiptDeliveryTiming, terminalReceipt, receiptEventTime, receiptAmounts, receiptLineTotal, receiptPaymentKey, receiptPaymentLabel } from '../../src/lib/orderReceipt';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Image, Linking, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AppState, Image, Linking, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
@@ -196,6 +196,14 @@ export default function OrderTracking() {
     const timer = setInterval(() => void refresh(), 30_000);
     return () => { closed = true; clearInterval(timer); };
   }, [id, activeStatus]);
+  // An open tracker might have missed a push or a Realtime event while the
+  // phone slept. Re-read the authorized order on foreground.
+  useEffect(() => {
+    const resume = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setReloadKey((key) => key + 1);
+    });
+    return () => resume.remove();
+  }, []);
 
   // Pre-fill the save-preset name once the order loads and is delivered.
   useEffect(() => {

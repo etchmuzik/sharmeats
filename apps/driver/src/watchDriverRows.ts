@@ -7,6 +7,7 @@ export function watchDriverRows(
   client: SupabaseClient,
   sources: ReadonlyArray<{ table: string; filter: string }>,
   refresh: () => Promise<void>,
+  shouldPoll: () => boolean = () => true,
 ): () => void {
   const channel = client.channel(`driver:work:${++sequence}`);
   let closed = false;
@@ -46,6 +47,7 @@ export function watchDriverRows(
   const timer = setInterval(() => {
     // A subscribed socket may silently miss an order update. Reconcile the
     // assigned job and offers before even a normal 45-second offer expires.
+    if (!shouldPoll()) return;
     if (!connected || lastVerifiedAt === null || Date.now() - lastVerifiedAt >= 36_000) void sync();
   }, 12_000);
   return () => {

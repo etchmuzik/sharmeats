@@ -37,26 +37,42 @@ function easProjectId(): string | undefined {
 /** Foreground presentation: show a banner for a new offer while the app is open. */
 export function configureNotificationHandler(): void {
   Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldShowAlert: true,
-      shouldShowBanner: true,
-      shouldShowList: true,
-      shouldPlaySound: true,
-      shouldSetBadge: false,
-    }),
+    handleNotification: async (notification) => {
+      const payload = notification.request.content.data;
+      let present = true;
+      if (payload?.event === 'new_offer') {
+        present = false;
+        if (typeof payload.assignmentId === 'string' && isSupabaseConfigured()) {
+          try {
+            const { data } = await getSupabase().from('order_assignments').select('id')
+              .eq('id', payload.assignmentId).eq('status', 'offered')
+              .gt('offer_expires_at', new Date().toISOString()).maybeSingle();
+            present = Boolean(data);
+          } catch {
+            // The live in-app list will resync on reconnect.
+          }
+        }
+      }
+      return {
+        shouldShowAlert: present, shouldShowBanner: present, shouldShowList: present,
+        shouldPlaySound: present, shouldSetBadge: false,
+      };
+    },
   });
 }
 
-export async function registerForPush(): Promise<void> {
-  if (!isSupabaseConfigured()) return;
-  if (Platform.OS === 'web' || !Device.isDevice) return;
-  try {
-    let { status } = await Notifications.getPermissionsAsync();
-    if (status !== 'granted') {
-      ({ status } = await Notifications.requestPermissionsAsync());
-    }
-    if (status !== 'granted') return;
+let registration: Promise<boolean> | null = null;
 
+export function registerForPush(requestPermission = true): Promise<boolean> {
+  // A system permission dialog can foreground the app before registration
+  // completes. The resume handler must observe the same permission/token result.
+  registration ??= registerDevice(requestPermission).finally(() => { registration = null; });
+  return registration;
+}
+
+async function registerDevice(requestPermission: boolean): Promise<boolean> {
+  if (!isSupabaseConfigured() || Platform.OS === 'web' || !Device.isDevice) return false;
+  try {
     if (Platform.OS === 'android') {
       // High-importance channel so a new delivery offer surfaces with sound —
       // a driver must not miss an offer (they expire in ~45s).
@@ -68,18 +84,30 @@ export async function registerForPush(): Promise<void> {
       });
     }
 
+    let { status, canAskAgain } = await Notifications.getPermissionsAsync();
+    if (requestPermission && status === 'undetermined' && canAskAgain) {
+      ({ status } = await Notifications.requestPermissionsAsync());
+    }
+    if (status !== 'granted') {
+      // Users can revoke permission in system settings after registration.
+      // Remove the stale device binding so dispatch can surface the fallback.
+      await unregisterPush();
+      return false;
+    }
+
     const projectId = easProjectId();
     if (!projectId) throw new Error('Missing Expo project for push registration');
     const { data: token } = await Notifications.getExpoPushTokenAsync(
       { projectId },
     );
-    if (!token || token === lastToken) return;
+    if (!token) return false;
+    if (token === lastToken) return true;
 
     const sb = getSupabase();
     const {
       data: { user },
     } = await sb.auth.getUser();
-    if (!user) return; // not signed in yet; home screen re-runs this after auth
+    if (!user) return false; // not signed in yet; home screen re-runs this after auth
     // The RPC transfers this physical device token away from any prior account.
     // A direct (user_id, token) upsert leaves the same token on both accounts.
     const { error } = await sb.rpc('register_app_push_token', {
@@ -89,18 +117,18 @@ export async function registerForPush(): Promise<void> {
       p_platform: Platform.OS as 'ios' | 'android',
     });
     if (error) {
-      // Best-effort — never block on push registration — but a failure here
-      // means this driver receives NO offers, so it must be visible in Sentry
-      // (PGRST202 = register_push_token migration not applied yet).
+      // The in-app offer feed remains available when registration fails.
       captureError(error, { where: 'driver.registerForPush.rpc', code: error.code });
-      return;
+      return false;
     }
     lastToken = token;
     await AsyncStorage.setItem(PUSH_TOKEN_STORAGE_KEY, token).catch((storageError) => {
       captureError(storageError, { where: 'driver.registerForPush.persistToken' });
     });
-  } catch {
-    // Push is best-effort — never block the app on it.
+    return true;
+  } catch (error) {
+    captureError(error, { where: 'driver.registerForPush' });
+    return false;
   }
 }
 

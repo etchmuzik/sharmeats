@@ -30,12 +30,21 @@ export default function RootLayout() {
   useEffect(() => {
     if (!isSupabaseConfigured()) return;
     const sb = getSupabase();
+    const receipt = Platform.OS === 'web' ? null : Notifications.addNotificationReceivedListener((notification) => {
+      if (AppState.currentState !== 'active') return;
+      const id = notification.request.content.data?.messageId;
+      if (typeof id !== 'string' || !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) return;
+      void sb.rpc('record_notification_received', { p_message_id: id }).then(({ error }) => {
+        if (error && error.code !== 'PGRST202') captureError(error, { where: 'push.foregroundReceipt' });
+      }, (error: unknown) => captureError(error, { where: 'push.foregroundReceipt' }));
+    });
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') sb.auth.startAutoRefresh();
       else sb.auth.stopAutoRefresh();
     });
     if (AppState.currentState === 'active') sb.auth.startAutoRefresh();
     return () => {
+      receipt?.remove();
       sub.remove();
       sb.auth.stopAutoRefresh();
     };
@@ -86,6 +95,11 @@ function DriverStack() {
       expoTapSource(navigation, AppState, Notifications),
       handledTaps.current,
       data => {
+        if (typeof data.messageId === 'string' && isSupabaseConfigured()) {
+          void getSupabase().rpc('record_notification_open', { p_message_id: data.messageId }).then(({ error }) => {
+            if (error) captureError(error, { where: 'push.openReceipt' });
+          }, (error: unknown) => captureError(error, { where: 'push.openReceipt' }));
+        }
         const destination = driverAlertDestination(data);
         if (destination) router.navigate(destination);
       },

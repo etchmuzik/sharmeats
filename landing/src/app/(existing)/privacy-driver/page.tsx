@@ -135,8 +135,11 @@ export default function PrivacyDriverPage() {
               location updates so the customer who placed that order can follow
               the delivery on a map. Tracking continues when you switch apps or
               lock the phone. Customer tracking ends when the delivery is
-              completed or cancelled. If you stay online, dispatch continues to
-              receive your location for nearby offers.
+              completed or cancelled. Dispatch uses the updates between pickup
+              and drop-off to measure delivery distance. The distance record
+              keeps a running total and one recent GPS point. When the delivery
+              ends, we remove that point and retain the distance. If you stay
+              online, dispatch continues to receive your location for nearby offers.
               We do not use your location for advertising or cross-app tracking.
             </p>
             <p className="mt-3">

@@ -45,16 +45,17 @@ export function configureNotificationHandler(): void {
   });
 }
 
-export async function registerForPush(): Promise<void> {
+let registration: Promise<void> | null = null;
+
+export function registerForPush(requestPermission = true): Promise<void> {
+  registration ??= registerDevice(requestPermission).finally(() => { registration = null; });
+  return registration;
+}
+
+async function registerDevice(requestPermission: boolean): Promise<void> {
   if (!isSupabaseConfigured()) return;
   if (Platform.OS === 'web' || !Device.isDevice) return;
   try {
-    let { status } = await Notifications.getPermissionsAsync();
-    if (status !== 'granted') {
-      ({ status } = await Notifications.requestPermissionsAsync());
-    }
-    if (status !== 'granted') return;
-
     if (Platform.OS === 'android') {
       // MAX importance + sound so a new order surfaces loudly on the counter tablet.
       await Notifications.setNotificationChannelAsync('orders', {
@@ -63,6 +64,15 @@ export async function registerForPush(): Promise<void> {
         vibrationPattern: [0, 300, 200, 300],
         sound: 'default',
       });
+    }
+
+    let { status, canAskAgain } = await Notifications.getPermissionsAsync();
+    if (requestPermission && status === 'undetermined' && canAskAgain) {
+      ({ status } = await Notifications.requestPermissionsAsync());
+    }
+    if (status !== 'granted') {
+      await unregisterPush();
+      return;
     }
 
     const projectId = easProjectId();

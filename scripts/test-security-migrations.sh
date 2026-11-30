@@ -36,6 +36,7 @@ trap cleanup EXIT
 "${postgres_bin_dir}/initdb" \
   -D "${test_data_dir}" \
   --auth=trust \
+  --no-sync \
   --encoding=UTF8 \
   --no-locale >/dev/null
 
@@ -94,6 +95,9 @@ test_files=(
   "supabase/tests/258_reviewed_item_recovery.test.sql"
   "supabase/tests/259_item_hold_dispatch_recovery.test.sql"
   "supabase/tests/260_cart_kitchen_alerts.test.sql"
+  "supabase/tests/264_delivery_operations.test.sql"
+  "supabase/tests/265_delivery_cash_flow.test.sql"
+  "supabase/tests/266_driver_offer_notification_fallbacks.test.sql"
   "supabase/tests/20260815044226_enforce_admin_mfa_authority.test.sql"
   "supabase/tests/20260815044230_push_retry_state_machine.test.sql"
   "supabase/tests/20260815044234_enforce_order_modifier_invariants.test.sql"
@@ -146,6 +150,9 @@ do
     -p "${test_db_port}" \
     -d "${test_database}" \
     -f "${project_root}/${test_file}"
+  # Each fixture starts from an empty database. Release its space before
+  # allocating the next one, including PostGIS catalogs for the fleet tests.
+  "${postgres_bin_dir}/dropdb" -h "${test_socket_dir}" -p "${test_db_port}" "${test_database}"
 done
 
 staff_role_database="test_136_merchant_staff_role_enforcement"

@@ -37,4 +37,12 @@ describe('push token ownership', () => {
       p_platform: 'android',
     });
   });
+
+  it('keeps project scope when the registration endpoint is unavailable', async () => {
+    mocks.rpc.mockResolvedValueOnce({ error: { code: 'PGRST202' } });
+    await expect(userRepoSupabase.registerPushToken(
+      'ExponentPushToken[test-device]', 'ios', 'd3628b78-b35a-4d15-a48a-c12b9579b682',
+    )).rejects.toMatchObject({ code: 'PGRST202' });
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+  });
 });

@@ -23,7 +23,7 @@ import { useToast } from '../src/components/Toast';
 import { Icon } from '../src/components/Icon';
 import { LEGAL_URLS, openLegal } from '../src/legal';
 import { merchantAlertOrderId } from '../src/orderAlert';
-import { unregisterPush } from '../src/push';
+import { registerForPush, unregisterPush } from '../src/push';
 import { initChime, playNewOrderChime, releaseChime, setChimeMuted } from '../src/chime';
 import {
   confirmSelfDeliveryCash,
@@ -160,7 +160,7 @@ export default function Home() {
   useFocusEffect(useCallback(() => {
     const sync = () => { setNow(Date.now()); void load(); };
     sync();
-    const sub = AppState.addEventListener('change', state => { if (state === 'active') sync(); });
+    const sub = AppState.addEventListener('change', state => { if (state === 'active') { sync(); void registerForPush(false); } });
     return () => sub.remove();
   }, [load]));
 

@@ -99,3 +99,15 @@ factor removal. Running these tests does not alter the standard migration plan.
 
 Needs `pg_config` on `PATH` and a PostgreSQL server binary. It refuses to run as
 root (so does `initdb`), so run it as an unprivileged user.
+
+## Delivery operations in Chromium
+
+Run the standard order journey and compare its database results with the rendered admin dashboard using one entry point. Start a disposable seeded stack with `bash scripts/staging-local-up.sh`, then run the admin app locally with `NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321` and a nonempty synthetic `NEXT_PUBLIC_SUPABASE_ANON_KEY`. The delivery-operations workflow installs `playwright-core@1.62.1` plus Chromium and starts the admin app on port 31386.
+
+```bash
+bash scripts/test-delivery-operations.sh --browser http://127.0.0.1:31386
+```
+
+Use `NODE_PATH` when Playwright is installed in a separate tooling directory. `CHROMIUM_EXECUTABLE` can point to an installed Chromium binary. If the app uses a different local API origin, pass it in `DELIVERY_QA_API_URL`. The database connection accepts the same local `PGHOST`, `PGPORT`, `PGUSER` and `PGDATABASE` as the SQL-only journey.
+
+The SQL transaction returns the admin and dispatcher RPC responses before it rolls back. Chromium replays those responses against the real page, selects a company, driver and weekly grouping, verifies the displayed counts, and opens cash source records to compare their IDs, order links and amounts. A second browser session checks dispatcher access. Both sessions use synthetic authentication and block requests outside the local app and fixture transport.

@@ -20,6 +20,7 @@ import {
   presenceNotificationCopy,
   trackingNotificationCopy,
 } from './i18n';
+import { fixIsRecent } from './locationCore';
 import { getSupabase } from './supabase';
 
 const ACTIVE_DISTANCE_INTERVAL_M = 25;
@@ -198,6 +199,10 @@ export async function pingOnce(
   const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
   if (Platform.OS === 'web' && document.visibilityState !== 'visible') {
     if (requireSuccess) throw new Error('BROWSER_LOCATION_PERMISSION_REQUIRED');
+    return;
+  }
+  if (!fixIsRecent(pos.timestamp, Date.now())) {
+    if (requireSuccess) throw new Error('A fresh location is required to go online');
     return;
   }
   try {

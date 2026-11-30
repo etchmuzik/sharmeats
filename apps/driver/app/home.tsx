@@ -36,7 +36,7 @@ import {
   stopStreaming,
 } from '../src/location';
 import { unreadCount } from '../src/messages';
-import { unregisterPush } from '../src/push';
+import { registerForPush, unregisterPush } from '../src/push';
 import { font, radius, spacing } from '../src/theme';
 import { useThemeColors } from '../src/themeProvider';
 import { Icon } from '../src/components/Icon';
@@ -70,6 +70,7 @@ export default function Home() {
   const [driver, setDriver] = useState<Awaited<ReturnType<typeof getMyDriver>>>(null);
   const [online, setOnlineState] = useState(false);
   const [activeJob, setActiveJob] = useState<Job | null>(null);
+  const [pushAvailable, setPushAvailable] = useState<boolean | null>(null);
   const [offers, setOffers] = useState<Assignment[]>([]);
   // The assignment whose accept/decline RPC is in flight — locks that card's
   // buttons so a double-tap cannot fire a second driver_respond.
@@ -197,17 +198,27 @@ export default function Home() {
   // subscription self-resyncs on (re)connect so nothing is missed across drops.
   useEffect(() => {
     if (!driver) return;
-    const stop = subscribeOffers(driver.id, () => refreshWork(driver.id));
+    const stop = subscribeOffers(driver.id, () => refreshWork(driver.id),
+      () => onlineRef.current && AppState.currentState === 'active');
     return () => { ++workRequest.current; stop(); };
   }, [driver?.id, refreshWork]);
 
   // Tapping an alert when the queue is already open should refresh immediately.
   useEffect(() => {
     if (Platform.OS === 'web') return;
+    let mounted = true;
+    const register = async (prompt: boolean) => {
+      const available = await registerForPush(prompt);
+      if (mounted) setPushAvailable(available);
+    };
+    void register(true);
+    const resume = AppState.addEventListener('change', state => {
+      if (state === 'active') void register(false);
+    });
     const sub = Notifications.addNotificationResponseReceivedListener(response => {
       if (response.notification.request.content.data?.event === 'new_offer') void load();
     });
-    return () => sub.remove();
+    return () => { mounted = false; resume.remove(); sub.remove(); };
   }, [load]);
 
   async function toggleOnline(next: boolean) {
@@ -462,6 +473,11 @@ export default function Home() {
         <Text accessibilityRole="header" style={{ fontSize: font.sizes.xxl, fontWeight: '700', color: colors.ink, marginBottom: spacing.md, textAlign: direction.textAlign }}>
           {offers.length > 0 ? t('home.newOffers', { count: offers.length }) : t('home.deliveryOffers')}
         </Text>
+        {online && pushAvailable === false && (
+          <Text style={{ color: colors.ink2, marginBottom: spacing.md, textAlign: direction.textAlign }}>
+            {t('home.offerFallback')}
+          </Text>
+        )}
         {offers.length === 0 && (
           <View
             accessible

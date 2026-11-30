@@ -104,7 +104,7 @@ if [ "$PLAN_ONLY" -eq 0 ]; then
 fi
 
 # ----------------------------------------------------------------------------
-# 2) Stack up (supabase start does NOT apply migrations — we do, below)
+# 2) Start the stack without automatically replaying the CLI migration directory
 # ----------------------------------------------------------------------------
 cd "$REPO_ROOT"
 if [ "$PLAN_ONLY" -eq 1 ]; then
@@ -113,7 +113,14 @@ elif supabase status >/dev/null 2>&1; then
   echo "==> Local Supabase stack already running."
 else
   echo "==> Starting local Supabase stack (supabase start)..."
-  supabase start
+  # The project has an ordered migration replay, including historical files
+  # with the same numeric prefix. Start the same project ID from its config
+  # alone so the CLI cannot run those files out of order during first boot.
+  stack_dir=$(mktemp -d)
+  trap 'rm -rf -- "$stack_dir"' EXIT
+  mkdir -p "$stack_dir/supabase"
+  cp "$REPO_ROOT/supabase/config.toml" "$stack_dir/supabase/"
+  supabase start --workdir "$stack_dir"
 fi
 
 # ----------------------------------------------------------------------------
