@@ -25,11 +25,12 @@ export async function checkItemRecovery({ rpc, one, fixture }) {
   assert.match(id, /^[0-9a-f-]{36}$/);
   // The normalized kitchen ledger is private in the standard fixture. Reconcile
   // its row identity locally; every commercial action below uses a real role's API.
-  const normalized = () => JSON.parse(execFileSync('psql', [
+  const audit = query => execFileSync('psql', [
     'postgresql://postgres:postgres@127.0.0.1:54322/postgres','-XAtq','-v','ON_ERROR_STOP=1','-v','ticket='+id,'-f','-',
-  ], { encoding:'utf8', input:`select json_agg(json_build_object('id',id,'position',receipt_line_index,'item',catalog_item_id,
+  ], { encoding:'utf8', input:query }).trim();
+  const normalized = () => JSON.parse(audit(`select json_agg(json_build_object('id',id,'position',receipt_line_index,'item',catalog_item_id,
     'quantity',quantity,'total',line_total,'notes',notes) order by receipt_line_index)
-    from public.order_items where order_id=:'ticket'::uuid;` }));
+    from public.order_items where order_id=:'ticket'::uuid;`));
   const before = normalized();
   assert.deepEqual(before.map(row => [row.position,row.item,row.quantity,row.total,row.notes]), [
     [0,original,1,100,null],[1,original,1,100,null],[2,original,2,200,'Sauce separately'],
@@ -48,12 +49,16 @@ export async function checkItemRecovery({ rpc, one, fixture }) {
   assert.equal((await propose(alternative, originalLine)).id, first.id);
   const waiting = await rpc(who, 'get_order_item_recovery', { p_order_id: id });
   assert.equal(waiting.status, 'pending');
+  assert.equal(audit("select private.dispatch_recovery_since(o) is null from public.orders o where o.id=:'ticket'::uuid;"), 't');
+  assert.ok((await rpc(who,'get_my_order_recovery',{ p_order_id:id })).every(row => row.stage !== 'driver_assignment'));
   assert.equal(waiting.replacement_line.name, 'Plain foul');
   assert.deepEqual((await getOrder(who, id)).items, originalLines);
   await assert.rejects(advance('preparing'), /CUSTOMER_ITEM_DECISION_PENDING/);
 
   const approved = await decide(first.id, 'approve');
   assert.equal(approved.status, 'approved');
+  assert.equal(audit(`select private.dispatch_recovery_since(o)=p.decided_at from public.orders o
+    join private.order_item_recoveries p on p.order_id=o.id and p.status='approved' where o.id=:'ticket'::uuid;`), 't');
   assert.equal((await decide(first.id, 'approve')).id, first.id);
   const revised = await getOrder('cook', id);
   assert.equal(revised.items[1].itemId, alternative);
@@ -75,5 +80,5 @@ export async function checkItemRecovery({ rpc, one, fixture }) {
   assert.equal((await decide(second.id, 'cancel_order')).status, 'cancelled');
   assert.equal((await getOrder(who, id)).status, 'cancelled');
   console.log('PASS customer-approved replacement, kitchen hold, unchanged total and explicit cancellation');
-  return { exactDuplicateLineIndex:1, normalizedRows:3, chargedSubtotalEgp:400, approvedReplacement: true, blockedKitchenAdvance: true, priceChangeRequiredReorder: true, finalState: 'cancelled' };
+  return { dispatchClockPausedAndRestarted:true, exactDuplicateLineIndex:1, normalizedRows:3, chargedSubtotalEgp:400, approvedReplacement: true, blockedKitchenAdvance: true, priceChangeRequiredReorder: true, finalState: 'cancelled' };
 }

@@ -92,6 +92,7 @@ test_files=(
   "supabase/tests/256_scorecard_mfa_rollout.test.sql"
   "supabase/tests/257_order_item_line_identity.test.sql"
   "supabase/tests/258_reviewed_item_recovery.test.sql"
+  "supabase/tests/259_item_hold_dispatch_recovery.test.sql"
   "supabase/tests/20260815044226_enforce_admin_mfa_authority.test.sql"
   "supabase/tests/20260815044230_push_retry_state_machine.test.sql"
   "supabase/tests/20260815044234_enforce_order_modifier_invariants.test.sql"
