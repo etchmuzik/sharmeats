@@ -1,0 +1,36 @@
+# Order journey and acceptance record
+
+Base checkout for this work was `origin/main` at `eff3416d` on 30 November 2026. The customer, restaurant and driver apps use Expo. The merchant and dispatch dashboards use Next.js. They all depend on the same order and assignment records in Postgres.
+
+## A customized meal across five surfaces
+
+| Step | Normal entry point | What to check |
+|---|---|---|
+| Customer builds a meal | Browse or search → restaurant → item → cart → checkout | Required size, paid cheese, omitted onion, customer note and quantity survive edits. Restaurant, address and fee rules yield the total on the confirmation button. |
+| Restaurant accepts and prepares | Mobile order queue → ticket | The kitchen sees the group and choice together, the removal, allergies and ticket notes, even after reopening the app. Acceptance and preparation are distinct order events. |
+| Merchant manages the queue | Web order queue and menu editor | A cook can mark an extra sold out. A manager can change its price and rules. Each edit must preserve the customer's previous receipt. |
+| Driver receives the job | Offer → accept or decline → pickup → handoff | Declines and expired offers can go back to dispatch. Only an accepted rider is shown to the customer. Reconnecting must recheck assignment ownership. |
+| Operations follows the same order | Admin dispatch board and support queue | Operations can distinguish a pending offer, an accepted rider, a late restaurant and a failed handoff. A queue needs the next action and a deadline; a healthy automatic retry should not create a duplicate assignment. |
+
+## Ranked work and acceptance gaps
+
+1. **Changed charge or changed meal.** Checkout calculated fees separately from placement. Retrying a committed order after an option changed could fail before the database checked the original order key. Migration 229 compares the quoted total and item/option prices, blocks sold-out selections and checks for an existing receipt first.
+2. **Ambiguous kitchen instructions.** Rendering just the option name loses the difference between “Remove → Onion” and “Add → Onion.” Test both kitchen interfaces with duplicate dish variants, different notes and an allergy briefing. Also check the customer's cart, reorder and receipt against the same snapshot.
+3. **Unaccepted driver shown to a customer.** Manual offers exposed the rider at offer time and could still be accepted just after expiry. Verify the first driver's decline, replacement offer, real acceptance, offline/reconnect and customer tracking with push disabled.
+4. **Manual intervention during exceptions.** Verify missed restaurant acknowledgment, refusal/substitution after payment, no available driver, a closed restaurant, an unreachable guest and self-delivery cash collection. Check who owns each case, its retry budget and deadline, and whether changing the order requires customer consent.
+5. **Usability and measurement.** Exercise the Arabic resident cash journey and English hotel journey, screen-reader labels, RTL, dashboard controls, stale data, failed updates and notification links. Measure before claiming an improvement in real operations.
+
+## Comparable flows
+
+- Talabat Egypt directs customers from order tracking to help for late or incorrect orders. SharmEats needs a route from the affected order with its context already attached. [Talabat Egypt order terms](https://www.talabat.com/en/egypt/terms)
+- Elmenus offers restaurant discovery for Sharm el-Sheikh. A visitor should be able to start from a local restaurant or address and understand whether delivery is possible. [Elmenus Sharm](https://www.elmenus.com/%D8%B4%D8%B1%D9%85)
+- Uber Eats lets merchants price options and configure selection rules. Individual stock controls in SharmEats let a cook take one extra off sale while keeping a dish available. [Uber Eats Menu Maker](https://help.uber.com/merchants-and-restaurants/article/editing-your-uber-eats-menu/?nodeId=156909ff-4025-44c7-a200-20b339f9fa93)
+- DoorDash connects unavailable-item reporting at pickup with a customer update and menu availability. SharmEats still needs a complete acceptance run for a stock change after placement and explicit consent before substitution. [DoorDash unavailable items](https://help.doordash.com/en-us/dashers/article/item-has-run-out-is-unavailable)
+
+## Verification record
+
+The isolated PostgreSQL regression uses the repository's real `place_order` writer, real validator, real `prepare_cart` calculation and cash-only trigger. Fixtures supply identity, delivery geography, the delivery tariff and promo response. The meal costs 135 EGP before fees. Delivery is 20, service is 14, the small-order fee is 7 and the tip is 5. A displayed total of 180 is rejected with no order, kitchen line or status event. A total of 181 creates one receipt with the size, cheese and bilingual removal note. Replaying the order key after the cheese sells out returns that same receipt. A cook can change stock, while only a manager can save group rules or prices. The database regression suite passed locally.
+
+`scripts/order-journey-metrics.sql` reports cohort sizes, samples and medians for placement to acceptance and confirmed driver assignment, linked support cases per 100 orders, and the share of terminal platform orders delivered with recorded acceptance and without recorded ops intervention. It excludes known test orders using the existing reconciliation registry. Unrecorded calls and untagged pilot orders limit interpretation. Empty cohorts have null rates. Client checkout attempts and customization rejections need separate event data.
+
+Outstanding acceptance includes the combined five-surface staging journey, native Arabic/English rendering, physical handoff, provider notification receipts and client telemetry after release. Run migrations before releasing apps that use the new RPC signatures. The public feature branch is a code checkpoint; production release has its own verification.

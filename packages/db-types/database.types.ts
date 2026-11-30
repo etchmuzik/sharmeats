@@ -2288,6 +2288,7 @@ export type Database = {
           icon: string | null
           id: string
           image: string | null
+          is_available: boolean
           is_default: boolean
           modifier_id: string
           name: string
@@ -2301,6 +2302,7 @@ export type Database = {
           icon?: string | null
           id?: string
           image?: string | null
+          is_available?: boolean
           is_default?: boolean
           modifier_id: string
           name: string
@@ -2314,6 +2316,7 @@ export type Database = {
           icon?: string | null
           id?: string
           image?: string | null
+          is_available?: boolean
           is_default?: boolean
           modifier_id?: string
           name?: string
@@ -6167,6 +6170,7 @@ export type Database = {
           p_customer_phone?: string
           p_dropoff_note?: string
           p_dropoff_preference?: Database["public"]["Enums"]["dropoff_preference"]
+          p_expected_total_egp?: number
           p_idempotency_key?: string
           p_kitchen_notes?: string
           p_payment_method: string
@@ -6259,6 +6263,24 @@ export type Database = {
       }
       push_headers: { Args: never; Returns: Json }
       push_receipt_sweep: { Args: never; Returns: number }
+      quote_checkout: {
+        Args: {
+          p_address_id: string
+          p_promo_code?: string
+          p_restaurant_id: string
+          p_subtotal_egp: number
+          p_tip_egp?: number
+        }
+        Returns: {
+          below_minimum: boolean
+          delivery_fee_egp: number
+          discount_egp: number
+          minimum_order_egp: number
+          service_fee_egp: number
+          small_order_fee_egp: number
+          total_egp: number
+        }[]
+      }
       quote_delivery_fee: {
         Args: {
           p_dropoff: unknown
@@ -7306,6 +7328,23 @@ export type Database = {
       kyc_doc_status: "pending" | "approved" | "rejected"
       kyc_subject_type: "driver" | "restaurant"
       locale_type: "en" | "ar" | "ru" | "it" | "de"
+      merchant_save_modifier_group: {
+        Args: {
+          p_group_id: string
+          p_item_id: string
+          p_max_select: number
+          p_min_select: number
+          p_name: string
+          p_options: Json
+          p_required: boolean
+          p_style: string
+        }
+        Returns: string
+      }
+      merchant_set_modifier_option_available: {
+        Args: { p_available: boolean; p_option_id: string }
+        Returns: undefined
+      }
       merchant_type: "third_party" | "own_brand"
       order_status_type:
         | "placed"
