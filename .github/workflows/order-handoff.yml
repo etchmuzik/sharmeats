@@ -34,6 +34,7 @@ jobs:
           sed -i '/^\[auth.mfa.totp\]$/,/^$/s/^\(enroll_enabled\|verify_enabled\) = false$/\1 = true/' "$RUNNER_TEMP/handoff/supabase/config.toml"
           supabase start --workdir "$RUNNER_TEMP/handoff" --exclude studio,imgproxy,edge-runtime,logflare,vector,supavisor,inbucket > "$RUNNER_TEMP/handoff/start.log" 2>&1 || { tail -40 "$RUNNER_TEMP/handoff/start.log"; exit 1; }
       - name: Apply the ordered migrations and staging fixtures
+        id: migrate
         run: bash scripts/staging-local-up.sh
       - name: Confirm checkout and dispatch contracts
         env:
@@ -95,6 +96,7 @@ jobs:
           for app in merchant-web admin-web; do (cd "apps/$app" && npm ci --no-audit --no-fund); done
           node scripts/qa/order-handoff-dashboards.mjs
       - name: Verify the support-intervention KPI and record staging cohorts
+        if: ${{ !cancelled() && steps.migrate.outcome == 'success' }}
         env:
           PGHOST: 127.0.0.1
           PGPORT: 54322

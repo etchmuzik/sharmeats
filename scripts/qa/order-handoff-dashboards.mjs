@@ -5,7 +5,8 @@ import { verifyScheduledDispatch } from './order-scheduled-dispatch-browser.mjs'
 import { verifyPortionRows } from './order-portion-distribution.mjs';
 import assert from 'node:assert/strict';
 import { verifyPhoneBoards } from './order-handoff-phone.mjs';
-import { verifyOperatorSupportRun } from './operator-support-browser.mjs';
+import { verifyScorecards } from './scorecards-browser.mjs';
+import { signedDashboardAdmin, verifyOperatorSupportRun } from './operator-support-browser.mjs';
 import { verifyBrowserDeliveries } from './order-browser-deliveries.mjs';
 import { verifyMerchantHours } from './merchant-service-hours.mjs';
 import { verifyMerchantDishStock } from './merchant-dish-stock.mjs';
@@ -157,7 +158,11 @@ try {
     } catch (error) { failures.push(error); }
   }
   try {
-    checked.push(...await verifyOperatorSupportRun({ browser, origin: sites.ops.origin, fixture, output }));
+    const admin = await signedDashboardAdmin(fixture);
+    try { checked.push(...await verifyOperatorSupportRun({ browser, origin: sites.ops.origin, fixture, output, admin })); }
+    catch (error) { failures.push(error); }
+    try { await verifyScorecards({ browser: phoneBrowser, origin: sites.ops.origin, fixture, output, session: admin.session }); }
+    catch (error) { failures.push(error); }
   } catch (error) { failures.push(error); }
   if (readyOrders.length) {
     try { await verifyBrowserDeliveries({ browser, sites, openBoard, fixture, orders: readyOrders, output, api }); }

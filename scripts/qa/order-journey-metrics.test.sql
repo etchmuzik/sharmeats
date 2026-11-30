@@ -4,6 +4,7 @@ begin;
 create schema private;
 create table public.users(id int primary key, role text);
 create table public.orders(id int primary key, placed_at timestamptz, status text,
+  scheduled_for timestamptz, kitchen_start_at timestamptz, sla_minutes integer,
   fulfillment_type text default 'platform', payment_status text default 'paid', total_egp int default 100);
 create table public.order_status_events(order_id int, status text, actor_role text, actor_id int, created_at timestamptz);
 create table public.order_assignments(order_id int, status text, assigned_by text, responded_at timestamptz);
@@ -45,5 +46,19 @@ do $$ declare sample record; begin
     is distinct from (11::bigint,10::bigint,9::bigint,5.0,10::bigint,7.0,2::numeric,
       3::bigint,1::bigint,1::bigint,1::bigint,11::bigint,2::bigint,18.2,18.2)
     then raise exception 'Unexpected order journey cohort: %',row_to_json(sample); end if;
+end $$;
+-- Keep deliberate advance booking time out of the dispatch performance measurement.
+update public.orders set scheduled_for = placed_at + interval '90 minutes', sla_minutes = 30 where id in (1,2,3,4);
+update public.orders set kitchen_start_at = placed_at + interval '65 minutes' where id = 2;
+update public.orders set sla_minutes = null where id = 4;
+update public.order_assignments a set responded_at = o.placed_at + interval '67 minutes' from public.orders o where a.order_id=o.id and o.id=1;
+update public.order_assignments a set responded_at = o.placed_at + interval '68 minutes' from public.orders o where a.order_id=o.id and o.id=2;
+do $$ declare sample record; begin
+  select * into strict sample from report where label='last_30_days';
+  if (sample.asap_assignment_samples,sample.median_asap_assignment_minutes,
+      sample.scheduled_assignment_samples,sample.median_scheduled_minutes_from_dispatch_window,
+      sample.scheduled_assignments_before_window,sample.scheduled_assignments_without_recorded_window)
+    is distinct from (6::bigint,7.0,2::bigint,5.0,1::bigint,1::bigint)
+    then raise exception 'Incorrect elapsed time after dispatch opened: %',row_to_json(sample); end if;
 end $$;
 rollback;

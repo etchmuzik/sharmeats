@@ -5,7 +5,7 @@ import { signedApi } from './order-decision-browser.mjs';
 import { verifyPortionReceipt, verifyPortionRequest, verifyPortionRows } from './order-portion-distribution.mjs';
 
 // Keep the request intercepted until the server change or lost reply has been
-// observed. propagate fixture failures to the test rather than the browser callback.
+// observed. Propagate fixture failures to the test rather than the browser callback.
 async function interceptSubmission(page, url, button, run) {
   let timer;
   let finish;

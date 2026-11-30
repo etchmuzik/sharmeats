@@ -1,7 +1,11 @@
 -- Read-only aggregates for platform deliveries. Run with reporting access to
--- the exception and delivery-photo audit tables through migration 244. No order or guest IDs are returned.
+-- the exception and delivery-photo audit tables through migration 252. No order or guest IDs are returned.
 with cohort as (
-  select o.id, o.placed_at, o.status,
+  select o.id, o.placed_at, o.status, o.scheduled_for,
+    case when o.scheduled_for is null then o.placed_at
+      when o.kitchen_start_at is not null then greatest(o.placed_at, o.kitchen_start_at)
+      when o.sla_minutes >= 0 then greatest(o.placed_at, o.scheduled_for - make_interval(mins => o.sla_minutes))
+    end as dispatch_due_at,
     (o.payment_status = 'paid' or (o.total_egp = 0 and o.payment_status = 'pending')) as settled,
     (select min(e.created_at) from public.order_status_events e
       where e.order_id = o.id and e.actor_role = 'merchant_staff' and e.actor_id is not null
@@ -35,6 +39,14 @@ select p.label, count(c.id) as placed, count(*) filter(where c.status = 'deliver
   round((percentile_cont(0.5) within group(order by extract(epoch from (c.acknowledged_at - c.placed_at)) / 60))::numeric, 1) as median_ack_minutes,
   count(c.driver_accepted_at) as confirmed_assignment_samples,
   round((percentile_cont(0.5) within group(order by extract(epoch from (c.driver_accepted_at - c.placed_at)) / 60))::numeric, 1) as median_assignment_minutes,
+  count(*) filter(where c.scheduled_for is null and c.driver_accepted_at >= c.placed_at) as asap_assignment_samples,
+  round((percentile_cont(0.5) within group(order by extract(epoch from (c.driver_accepted_at - c.placed_at)) / 60)
+    filter(where c.scheduled_for is null and c.driver_accepted_at >= c.placed_at))::numeric, 1) as median_asap_assignment_minutes,
+  count(*) filter(where c.scheduled_for is not null and c.driver_accepted_at >= c.dispatch_due_at) as scheduled_assignment_samples,
+  round((percentile_cont(0.5) within group(order by extract(epoch from (c.driver_accepted_at - c.dispatch_due_at)) / 60)
+    filter(where c.scheduled_for is not null and c.driver_accepted_at >= c.dispatch_due_at))::numeric, 1) as median_scheduled_minutes_from_dispatch_window,
+  count(*) filter(where c.scheduled_for is not null and c.driver_accepted_at < c.dispatch_due_at) as scheduled_assignments_before_window,
+  count(*) filter(where c.scheduled_for is not null and c.driver_accepted_at is not null and c.dispatch_due_at is null) as scheduled_assignments_without_recorded_window,
   coalesce(sum(c.cases), 0) as order_linked_support_cases,
   round(100.0 * sum(c.cases) / nullif(count(c.id), 0), 1) as support_cases_per_100_orders,
   count(*) filter(where c.terminal) as terminal_eligible,

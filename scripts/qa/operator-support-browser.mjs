@@ -71,10 +71,9 @@ function totp(secret) {
   return String(value%1000000).padStart(6,'0');
 }
 
-export async function verifyOperatorSupportRun({browser,origin,fixture,output}) {
+export async function signedDashboardAdmin(fixture) {
   const api=new URL(fixture.url);
   assert.equal(api.origin,'http://127.0.0.1:54321');
-  assert.equal(new URL(origin).hostname,'127.0.0.1');
   const { createClient }=createRequire(new URL('../../apps/admin-web/package.json',import.meta.url))('@supabase/supabase-js');
   const sb=createClient(api.origin,fixture.anonKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
   const account=fixture.users.support_admin;
@@ -91,6 +90,14 @@ export async function verifyOperatorSupportRun({browser,origin,fixture,output}) 
   assert.equal(level.currentLevel,'aal2');
   const {session}=await data(sb.auth.getSession(),'Get verified session');
   assert.equal(session.user.id,account.id);
+  return { sb, session, data };
+}
+
+export async function verifyOperatorSupportRun({browser,origin,fixture,output,admin}) {
+  const api=new URL(fixture.url);
+  assert.equal(api.origin,'http://127.0.0.1:54321');
+  assert.equal(new URL(origin).hostname,'127.0.0.1');
+  const { sb, session, data }=admin;
   const results=[];
   for(const locale of ['ar','en']) {
     const active=await data(sb.rpc('support_operator_queue',{p_view:'active',p_offset:0}),'Read active cases');

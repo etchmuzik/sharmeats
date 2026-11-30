@@ -16,6 +16,7 @@ import {
 import { Icon, type IconName } from './Icon';
 import { useToast } from './Toast';
 import { DispatchExceptions } from './DispatchExceptions';
+import { useOpsLanguage } from '@/lib/opsLanguage';
 import { useDispatchOffers } from './useDispatchOffers';
 import { realtimeStatusAction, uniqueRealtimeChannelName } from '@/lib/webState';
 
@@ -71,11 +72,7 @@ export function DispatchBoard({
   const [realtimeRetryKey, setRealtimeRetryKey] = useState(0);
   const [selectedOrder, setSelectedOrder] = useState<string | null>(null);
   const [previousOffer, setPreviousOffer] = useState<string|null>(null);
-  const [arabic, setArabic] = useState(false);
-  useEffect(() => {
-    setArabic(localStorage.getItem('dispatch-language') === 'ar');
-  }, []);
-  const label = useCallback((en: string, ar: string) => arabic ? ar : en, [arabic]);
+  const { arabic, label, toggleLanguage } = useOpsLanguage();
   const refreshAfterOffer = useCallback(() => setRealtimeRetryKey(key => key + 1), []);
   const offers = useDispatchOffers(supabase, operatorId, label, refreshAfterOffer);
   // Order pending cancellation confirmation (id), and whether the RPC is in flight.
@@ -340,9 +337,7 @@ export function DispatchBoard({
           <div className="dispatch-location"><Icon name="location" size={14} />{label('Sharm el-Sheikh','شرم الشيخ')}</div>
           <h1>{label('Dispatch board','لوحة التوزيع')}</h1>
           <div className="dispatch-session">
-          <button type="button" className="underline" lang={arabic ? 'en' : 'ar'} onClick={() => {
-            const next = !arabic; setArabic(next); localStorage.setItem('dispatch-language', next ? 'ar' : 'en');
-          }}>{arabic ? 'English' : 'العربية'}</button>
+          <button type="button" className="underline" lang={arabic ? 'en' : 'ar'} onClick={toggleLanguage}>{arabic ? 'English' : 'العربية'}</button>
           <span>{date}</span>
           {realtimeState === 'connected' && <span className="live-label"><i aria-hidden />{label('Live updates','تحديث مباشر')}</span>}
         </div>
