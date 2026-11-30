@@ -4,7 +4,7 @@ import { makeStyles, useThemeColors } from '../themeProvider';
 import { formatEgp, formatNumber } from '../lib/format';
 import { maxOptionQuantity } from '../lib/itemCustomization';
 import { QuantityStepper } from './QuantityStepper';
-import { radioAccessibilityState } from '../lib/accessibility';
+import { modifierOptionLabel, radioAccessibilityState } from '../lib/accessibility';
 import { useDirection } from '../lib/direction';
 import { useT } from '../i18n';
 import type { Modifier } from '../data/types';
@@ -73,7 +73,7 @@ function SizeRow({ m, selected, onToggle }: { m: Modifier; selected: Set<string>
             onPress={() => onToggle(o.id)}
             accessibilityRole={single ? 'radio' : 'checkbox'}
             accessibilityState={single ? radioAccessibilityState(on) : { checked: on }}
-            accessibilityLabel={`${m.name}: ${o.name}`}
+            accessibilityLabel={modifierOptionLabel(m.name, o.name, o.priceDeltaEgp, locale)}
             accessibilityHint={on ? t('modifier.remove') : t('modifier.add')}
             style={[s.sizePill, on && s.sizePillOn]}>
             <Text style={[s.sizeName, on && s.sizeNameOn, dir.text]}>{o.name}</Text>
@@ -138,7 +138,7 @@ function AddonCards({ m, quantities, onToggle, onSetQuantity }: Omit<Props, 'mod
               onPress={() => onToggle(o.id)}
               accessibilityRole="checkbox"
               accessibilityState={{ checked: on }}
-              accessibilityLabel={`${m.name}: ${o.name}`}
+              accessibilityLabel={modifierOptionLabel(m.name, o.name, o.priceDeltaEgp, locale)}
               accessibilityHint={on ? t('modifier.remove') : t('modifier.add')}
               style={[s.card, dir.row, on && s.cardOn]}>
               {o.icon ? <Text style={s.cardIcon}>{o.icon}</Text> : null}
@@ -199,7 +199,7 @@ function ListRows({ m, selected, onToggle }: { m: Modifier; selected: Set<string
             onPress={() => onToggle(o.id)}
             accessibilityRole={single ? 'radio' : 'checkbox'}
             accessibilityState={single ? radioAccessibilityState(on) : { checked: on }}
-            accessibilityLabel={`${m.name}: ${o.name}`}
+            accessibilityLabel={modifierOptionLabel(m.name, o.name, o.priceDeltaEgp, locale)}
             accessibilityHint={on ? t('modifier.remove') : t('modifier.add')}
             style={[s.row, dir.row]}>
             <View style={[single ? s.radio : s.check, on && { backgroundColor: colors.accent, borderColor: colors.accent }]}>

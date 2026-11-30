@@ -15,7 +15,8 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { kitchenStartAt, kitchenWorklist } from '@sharmeats/kitchen-queue';
 import * as Notifications from 'expo-notifications';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useIsFocused, useRouter } from 'expo-router';
+import { useKeepAwake } from 'expo-keep-awake';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../src/auth';
@@ -26,6 +27,7 @@ import { merchantAlertOrderId } from '../src/orderAlert';
 import { registerForPush, unregisterPush } from '../src/push';
 import { initChime, playNewOrderChime, releaseChime, setChimeMuted } from '../src/chime';
 import {
+  canRejectKitchenOrder,
   confirmSelfDeliveryCash,
   needsCashConfirmation,
   nextKitchenStep,
@@ -67,7 +69,13 @@ const CHIME_REPEAT_MS = 25_000;
 // Persist the mute toggle so it survives a kiosk reload.
 const MUTE_KEY = 'chime:muted';
 
+function KeepQueueAwake() {
+  useKeepAwake(undefined, { suppressDeactivateWarnings: true });
+  return null;
+}
+
 export default function Home() {
+  const focused = useIsFocused();
   const colors = useThemeColors();
   const homeStyles = useHomeStyles();
   const scheme = useThemeScheme();
@@ -539,6 +547,7 @@ export default function Home() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg, direction }}>
+      {focused && kitchen && Platform.OS !== 'web' ? <KeepQueueAwake /> : null}
       <StatusBar style={scrollHeader && scheme === 'light' ? 'dark' : 'light'} />
       <View style={{ height: insets.top, backgroundColor: scrollHeader ? colors.bg : colors.masthead }} />
       {!scrollHeader && header}
@@ -590,7 +599,7 @@ export default function Home() {
                 warnedIds={warnedIds.current} onOpenDetail={() => router.push(`/order/${item.id}`)}
                 primary={verifying ? undefined : primary}
                 onAccept={!verifying && section.key === 'new' ? () => doAdvance(item, 'accepted') : undefined}
-                onReject={!verifying && section.key === 'new' ? reason => doAdvance(item, 'rejected', reason) : undefined}
+                onReject={!verifying && canRejectKitchenOrder(item.status) ? reason => doAdvance(item, 'rejected', reason) : undefined}
               />
               {verifying && <TicketStatusRecovery id={item.id} checking={phase === 'checking'} />}
             </View>

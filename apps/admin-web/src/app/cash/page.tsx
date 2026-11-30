@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { safeDisplayError } from '@/lib/displayError';
+import { cashEntryKey, pendingCashEntry, saveCashEntry, type CashReason } from '@/lib/cashEntry';
 import { toCsv } from '@/lib/csv';
 import type { DriverCashBalance } from '@/lib/types';
 import { SignOutButton } from '../SignOutButton';
@@ -14,7 +15,7 @@ import { Skeleton } from '../Skeleton';
 type Phase =
   | { state: 'loading' }
   | { state: 'unauthorized' }
-  | { state: 'ready'; displayName: string };
+  | { state: 'ready'; displayName: string; operatorId: string };
 
 const money = (egp: number | null) => `${(egp ?? 0).toLocaleString('en-US')} EGP`;
 
@@ -55,61 +56,61 @@ export default function CashPage() {
         return;
       }
       await loadRows();
-      if (!cancelled) setPhase({ state: 'ready', displayName: me?.display_name ?? 'Admin' });
+      if (!cancelled) setPhase({ state: 'ready', operatorId: session.user.id, displayName: me?.display_name ?? 'Admin' });
     })();
     return () => {
       cancelled = true;
     };
   }, [router, loadRows]);
 
-  // Record a cash hand-in: the driver physically gives collected COD cash back
-  // to the platform, reducing their balance. The RPC returns the new balance.
-  const recordHandin = async (row: DriverCashBalance) => {
-    if (!row.driver_id) return;
-    const raw = window.prompt(`Hand-in amount from ${row.driver_name ?? 'driver'} (EGP)?`);
-    if (raw === null) return;
-    const amount = Number(raw);
-    if (!Number.isFinite(amount) || amount <= 0) {
-      toast('Enter a positive amount', 'error');
-      return;
-    }
-    const supabase = createSupabaseBrowserClient();
-    const { data, error } = await supabase.rpc('record_cash_handin', {
-      p_driver_id: row.driver_id,
-      p_amount_egp: amount,
-      p_reason: 'hand_in',
-    });
-    if (error) {
-      toast(safeDisplayError(error, { fallback: 'Could not confirm this collection. Please try again.' }), 'error');
-      return;
-    }
-    toast(`Hand-in recorded · new balance ${money(data as number)}`, 'success');
-    await loadRows();
-  };
+  const [submitting, setSubmitting] = useState(false);
 
-  // Manual signed adjustment (correction / write-off). A positive amount raises
-  // the balance the driver owes; a negative amount lowers it.
-  const recordAdjustment = async (row: DriverCashBalance) => {
-    if (!row.driver_id) return;
-    const raw = window.prompt(`Signed adjustment for ${row.driver_name ?? 'driver'} (EGP, may be negative)?`);
-    if (raw === null) return;
-    const amount = Number(raw);
-    if (!Number.isFinite(amount) || amount === 0) {
-      toast('Enter a non-zero amount', 'error');
-      return;
+  const recordCash = async (row: DriverCashBalance, reason: CashReason) => {
+    const driverId = row.driver_id;
+    if (!driverId || phase.state !== 'ready') return;
+    const key = cashEntryKey(phase.operatorId, driverId, reason);
+    const label = reason === 'hand_in' ? 'hand-in' : 'adjustment';
+    const driver = row.driver_name ?? 'driver';
+    try {
+      await navigator.locks.request(key, { ifAvailable: true }, async (lock) => {
+        if (!lock) return;
+        let entry = pendingCashEntry(localStorage, key);
+        if (entry) {
+          if (!window.confirm(`Retry the unconfirmed ${money(entry.amount)} ${label} for ${driver}?`)) return;
+        } else {
+          const prompt = reason === 'hand_in'
+            ? `Hand-in amount from ${driver} (EGP)?`
+            : `Signed adjustment for ${driver} (EGP, may be negative)?`;
+          const raw = window.prompt(prompt);
+          if (raw === null) return;
+          const amount = Number(raw);
+          if (!Number.isSafeInteger(amount) || amount === 0 || (reason === 'hand_in' && amount < 0)) {
+            toast(reason === 'hand_in' ? 'Enter a positive whole EGP amount.' : 'Enter a non-zero whole EGP amount.', 'error');
+            return;
+          }
+          entry = saveCashEntry(localStorage, key, amount);
+        }
+        setSubmitting(true);
+        const { data, error } = await createSupabaseBrowserClient().rpc('record_cash_entry_once', {
+          p_request_id: entry.id, p_driver_id: driverId, p_amount_egp: entry.amount, p_reason: reason,
+        });
+        if (error) {
+          // A server rejection is definitive. A transport error may follow a committed write.
+          if (/^(22|23)/.test(error.code) || error.code === '42501') {
+            localStorage.removeItem(key);
+          }
+          toast(safeDisplayError(error, { fallback: 'Cash entry unconfirmed. Retry the same entry.' }), 'error');
+          return;
+        }
+        localStorage.removeItem(key);
+        toast(`Cash ${label} confirmed · balance after entry ${money(data as number)}`, 'success');
+        await loadRows();
+      });
+    } catch {
+      toast('Cash entry unconfirmed. Check the connection and retry in this browser.', 'error');
+    } finally {
+      setSubmitting(false);
     }
-    const supabase = createSupabaseBrowserClient();
-    const { data, error } = await supabase.rpc('record_cash_handin', {
-      p_driver_id: row.driver_id,
-      p_amount_egp: amount,
-      p_reason: 'adjustment',
-    });
-    if (error) {
-      toast(safeDisplayError(error, { fallback: 'Could not flag this collection. Please try again.' }), 'error');
-      return;
-    }
-    toast(`Adjustment recorded · new balance ${money(data as number)}`, 'success');
-    await loadRows();
   };
 
   const exportCsv = () => {
@@ -273,15 +274,15 @@ export default function CashPage() {
                       <td className="px-4 py-3 text-right">
                         <div className="flex justify-end gap-2">
                           <button
-                            onClick={() => recordHandin(r)}
-                            disabled={!r.driver_id}
+                            onClick={() => recordCash(r, 'hand_in')}
+                            disabled={!r.driver_id || submitting}
                             className="rounded-lg bg-accent px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
                           >
                             Record hand-in
                           </button>
                           <button
-                            onClick={() => recordAdjustment(r)}
-                            disabled={!r.driver_id}
+                            onClick={() => recordCash(r, 'adjustment')}
+                            disabled={!r.driver_id || submitting}
                             className="rounded-lg border border-line px-3 py-1.5 text-xs font-semibold hover:border-accent hover:text-accent disabled:opacity-50"
                           >
                             Adjust

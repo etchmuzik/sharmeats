@@ -33,7 +33,22 @@ export MAESTRO_CLI_NO_ANALYTICS=1
 cd "$out"
 for mode in cold background; do
   restore_fixture_connections
-  maestro test --test-output-dir="$RUNNER_TEMP/maestro-post-$mode" -e APP_ID="$app_id" -e FIXTURE_URL="$scheme://native-notification-fixture" \
+  open_fixture() {
+    maestro test --test-output-dir="$RUNNER_TEMP/maestro-open-$mode" -e APP_ID="$app_id" \
+      -e FIXTURE_URL="$scheme://native-notification-fixture" -e POST="Post $mode" "$root/.maestro/native/open-notification.yaml"
+  }
+  if ! open_fixture; then
+    # The emulator launcher may stop responding during boot. Recover only that
+    # Android system dialog before posting anything; app failures still fail.
+    adb shell uiautomator dump /sdcard/launcher-state.xml >/dev/null
+    launcher_state=$(adb shell cat /sdcard/launcher-state.xml)
+    if [[ "$launcher_state" != *"Pixel Launcher isn't responding"* ]]; then exit 1; fi
+    maestro test --test-output-dir="$RUNNER_TEMP/maestro-launcher-$mode" -e APP_ID="$app_id" \
+      "$root/.maestro/native/dismiss-launcher-anr.yaml"
+    restore_fixture_connections
+    open_fixture
+  fi
+  maestro test --test-output-dir="$RUNNER_TEMP/maestro-post-$mode" -e APP_ID="$app_id" \
     -e POST="Post $mode" -e POSTED="Posted $mode" "$root/.maestro/native/post-notification.yaml"
   app_pid=$(adb shell pidof -s "$app_id" | tr -d '\r')
   test -n "$app_pid"

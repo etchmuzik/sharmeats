@@ -1,7 +1,7 @@
 import { expoTapSource, listenForNotificationTaps } from '@sharmeats/notification-taps';
 import { flushPendingProofs } from '../src/pendingProofs';
 import { useEffect, useRef } from 'react';
-import { AppState, Platform } from 'react-native';
+import { ActivityIndicator, AppState, Platform, View } from 'react-native';
 import { Stack, useNavigationContainerRef, useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import { configureNotificationHandler, registerForPush } from '../src/push';
@@ -128,6 +128,13 @@ function DriverStack() {
       await stopStreaming().catch(() => undefined);
     })();
   }, [loading, session]);
+
+  // A protected route can only be selected after the persisted session has loaded.
+  if (loading) return (
+    <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.bg }}>
+      <ActivityIndicator color={colors.accent} />
+    </View>
+  );
 
   return (
     <Stack

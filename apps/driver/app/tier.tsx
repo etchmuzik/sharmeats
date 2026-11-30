@@ -1,51 +1,46 @@
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { getMyTier, type DriverTierInfo } from '../src/loyalty';
+import { useI18n } from '../src/i18n-context';
+import { type DriverTierResult, loadMyTier } from '../src/loyalty';
 import { font, radius, spacing } from '../src/theme';
 import { useThemeColors } from '../src/themeProvider';
 
-const TIER_LABEL: Record<DriverTierInfo['tier'], string> = {
-  bronze: 'Bronze',
-  silver: 'Silver',
-  gold: 'Gold',
-};
+type TierState = { status: 'loading' } | DriverTierResult;
 
-// Rolling-90-day delivery-count thresholds to advance a tier. Verified against
-// the seeded platform_settings in supabase/migrations/042_loyalty_ledger.sql:
-// loyalty_driver_silver_threshold = 60, loyalty_driver_gold_threshold = 200.
-const NEXT_TIER: Record<DriverTierInfo['tier'], 'silver' | 'gold' | null> = {
-  bronze: 'silver',
-  silver: 'gold',
+// Rolling-90-day delivery thresholds seeded in migration 042.
+const NEXT_TIER = {
+  bronze: { name: 'silver', threshold: 60 },
+  silver: { name: 'gold', threshold: 200 },
   gold: null,
-};
-
-const NEXT_THRESHOLD: Record<DriverTierInfo['tier'], number | null> = {
-  bronze: 60,
-  silver: 200,
-  gold: null,
-};
+} as const;
 
 export default function Tier() {
   const colors = useThemeColors();
-  const [tier, setTier] = useState<DriverTierInfo | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { direction, locale, t } = useI18n();
+  const [state, setState] = useState<TierState>({ status: 'loading' });
+  const [revision, setRevision] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
 
-  const load = useCallback(async () => {
-    const t = await getMyTier();
-    setTier(t);
-    setLoading(false);
-    setRefreshing(false);
-  }, []);
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    async function load() {
+      const result = await loadMyTier();
+      if (active) {
+        setState(result);
+        setRefreshing(false);
+      }
+    }
+    void load();
+    return () => { active = false; };
+  }, [revision]));
 
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
-  );
+  const reload = () => {
+    setRefreshing(true);
+    setRevision(value => value + 1);
+  };
 
-  if (loading) {
+  if (state.status === 'loading') {
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
         <ActivityIndicator color={colors.accent} />
@@ -53,61 +48,62 @@ export default function Tier() {
     );
   }
 
-  const currentTier = tier?.tier ?? 'bronze';
-  const nextTier = NEXT_TIER[currentTier];
-  const nextThreshold = NEXT_THRESHOLD[currentTier];
-  const deliveriesToNext =
-    nextThreshold !== null ? Math.max(0, nextThreshold - (tier?.deliveriesRolling90d ?? 0)) : 0;
+  const region = locale === 'ar' ? 'ar-EG' : 'en-EG';
+  const number = new Intl.NumberFormat(region);
+  const tier = state.status === 'loaded' ? state.tier : null;
+  const nextTier = tier ? NEXT_TIER[tier.tier] : null;
+  const textAlign = direction.textAlign;
 
   return (
     <ScrollView
-      style={{ flex: 1, backgroundColor: colors.bg }}
+      style={{ flex: 1, backgroundColor: colors.bg, direction: direction.direction }}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{ paddingTop: spacing.lg, paddingHorizontal: spacing.lg, paddingBottom: spacing.xxxl }}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={() => {
-            setRefreshing(true);
-            void load();
-          }}
-        />
-      }
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} />}
     >
-      <Text style={{ fontSize: font.sizes.xxl, fontWeight: '800', color: colors.ink }}>
-        {TIER_LABEL[currentTier]} tier
-      </Text>
-
-      {nextTier && nextThreshold !== null && (
-        <Text style={{ color: colors.ink2, marginTop: spacing.xs }}>
-          {deliveriesToNext} more {deliveriesToNext === 1 ? 'delivery' : 'deliveries'} to {TIER_LABEL[nextTier]}
-        </Text>
+      {tier ? (
+        <>
+          <Text accessibilityRole="header" style={{ fontSize: font.sizes.xxl, fontWeight: '800', color: colors.ink, textAlign }}>
+            {t('tier.heading', { tier: t(`tier.${tier.tier}`) })}
+          </Text>
+          <Text style={{ color: colors.ink2, marginTop: spacing.xs, textAlign }}>
+            {nextTier ? t('tier.next', {
+              tier: t(`tier.${nextTier.name}`),
+              count: number.format(Math.max(0, nextTier.threshold - tier.deliveriesRolling90d)),
+            }) : t('tier.top')}
+          </Text>
+          <View style={{ flexDirection: 'row', gap: spacing.md, marginTop: spacing.lg }}>
+            <Stat label={t('tier.deliveries')} value={number.format(tier.deliveriesRolling90d)} />
+            <Stat label={t('tier.bonus')} value={`+${number.format(tier.bonusPerDeliveryEgp)} ${t('common.egp')}`} />
+          </View>
+          <View style={{ flexDirection: 'row', gap: spacing.md, marginTop: spacing.md }}>
+            <Stat label={t('tier.firstLook')} value={tier.firstLookSeconds ? t('tier.early', { count: number.format(tier.firstLookSeconds) }) : t('tier.notYet')} />
+            <Stat label={t('tier.rate')} value={new Intl.NumberFormat(region, { style: 'percent' }).format(tier.acceptanceRateSnapshot / 100)} />
+          </View>
+        </>
+      ) : (
+        <View style={{ gap: spacing.md }}>
+          <Text accessibilityRole={state.status === 'error' ? 'alert' : undefined} style={{ color: colors.ink, textAlign }}>
+            {t(state.status === 'error' ? 'tier.loadError' : 'tier.empty')}
+          </Text>
+          {state.status === 'error' && (
+            <Pressable accessibilityRole="button" onPress={reload} disabled={refreshing} style={{ minHeight: 44, justifyContent: 'center' }}>
+              <Text style={{ color: colors.accentDark, fontWeight: '700', textAlign }}>{t('common.retry')}</Text>
+            </Pressable>
+          )}
+        </View>
       )}
-      {!nextTier && (
-        <Text style={{ color: colors.ink2, marginTop: spacing.xs }}>You've reached the top tier.</Text>
-      )}
-
-      <View style={{ flexDirection: 'row', gap: spacing.md, marginTop: spacing.lg }}>
-        <Stat label="Deliveries (90d)" value={String(tier?.deliveriesRolling90d ?? 0)} />
-        <Stat label="Bonus / delivery" value={`+${tier?.bonusPerDeliveryEgp ?? 0} EGP`} />
-      </View>
-      <View style={{ flexDirection: 'row', gap: spacing.md, marginTop: spacing.md }}>
-        <Stat
-          label="First look"
-          value={tier?.firstLookSeconds ? `${tier.firstLookSeconds}s early` : 'Not yet'}
-        />
-        <Stat label="Acceptance rate" value={`${Math.round(tier?.acceptanceRateSnapshot ?? 100)}%`} />
-      </View>
     </ScrollView>
   );
 }
 
-function Stat({ label, value, warn }: { label: string; value: string; warn?: boolean }) {
+function Stat({ label, value }: { label: string; value: string }) {
   const colors = useThemeColors();
+  const { direction } = useI18n();
   return (
-    <View style={{ flex: 1, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, padding: spacing.md }}>
-      <Text style={{ fontSize: font.sizes.lg, fontWeight: '800', color: warn ? colors.amber : colors.ink }}>{value}</Text>
-      <Text style={{ fontSize: font.sizes.xs, color: colors.ink2 }}>{label}</Text>
+    <View accessible accessibilityLabel={`${label}: ${value}`} style={{ flex: 1, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, padding: spacing.md }}>
+      <Text style={{ fontSize: font.sizes.lg, fontWeight: '800', color: colors.ink, textAlign: direction.textAlign }}>{value}</Text>
+      <Text style={{ fontSize: font.sizes.xs, color: colors.ink2, textAlign: direction.textAlign }}>{label}</Text>
     </View>
   );
 }

@@ -92,7 +92,7 @@ export function TabBar() {
   }, [cartCount, reduceMotion, scale]);
 
   return (
-    <View style={[styles.wrap, { bottom: Math.max(insets.bottom, 14), flexDirection: locale === 'ar' ? 'row-reverse' : 'row' }]}>
+    <View style={[styles.wrap, { bottom: Math.max(insets.bottom, 14), direction: locale === 'ar' ? 'rtl' : 'ltr' }]}>
       {MAIN_TABS.map((tab) => {
         const active = activeKey === tab.key;
         return (
@@ -172,7 +172,7 @@ const useStyles = makeStyles((colors) => ({
   badge: {
     position: 'absolute',
     top: -4,
-    right: -10,
+    end: -10,
     minWidth: 22,
     height: 22,
     borderRadius: 11,

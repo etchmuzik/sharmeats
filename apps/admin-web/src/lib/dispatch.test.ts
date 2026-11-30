@@ -3,6 +3,7 @@ import {
   dispatchOfferAt,
   isPingStale,
   lastSeenLabel,
+  dispatchSnapshotDue,
   isDispatchable,
   DEFAULT_MAX_PING_AGE_SECONDS,
 } from './dispatch';
@@ -138,4 +139,16 @@ it('matches the SQL dispatch window for ASAP, legacy estimates and nonpositive l
   expect(dispatchOfferAt({ scheduled_for, sla_minutes: 0 })).toBe(service);
   expect(dispatchOfferAt({ scheduled_for, sla_minutes: -2 })).toBe(service);
   expect(dispatchOfferAt({ scheduled_for, sla_minutes: 45 })).toBe(service - 45 * 60_000);
+});
+
+describe('dispatch snapshot recovery', () => {
+  it('rereads once a minute when a subscribed socket silently loses an order update', () => {
+    expect(dispatchSnapshotDue(true, NOW, NOW + 59_999)).toBe(false);
+    expect(dispatchSnapshotDue(true, NOW, NOW + 60_000)).toBe(true);
+  });
+
+  it('keeps the faster retry after a failed snapshot or a disconnected socket', () => {
+    expect(dispatchSnapshotDue(true, null, NOW)).toBe(true);
+    expect(dispatchSnapshotDue(false, NOW, NOW + 15_000)).toBe(true);
+  });
 });

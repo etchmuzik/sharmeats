@@ -46,6 +46,25 @@ begin
   end loop;
 
   -- ---------------------------------------------------------------------
+  -- Older releases implemented checkout in public. A wrapper from a newer
+  -- release requires the private implementation and its migration history.
+  if exists (
+    select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'place_order'
+      and p.prosrc ~* 'private[.]place_order'
+  ) then
+    if to_regclass('supabase_migrations.schema_migrations') is null then
+      v_fail := v_fail || 'missing migration history table';
+    end if;
+    if not exists (
+      select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'private' and p.proname = 'place_order'
+    ) then
+      v_fail := v_fail || 'missing private checkout function';
+    end if;
+  end if;
+
+  -- ---------------------------------------------------------------------
   -- 2. PostGIS. Checked EXPLICITLY and FIRST among extensions, because its
   --    absence is the single failure mode most likely to be misread as a
   --    corrupt backup: addresses/drivers/hotels/kitchens/restaurants all have

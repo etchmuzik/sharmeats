@@ -1,5 +1,5 @@
 import { captureError } from './lib/crash';
-import { advanceStatus, getOrder, isVisible, nextKitchenStep, type OrderStatus, type RestaurantOrder } from './orders';
+import { advanceStatus, canRejectKitchenOrder, getOrder, isVisible, nextKitchenStep, type OrderStatus, type RestaurantOrder } from './orders';
 
 type Phase = 'saving' | 'checking' | 'unconfirmed';
 type Outcome = 'confirmed' | 'changed' | 'unchanged' | 'unconfirmed' | 'busy';
@@ -8,7 +8,8 @@ type Writer = (id: string, target: OrderStatus, note?: string) => Promise<void>;
 
 export function availableTicketAction(order: RestaurantOrder, target: OrderStatus): boolean {
   if (!isVisible(order)) return false;
-  if (order.status === 'placed') return target === 'accepted' || target === 'rejected';
+  if (target === 'rejected') return canRejectKitchenOrder(order.status);
+  if (order.status === 'placed') return target === 'accepted';
   return nextKitchenStep(order)?.next === target;
 }
 
