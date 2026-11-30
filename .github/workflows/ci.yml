@@ -83,12 +83,22 @@ jobs:
           EXPO_PUBLIC_USE_SUPABASE: 'false'
         run: npm run export
 
+      # Expo Go on the iOS simulator accepts JavaScript while the production
+      # runtime above consumes Hermes bytecode. Keep both bundling paths tested.
+      - name: Export the customer fixture as plain JavaScript for Expo Go
+        if: matrix.surface == 'apps/customer' && github.event_name == 'pull_request'
+        working-directory: apps/customer
+        env:
+          EXPO_NO_DOTENV: '1'
+          EXPO_PUBLIC_USE_SUPABASE: 'false'
+        run: node node_modules/expo/bin/cli export --platform ios --no-bytecode --output-dir "$RUNNER_TEMP/customer-ios-fixture"
+
       - name: Retain the customer iOS fixture bundle for simulator testing
         if: matrix.surface == 'apps/customer' && github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: customer-ios-fixture
-          path: apps/customer/.export
+          path: ${{ runner.temp }}/customer-ios-fixture
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 3
