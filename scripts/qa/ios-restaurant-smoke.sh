@@ -7,6 +7,7 @@ export CI=1 EXPO_OFFLINE=1 EXPO_NO_DOTENV=1 EXPO_NO_TELEMETRY=1 MAESTRO_CLI_NO_A
 export EXPO_PUBLIC_SUPABASE_URL=http://127.0.0.1:54325 EXPO_PUBLIC_SUPABASE_ANON_KEY=ios-fixture-public
 export EXPO_PUBLIC_SENTRY_DSN='' NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--dns-result-order=ipv4first"
 export IOS_SMOKE_PASSWORD="Kitchen$(openssl rand -hex 12)"
+if [[ "${GITHUB_ACTIONS:-}" == true ]]; then printf '::add-mask::%s\n' "$IOS_SMOKE_PASSWORD"; fi
 node "$root/scripts/qa/ios-restaurant-fixture.mjs" >"$out/fixture.log" 2>&1 &
 fixture_pid=$!
 metro_pid=''
