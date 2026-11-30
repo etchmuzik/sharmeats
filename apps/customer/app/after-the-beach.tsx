@@ -11,6 +11,7 @@ import { useDirection } from '../src/lib/direction';
 import { useCoastalType } from '../src/lib/useCoastalType';
 import { formatEgp } from '../src/lib/format';
 import { seafoodTerms } from '../src/lib/mealBudget';
+import { openRestaurants } from '../src/lib/openHours';
 import { useSession } from '../src/store/session';
 import { makeStyles, ThemedStatusBar, useThemeColors } from '../src/themeProvider';
 
@@ -35,7 +36,7 @@ export default function BeachCollection() {
       const [kitchens, lists] = await Promise.all([
         db.restaurants.list(), Promise.all(seafoodTerms.map(term=>db.menus.search(term,12))),
       ]);
-      const visible = new Map(kitchens.map(kitchen=>[kitchen.id,kitchen]));
+      const visible = new Map(openRestaurants(kitchens).map(kitchen => [kitchen.id, kitchen]));
       const dishes = new Map(lists.flat().map(dish=>[dish.id,dish]));
       const meals = [...dishes.values()].flatMap(dish=>{
         const kitchen=visible.get(dish.restaurantId);

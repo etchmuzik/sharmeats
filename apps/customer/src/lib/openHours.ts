@@ -30,6 +30,10 @@ export function effectiveIsOpen(r: Restaurant, now: Date = new Date()): boolean 
   return !r.cuisines.some((c) => localCuisines.includes(c));
 }
 
+export function openRestaurants(restaurants: readonly Restaurant[], now = new Date()): Restaurant[] {
+  return restaurants.filter(restaurant => effectiveIsOpen(restaurant, now));
+}
+
 /** Reason text for the closed badge — UI may want to show "Friday prayer" instead of just "Closed". */
 export function closedReasonKey(r: Restaurant, now: Date = new Date()): 'closed' | 'fridayPrayer' {
   if (!r.isOpen) return 'closed';
