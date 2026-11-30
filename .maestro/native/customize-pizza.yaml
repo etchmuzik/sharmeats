@@ -1,10 +1,6 @@
 appId: eg.sharmeats.customer
 name: Customize a pizza in the native customer app
 ---
-- openLink: sharmeats://settings
-- extendedWaitUntil:
-    visible: ${LANGUAGE}
-    timeout: 90000
 - tapOn: ${LANGUAGE}
 - openLink: sharmeats://item/i-tdm-margherita
 - extendedWaitUntil:

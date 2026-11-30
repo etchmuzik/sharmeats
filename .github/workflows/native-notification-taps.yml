@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - '.github/workflows/native-notification-taps.yml'
+      - 'scripts/qa/open-android-test-screen.sh'
+      - '.maestro/native/open-test-screen.yaml'
+      - '.maestro/native/dismiss-launcher-anr.yaml'
       - 'scripts/qa/native-notification/**'
       - '.maestro/native/*notification.yaml'
       - 'packages/notification-taps/**'
