@@ -1,3 +1,4 @@
+import { availabilityForIds } from './availability';
 import { getSupabase } from './client';
 import { rowToAddress, rowToPaymentMethod, rowToUser } from './mappers';
 import type {
@@ -196,11 +197,13 @@ export const userRepoSupabase = {
    * an existing device token to the current account, so a shared device cannot
    * keep receiving the previous account's private order notifications.
    */
-  async registerPushToken(token: string, platform: 'ios' | 'android' | 'web'): Promise<void> {
+  async registerPushToken(token: string, platform: 'ios' | 'android' | 'web', projectId: string): Promise<void> {
     const sb = getSupabase();
     const { data: { user } } = await sb.auth.getUser();
     if (!user) throw new Error('Not authenticated');
-    const { error } = await sb.rpc('register_push_token', {
+    const { error } = await sb.rpc('register_app_push_token', {
+      p_app_surface: 'customer',
+      p_project_id: projectId,
       p_token: token,
       p_platform: platform,
     });
@@ -228,15 +231,17 @@ export const userRepoSupabase = {
   },
 
   /**
-   * Saved DISHES (mig 139), newest first. One RPC returns the item and its
-   * restaurant's display state, so the Saved screen needs no client-side join.
+   * Saved dishes, newest first, with the current ordering state from the same
+   * merchant schedule used at checkout.
    * Unavailable items and closed restaurants ARE returned — the screen greys
    * them out instead of hiding them.
    */
   async listFavoriteItems(): Promise<SavedItem[]> {
     const { data, error } = await getSupabase().rpc('my_favorite_items');
     if (error) throw error;
-    return ((data ?? []) as FavoriteItemRow[]).map((r) => ({
+    const rows = (data ?? []) as FavoriteItemRow[];
+    const hours = await availabilityForIds(rows.filter(row => row.restaurant_is_active).map(row => row.restaurant_id));
+    return rows.map((r) => ({
       menuItemId: r.menu_item_id,
       restaurantId: r.restaurant_id,
       name: r.item_name,
@@ -245,18 +250,19 @@ export const userRepoSupabase = {
       image: r.image ?? '',
       isAvailable: r.is_available,
       restaurantName: r.restaurant_name,
-      restaurantIsOpen: r.restaurant_is_open,
+      restaurantIsOpen: hours.get(r.restaurant_id)?.isOpen ?? null,
       restaurantIsActive: r.restaurant_is_active,
       savedAt: new Date(r.created_at).getTime(),
     }));
   },
 
   /** Returns the saved menu-item ids only — used to hydrate the heart icons. */
-  async listFavoriteItemIds(): Promise<string[]> {
-    const { data, error } = await getSupabase()
+  async listFavoriteItemIds(ownerId?: string): Promise<string[]> {
+    let query = getSupabase()
       .from('favorite_items')
-      .select('menu_item_id')
-      .order('created_at', { ascending: false });
+      .select('menu_item_id');
+    if (ownerId) query = query.eq('user_id', ownerId);
+    const { data, error } = await query.order('created_at', { ascending: false });
     if (error) throw error;
     return (data ?? []).map((r: { menu_item_id: string }) => r.menu_item_id);
   },
@@ -266,15 +272,15 @@ export const userRepoSupabase = {
    * it, and the composite FK rejects a value that disagrees with the item.
    * There is no UPDATE grant, so save-then-unsave is insert + delete.
    */
-  async setFavoriteItem(menuItemId: string, restaurantId: string, on: boolean): Promise<void> {
+  async setFavoriteItem(menuItemId: string, restaurantId: string, on: boolean, ownerId?: string): Promise<void> {
     const sb = getSupabase();
-    const { data: { user } } = await sb.auth.getUser();
-    if (!user) throw new Error('Not authenticated');
+    const uid = ownerId ?? (await sb.auth.getUser()).data.user?.id;
+    if (!uid) throw new Error('Not authenticated');
     if (on) {
       const { error } = await sb
         .from('favorite_items')
         .upsert(
-          { user_id: user.id, menu_item_id: menuItemId, restaurant_id: restaurantId },
+          { user_id: uid, menu_item_id: menuItemId, restaurant_id: restaurantId },
           { onConflict: 'user_id,menu_item_id', ignoreDuplicates: true },
         );
       if (error) throw error;
@@ -282,37 +288,33 @@ export const userRepoSupabase = {
       const { error } = await sb
         .from('favorite_items')
         .delete()
-        .eq('user_id', user.id)
+        .eq('user_id', uid)
         .eq('menu_item_id', menuItemId);
       if (error) throw error;
     }
   },
 
   /** Saved restaurants (owner-scoped by RLS). Returns restaurant ids, newest first. */
-  async listFavorites(): Promise<string[]> {
-    const { data, error } = await getSupabase()
-      .from('favorites')
-      .select('restaurant_id')
-      .order('created_at', { ascending: false });
+  async listFavorites(ownerId?: string): Promise<string[]> {
+    let query = getSupabase().from('favorites').select('restaurant_id');
+    if (ownerId) query = query.eq('user_id', ownerId);
+    const { data, error } = await query.order('created_at', { ascending: false });
     if (error) throw error;
     return (data ?? []).map((r: { restaurant_id: string }) => r.restaurant_id);
   },
 
-  async setFavorite(restaurantId: string, on: boolean): Promise<void> {
+  async setFavorite(restaurantId: string, on: boolean, ownerId?: string): Promise<void> {
     const sb = getSupabase();
-    const { data: { user } } = await sb.auth.getUser();
-    if (!user) throw new Error('Not authenticated');
+    const uid = ownerId ?? (await sb.auth.getUser()).data.user?.id;
+    if (!uid) throw new Error('Not authenticated');
     if (on) {
-      const { error } = await sb
-        .from('favorites')
-        .upsert({ user_id: user.id, restaurant_id: restaurantId });
+      const { error } = await sb.from('favorites').upsert(
+        { user_id: uid, restaurant_id: restaurantId },
+        { onConflict: 'user_id,restaurant_id', ignoreDuplicates: true },
+      );
       if (error) throw error;
     } else {
-      const { error } = await sb
-        .from('favorites')
-        .delete()
-        .eq('user_id', user.id)
-        .eq('restaurant_id', restaurantId);
+      const { error } = await sb.from('favorites').delete().eq('user_id', uid).eq('restaurant_id', restaurantId);
       if (error) throw error;
     }
   },

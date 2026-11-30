@@ -287,3 +287,109 @@ describe('cart server sync', () => {
     expect(s.lines[0]?.lineId).not.toBe('old-id');
   });
 });
+
+describe('durable checkout identity', () => {
+  it('recovers the same key after an app restart, then creates a new one for an intentional reorder', async () => {
+    useCart.getState().clear();
+    useCart.getState().add(LINE);
+    const cart = useCart.getState();
+    const key = await cart.reserveCheckoutKey(cart.lines);
+    useCart.setState({ lines: [], restaurantId: null, restaurantName: null, checkoutKey: null, hydrated: false });
+    await useCart.getState().hydrate();
+    const restored = useCart.getState();
+    expect(await restored.reserveCheckoutKey(restored.lines)).toBe(key);
+    restored.loadFromOrder({ restaurantId: 'r1', restaurantName: 'Test', lines: restored.lines });
+    const reordered = useCart.getState();
+    expect(await reordered.reserveCheckoutKey(reordered.lines)).not.toBe(key);
+  });
+
+  it('refuses to send an order if the recovery key could not be saved', async () => {
+    const storage = (await import('@react-native-async-storage/async-storage')).default;
+    useCart.getState().clear();
+    useCart.getState().add(LINE);
+    const cart = useCart.getState();
+    await cart.reserveCheckoutKey(cart.lines);
+    vi.mocked(storage.setItem).mockRejectedValueOnce(new Error('disk full'));
+    await expect(cart.reserveCheckoutKey(cart.lines)).rejects.toThrow('disk full');
+  });
+});
+
+it('keeps two extra portions on one meal separate from one extra on each of two meals', () => {
+  useCart.setState({ restaurantId: null, restaurantName: null, lines: [] });
+  const cheese = { modifierId: 'extras', modifierName: 'Extras', optionId: 'cheese', optionName: 'Cheese', priceDeltaEgp: 15 };
+  const meal = { ...LINE, name: 'Lunch', basePriceEgp: 100 };
+  useCart.getState().add({ ...meal, quantity: 1, modifierChoices: [{ ...cheese, optionName: '2 × Cheese',
+    catalogOptionName: 'Cheese', unitPriceDeltaEgp: 15, quantity: 2, priceDeltaEgp: 30 }] });
+  useCart.getState().add({ ...meal, quantity: 1, modifierChoices: [cheese] });
+  useCart.getState().add({ ...meal, quantity: 1, modifierChoices: [cheese] });
+  expect(useCart.getState().lines.map(line => [line.quantity, line.modifierChoices[0].quantity ?? 1])).toEqual([[1,2],[2,1]]);
+  expect(useCart.getState().subtotal()).toBe(360);
+});
+
+describe('basket-scoped kitchen briefing', () => {
+  const receipt = { restaurantId: 'r1', restaurantName: 'Kitchen', lines: [{ ...LINE, lineId: 'old' }],
+    kitchenNotes: 'صلصة منفصلة', aggregateAllergens: ['sesame', 'dairy'] as const };
+  const rebuild = () => useCart.getState().loadFromOrder({ ...receipt, aggregateAllergens: [...receipt.aggregateAllergens] });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    useCart.getState().clear();
+  });
+
+  it('restores reviewed notes and warnings after restart while preserving the submission identity', async () => {
+    rebuild();
+    const basket = useCart.getState();
+    const key = await basket.reserveCheckoutKey(basket.lines);
+    basket.setKitchenDraft(basket.lines, { kitchenNotes: 'في علبة منفصلة', aggregateAllergens: ['sesame'] });
+    const { waitForLocalCartWrites } = await import('./cart');
+    await waitForLocalCartWrites();
+    useCart.setState({ lines: [], kitchenNotes: '', aggregateAllergens: [], checkoutKey: null });
+    await useCart.getState().hydrate();
+    const restored = useCart.getState();
+    expect(restored).toMatchObject({ kitchenNotes: 'في علبة منفصلة', aggregateAllergens: ['sesame'], allergyReviewRequired: false, checkoutKey: key });
+    restored.setQuantity(restored.lines[0].lineId, 2);
+    expect(await useCart.getState().reserveCheckoutKey(useCart.getState().lines)).toBe(key);
+    await vi.advanceTimersByTimeAsync(1300);
+    const { db } = await import('../data');
+    expect(db.cart.upsert).toHaveBeenLastCalledWith(expect.objectContaining({ kitchenNotes: 'في علبة منفصلة', aggregateAllergens: ['sesame'] }));
+  });
+
+  it('rejects a stale edit or delayed disk read after switching venue, replacing a same-venue basket or emptying it', async () => {
+    rebuild();
+    const old = useCart.getState();
+    const storage = (await import('@react-native-async-storage/async-storage')).default;
+    let resolveRead!: (raw: string) => void;
+    vi.mocked(storage.getItem).mockImplementationOnce(() => new Promise(resolve => { resolveRead = resolve; }));
+    const reading = old.hydrate();
+    old.add({ ...LINE, restaurantId: 'other' });
+    resolveRead(JSON.stringify(old));
+    await reading;
+    old.setKitchenDraft(old.lines, { kitchenNotes: 'late' });
+    expect(useCart.getState()).toMatchObject({ restaurantId: 'other', kitchenNotes: '', aggregateAllergens: [] });
+    rebuild();
+    const found = useCart.getState();
+    found.loadFromOrder({ restaurantId: 'r1', restaurantName: 'Kitchen', lines: found.lines });
+    found.setKitchenDraft(found.lines, { aggregateAllergens: ['nuts'] });
+    expect(useCart.getState()).toMatchObject({ restaurantId: 'r1', kitchenNotes: '', aggregateAllergens: [], allergyReviewRequired: false });
+    rebuild();
+    useCart.getState().remove(useCart.getState().lines[0].lineId);
+    expect(useCart.getState()).toMatchObject({ restaurantId: null, kitchenNotes: '', aggregateAllergens: [] });
+  });
+
+  it('keeps unverified remote allergies pending until explicit review and never copies the previous local defaults', async () => {
+    rebuild();
+    useCart.getState().adoptPrepared({ restaurantId:'r1', restaurantName:'Kitchen', lines:receipt.lines,
+      version:4, kitchenNotes:'New kitchen note', allergyReviewRequired:true });
+    const restored = useCart.getState();
+    expect(restored).toMatchObject({ kitchenNotes:'New kitchen note', aggregateAllergens:[], allergyReviewRequired:true });
+    restored.setKitchenDraft(restored.lines, { aggregateAllergens:['nuts'] });
+    await vi.advanceTimersByTimeAsync(1300);
+    const { db } = await import('../data');
+    expect(db.cart.upsert).toHaveBeenLastCalledWith(expect.objectContaining({ aggregateAllergens: undefined }));
+    restored.setKitchenDraft(restored.lines, { allergyReviewRequired:false });
+    await vi.advanceTimersByTimeAsync(1300);
+    expect(db.cart.upsert).toHaveBeenLastCalledWith(expect.objectContaining({ aggregateAllergens:['nuts'] }));
+    restored.clear();
+    expect(useCart.getState()).toMatchObject({ restaurantId:null, kitchenNotes:'', aggregateAllergens:[], allergyReviewRequired:false });
+  });
+});

@@ -1,5 +1,7 @@
+import { OrderAlertProvider } from '../src/components/OrderAlert';
 import { useEffect } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
+import * as Notifications from 'expo-notifications';
 import { Stack } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -11,7 +13,7 @@ import { captureError, identifyUser, initAnalytics, track, setAnalyticsContext }
 import { hydrateFxRates, refreshFxRates } from '../src/currency/rates';
 import { claimAcquisition, initAcquisition } from '../src/lib/acquisition';
 import { configureNotificationHandler, registerForPush, useNotificationRouting } from '../src/lib/push';
-import { syncFavoritesFromServer } from '../src/lib/favorites';
+import { syncFavoriteItemsFromServer, syncFavoriteRestaurantsFromServer, syncFavoritesFromServer } from '../src/lib/favorites';
 import { ScreenErrorBoundary } from '../src/components/ScreenErrorBoundary';
 import { ThemeProvider, useThemeColors } from '../src/themeProvider';
 
@@ -31,7 +33,7 @@ export default function RootLayout() {
   const hydrated = useSession((s) => s.hydrated);
 
   // Route notification taps (order updates, chat, support) to the right screen.
-  useNotificationRouting();
+  useNotificationRouting(hydrated);
 
   // Keep the properties attached to EVERY event in step with the session.
   // Registered centrally so no call site has to remember them, and so
@@ -76,7 +78,7 @@ export default function RootLayout() {
 
   useEffect(() => {
     hydrateCart();
-    hydrateSession();
+    const sessionHydrated = hydrateSession();
     // [P05-B] Last-known server FX rates first (synchronous display never
     // waits on network), then a fresh fetch. Both are fire-and-forget: a
     // conversion hint must never delay startup or surface a network error.
@@ -90,9 +92,10 @@ export default function RootLayout() {
     if (isBackendLive) {
       db.auth
         .ensureSession()
-        .then(() => {
+        .then(async () => {
           registerForPush();
-          syncFavoritesFromServer();
+          await sessionHydrated;
+          void syncFavoritesFromServer();
         })
         // Send a sanitised diagnostic rather than logging a provider message:
         // auth/network errors can include customer or server-provided values.
@@ -111,19 +114,49 @@ export default function RootLayout() {
     // above the root layout, would crash the app on launch).
     if (!isBackendLive || !isSupabaseConfigured()) return;
     const sb = getSupabase();
+    const receipt = Platform.OS === 'web' ? null : Notifications.addNotificationReceivedListener((notification) => {
+      if (AppState.currentState !== 'active') return;
+      const id = notification.request.content.data?.messageId;
+      if (typeof id !== 'string' || !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) return;
+      void sb.rpc('record_notification_received', { p_message_id: id }).then(({ error }) => {
+        if (error && error.code !== 'PGRST202') captureError(error, { where: 'push.foregroundReceipt' });
+      }, (error: unknown) => captureError(error, { where: 'push.foregroundReceipt' }));
+    });
+    const retryFavorites = () => {
+      const state = useSession.getState();
+      if (state.pendingFavoriteRemovals.length || state.favoriteIds.some(id => !state.syncedFavoriteIds.includes(id))) {
+        void syncFavoriteRestaurantsFromServer();
+      }
+      if (state.pendingFavoriteItemRemovals.length || state.favoriteItemIds.some(id => !state.syncedFavoriteItemIds.includes(id))) {
+        void syncFavoriteItemsFromServer();
+      }
+    };
+    // React Native can reconnect while this screen stays foregrounded.
+    const retryTimer = setInterval(() => {
+      if (AppState.currentState === 'active') retryFavorites();
+    }, 60_000);
+    if (typeof window !== 'undefined') window.addEventListener?.('online', retryFavorites);
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') sb.auth.startAutoRefresh();
-      else sb.auth.stopAutoRefresh();
+      if (state === 'active') {
+        sb.auth.startAutoRefresh();
+        retryFavorites();
+        void registerForPush();
+      } else sb.auth.stopAutoRefresh();
     });
     if (AppState.currentState === 'active') sb.auth.startAutoRefresh();
-    return () => sub.remove();
+    return () => {
+      receipt?.remove();
+      sub.remove();
+      clearInterval(retryTimer);
+      if (typeof window !== 'undefined') window.removeEventListener?.('online', retryFavorites);
+    };
   }, []);
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <ThemeProvider>
-          <RootNavigator />
+          <OrderAlertProvider><RootNavigator /></OrderAlertProvider>
         </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

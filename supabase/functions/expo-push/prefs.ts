@@ -42,6 +42,7 @@ export const ESSENTIAL_EVENTS = new Set<string>([
   'order_cancelled_driver',
   'payment_failed',
   'order_paid',
+  'order_refunded',
   'credit_issued',
   'new_offer',
   'order_placed_merchant',

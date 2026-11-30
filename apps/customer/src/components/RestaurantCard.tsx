@@ -5,7 +5,7 @@ import { makeStyles, useThemeColors } from '../themeProvider';
 import { selection } from '../haptics';
 import { PressableScale } from './PressableScale';
 import { formatEgp, formatKm, formatNumber, formatPrepTime } from '../lib/format';
-import { closedReasonKey, effectiveIsOpen } from '../lib/openHours';
+import { availabilityLabel, effectiveIsOpen } from '../lib/openHours';
 import { useFavorite } from '../lib/favorites';
 import type { Restaurant } from '../data/types';
 import { OwnBrandBadge } from './OwnBrandBadge';
@@ -32,7 +32,6 @@ export function RestaurantCard({
   const locale = useSession((s) => s.locale);
   const dir = useDirection();
   const open = effectiveIsOpen(restaurant);
-  const closedReason = closedReasonKey(restaurant);
   const { isFav, toggle } = useFavorite(restaurant.id);
   return (
     <View style={[styles.card, dir.row]}>
@@ -58,11 +57,11 @@ export function RestaurantCard({
             {!open && (
               <View style={styles.closedPill}>
                 <Text style={[styles.closedText, dir.text]}>
-                  {closedReason === 'fridayPrayer' ? t('restaurant.fridayPrayer') : t('restaurant.closed')}
+                  {t(availabilityLabel(restaurant))}
                 </Text>
               </View>
             )}
-            {restaurant.isOpen24h && (
+            {open && restaurant.isOpen24h && !restaurant.availability?.scheduleConfigured && (
               <View style={styles.open24Pill}>
                 <Text style={styles.open24Text}>{t('restaurant.open24h')}</Text>
               </View>

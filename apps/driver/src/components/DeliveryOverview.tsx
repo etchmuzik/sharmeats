@@ -2,6 +2,7 @@ import { EditorialTitle } from './CoastalType';
 import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import type { Job } from '../jobs';
+import { jobPaymentLabel } from '../jobPayment';
 import { deliveryStatusKey } from '../i18n';
 import { useI18n } from '../i18n-context';
 import { font, radius, spacing } from '../theme';
@@ -15,7 +16,10 @@ type Props = { job: Job; navigation?: ReactNode; contact?: ReactNode };
 
 export function DeliveryOverview({ job, navigation, contact }: Props) {
   const colors = useThemeColors();
-  const { direction, t } = useI18n();
+  const { direction, locale, t } = useI18n();
+  const bagCount = job.items.reduce((count, item) => count + (item.quantity ?? 1), 0);
+  const payment = jobPaymentLabel(job);
+  const paymentSettled = payment === 'job.cashRecorded' || payment === 'job.paidCard';
   const addr = job.address_snapshot;
   const addrLine =
     addr?.kind === 'hotel'
@@ -31,14 +35,14 @@ export function DeliveryOverview({ job, navigation, contact }: Props) {
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
             <Icon name="compass" color={colors.harborMuted} size={18} />
-            <Text style={{ color: colors.harborMuted, fontSize: font.sizes.base, fontWeight: '700' }}>{t(deliveryStatusKey(job.status))}</Text>
+            <Text style={{ color: colors.harborMuted, fontSize: font.sizes.base, fontWeight: '700' }}>{t(job.handoffIssueId ? 'job.handoffPaused' : job.pickupOnHold ? 'job.pickupHold' : deliveryStatusKey(job.status))}</Text>
           </View>
           <Text selectable accessibilityLabel={t('job.codeA11y', { code: job.short_code })} style={{ color: colors.harborMuted, fontWeight: '600', writingDirection: 'ltr', fontVariant: ['tabular-nums'] }}>{job.short_code}</Text>
         </View>
         <EditorialTitle accessibilityRole="header" style={{ color: colors.onHarbor, fontSize: 34, fontWeight: '800', textAlign: direction.textAlign }}>
           {job.restaurant_name}
         </EditorialTitle>
-        {!['delivered', 'cancelled', 'rejected'].includes(job.status) && (
+        {!job.handoffIssueId && !job.pickupOnHold && !['delivered', 'cancelled', 'rejected'].includes(job.status) && (
           <DeliveryCountdown etaAt={job.eta_at} beforePickup={beforePickup(job.status)} />
         )}
       </View>
@@ -101,6 +105,7 @@ export function DeliveryOverview({ job, navigation, contact }: Props) {
         preference={job.dropoff_preference}
         note={job.dropoff_note}
         collectibleEgp={job.total_egp}
+        showCashChange={payment === 'job.collectCash'}
       />
 
       {contact}
@@ -119,11 +124,11 @@ export function DeliveryOverview({ job, navigation, contact }: Props) {
       ) : null}
 
       {/* Order items — so the driver can verify the bag before leaving the restaurant. */}
-      {job.items.length > 0 && (
+      {bagCount > 0 && (
         <View style={{ marginTop: spacing.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: radius.xl, padding: spacing.lg }}>
-          <Text style={{ fontSize: font.sizes.xs, color: colors.ink3, fontWeight: '700', textTransform: 'uppercase' }}>
-            {t(job.items.length === 1 ? 'job.bagOne' : 'job.bagMany', {
-              count: job.items.length,
+          <Text testID="driver-bag-count" accessibilityRole="header" style={{ fontSize: font.sizes.xs, color: colors.ink3, fontWeight: '700', textTransform: 'uppercase' }}>
+            {t(bagCount === 1 ? 'job.bagOne' : 'job.bagMany', {
+              count: bagCount.toLocaleString(locale === 'ar' ? 'ar-EG' : 'en'),
             })}
           </Text>
           <View style={{ marginTop: spacing.sm, gap: spacing.xs }}>
@@ -134,6 +139,9 @@ export function DeliveryOverview({ job, navigation, contact }: Props) {
                 </Text>
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: colors.ink, fontSize: font.sizes.base }}>{it.name}</Text>
+                  {it.choices?.map((choice, index) => (
+                    <Text key={index} style={{ color: colors.ink2, fontSize: font.sizes.sm, textAlign: direction.textAlign }}>{choice}</Text>
+                  ))}
                   {it.notes ? (
                     <Text style={{ color: colors.ink3, fontSize: font.sizes.sm }}>{it.notes}</Text>
                   ) : null}
@@ -180,11 +188,9 @@ export function DeliveryOverview({ job, navigation, contact }: Props) {
       )}
 
       {/* Payment */}
-      <View style={{ marginTop: spacing.md, backgroundColor: job.payment_method === 'cash_on_delivery' ? colors.amberSoft : colors.greenSoft, borderRadius: radius.xl, padding: spacing.lg }}>
-        <Text style={{ fontWeight: '700', fontSize: font.sizes.lg, textAlign: direction.textAlign, color: job.payment_method === 'cash_on_delivery' ? colors.amberText : colors.greenText }}>
-          {job.payment_method === 'cash_on_delivery'
-            ? t('job.collectCash', { amount: job.total_egp })
-            : t('job.paidCard', { amount: job.total_egp })}
+      <View testID="driver-job-payment" style={{ marginTop: spacing.md, backgroundColor: paymentSettled ? colors.greenSoft : colors.amberSoft, borderRadius: radius.xl, padding: spacing.lg }}>
+        <Text style={{ fontWeight: '700', fontSize: font.sizes.lg, textAlign: direction.textAlign, color: paymentSettled ? colors.greenText : colors.amberText }}>
+          {t(payment, { amount: job.total_egp })}
         </Text>
         {/* Tip (tip_egp) — fetched but never displayed, so the driver couldn't
             see the tip they earned on this delivery. */}

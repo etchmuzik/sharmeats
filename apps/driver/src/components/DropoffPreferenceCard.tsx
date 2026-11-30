@@ -22,6 +22,7 @@ interface Props {
   note?: string | null;
   /** Server-authoritative order total; cash-change markers reconcile against it. */
   collectibleEgp?: number | null;
+  showCashChange?: boolean;
 }
 
 /**
@@ -33,13 +34,15 @@ export function DropoffPreferenceCard({
   preference,
   note,
   collectibleEgp,
+  showCashChange = true,
 }: Props) {
   const colors = useThemeColors();
   const { t } = useI18n();
   const copy = preference ? COPY[preference] : undefined;
   const parsed = parseCashChangeNote(note, collectibleEgp);
-  const { customerNote, cashChange } = parsed;
-  if (!shouldRenderDropoffCard(Boolean(copy), parsed)) return null;
+  const { customerNote } = parsed;
+  const cashChange = showCashChange ? parsed.cashChange : null;
+  if (!shouldRenderDropoffCard(Boolean(copy), { customerNote, cashChange })) return null;
   const title = copy?.title ?? (cashChange ? 'cashChange.title' : 'dropoff.noteTitle');
   const icon = copy?.icon ?? (cashChange ? 'cash' : 'handoff');
 

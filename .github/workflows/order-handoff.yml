@@ -1,0 +1,121 @@
+name: Order handoff on local Supabase
+on:
+  pull_request:
+    paths:
+      - 'apps/**'
+      - 'packages/kitchen-queue/**'
+      - 'supabase/**'
+      - 'scripts/qa/**'
+      - 'scripts/order-journey-metrics.sql'
+      - 'scripts/staging-local-up.sh'
+      - '.github/workflows/order-handoff.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: handoff-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  handoff:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v5
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.99.0
+      - name: Boot the disposable database and API
+        run: |
+          # This runner pins CLI v2. The project's v3 config renamed the mail catcher.
+          sed -i 's/^\[local_smtp\]$/[inbucket]/' supabase/config.toml
+          mkdir -p "$RUNNER_TEMP/handoff/supabase"
+          cp supabase/config.toml "$RUNNER_TEMP/handoff/supabase/"
+          # Allow the synthetic support admin to enroll and verify a local authenticator.
+          sed -i '/^\[auth.mfa.totp\]$/,/^$/s/^\(enroll_enabled\|verify_enabled\) = false$/\1 = true/' "$RUNNER_TEMP/handoff/supabase/config.toml"
+          supabase start --workdir "$RUNNER_TEMP/handoff" --exclude studio,imgproxy,edge-runtime,logflare,vector,supavisor,inbucket > "$RUNNER_TEMP/handoff/start.log" 2>&1 || { tail -40 "$RUNNER_TEMP/handoff/start.log"; exit 1; }
+      - name: Apply the ordered migrations and staging fixtures
+        id: migrate
+        run: bash scripts/staging-local-up.sh
+      - name: Confirm checkout and dispatch contracts
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 54322
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          psql -v ON_ERROR_STOP=1 -c "select 'public.quote_checkout(uuid,uuid,integer,integer,text)'::regprocedure, 'public.driver_respond(uuid,boolean)'::regprocedure;"
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Place and deliver Arabic resident and English hotel orders
+        env:
+          E2E_BROWSER_ACCOUNTS_PATH: ${{ runner.temp }}/order-qa-accounts.json
+          E2E_EVIDENCE_PATH: ${{ runner.temp }}/order-handoff.json
+        run: node scripts/qa/order-handoff.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: order-handoff-evidence
+          path: ${{ runner.temp }}/order-handoff.json
+          if-no-files-found: ignore
+      - name: Check for verified browser fixtures
+        id: browser_fixtures
+        if: ${{ !cancelled() }}
+        run: |
+          if test -s "$RUNNER_TEMP/order-qa-accounts.json" && test -s "$RUNNER_TEMP/order-handoff.json" &&
+            jq -e '([.results[].locale] == ["ar", "en"]) and all(.results[]; (.orderId | type) == "string" and .customerTracking == "delivered" and .payment == "paid")' "$RUNNER_TEMP/order-handoff.json" > /dev/null; then
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v4
+        id: browser_node
+        if: ${{ !cancelled() && steps.browser_fixtures.outputs.ready == 'true' }}
+        with:
+          node-version: 22
+      - name: Install app and browser dependencies
+        id: browser_deps
+        if: ${{ !cancelled() && steps.browser_node.outcome == 'success' }}
+        run: |
+          for app in customer restaurant driver; do (cd "apps/$app" && npm ci --no-audit --no-fund); done
+          npm install --prefix "$RUNNER_TEMP/handoff-browser" --no-audit --no-fund playwright@1.58.2
+          "$RUNNER_TEMP/handoff-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Verify driver photo persistence and retirement in Chromium
+        if: ${{ !cancelled() && steps.browser_deps.outcome == 'success' }}
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/handoff-browser/node_modules/playwright
+        run: node scripts/qa/driver-proof-storage.mjs
+      - name: Verify the customer, kitchen and driver routes in Chromium
+        if: ${{ !cancelled() && steps.browser_deps.outcome == 'success' }}
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/handoff-browser/node_modules/playwright
+          E2E_BROWSER_ACCOUNTS_PATH: ${{ runner.temp }}/order-qa-accounts.json
+          E2E_EVIDENCE_PATH: ${{ runner.temp }}/order-handoff.json
+          E2E_BROWSER_ARTIFACTS: ${{ runner.temp }}/order-screens
+          EXPO_PUBLIC_SCHEDULED_ORDERS_ENABLED: 'true'
+        run: node scripts/qa/guard-browser-service-settings.mjs
+      - name: Follow both browser orders on the kitchen and dispatch dashboards
+        if: ${{ !cancelled() && steps.browser_deps.outcome == 'success' }}
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/handoff-browser/node_modules/playwright
+          E2E_BROWSER_ACCOUNTS_PATH: ${{ runner.temp }}/order-qa-accounts.json
+          E2E_BROWSER_ARTIFACTS: ${{ runner.temp }}/order-screens
+        run: |
+          for app in merchant-web admin-web; do (cd "apps/$app" && npm ci --no-audit --no-fund); done
+          node scripts/qa/order-handoff-dashboards.mjs
+      - name: Verify the support-intervention KPI and record staging cohorts
+        if: ${{ !cancelled() && steps.migrate.outcome == 'success' }}
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 54322
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          createdb order_metrics_qa
+          psql -X -d order_metrics_qa -v "report_sql=$(cat scripts/order-journey-metrics.sql)" -f scripts/qa/order-journey-metrics.test.sql
+          mkdir -p "$RUNNER_TEMP/order-screens"
+          psql -X -v ON_ERROR_STOP=1 --csv -f scripts/order-journey-metrics.sql > "$RUNNER_TEMP/order-screens/staging-order-metrics.csv"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: order-route-screens
+          path: ${{ runner.temp }}/order-screens
+          if-no-files-found: ignore

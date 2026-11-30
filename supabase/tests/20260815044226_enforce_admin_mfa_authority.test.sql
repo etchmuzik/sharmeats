@@ -356,6 +356,13 @@ grant execute on function auth.uid(), public.auth_aal(), public.auth_role(),
   public.record_cash_handin(uuid, int, text, text),
   public.restaurant_scorecard(uuid, int) to authenticated;
 
+\if :{?scorecard_precedes_mfa}
+-- Alternate supported install order, selected only by the rollout regression.
+create table public.orders(id uuid primary key, restaurant_id uuid, status text, placed_at timestamptz,
+  accepted_at timestamptz, delivered_at timestamptz, scheduled_for timestamptz, eta_at timestamptz, rating_food integer);
+create table public.order_status_events(order_id uuid, status text, created_at timestamptz, actor_role public.app_role, actor_id uuid);
+\ir ../migrations/254_evidenced_restaurant_scorecards.sql
+\endif
 \ir ../migrations/20260815044226_enforce_admin_mfa_authority.sql
 
 do $$
@@ -662,4 +669,8 @@ do $$ begin
   raise notice 'PASS admin MFA authority: aal1 admin denied; aal2 admin, dispatcher, customer and merchant paths preserved';
 end $$;
 
+\if :{?keep_mfa_authority_fixture}
+commit;
+\else
 rollback;
+\endif

@@ -23,17 +23,18 @@ self.addEventListener('notificationclick', (event) => {
         type: 'window',
         includeUncontrolled: true,
       });
-      // Focus an already-open dashboard tab if there is one.
+      const id = event.notification.data?.orderId;
+      const valid = typeof id === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);
+      const target = new URL(valid ? '/#order-' + id : '/', self.location.origin);
       for (const client of allClients) {
-        if ('focus' in client) {
-          await client.focus();
-          return;
-        }
+        const url = new URL(client.url);
+        if (url.origin !== target.origin || url.pathname !== '/') continue;
+        // Leave menu editors undisturbed. A same-document hash focuses a ticket.
+        const focused = await client.focus();
+        focused.postMessage({ type: 'open-order-ticket', hash: target.hash });
+        return;
       }
-      // Otherwise open the dashboard root.
-      if (self.clients.openWindow) {
-        await self.clients.openWindow('/');
-      }
+      if (self.clients.openWindow) await self.clients.openWindow(target.href);
     })(),
   );
 });

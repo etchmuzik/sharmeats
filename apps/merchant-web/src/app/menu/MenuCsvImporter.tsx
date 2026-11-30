@@ -11,6 +11,7 @@ import {
 } from '@/lib/menuCsv';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { permissionDeniedCopy } from '@/lib/capabilities';
+import { useMerchantLanguage } from '../MerchantLanguage';
 import { useToast } from '../Toast';
 
 const TEMPLATE_URL = `data:text/csv;charset=utf-8,${encodeURIComponent(MENU_CSV_TEMPLATE)}`;
@@ -38,6 +39,7 @@ export function MenuCsvImporter({
   existingItems: ExistingMenuEntry[];
   onImported: () => boolean | void | Promise<boolean | void>;
 }) {
+  const { text } = useMerchantLanguage();
   const { toast } = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState('');
@@ -70,7 +72,7 @@ export function MenuCsvImporter({
             {
               row: 1,
               column: 'file',
-              message: 'CSV files must be 2 MB or smaller.',
+              message: text('CSV files must be 2 MB or smaller.', 'الحد الأقصى لحجم الملف 2 ميجابايت.'),
             },
           ],
         });
@@ -147,12 +149,10 @@ export function MenuCsvImporter({
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
         <div>
           <h3 id="csv-import-heading" className="text-sm font-bold text-ink">
-            Import menu from CSV
+            {text('Import menu from CSV', 'استيراد القائمة من ملف CSV')}
           </h3>
           <p className="mt-1 max-w-2xl text-xs leading-relaxed text-ink3">
-            Add up to 500 items at once. Existing items are never overwritten, and the database
-            rejects the entire import if any row is invalid. Use whole-EGP prices, separate flags
-            with |, and enter true or false for availability.
+            {text('Add up to 500 items at once. Existing items are never overwritten, and the database rejects the entire import if any row is invalid. Use whole-EGP prices, separate flags with |, and enter true or false for availability.', 'أضف حتى 500 صنف دفعة واحدة. تظل الأصناف الموجودة محفوظة، ويُرفض الاستيراد إذا احتوى أي صف على خطأ. أدخل الأسعار بالجنيه الصحيح وافصل خصائص الصنف بالرمز | واكتب true أو false للتوفر.')}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -161,16 +161,16 @@ export function MenuCsvImporter({
             download="sharm-eats-menu-template.csv"
             className="rounded-lg border border-line px-3 py-2 text-xs font-semibold text-ink2 transition hover:border-accent hover:text-accent active:scale-[0.98]"
           >
-            Download template
+            {text('Download template', 'تنزيل النموذج')}
           </a>
           <label className="cursor-pointer rounded-lg bg-accent px-3 py-2 text-xs font-bold text-white transition active:scale-[0.98]">
-            Choose CSV
+            {text('Choose CSV', 'اختر ملف CSV')}
             <input
               ref={inputRef}
               type="file"
               accept=".csv,text/csv"
               className="sr-only"
-              aria-label="Choose menu CSV"
+              aria-label={text('Choose menu CSV', 'اختر ملف القائمة بصيغة CSV')}
               disabled={reading || importing}
               onChange={(event) => void chooseFile(event.target.files?.[0])}
             />
@@ -182,7 +182,7 @@ export function MenuCsvImporter({
         <div className="mt-4 animate-pulse border-t border-line pt-4" aria-live="polite">
           <div className="h-4 w-40 rounded bg-line" />
           <div className="mt-3 h-8 w-full rounded bg-bg" />
-          <span className="sr-only">Reading CSV</span>
+          <span className="sr-only">{text('Reading CSV', 'جارٍ قراءة الملف')}</span>
         </div>
       )}
 
@@ -204,7 +204,7 @@ export function MenuCsvImporter({
               disabled={importing}
               className="rounded-lg px-3 py-1.5 text-xs font-semibold text-ink3 transition hover:bg-bg hover:text-ink active:scale-[0.98] disabled:opacity-50"
             >
-              Remove file
+              {text('Remove file', 'إزالة الملف')}
             </button>
           </div>
 
@@ -237,10 +237,10 @@ export function MenuCsvImporter({
                 <table className="w-full min-w-[560px] text-left text-xs">
                   <thead className="bg-bg text-ink3">
                     <tr>
-                      <th className="px-3 py-2 font-semibold">Section</th>
-                      <th className="px-3 py-2 font-semibold">Item</th>
-                      <th className="px-3 py-2 text-right font-semibold">Price</th>
-                      <th className="px-3 py-2 font-semibold">Status</th>
+                      <th className="px-3 py-2 font-semibold">{text('Section', 'القسم')}</th>
+                      <th className="px-3 py-2 font-semibold">{text('Item', 'الصنف')}</th>
+                      <th className="px-3 py-2 text-right font-semibold">{text('Price', 'السعر')}</th>
+                      <th className="px-3 py-2 font-semibold">{text('Status', 'الحالة')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line">
@@ -252,7 +252,7 @@ export function MenuCsvImporter({
                           {row.price_egp} EGP
                         </td>
                         <td className="px-3 py-2 text-ink2">
-                          {row.is_available ? 'In stock' : 'Out of stock'}
+                          {row.is_available ? text('In stock','متوفر') : text('Out of stock','نفد')}
                         </td>
                       </tr>
                     ))}
@@ -267,8 +267,7 @@ export function MenuCsvImporter({
 
               <div className="mt-4 flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
                 <p className="max-w-lg text-xs leading-relaxed text-ink3">
-                  Import adds new items and reuses matching section names. A matching item name in
-                  the same section stops the whole import.
+                  {text('Import adds new items and reuses matching section names. A matching item name in the same section stops the whole import.', 'تُضاف الأصناف الجديدة إلى الأقسام المطابقة. يتوقف الاستيراد إذا تكرر اسم صنف داخل القسم نفسه.')}
                 </p>
                 <button
                   type="button"

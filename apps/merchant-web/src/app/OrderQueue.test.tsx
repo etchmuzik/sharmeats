@@ -1,0 +1,150 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
+import type { MerchantOrder } from '@/lib/types';
+import { OrderQueue } from './OrderQueue';
+import { ToastProvider } from './Toast';
+
+const client = vi.hoisted(() => ({ channel: vi.fn(), removeChannel: vi.fn(), from: vi.fn(), rpc: vi.fn() }));
+const notify = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/supabase/client', () => ({ createSupabaseBrowserClient: () => client }));
+vi.mock('./notify', () => ({
+  notificationPermission: () => 'denied', notifyNewOrder: notify, registerNotificationWorker: vi.fn(),
+  requestNotificationPermission: vi.fn(),
+}));
+
+it('recovers an unseen ticket with push denied, preserves concurrent live events, and refetches an ambiguous submission', async () => {
+  const order = { id: 'r1', short_code: 'T123', status: 'placed', fulfillment_type: 'platform', restaurant_id: 'm1',
+    payment_method: 'cash_on_delivery', payment_status: 'pending', total_egp: 20, items: [], placed_at: '2026-11-29T13:00:00Z',
+  } as unknown as MerchantOrder;
+  let event!: (p: { new: MerchantOrder }) => void;
+  let status!: (s: string) => void;
+  const channel = {
+    on: (_type: string, _filter: unknown, callback: typeof event) => { event = callback; return channel; },
+    subscribe: (callback: typeof status) => { status = callback; return channel; },
+  };
+  client.channel.mockReturnValue(channel);
+  let finish!: (r: { data: MerchantOrder[]; error: null }) => void;
+  const query = { select: () => query, eq: () => query, not: () => query, or: () => query,
+    order: () => new Promise(resolve => { finish = resolve; }) };
+  client.from.mockReturnValue(query);
+  client.rpc.mockResolvedValue({ error: { message: 'Failed to fetch' } });
+  render(<ToastProvider><OrderQueue context={{ restaurantId: 'm1', restaurantName: 'Cafe', staffRole: 'manager', isOpen: true }} initialOrders={[]} /></ToastProvider>);
+  await act(async () => { status('SUBSCRIBED'); event({ new: { ...order, id: 'r2', short_code: 'T345' } }); finish({ data: [order], error: null }); });
+  expect(screen.getByRole('article', { name: 'Order T123' })).toBeInTheDocument();
+  expect(screen.getByRole('article', { name: 'Order T345' })).toBeInTheDocument();
+  expect(notify).toHaveBeenCalledTimes(2);
+  await act(async () => { event({ new: order }); });
+  expect(notify).toHaveBeenCalledTimes(2);
+
+  fireEvent.click(screen.getAllByRole('button', { name: 'Accept' })[0]);
+  await waitFor(() => expect(client.from).toHaveBeenCalledTimes(2));
+  await act(async () => finish({ data: [{ ...order, status: 'accepted' }], error: null }));
+  expect(screen.getByRole('button', { name: 'Start preparing' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Accept' })).not.toBeInTheDocument();
+});
+
+it('keeps verified orders available while polling, then restores live updates without operator input', async () => {
+  const mockNetwork = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(true);
+  vi.useFakeTimers();
+  try {
+    const order = { id: 'poll-7', short_code: 'POLL7', status: 'placed', fulfillment_type: 'platform',
+      restaurant_id: 'm1', payment_method: 'cash_on_delivery', payment_status: 'pending', total_egp: 90,
+      items: [], placed_at: '2026-11-29T13:00:00Z' } as unknown as MerchantOrder;
+    const statuses: Array<(status: string) => void> = [];
+    const query = { select: () => query, eq: () => query, or: () => query,
+      order: vi.fn().mockResolvedValue({ data: [order], error: null }) };
+    client.from.mockReturnValue(query);
+    client.channel.mockImplementation(() => {
+      const channel = { on: () => channel, subscribe: (listener: (status: string) => void) => {
+        statuses.push(listener);
+        return channel;
+      } };
+      return channel;
+    });
+    render(<ToastProvider><OrderQueue context={{ restaurantId: 'm1', restaurantName: 'Cafe', staffRole: 'manager', isOpen: true }} initialOrders={[]} /></ToastProvider>);
+    await act(async () => statuses[0]('CLOSED'));
+    expect(screen.getByText(/Checking for orders every 30 seconds/)).toBeInTheDocument();
+    expect(screen.getByRole('article', { name: 'Order POLL7' })).toBeInTheDocument();
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(statuses).toHaveLength(2);
+    await act(async () => statuses[1]('SUBSCRIBED'));
+    expect(screen.getByText('Live updates')).toBeInTheDocument();
+
+    mockNetwork.mockReturnValue(false);
+    await act(async () => { window.dispatchEvent(new Event('offline')); });
+    expect(screen.getByText(/Offline. Showing the last orders/)).toBeInTheDocument();
+    expect(screen.getByRole('article', { name: 'Order POLL7' })).toBeInTheDocument();
+    mockNetwork.mockReturnValue(true);
+    await act(async () => { window.dispatchEvent(new Event('online')); });
+    expect(statuses).toHaveLength(3);
+    await act(async () => statuses[2]('SUBSCRIBED'));
+    expect(screen.getByText('Live updates')).toBeInTheDocument();
+  } finally {
+    mockNetwork.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
+it('locks cash confirmation across a lost reply and a failed read, then settles the ticket with one payment request', async () => {
+  const order = { id: 'cash-recover', short_code: 'CASH8', restaurant_id: 'm1', status: 'delivered',
+    fulfillment_type: 'self_delivery', payment_method: 'cash_on_delivery', payment_status: 'pending',
+    total_egp: 90, items: [], placed_at: '2026-11-29T13:00:00Z' } as unknown as MerchantOrder;
+  client.rpc.mockReset().mockRejectedValue(new Error('Response lost after receipt'));
+  const channel = { on: () => channel, subscribe: () => channel };
+  client.channel.mockReturnValue(channel);
+  let finishOld!: (value: { data: MerchantOrder[]; error: null }) => void;
+  const query = { select: () => query, eq: () => query, or: () => query,
+    order: vi.fn().mockImplementationOnce(() => new Promise(resolve => { finishOld = resolve; }))
+      .mockResolvedValueOnce({ data: null, error: { message: 'Offline' } })
+      .mockResolvedValue({ data: [], error: null }) };
+  client.from.mockReturnValue(query);
+  render(<ToastProvider><OrderQueue context={{ restaurantId: 'm1', restaurantName: 'Cafe', staffRole: 'manager', isOpen: true }} initialOrders={[order]} /></ToastProvider>);
+  fireEvent(window, new Event('online'));
+  await waitFor(() => expect(query.order).toHaveBeenCalledTimes(1));
+  fireEvent.click(screen.getByRole('button', { name: 'Record cash collection' }));
+  const confirm = screen.getByRole('button', { name: 'Yes, cash received' });
+  fireEvent.click(confirm);
+  fireEvent.click(confirm);
+  await screen.findByText('Checking the last change before another action.');
+  await act(async () => finishOld({ data: [order], error: null }));
+  const status = await screen.findByRole('button', { name: 'Check ticket status' });
+  await waitFor(() => expect(status).toBeEnabled());
+  expect(confirm).toBeDisabled();
+  fireEvent.click(confirm);
+  expect(client.rpc).toHaveBeenCalledExactlyOnceWith('mark_cod_collected', { p_order_id: 'cash-recover', p_amount: 90 });
+  fireEvent.click(status);
+  await waitFor(() => expect(screen.queryByRole('article', { name: 'Order CASH8' })).toBeNull());
+  expect(query.order).toHaveBeenCalledTimes(3);
+  expect(client.rpc).toHaveBeenCalledTimes(1);
+});
+
+it('promotes a linked scheduled ticket exactly when preparation opens without recording a kitchen event', async () => {
+  const base = Date.parse('2026-11-29T18:00:00Z');
+  vi.useFakeTimers();
+  vi.setSystemTime(base);
+  try {
+    const future = { id: 'future-7', short_code: 'F7', status: 'accepted', items: [], total_egp: 100,
+      kitchen_start_at: new Date(base + 5_000).toISOString(), kitchen_ready_by: new Date(base + 905_000).toISOString(),
+      placed_at: new Date(base).toISOString(), scheduled_for: new Date(base + 1_805_000).toISOString(),
+    } as unknown as MerchantOrder;
+    const channel = { on: () => channel, subscribe: () => channel };
+    client.channel.mockReturnValue(channel);
+    client.rpc.mockClear();
+    history.replaceState(null, '', '#order-future-7');
+    const { container } = render(<ToastProvider><OrderQueue context={{ restaurantId: 'm1', restaurantName: 'Cafe', staffRole: 'manager', isOpen: true }} initialOrders={[future]} /></ToastProvider>);
+    const initial = container.querySelector('#queue-scheduled #order-future-7');
+    expect(initial).toHaveFocus();
+    expect(initial?.querySelector('time[data-testid="kitchen-ready-by"]')).toHaveAttribute('datetime', future.kitchen_ready_by);
+    expect(screen.queryByRole('button', { name: 'Start preparing' })).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(4999); });
+    expect(initial).toBeInTheDocument();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(container.querySelector('#queue-kitchen #order-future-7')).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Start preparing' })).toBeEnabled();
+    expect(client.rpc).not.toHaveBeenCalled();
+  } finally {
+    history.replaceState(null, '', '/');
+    vi.useRealTimers();
+  }
+});

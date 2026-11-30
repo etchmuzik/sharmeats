@@ -2,23 +2,25 @@ import { EditorialTitle } from '../src/components/CoastalType';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   AppState,
   type AppStateStatus,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
   Text,
   View,
 } from 'react-native';
+import * as Notifications from 'expo-notifications';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useAuth } from '../src/auth';
 import {
-  DriverFetchError,
   getActiveJob,
   getEarnings,
   getMyDriver,
   getOffers,
+  getUnsettledDeliveries,
+  type UnsettledDelivery,
   respondToOffer,
   setOnline,
   subscribeOffers,
@@ -26,9 +28,7 @@ import {
   type EarningsSummary,
   type Job,
 } from '../src/jobs';
-import * as Notifications from 'expo-notifications';
 import {
-  isStreaming,
   pingOnce,
   refreshLocationOnResume,
   startIdleHeartbeat,
@@ -36,7 +36,7 @@ import {
   stopStreaming,
 } from '../src/location';
 import { unreadCount } from '../src/messages';
-import { configureNotificationHandler, registerForPush, unregisterPush } from '../src/push';
+import { registerForPush, unregisterPush } from '../src/push';
 import { font, radius, spacing } from '../src/theme';
 import { useThemeColors } from '../src/themeProvider';
 import { Icon } from '../src/components/Icon';
@@ -57,6 +57,7 @@ import { useI18n } from '../src/i18n-context';
 import { captureError } from '../src/lib/crash';
 import { runDriverSignOut } from '../src/signOutFlow';
 import { ensurePresenceDisclosure } from '../src/presenceDisclosure';
+import { confirmDriverAction } from '../src/confirmDriverAction';
 
 export default function Home() {
   const colors = useThemeColors();
@@ -69,10 +70,12 @@ export default function Home() {
   const [driver, setDriver] = useState<Awaited<ReturnType<typeof getMyDriver>>>(null);
   const [online, setOnlineState] = useState(false);
   const [activeJob, setActiveJob] = useState<Job | null>(null);
+  const [pushAvailable, setPushAvailable] = useState<boolean | null>(null);
   const [offers, setOffers] = useState<Assignment[]>([]);
   // The assignment whose accept/decline RPC is in flight — locks that card's
   // buttons so a double-tap cannot fire a second driver_respond.
   const [respondingId, setRespondingId] = useState<string | null>(null);
+  const [unsettled, setUnsettled] = useState<UnsettledDelivery[]>([]);
   const [earnings, setEarnings] = useState<EarningsSummary | null>(null);
   const [unreadMsgs, setUnreadMsgs] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -81,36 +84,62 @@ export default function Home() {
   const [loadError, setLoadError] = useState(false);
   const onlineRef = useRef(false);
 
+  const workRequest = useRef(0);
+  const profileRequest = useRef(0);
+  const refreshWork = useCallback(async (driverId: string) => {
+    const request = ++workRequest.current;
+    try {
+      const [job, pending] = await Promise.all([getActiveJob(driverId), getOffers(driverId)]);
+      if (request !== workRequest.current) return;
+      setActiveJob(job);
+      setOffers(pending);
+      setLoadError(false);
+    } catch (error) {
+      if (request === workRequest.current) setLoadError(true);
+      throw error;
+    }
+  }, []);
+
   const load = useCallback(async () => {
+    const request = ++profileRequest.current;
     try {
       const d = await getMyDriver();
+      if (request !== profileRequest.current) return;
       setDriver(d);
-      setLoadError(false);
       if (!d) {
-        setLoading(false);
+        ++workRequest.current;
+        setOffers([]);
+        setActiveJob(null);
+        setUnsettled([]);
+        setLoadError(false);
         return;
       }
       setOnlineState(d.status !== 'offline');
       onlineRef.current = d.status !== 'offline';
-      const [job, offs, earn, unread] = await Promise.all([
-        getActiveJob(d.id),
-        getOffers(d.id),
-        getEarnings(d.id),
-        // Badge is advisory — a count failure must not fail the whole load.
-        unreadCount().catch(() => 0),
+      await Promise.all([
+        refreshWork(d.id),
+        getUnsettledDeliveries(d.id).then((deliveries) => {
+          if (request === profileRequest.current) setUnsettled(deliveries);
+        }),
+        getEarnings(d.id).then((summary) => {
+          if (request === profileRequest.current) setEarnings(summary);
+        }).catch((error) => captureError(error, { where: 'driver.home.earnings' })),
+        unreadCount().then((count) => {
+          if (request === profileRequest.current) setUnreadMsgs(count);
+        }).catch(() => undefined),
       ]);
-      setActiveJob(job);
-      setOffers(offs);
-      setEarnings(earn);
-      setUnreadMsgs(unread);
-    } catch (e) {
-      // [H-BIZ1] A transient fetch failure must NOT masquerade as "not a
-      // registered driver". Flag an error state (retry) and keep prior data.
-      captureError(e, { where: 'driver.home.load' });
-      if (e instanceof DriverFetchError || e instanceof Error) setLoadError(true);
+    } catch (error) {
+      if (request !== profileRequest.current) return;
+      captureError(error, { where: 'driver.home.load' });
+      setLoadError(true);
     } finally {
-      setLoading(false);
+      if (request === profileRequest.current) setLoading(false);
     }
+  }, [refreshWork]);
+
+  useEffect(() => () => {
+    ++profileRequest.current;
+    ++workRequest.current;
   }, []);
 
   useFocusEffect(
@@ -131,7 +160,7 @@ export default function Home() {
         refreshLocationOnResume().catch(() => {});
         // If a delivery stream is active, refresh the active-job view so any
         // status change (or reassignment) while backgrounded is reflected.
-        if (isStreaming()) load();
+        void load();
       }
     });
     return () => sub.remove();
@@ -169,42 +198,35 @@ export default function Home() {
   // subscription self-resyncs on (re)connect so nothing is missed across drops.
   useEffect(() => {
     if (!driver) return;
-    const unsub = subscribeOffers(driver.id, (offs) => setOffers(offs));
-    return unsub;
-  }, [driver?.id]);
+    const stop = subscribeOffers(driver.id, () => refreshWork(driver.id),
+      () => onlineRef.current && AppState.currentState === 'active');
+    return () => { ++workRequest.current; stop(); };
+  }, [driver?.id, refreshWork]);
 
-  // Push notifications: register this device for delivery-offer pushes (H1) and
-  // refresh the offer list when the driver taps a `new_offer` notification. Runs
-  // once on the home screen, which is only reachable post-auth (so auth.uid() is
-  // available for token registration). Best-effort — never blocks the screen.
+  // Tapping an alert when the queue is already open should refresh immediately.
   useEffect(() => {
-    configureNotificationHandler();
-    registerForPush();
-    const sub = Notifications.addNotificationResponseReceivedListener(
-      (response: Notifications.NotificationResponse) => {
-        const event = response.notification.request.content.data?.event;
-        if (event === 'new_offer') load();
-      },
-    );
-    return () => sub.remove();
+    if (Platform.OS === 'web') return;
+    let mounted = true;
+    const register = async (prompt: boolean) => {
+      const available = await registerForPush(prompt);
+      if (mounted) setPushAvailable(available);
+    };
+    void register(true);
+    const resume = AppState.addEventListener('change', state => {
+      if (state === 'active') void register(false);
+    });
+    const sub = Notifications.addNotificationResponseReceivedListener(response => {
+      if (response.notification.request.content.data?.event === 'new_offer') void load();
+    });
+    return () => { mounted = false; resume.remove(); sub.remove(); };
   }, [load]);
 
   async function toggleOnline(next: boolean) {
     if (next) {
-      const disclosed = await ensurePresenceDisclosure(
-        () =>
-          new Promise<boolean>((resolve) => {
-            Alert.alert(
-              t('presence.title'),
-              t('presence.body'),
-              [
-                { text: t('presence.notNow'), style: 'cancel', onPress: () => resolve(false) },
-                { text: t('common.continue'), onPress: () => resolve(true) },
-              ],
-              { cancelable: true, onDismiss: () => resolve(false) },
-            );
-          }),
-      );
+      const web = Platform.OS === 'web';
+      const disclosed = await ensurePresenceDisclosure(() => confirmDriverAction(
+        t('presence.title'), t(web ? 'tracking.browserBody' : 'presence.body'), t('presence.notNow'), t('common.continue'),
+      ), web);
       if (!disclosed) return;
     }
     tapMedium();
@@ -420,8 +442,23 @@ export default function Home() {
           </View>
         </View>
       </View>
+      {loadError && (
+        <Pressable onPress={load} accessibilityRole="button" style={{ padding: spacing.md }}>
+          <Text accessibilityLiveRegion="polite" style={{ color: colors.amberText, textAlign: 'center' }}>
+            {t('home.workStale')} · {t('common.retry')}
+          </Text>
+        </Pressable>
+      )}
       <OnlineToggle online={online} verified={driver.is_verified} onToggle={toggleOnline} />
 
+      {unsettled.map((order) => (
+        <Pressable key={order.id} onPress={() => router.push(`/job/${order.id}`)} accessibilityRole="button"
+          style={{ minHeight: 48, padding: spacing.md, justifyContent: 'center', borderRadius: radius.lg, backgroundColor: colors.surface }}>
+          <Text style={{ color: colors.accentText, fontWeight: '700', textAlign: direction.textAlign }}>
+            {t('home.unsettled')} · {order.short_code} · {order.total_egp} {t('common.egp')}
+          </Text>
+        </Pressable>
+      ))}
       {activeJob && (
         <ActiveJobCard
           job={activeJob}
@@ -436,6 +473,11 @@ export default function Home() {
         <Text accessibilityRole="header" style={{ fontSize: font.sizes.xxl, fontWeight: '700', color: colors.ink, marginBottom: spacing.md, textAlign: direction.textAlign }}>
           {offers.length > 0 ? t('home.newOffers', { count: offers.length }) : t('home.deliveryOffers')}
         </Text>
+        {online && pushAvailable === false && (
+          <Text style={{ color: colors.ink2, marginBottom: spacing.md, textAlign: direction.textAlign }}>
+            {t('home.offerFallback')}
+          </Text>
+        )}
         {offers.length === 0 && (
           <View
             accessible

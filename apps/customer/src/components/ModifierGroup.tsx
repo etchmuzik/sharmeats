@@ -1,8 +1,10 @@
 import { Text, View } from 'react-native';
 import { font, radius } from '../theme';
 import { makeStyles, useThemeColors } from '../themeProvider';
-import { formatEgp } from '../lib/format';
-import { radioAccessibilityState } from '../lib/accessibility';
+import { formatEgp, formatNumber } from '../lib/format';
+import { maxOptionQuantity } from '../lib/itemCustomization';
+import { QuantityStepper } from './QuantityStepper';
+import { modifierOptionLabel, radioAccessibilityState } from '../lib/accessibility';
 import { useDirection } from '../lib/direction';
 import { useT } from '../i18n';
 import type { Modifier } from '../data/types';
@@ -11,7 +13,8 @@ import { useSession } from '../store/session';
 
 interface Props {
   modifier: Modifier;
-  selected: Set<string>;
+  quantities: ReadonlyMap<string, number>;
+  onSetQuantity: (optionId: string, count: number) => void;
   onToggle: (optionId: string) => void;
 }
 
@@ -22,7 +25,10 @@ interface Props {
  *  - 'addons'      visual cards with icon + price
  *  - 'list'/'builder'  classic radio/checkbox rows
  */
-export function ModifierGroup({ modifier: m, selected, onToggle }: Props) {
+export function ModifierGroup({ modifier, quantities, onToggle, onSetQuantity }: Props) {
+  const selected = new Set(quantities.keys());
+  const unavailable = modifier.options.filter(o => o.isAvailable === false);
+  const m = { ...modifier, options: modifier.options.filter(o => o.isAvailable !== false) };
   const s = useSStyles();
   const t = useT();
   const dir = useDirection();
@@ -33,6 +39,7 @@ export function ModifierGroup({ modifier: m, selected, onToggle }: Props) {
         <Text style={[s.title, dir.text]}>{m.name}</Text>
         <Text style={[s.req, dir.text]}>
           {m.required ? t('modifier.required') : t('modifier.optional')}
+          {m.minSelect > 1 ? ` · ${t('modifier.minimum', { count: m.minSelect })}` : ''}
           {m.maxSelect > 1 && style !== 'ingredients' ? ` · ${t('modifier.upTo', { count: m.maxSelect })}` : ''}
         </Text>
       </View>
@@ -40,10 +47,11 @@ export function ModifierGroup({ modifier: m, selected, onToggle }: Props) {
 
       {style === 'size' && <SizeRow m={m} selected={selected} onToggle={onToggle} />}
       {style === 'ingredients' && <IngredientChips m={m} selected={selected} onToggle={onToggle} />}
-      {style === 'addons' && <AddonCards m={m} selected={selected} onToggle={onToggle} />}
+      {style === 'addons' && <AddonCards m={m} quantities={quantities} onToggle={onToggle} onSetQuantity={onSetQuantity} />}
       {(style === 'list' || style === 'builder') && (
         <ListRows m={m} selected={selected} onToggle={onToggle} />
       )}
+      {unavailable.map(o => <Text key={o.id} style={[s.sub, dir.text]}>{o.name} · {t('saved.unavailable')}</Text>)}
     </View>
   );
 }
@@ -65,7 +73,7 @@ function SizeRow({ m, selected, onToggle }: { m: Modifier; selected: Set<string>
             onPress={() => onToggle(o.id)}
             accessibilityRole={single ? 'radio' : 'checkbox'}
             accessibilityState={single ? radioAccessibilityState(on) : { checked: on }}
-            accessibilityLabel={`${m.name}: ${o.name}`}
+            accessibilityLabel={modifierOptionLabel(m.name, o.name, o.priceDeltaEgp, locale)}
             accessibilityHint={on ? t('modifier.remove') : t('modifier.add')}
             style={[s.sizePill, on && s.sizePillOn]}>
             <Text style={[s.sizeName, on && s.sizeNameOn, dir.text]}>{o.name}</Text>
@@ -112,7 +120,7 @@ function IngredientChips({ m, selected, onToggle }: { m: Modifier; selected: Set
   );
 }
 
-function AddonCards({ m, selected, onToggle }: { m: Modifier; selected: Set<string>; onToggle: (id: string) => void }) {
+function AddonCards({ m, quantities, onToggle, onSetQuantity }: Omit<Props, 'modifier'> & { m: Modifier }) {
   const s = useSStyles();
   const t = useT();
   const dir = useDirection();
@@ -120,43 +128,53 @@ function AddonCards({ m, selected, onToggle }: { m: Modifier; selected: Set<stri
   return (
     <View style={s.cardWrap}>
       {m.options.map((o) => {
-        const on = selected.has(o.id);
+        const on = quantities.has(o.id);
+        const quantity = quantities.get(o.id) ?? 1;
+        const maximum = maxOptionQuantity(m, o);
         return (
-          <PressableScale
-            key={o.id}
-            haptic="selection"
-            onPress={() => onToggle(o.id)}
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: on }}
-            accessibilityLabel={`${m.name}: ${o.name}`}
-            accessibilityHint={on ? t('modifier.remove') : t('modifier.add')}
-            style={[s.card, dir.row, on && s.cardOn]}>
-            {o.icon ? <Text style={s.cardIcon}>{o.icon}</Text> : null}
-            <View style={{ flex: 1 }}>
-              <View style={[s.cardNameRow, dir.row]}>
-                <Text style={[s.cardName, dir.text]} numberOfLines={1}>
-                  {o.name}
-                </Text>
-                {o.popular ? (
-                  <View style={s.popular}>
-                    <Text style={s.popularText}>★ {t('modifier.popular')}</Text>
-                  </View>
-                ) : null}
+          <View key={o.id}>
+            <PressableScale
+              haptic="selection"
+              onPress={() => onToggle(o.id)}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: on }}
+              accessibilityLabel={modifierOptionLabel(m.name, o.name, o.priceDeltaEgp, locale)}
+              accessibilityHint={on ? t('modifier.remove') : t('modifier.add')}
+              style={[s.card, dir.row, on && s.cardOn]}>
+              {o.icon ? <Text style={s.cardIcon}>{o.icon}</Text> : null}
+              <View style={{ flex: 1 }}>
+                <View style={[s.cardNameRow, dir.row]}>
+                  <Text style={[s.cardName, dir.text]} numberOfLines={1}>
+                    {o.name}
+                  </Text>
+                  {o.popular ? (
+                    <View style={s.popular}>
+                      <Text style={s.popularText}>★ {t('modifier.popular')}</Text>
+                    </View>
+                  ) : null}
+                </View>
+                {o.subtitle ? <Text style={[s.cardSub, dir.text]}>{o.subtitle}</Text> : null}
+                {o.priceDeltaEgp !== 0 ? (
+                  <Text style={[s.cardPrice, dir.text]}>
+                    {quantity > 1 ? `${formatNumber(quantity, locale)} × ${formatEgp(o.priceDeltaEgp, locale)} = ` : o.priceDeltaEgp > 0 ? '+' : ''}
+                    {formatEgp(o.priceDeltaEgp * quantity, locale)}
+                  </Text>
+                ) : (
+                  <Text style={[s.cardFree, dir.text]}>{t('modifier.free')}</Text>
+                )}
               </View>
-              {o.subtitle ? <Text style={[s.cardSub, dir.text]}>{o.subtitle}</Text> : null}
-              {o.priceDeltaEgp !== 0 ? (
-                <Text style={[s.cardPrice, dir.text]}>
-                  {o.priceDeltaEgp > 0 ? '+' : ''}
-                  {formatEgp(o.priceDeltaEgp, locale)}
-                </Text>
-              ) : (
-                <Text style={[s.cardFree, dir.text]}>{t('modifier.free')}</Text>
-              )}
-            </View>
-            <View style={[s.cardCheck, on && s.cardCheckOn]}>
-              {on ? <Text style={s.cardCheckMark}>✓</Text> : null}
-            </View>
-          </PressableScale>
+              <View style={[s.cardCheck, on && s.cardCheckOn]}>
+                {on ? <Text style={s.cardCheckMark}>✓</Text> : null}
+              </View>
+            </PressableScale>
+            {on && maximum > 1 && (
+              <View style={[s.servings, dir.row]}>
+                <Text style={[s.servingsLabel, dir.text]}>{t('modifier.portionsPerMeal', { max: formatNumber(maximum, locale) })}</Text>
+                <QuantityStepper label={o.name} value={quantity} min={1} max={maximum}
+                  onChange={count => onSetQuantity(o.id, count)} />
+              </View>
+            )}
+          </View>
         );
       })}
     </View>
@@ -181,7 +199,7 @@ function ListRows({ m, selected, onToggle }: { m: Modifier; selected: Set<string
             onPress={() => onToggle(o.id)}
             accessibilityRole={single ? 'radio' : 'checkbox'}
             accessibilityState={single ? radioAccessibilityState(on) : { checked: on }}
-            accessibilityLabel={`${m.name}: ${o.name}`}
+            accessibilityLabel={modifierOptionLabel(m.name, o.name, o.priceDeltaEgp, locale)}
             accessibilityHint={on ? t('modifier.remove') : t('modifier.add')}
             style={[s.row, dir.row]}>
             <View style={[single ? s.radio : s.check, on && { backgroundColor: colors.accent, borderColor: colors.accent }]}>
@@ -244,6 +262,8 @@ const useSStyles = makeStyles((colors) => ({
   chipXOn: { color: colors.green },
   chipXOff: { color: colors.ink3 },
 
+  servings: { paddingHorizontal: 10, paddingVertical: 8, gap: 10, alignItems: 'center' },
+  servingsLabel: { flex: 1, color: colors.ink2, fontSize: font.sizes.md },
   cardWrap: { gap: 8, marginTop: 10 },
   card: {
     flexDirection: 'row',

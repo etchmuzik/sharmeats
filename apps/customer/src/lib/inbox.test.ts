@@ -58,6 +58,11 @@ describe('isInboxEnabled', () => {
 });
 
 describe('inboxRoute reuses the Slice F allow-list', () => {
+  it('preserves the exact order case, and opens general support for a legacy reply', () => {
+    const route = `/support/case/${UUID}`;
+    expect(inboxRoute(msg({route,orderId:UUID,event:'support_reply'}))).toBe(route);
+    expect(inboxRoute(msg({orderId:UUID,event:'support_reply'}))).toBe('/support');
+  });
   it('allows a listed route', () => {
     expect(inboxRoute(msg({ route: '/(tabs)/rewards' }))).toBe('/(tabs)/rewards');
   });
@@ -119,7 +124,7 @@ describe('inboxCopyKeys', () => {
     // The point of labels: the inbox does NOT re-author the push sentence, so all
     // order-status events share a category. Duplicating copy.ts in the bundle would
     // give two sources of truth for one sentence.
-    for (const e of ['order_paid', 'order_ready', 'order_cancelled', 'driver_assigned']) {
+    for (const e of ['order_paid', 'order_ready', 'order_cancelled', 'driver_assigned', 'customer_handoff_request']) {
       expect(inboxCopyKeys(msg({ event: e })).titleKey).toBe('inbox.labelOrder');
     }
   });

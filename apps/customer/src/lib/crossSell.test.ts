@@ -64,3 +64,9 @@ describe('isCrossSellEligible', () => {
     ).toBe(false);
   });
 });
+
+it('sends a dish with included ingredients or a paid default through customization', () => {
+  const configured = item({ modifiers: [{ id: 'g', name: 'Ingredients', required: false,
+    minSelect: 0, maxSelect: 1, options: [{ id: 'o', name: 'Feta', isDefault: true, priceDeltaEgp: 20 }] }] });
+  expect(isCrossSellEligible(configured)).toBe(false);
+});

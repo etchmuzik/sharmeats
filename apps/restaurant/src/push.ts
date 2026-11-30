@@ -45,16 +45,17 @@ export function configureNotificationHandler(): void {
   });
 }
 
-export async function registerForPush(): Promise<void> {
+let registration: Promise<void> | null = null;
+
+export function registerForPush(requestPermission = true): Promise<void> {
+  registration ??= registerDevice(requestPermission).finally(() => { registration = null; });
+  return registration;
+}
+
+async function registerDevice(requestPermission: boolean): Promise<void> {
   if (!isSupabaseConfigured()) return;
   if (Platform.OS === 'web' || !Device.isDevice) return;
   try {
-    let { status } = await Notifications.getPermissionsAsync();
-    if (status !== 'granted') {
-      ({ status } = await Notifications.requestPermissionsAsync());
-    }
-    if (status !== 'granted') return;
-
     if (Platform.OS === 'android') {
       // MAX importance + sound so a new order surfaces loudly on the counter tablet.
       await Notifications.setNotificationChannelAsync('orders', {
@@ -65,9 +66,19 @@ export async function registerForPush(): Promise<void> {
       });
     }
 
+    let { status, canAskAgain } = await Notifications.getPermissionsAsync();
+    if (requestPermission && status === 'undetermined' && canAskAgain) {
+      ({ status } = await Notifications.requestPermissionsAsync());
+    }
+    if (status !== 'granted') {
+      await unregisterPush();
+      return;
+    }
+
     const projectId = easProjectId();
+    if (!projectId) throw new Error('Missing Expo project for push registration');
     const { data: token } = await Notifications.getExpoPushTokenAsync(
-      projectId ? { projectId } : undefined,
+      { projectId },
     );
     if (!token || token === lastToken) return;
 
@@ -78,7 +89,9 @@ export async function registerForPush(): Promise<void> {
     if (!user) return; // not signed in yet; home screen re-runs this after auth
     // The RPC transfers this physical device token away from any prior account.
     // A direct (user_id, token) upsert leaves the same token on both accounts.
-    const { error } = await sb.rpc('register_push_token', {
+    const { error } = await sb.rpc('register_app_push_token', {
+      p_app_surface: 'restaurant',
+      p_project_id: projectId,
       p_token: token,
       p_platform: Platform.OS as 'ios' | 'android',
     });

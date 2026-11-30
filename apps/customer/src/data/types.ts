@@ -108,6 +108,25 @@ export interface Vertical {
   icon?: string;
 }
 
+export type DeliverySlotReason = 'open' | 'manual_closed' | 'paused' | 'outside_hours' | 'too_soon'
+  | 'out_of_range' | 'route_unverified' | 'scheduling_disabled';
+
+export interface CheckoutDeliverySlot {
+  deliveryAt: number;
+  available: boolean;
+  reason: DeliverySlotReason;
+  prepStartAt: number | null;
+  pickupAt: number | null;
+}
+
+export interface RestaurantAvailability {
+  isOpen: boolean;
+  reason: 'open' | 'manual_closed' | 'paused' | 'outside_hours';
+  evaluatedAt: number;
+  nextOpenAt: number | null;
+  scheduleConfigured: boolean;
+}
+
 export interface Restaurant {
   id: string;
   slug: string;
@@ -128,6 +147,8 @@ export interface Restaurant {
   distanceMeters: number;
   touristSafe: boolean;
   isOpen: boolean;
+  /** Null when live availability could not be verified. Fixtures use their declared isOpen. */
+  availability?: RestaurantAvailability | null;
   isOpen24h?: boolean;
   promo?: string;
   featured?: boolean;
@@ -150,6 +171,9 @@ export interface ModifierOption {
   name: string;
   priceDeltaEgp: number;
   isDefault?: boolean;
+  isAvailable?: boolean;
+  maxQuantity?: number;
+  restockAt?: string;
   /** Optional emoji/icon for visual add-on cards (e.g. '🧀', '🥓'). */
   icon?: string;
   /** Optional thumbnail image URL for premium add-on cards. */
@@ -281,11 +305,17 @@ export interface CartItemModifierChoice {
   modifierName: string;
   optionId: string;
   optionName: string;
+  /** For repeated extras, the display name and delta cover all servings per meal. */
   priceDeltaEgp: number;
+  quantity?: number;
+  unitPriceDeltaEgp?: number;
+  catalogOptionName?: string;
 }
 
 export interface CartItem {
   lineId: string;
+  /** Authoritative extended total on a historical order snapshot. */
+  lineTotalEgp?: number;
   itemId: string;
   restaurantId: string;
   name: string;
@@ -294,6 +324,8 @@ export interface CartItem {
   quantity: number;
   modifierChoices: CartItemModifierChoice[];
   notes?: string;
+  /** Free text only; older and server-saved lines may only carry the complete notes. */
+  customerNote?: string;
   allergens?: AllergyKey[];
 }
 
@@ -312,8 +344,19 @@ export type PreparedCartIssueCode =
   | 'ITEM_NOT_FOUND'
   | 'ITEM_UNAVAILABLE'
   | 'MODIFIER_GONE'
+  | 'MODIFIER_QUANTITY_CHANGED'
   | 'REQUIRED_MODIFIER_MISSING'
   | 'INVALID_QTY';
+
+export interface CheckoutQuote {
+  deliveryFeeEgp: number;
+  serviceFeeEgp: number;
+  smallOrderFeeEgp: number;
+  discountEgp: number;
+  totalEgp: number;
+  minimumOrderEgp: number;
+  belowMinimum: boolean;
+}
 
 export interface PreparedCartIssue {
   code: PreparedCartIssueCode;
@@ -361,6 +404,7 @@ export interface ServerCartLine {
   itemId: string;
   quantity: number;
   modifierOptionIds: string[];
+  modifierQuantities?: Record<string, number>;
   notes?: string;
 }
 
@@ -369,6 +413,8 @@ export interface ServerCart {
   restaurantId: string | null;
   lines: ServerCartLine[];
   kitchenNotes?: string;
+  /** Undefined when a legacy cart writer could not confirm the order-wide selection. */
+  aggregateAllergens?: AllergyKey[];
   /**
    * Optimistic-concurrency token. Echo it back on the next write; a mismatch
    * means another device wrote first and the app must ask which cart to keep.
@@ -430,8 +476,14 @@ export interface OrderStatusEntry {
   note?: string;
 }
 
+export type OrderRecoveryStage = 'restaurant_confirmation' | 'kitchen_progress' | 'driver_assignment';
+
+export type OrderSyncStatus = 'live' | 'polling' | 'offline' | 'unavailable';
+
 export interface Order {
   id: string;
+  /** Current kitchen proposal held by the order authority. */
+  itemRecoveryId?: string | null;
   /**
    * The vertical this order was placed in, SNAPSHOTTED server-side at placement
    * (mig 157). Not a live join: reassigning a merchant must not rewrite the
@@ -580,7 +632,7 @@ export interface SavedItem {
   image: string;
   isAvailable: boolean;
   restaurantName: string;
-  restaurantIsOpen: boolean;
+  restaurantIsOpen: boolean | null;
   restaurantIsActive: boolean;
   savedAt: number;
 }

@@ -1,5 +1,7 @@
+import type { ItemDecision, ItemRecovery } from '../orderItemRecovery';
 import { DEFAULT_USER } from '../mock/user';
 import { pickRandomRider } from '../mock/riders';
+import { userRepo } from './user';
 import { restaurantsRepo } from './restaurants';
 import { menusRepo } from './menus';
 import { serviceFeeEgp } from '../../lib/serviceFee';
@@ -9,6 +11,8 @@ import type {
   Address,
   AllergyKey,
   CartItem,
+  CheckoutDeliverySlot,
+  CheckoutQuote,
   DropoffPreference,
   Order,
   OrderStatus,
@@ -35,6 +39,7 @@ const delay = <T>(value: T, ms = 80): Promise<T> =>
   new Promise((resolve) => setTimeout(() => resolve(value), ms));
 
 const orders = new Map<string, Order>();
+const checkoutReceipts = new Map<string, string>();
 const subscribers = new Map<string, Set<(o: Order) => void>>();
 
 function shortCode(): string {
@@ -94,6 +99,7 @@ export interface CreateOrderInput {
   payment: { kind: PaymentMethodKind; label: string };
   tipEgp?: number;
   deliveryFeeEgp: number;
+  expectedTotalEgp?: number;
   taxRate?: number;
   kitchenNotes?: string;
   /** Driver-facing handoff instruction, distinct from kitchenNotes. */
@@ -114,7 +120,28 @@ export interface CreateOrderInput {
   idempotencyKey?: string;
 }
 
+const mockDeliveryMinutes = 30;
+const mockTravelMinutes = 5;
+
 export const ordersRepo = {
+  async checkoutDeliverySlots(restaurantId: string, addressId: string, times: number[]): Promise<CheckoutDeliverySlot[]> {
+    const [restaurant, addresses] = await Promise.all([restaurantsRepo.get(restaurantId), userRepo.listAddresses()]);
+    if (!restaurant) throw new Error('MERCHANT_NOT_FOUND');
+    if (!addresses.some(address => address.id === addressId)) throw new Error('ADDRESS_NOT_FOUND');
+    const now = Date.now();
+    return times.map(deliveryAt => {
+      const prepStartAt = deliveryAt - mockDeliveryMinutes * 60_000;
+      const pickupAt = deliveryAt - mockTravelMinutes * 60_000;
+      const reason = !restaurant.isOpen ? 'manual_closed' : prepStartAt < now ? 'too_soon' : 'open';
+      return { deliveryAt, prepStartAt, pickupAt, available: reason === 'open', reason };
+    });
+  },
+  async itemRecovery(_orderId: string): Promise<ItemRecovery | null> { return null; },
+  async decideItemRecovery(_id: string, _decision: ItemDecision): Promise<ItemRecovery> { throw new Error('No pending kitchen request'); },
+  async getRecovery(_orderId: string): Promise<null> { return null; },
+  async findCheckoutReceipt(checkoutKey: string): Promise<string | null> {
+    return checkoutReceipts.get(checkoutKey) ?? null;
+  },
   async create(input: CreateOrderInput): Promise<Order> {
     // Keep mock mode subject to the same launch policy as the live adapter.
     // Otherwise a stale local wallet could look safe in development and only
@@ -123,8 +150,16 @@ export const ordersRepo = {
 
     // The snapshot must come from the MERCHANT, exactly as mig 157's trigger
     // derives it server-side. Defaults to food only when the fixture is absent.
-    const restaurantVerticalId =
-      (await restaurantsRepo.get(input.restaurantId))?.verticalId ?? 'food';
+    const restaurant = await restaurantsRepo.get(input.restaurantId);
+    const receipt = input.idempotencyKey && checkoutReceipts.get(input.idempotencyKey);
+    const prior = receipt ? orders.get(receipt) : null;
+    if (prior) return prior;
+    if (restaurant && !restaurant.isOpen) throw new Error('MERCHANT_CLOSED');
+    if (input.scheduledFor !== undefined) {
+      const [slot] = await this.checkoutDeliverySlots(input.restaurantId, input.address.id, [input.scheduledFor]);
+      if (!slot?.available) throw new Error(slot?.reason === 'too_soon' ? 'SCHEDULED_TOO_SOON' : 'SCHEDULED_SLOT_UNAVAILABLE');
+    }
+    const restaurantVerticalId = restaurant?.verticalId ?? 'food';
     const subtotal = input.items.reduce((acc, ci) => {
       const mods = ci.modifierChoices.reduce((m, c) => m + c.priceDeltaEgp, 0);
       return acc + (ci.basePriceEgp + mods) * ci.quantity;
@@ -136,9 +171,10 @@ export const ordersRepo = {
     // Mock mirrors mig 096: service fee is dark (SERVICE_FEE_PCT=0 => 0).
     const serviceFee = serviceFeeEgp(subtotal);
     const total = Math.max(0, subtotal + input.deliveryFeeEgp + tax + serviceFee + tip - discount);
+    if (input.expectedTotalEgp !== undefined && total !== input.expectedTotalEgp) throw new Error('ORDER_PRICE_CHANGED');
     const id = makeId();
     const placedAt = Date.now();
-    const slaMinutes = 30;
+    const slaMinutes = mockDeliveryMinutes;
     const o: Order = {
       id,
       // Mock mirrors mig 157: the vertical is SNAPSHOTTED at placement, taken
@@ -152,7 +188,9 @@ export const ordersRepo = {
       restaurantName: input.restaurantName,
       addressId: input.address.id,
       addressSnapshot: input.address,
-      items: input.items,
+      items: input.items.map(line => ({ ...line, lineTotalEgp:
+        (line.basePriceEgp + line.modifierChoices.reduce((sum, choice) => sum + choice.priceDeltaEgp, 0)) * line.quantity,
+      })),
       subtotalEgp: subtotal,
       deliveryFeeEgp: input.deliveryFeeEgp,
       taxEgp: tax,
@@ -166,7 +204,7 @@ export const ordersRepo = {
       status: 'placed',
       history: [{ status: 'placed', at: placedAt }],
       placedAt,
-      etaAt: placedAt + slaMinutes * 60_000,
+      etaAt: input.scheduledFor ?? (placedAt + slaMinutes * 60_000),
       slaMinutes,
       rider: pickRandomRider(),
       kitchenNotes: input.kitchenNotes,
@@ -178,6 +216,7 @@ export const ordersRepo = {
       promoCode: discount > 0 ? input.promoCode?.trim().toUpperCase() : undefined,
     };
     orders.set(id, o);
+    if (input.idempotencyKey) checkoutReceipts.set(input.idempotencyKey, id);
     scheduleStatusProgression(id);
     return delay(o, 200);
   },
@@ -188,6 +227,19 @@ export const ordersRepo = {
    */
   async startCardPayment(_orderId: string): Promise<{ checkoutUrl: string } | null> {
     return delay(null);
+  },
+
+  async quoteCheckout(restaurantId: string, _addressId: string, subtotal: number, tip: number, promo?: string): Promise<CheckoutQuote> {
+    const merchant = await restaurantsRepo.get(restaurantId);
+    if (!merchant) throw new Error('MERCHANT_NOT_FOUND');
+    const deliveryFeeEgp = merchant.deliveryFeeEgp;
+    const serviceFee = serviceFeeEgp(subtotal);
+    const discountEgp = mockPromoDiscount(promo, subtotal);
+    return {
+      deliveryFeeEgp, serviceFeeEgp: serviceFee, smallOrderFeeEgp: 0, discountEgp,
+      minimumOrderEgp: merchant.minOrderEgp, belowMinimum: subtotal < merchant.minOrderEgp,
+      totalEgp: Math.max(0, subtotal + deliveryFeeEgp + serviceFee + tip - discountEgp),
+    };
   },
 
   /** Mock fee quote — the restaurant's flat fee (live mode asks quote_delivery_fee). */
@@ -212,7 +264,7 @@ export const ordersRepo = {
     _restaurantId: string,
     _addressId: string,
   ): Promise<{ inRange: boolean; etaMinutes: number | null }> {
-    return delay({ inRange: true, etaMinutes: null });
+    return delay({ inRange: true, etaMinutes: mockDeliveryMinutes });
   },
 
   /**
@@ -228,34 +280,24 @@ export const ordersRepo = {
       restaurantsRepo.get(restaurantId),
       menusRepo.forRestaurant(restaurantId),
     ]);
-    const { lines, changes } = checkReorder(items, menu.items);
-
-    const issues: PreparedCartIssue[] = changes
-      .filter((c) => c.kind === 'removed' || c.kind === 'unavailable' || c.kind === 'modifier_gone')
-      .map((c) => ({
-        code:
-          c.kind === 'removed'
-            ? ('ITEM_NOT_FOUND' as const)
-            : c.kind === 'unavailable'
-              ? ('ITEM_UNAVAILABLE' as const)
-              : ('MODIFIER_GONE' as const),
-        index: items.findIndex((i) => i.itemId === c.itemId),
-        itemId: c.itemId,
-        name: c.name,
-      }));
-
-    const prepared: PreparedCartLine[] = lines.map((l, index) => ({
-      index,
-      itemId: l.itemId,
-      name: l.name,
-      image: l.image ?? null,
-      unitPriceEgp: l.basePriceEgp,
-      quantity: l.quantity,
-      modifierChoices: l.modifierChoices,
-      lineTotalEgp:
-        (l.basePriceEgp + l.modifierChoices.reduce((a, c) => a + c.priceDeltaEgp, 0)) * l.quantity,
-      notes: l.notes ?? null,
-    }));
+    const issues: PreparedCartIssue[] = [];
+    const prepared: PreparedCartLine[] = [];
+    for (const [index, original] of items.entries()) {
+      const { changes, lines: [line] } = checkReorder([original], menu.items);
+      for (const change of changes) {
+        const code = { removed: 'ITEM_NOT_FOUND', unavailable: 'ITEM_UNAVAILABLE', modifier_gone: 'MODIFIER_GONE',
+          quantity_changed: 'MODIFIER_QUANTITY_CHANGED' } as const;
+        if (change.kind === 'removed' || change.kind === 'unavailable' || change.kind === 'modifier_gone' || change.kind === 'quantity_changed') {
+          issues.push({ code: code[change.kind], index, itemId: original.itemId, name: original.name });
+        }
+      }
+      if (line) prepared.push({
+        index, itemId: line.itemId, name: line.name, image: line.image ?? null,
+        unitPriceEgp: line.basePriceEgp, quantity: line.quantity, modifierChoices: line.modifierChoices,
+        lineTotalEgp: (line.basePriceEgp + line.modifierChoices.reduce((sum, c) => sum + c.priceDeltaEgp, 0)) * line.quantity,
+        notes: line.notes ?? null,
+      });
+    }
 
     return delay({
       restaurantId,

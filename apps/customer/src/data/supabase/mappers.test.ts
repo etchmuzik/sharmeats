@@ -128,6 +128,19 @@ describe('items/history array coercion — render-throw bugs', () => {
     expect(o.history).toEqual([]);
   });
 
+  it('normalizes archived history dates and omits entries without a recorded event time', () => {
+    const raw = [
+      { status: 'placed', at: '2026-11-30T02:00:00Z' },
+      { status: 'delivered', at: '2026-11-30 04:12:00+00', note: 'Reception' },
+      { status: 'delivered', at: null }, { status: 'accepted', at: 'unknown' }, null,
+    ];
+    const result = rowToOrder({ ...baseRow, history: raw });
+    expect(result.history).toEqual([
+      { status: 'placed', at: Date.parse('2026-11-30T02:00:00Z') },
+      { status: 'delivered', at: Date.parse('2026-11-30T04:12:00Z'), note: 'Reception' },
+    ]);
+  });
+
   it('coerces a non-array items to [] (no .map crash)', () => {
     const o = rowToOrder({ ...baseRow, items: undefined });
     expect(Array.isArray(o.items)).toBe(true);

@@ -179,3 +179,9 @@ Deno.test('settleAttempts leaves a failed settlement in exact-token recovery', a
     'outbox: failed to settle attempt attempt-1: settle RPC unavailable',
   ]);
 });
+
+Deno.test('distinct support replies on the same order have their own inbox entries', () => {
+  const reply = {event:'support_reply', orderId:'one-order', recipientUserIds:['one-customer'], supportMessageId:'first'};
+  assertEquals(idempotencyKey(reply), idempotencyKey({...reply}));
+  assertNotEquals(idempotencyKey(reply), idempotencyKey({...reply, supportMessageId:'second'}));
+});

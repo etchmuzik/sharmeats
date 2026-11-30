@@ -81,13 +81,14 @@ export const MENUS: Record<string, RestaurantMenu> = {
           },
           {
             id: 'mod-tdm-extras',
+            style: 'addons',
             name: 'Add toppings',
             required: false,
             minSelect: 0,
             maxSelect: 3,
             options: [
               { id: 'opt-basil', name: 'Extra basil', priceDeltaEgp: 0 },
-              { id: 'opt-mozz', name: 'Extra mozzarella', priceDeltaEgp: 25 },
+              { id: 'opt-mozz', name: 'Extra mozzarella', priceDeltaEgp: 25, maxQuantity: 3 },
               { id: 'opt-anchovies', name: 'Anchovies', priceDeltaEgp: 35 },
               { id: 'opt-rocket', name: 'Rocket leaves', priceDeltaEgp: 15 },
             ],

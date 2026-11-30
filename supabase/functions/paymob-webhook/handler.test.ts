@@ -55,9 +55,11 @@ Deno.test('a failed-payment persistence error returns 500 and does not emit a fa
             }),
           }),
         }),
-        update: () => ({
-          eq: () => Promise.resolve({ error: { message: 'write unavailable' } }),
-        }),
+        update: () => {
+          const q = {eq: () => q, is: () => q, select: () => q,
+            maybeSingle: () => Promise.resolve({data:null,error:{message:'write unavailable'}})};
+          return q;
+        },
       };
     },
   };
@@ -88,4 +90,26 @@ Deno.test('a failed-payment persistence error returns 500 and does not emit a fa
   assertEquals(logs, [
     'paymob webhook: failed to persist unsuccessful transaction for attempt attempt-1: write unavailable',
   ]);
+});
+
+Deno.test('acknowledges late capture only with the same paid attempt, order and full refund', async () => {
+  const secret='synthetic-capture-replay';
+  const obj={...failedTransaction(), success:true};
+  const hmac=createHmac('sha512',secret).update(buildHmacString(obj)).digest('hex');
+  for (const [matching,expected] of [[true,200],[false,409]] as const) {
+    let notices=0;
+    const admin={
+      rpc:()=>({data:null,error:{message:'ORDER_NOT_PAYABLE'}}),
+      from:(table:string)=>{
+        const row=table==='payment_attempts'?{id:'attempt',order_id:'ticket',user_id:'customer',amount_egp:150,integration_id:'111',status:'paid',provider_txn_id:'987654'}
+          :table==='orders'||matching?{id:'receipt'}:null;
+        const q={select:()=>q,eq:()=>q,not:()=>q,maybeSingle:()=>({data:row,error:null})};
+        return q;
+      },
+    };
+    const req=new Request('http://localhost/capture?hmac='+hmac,{method:'POST',body:JSON.stringify({obj})});
+    const env:Record<string,string>={PAYMOB_HMAC_SECRET:secret,PAYMOB_INTEGRATION_ID:'111',SUPABASE_URL:'http://localhost',SUPABASE_SERVICE_ROLE_KEY:'fixture'};
+    const r=await handlePaymobWebhook(req,{getEnv:k=>env[k],createAdmin:()=>admin as never,sendPush:()=>{notices++;}});
+    assertEquals(r.status,expected);assertEquals(notices,0);
+  }
 });

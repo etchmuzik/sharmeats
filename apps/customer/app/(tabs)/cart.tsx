@@ -1,3 +1,4 @@
+import { effectiveIsOpen } from '../../src/lib/openHours';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, Text, View } from 'react-native';
 import { Swipeable } from 'react-native-gesture-handler';
@@ -8,7 +9,7 @@ import { ThemedStatusBar, makeStyles, useThemeColors } from '../../src/themeProv
 import { PrimaryButton } from '../../src/components/PrimaryButton';
 import { QuantityStepper } from '../../src/components/QuantityStepper';
 import { Icon } from '../../src/components/Icon';
-import { useCart } from '../../src/store/cart';
+import { priceForLine, useCart } from '../../src/store/cart';
 import { useT } from '../../src/i18n';
 import { formatEgp, formatNumber } from '../../src/lib/format';
 import { isCrossSellEligible } from '../../src/lib/crossSell';
@@ -74,14 +75,12 @@ export default function CartTab() {
     if (!isBackendLive || conflictChecked.current) return;
     conflictChecked.current = true;
     let cancelled = false;
+    const initial = useCart.getState();
     (async () => {
       try {
         const server = await db.cart.get();
-        if (cancelled) return;
-        const decision = decideRestore(
-          { restaurantId, lines },
-          server,
-        );
+        if (cancelled || useCart.getState().lines !== initial.lines) return;
+        const decision = decideRestore(useCart.getState(), server);
         if (decision.kind === 'in_sync') {
           setServerVersion(decision.cart.version);
           return;
@@ -91,7 +90,7 @@ export default function CartTab() {
           // cart back without asking. It still goes through prepare_cart.
           try {
             const restored = await restoreServerCart(decision.cart);
-            if (cancelled) return;
+            if (cancelled || useCart.getState().lines !== initial.lines) return;
             adoptPrepared({ ...restored, version: decision.cart.version });
             track('cart_restored', {
               source: 'server_cart',
@@ -154,9 +153,15 @@ export default function CartTab() {
   const useSavedCart = () => {
     if (!conflict) return;
     setResolving(true);
+    const selected = useCart.getState();
     void (async () => {
       try {
         const restored = await restoreServerCart(conflict.cart);
+        if (useCart.getState().lines !== selected.lines) {
+          setConflict(null);
+          setResolving(false);
+          return;
+        }
         adoptPrepared({ ...restored, version: conflict.cart.version });
         track('cart_conflict_resolved', { choice: 'saved' });
         track('cart_restored', {
@@ -176,10 +181,6 @@ export default function CartTab() {
       setResolving(false);
     })();
   };
-
-  const minOrder = restaurant?.minOrderEgp ?? 0;
-  const shortBy = Math.max(0, minOrder - subtotal);
-  const belowMin = shortBy > 0;
 
   // Cross-sell rail: cheap, one-tap-addable items from the same restaurant.
   // Eligibility (no required modifiers, in stock, NOT prescription-only) lives
@@ -235,7 +236,7 @@ export default function CartTab() {
       // "Near you" — short distance + open. Local-friendly options surface
       // because the data we have is already zone-tagged to Sharm residential.
       const candidates = rs
-        .filter((r) => r.isOpen)
+        .filter(effectiveIsOpen)
         .sort((a, b) => a.distanceMeters - b.distanceMeters || b.rating - a.rating)
         .slice(0, 4);
       if (!cancelled) setNearby(candidates);
@@ -378,18 +379,10 @@ export default function CartTab() {
       </ScrollView>
 
       <View style={[styles.bottom, { paddingBottom: 24 + insets.bottom }]}>
-        {belowMin && (
-          <View style={styles.minBanner}>
-            <Text style={[styles.minText, dir.text]}>
-              ⚠ {t('checkout.minOrderShort', { amount: formatEgp(shortBy, locale) })}
-            </Text>
-          </View>
-        )}
         <PrimaryButton
           testID="cart-checkout"
           label={t('cart.checkout', { amount: formatEgp(subtotal, locale) })}
           onPress={() => router.push('/checkout')}
-          disabled={belowMin}
         />
       </View>
     </View>
@@ -423,6 +416,18 @@ function CartLineRow({
   const colors = useThemeColors();
   const dir = useDirection();
   const swipeRef = useRef<Swipeable>(null);
+  const t = useT();
+  const choices = line.modifierChoices.map(choice => choice.optionName).join(' · ');
+  const note = line.notes ? `${noteLabel}: ${line.notes}` : '';
+  const allergyWarning = allergyLabels.length ? `${allergensPrefix}: ${allergyLabels.join(', ')}` : '';
+  // Native screen readers group these children into one edit button. Two
+  // servings of the same dish can have entirely different kitchen instructions.
+  const description = [line.name, choices, note, allergyWarning && !note.includes(allergyWarning) ? allergyWarning : '']
+    .filter(Boolean).join(', ');
+  const lineTotal = formatEgp(priceForLine(line), locale);
+  const spokenLine = [description, t('item.quantity') + ' ' + formatNumber(line.quantity, locale),
+    t('checkout.total') + ' ' + lineTotal].join(', ');
+  const removeLineLabel = removeLabel + ' · ' + description;
 
   const renderRightActions = () => (
     <Pressable
@@ -431,7 +436,7 @@ function CartLineRow({
         onRemove();
       }}
       accessibilityRole="button"
-      accessibilityLabel={removeLabel}
+      accessibilityLabel={removeLineLabel}
       style={styles.swipeAction}>
       <Icon name="trash" size={24} color={colors.onStatus} />
       <Text style={styles.swipeLabel}>{removeLabel}</Text>
@@ -449,28 +454,28 @@ function CartLineRow({
         <Pressable
           onPress={onTapEdit}
           accessibilityRole="button"
-          accessibilityLabel={line.name}
+          accessibilityLabel={spokenLine}
           style={({ pressed }) => [styles.lineEditBody, dir.row, pressed && { opacity: 0.85 }]}>
           <Image source={{ uri: line.image }} style={styles.ph} />
           <View style={styles.lineContent}>
             <Text style={[styles.lineName, dir.text]} numberOfLines={1}>
               {line.name}
             </Text>
-            {line.modifierChoices.length > 0 && (
+            {choices ? (
               <Text style={[styles.mods, dir.text]}>
-                {line.modifierChoices.map((c) => c.optionName).join(' · ')}
+                {choices}
               </Text>
-            )}
-            {line.notes && (
+            ) : null}
+            {note ? (
               <Text style={[styles.notes, dir.text]}>
-                {noteLabel}: {line.notes}
+                {note}
               </Text>
-            )}
-            {allergyLabels.length > 0 && (
+            ) : null}
+            {allergyWarning ? (
               <Text style={[styles.allergens, dir.text]}>
-                ⚠ {allergensPrefix}: {allergyLabels.join(', ')}
+                ⚠ {allergyWarning}
               </Text>
-            )}
+            ) : null}
           </View>
         </Pressable>
         <Pressable
@@ -478,18 +483,13 @@ function CartLineRow({
           hitSlop={10}
           style={[styles.trashBtn, dir.isRtl ? styles.trashBtnRtl : styles.trashBtnLtr]}
           accessibilityRole="button"
-          accessibilityLabel={removeLabel}>
+          testID={`cart-remove-${line.lineId}`}
+          accessibilityLabel={removeLineLabel}>
           <Icon name="trash" size={19} color={colors.red} />
         </Pressable>
         <View style={[styles.row, dir.row]}>
-          <QuantityStepper value={line.quantity} onChange={onChangeQty} min={1} size="sm" />
-          <Text style={styles.linePrice}>
-            {formatEgp(
-              (line.basePriceEgp + line.modifierChoices.reduce((a, c) => a + c.priceDeltaEgp, 0)) *
-                line.quantity,
-              locale,
-            )}
-          </Text>
+          <QuantityStepper value={line.quantity} onChange={onChangeQty} min={1} label={description} size="sm" />
+          <Text style={styles.linePrice}>{lineTotal}</Text>
         </View>
       </View>
     </Swipeable>
@@ -619,19 +619,6 @@ const useStyles = makeStyles((colors) => ({
     justifyContent: 'center',
   },
   suggestPlusText: { fontSize: 16, color: colors.sea, lineHeight: 18, fontWeight: '800' as const },
-  minBanner: {
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: radius.md,
-    backgroundColor: colors.amberSoft,
-    marginBottom: 10,
-  },
-  minText: {
-    fontSize: font.sizes.md,
-    color: colors.amber,
-    fontWeight: font.weights.bold,
-    textAlign: 'center',
-  },
   bottom: {
     position: 'absolute',
     left: 0,

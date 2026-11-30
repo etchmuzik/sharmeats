@@ -203,3 +203,33 @@ describe('client fallback', () => {
     expect(r.changes[0].kind).toBe('unavailable');
   });
 });
+
+describe('separate portions of the same dish', () => {
+  it('reconciles the exact submitted position after a line is dropped', async () => {
+    const first = { ...past[0], name: 'Koshary', customerNote: 'قسمها نصين' };
+    const second: CartItem = { ...first, lineId: 'guest', basePriceEgp: 65, allergens: ['eggs'], customerNote: 'Sauce separately' };
+    const [serverLine] = serverResponse().lines;
+    mockPrepareCart.mockResolvedValue(serverResponse({ lines: [
+      { ...serverLine, index: 1, unitPriceEgp: 65, notes: second.customerNote },
+      { ...serverLine, index: 0, notes: first.customerNote },
+    ] }));
+    const result = await prepareReorder('rest-1', [first, second], []);
+    expect(result.changes).toEqual([]);
+    expect(result.lines.map(l => [l.lineId, l.allergens, l.customerNote, l.notes])).toEqual([
+      ['guest', ['eggs'], 'Sauce separately', 'Sauce separately'],
+      ['line-1', ['nuts'], 'قسمها نصين', 'قسمها نصين'],
+    ]);
+    mockPrepareCart.mockResolvedValue(serverResponse({ lines: [{ ...serverLine, index: 1, unitPriceEgp: 68 }] }));
+    const partial = await prepareReorder('rest-1', [first, second], []);
+    expect(partial.lines[0].lineId).toBe('guest');
+    expect(partial.changes[0]).toMatchObject({ oldPriceEgp: 75, newPriceEgp: 78 });
+  });
+
+  it('requires a current menu when preparation is unreachable, and avoids a redundant menu fetch when it works', async () => {
+    const getMenu = vi.fn().mockRejectedValue(new Error('offline'));
+    mockPrepareCart.mockResolvedValueOnce(serverResponse()).mockRejectedValueOnce(new Error('offline'));
+    expect((await prepareReorder('rest-1', past, getMenu)).source).toBe('server');
+    expect(getMenu).not.toHaveBeenCalled();
+    await expect(prepareReorder('rest-1', past, getMenu)).rejects.toThrow('offline');
+  });
+});

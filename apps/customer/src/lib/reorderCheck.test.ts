@@ -142,6 +142,8 @@ describe('checkReorder — mixed and empty', () => {
   it('picks up a renamed dish so the cart never shows last month’s name', () => {
     const r = checkReorder([line()], [item({ name: 'Koshary Deluxe' })]);
     expect(r.lines[0].name).toBe('Koshary Deluxe');
+    expect(r.changes).toContainEqual({ kind: 'selection_changed', name: 'Koshary Deluxe',
+      itemId: 'i-1', previousLabel: 'Koshary' });
   });
 
   it('does not mutate its inputs', () => {
@@ -151,4 +153,55 @@ describe('checkReorder — mixed and empty', () => {
     expect(past[0].basePriceEgp).toBe(100);
     expect(menu[0].priceEgp).toBe(130);
   });
+});
+
+it('omits sold-out extras and drops the line if a required or partially selected group becomes invalid', () => {
+  const menu = withExtra(10);
+  menu.modifiers[0].options[0].isAvailable = false;
+  const result = checkReorder([choseExtra(10)], [menu]);
+  expect(result.lines[0].modifierChoices).toEqual([]);
+  expect(result.changes.map(c => c.kind)).toContain('modifier_gone');
+  menu.modifiers[0].required = true;
+  expect(checkReorder([choseExtra(10)], [menu]).allGone).toBe(true);
+  menu.modifiers[0].required = false;
+  menu.modifiers[0].minSelect = 2;
+  menu.modifiers[0].maxSelect = 3;
+  menu.modifiers[0].options[0].isAvailable = true;
+  expect(checkReorder([choseExtra(10)], [menu]).allGone).toBe(true);
+  expect(checkReorder([line()], [menu]).allGone).toBe(false);
+});
+
+it('discloses a paid extra rising when a base price reduction hides it in the item total', () => {
+  const r = checkReorder([choseExtra(10)], [{ ...withExtra(20), priceEgp: 90 }]);
+  expect(r.changes).toMatchObject([{ oldPriceEgp: 100, newPriceEgp: 90 },
+    { name: 'Koshary · Extra sauce', oldPriceEgp: 10, newPriceEgp: 20 }]);
+});
+
+it('asks for review when the merchant renames a selected extra at the same price', () => {
+  const past = choseExtra(10);
+  const menu = withExtra(10);
+  menu.modifiers[0].options[0].name = 'Peanut sauce';
+  const result = checkReorder([past], [menu]);
+  expect(result.changes).toMatchObject([{ kind: 'selection_changed',
+    previousLabel: `${past.modifierChoices[0].modifierName} · Extra sauce`,
+    name: `${menu.modifiers[0].name} · Peanut sauce` }]);
+});
+
+it('retains multiple servings per meal and explains a lower cap even when the extra is free', () => {
+  const menu = withExtra(0);
+  const group = menu.modifiers[0];
+  group.style = 'addons';
+  group.options[0].maxQuantity = 3;
+  const prior = choseExtra(0);
+  Object.assign(prior.modifierChoices[0], {
+    optionName: '3 × Extra sauce', catalogOptionName: 'Extra sauce', unitPriceDeltaEgp: 0, quantity: 3,
+  });
+  expect(checkReorder([prior], [menu]).changes).toEqual([]);
+  group.options[0].maxQuantity = 2;
+  const reduced = checkReorder([prior], [menu]);
+  expect(reduced.changes).toEqual([{ kind: 'quantity_changed', name: 'Extra sauce',
+    itemId: 'i-1', previousQuantity: 3, currentQuantity: 2 }]);
+  expect(reduced.lines[0].modifierChoices[0]).toMatchObject({ optionName: '2 × Extra sauce', quantity: 2 });
+  group.options[0].name = 'Hot sauce';
+  expect(checkReorder([prior], [menu]).changes.map(c => c.kind)).toEqual(['selection_changed', 'quantity_changed']);
 });

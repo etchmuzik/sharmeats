@@ -1,3 +1,4 @@
+import { claimQueuedOrderMessage } from './queuedOrderMessage.ts';
 // Supabase Edge Function — Expo push fan-out (Sharm Eats).
 //
 // Internal function called by RPCs/webhooks (service-role auth) to push order
@@ -46,10 +47,12 @@ import {
   suppressMessage,
   type AttemptOutcome,
 } from './outbox.ts';
-import { parseRetryAttempts, sendRetryAttempts } from './retry.ts';
+import { parseRetryAttempts, sendCurrentRetryAttempts, type CurrentRetryTarget } from './retry.ts';
+import { expoProjectBatches, isExpoPushToken } from './projectBatches.ts';
+import { DELIVERY_NOTICE_EVENTS } from './deliveryNotice.ts';
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
-const EXPO_CHUNK_SIZE = 100; // hard cap per https://docs.expo.dev/push-notifications/sending-notifications/
+interface TargetToken { id: string; token: string; user_id: string; expo_project_id: string | null }
 
 
 interface PushBody {
@@ -62,6 +65,10 @@ interface PushBody {
   // pushes that are not about an order (campaigns, wallet credit with no order).
   // See the orderId/route contract note below.
   orderId?: string;
+  supportMessageId?: string;
+  enqueuedMessageId?: string;
+  assignmentId?: string;
+  messageId?: string;
   // Optional explicit recipients; otherwise we resolve from the order.
   recipientUserIds?: string[];
   // Optional custom copy (marketing campaigns) — overrides the COPY map.
@@ -121,15 +128,46 @@ Deno.serve(async (req: Request) => {
     // Each row came from claim_push_retries and identifies ONE failed token. It
     // must not be converted back to recipientUserIds: doing that fans a retry
     // out to every healthy device the recipient owns.
-    if (body.mode === 'retry') {
-      const attempts = parseRetryAttempts(body.attempts);
-      if (!attempts) return new Response('invalid retry attempts', { status: 400 });
-      if (attempts.length === 0) return new Response('ok (no retry attempts)', { status: 200 });
-
+    const queuedNotice = DELIVERY_NOTICE_EVENTS.has(body.event ?? '');
+    if (body.mode === 'retry' || body.event === 'new_offer' || queuedNotice) {
       const admin = createClient(
         Deno.env.get('SUPABASE_URL')!,
         Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
       );
+      if (body.mode !== 'retry' && queuedNotice && !body.messageId) {
+        const { error } = await admin.rpc('enqueue_legacy_delivery_notice', {
+          p_event: body.event, p_order_id: body.orderId, p_recipients: body.recipientUserIds ?? null,
+        });
+        if (error) throw error;
+        return new Response('ok (checked current order transition)');
+      }
+      const claimed = body.mode === 'retry' ? parseRetryAttempts(body.attempts) : [];
+      if (!claimed) return new Response('invalid retry attempts', { status: 400 });
+      const offerRetries = claimed.filter((attempt) => attempt.event === 'new_offer');
+      const statusRetries = claimed.filter((attempt) => DELIVERY_NOTICE_EVENTS.has(attempt.event));
+      const attempts = claimed.filter((attempt) => attempt.event !== 'new_offer' && !DELIVERY_NOTICE_EVENTS.has(attempt.event));
+      if (body.event === 'new_offer' || offerRetries.length > 0) {
+        // Older queued requests cannot identify a particular offer. The signed-in
+        // driver still gets their current offers through the in-app assignment feed.
+        if (body.mode !== 'retry' && !body.assignmentId) return new Response('offer identity unavailable');
+        const { data, error } = await admin.rpc('prepare_driver_offer_push', body.mode === 'retry'
+          ? { p_retry_attempt_ids: offerRetries.map((attempt) => attempt.attemptId) }
+          : { p_assignment_id: body.assignmentId });
+        if (error) throw error;
+        const offers = parseRetryAttempts(data);
+        if (!offers) throw new Error('invalid prepared offer attempts');
+        attempts.push(...offers);
+      }
+      if (queuedNotice || statusRetries.length > 0) {
+        const { data, error } = await admin.rpc('prepare_delivery_notice_push', body.mode === 'retry'
+          ? { p_retry_attempt_ids: statusRetries.map((attempt) => attempt.attemptId) }
+          : { p_message_id: body.messageId });
+        if (error) throw error;
+        const notices = parseRetryAttempts(data);
+        if (!notices) throw new Error('invalid prepared order notices');
+        attempts.push(...notices);
+      }
+      if (attempts.length === 0) return new Response('ok (no eligible attempts)');
 
       const recipientIds = [...new Set(
         attempts
@@ -151,7 +189,11 @@ Deno.serve(async (req: Request) => {
         }
       }
 
-      const summary = await sendRetryAttempts(attempts, {
+      const { data: targets, error: eligibilityError } = await admin.rpc('scoped_push_retry_targets', {
+        p_attempt_ids: attempts.map(attempt => attempt.attemptId),
+      });
+      if (eligibilityError) return new Response('retry eligibility unavailable', { status: 503 });
+      const summary = await sendCurrentRetryAttempts(attempts, (targets ?? []) as CurrentRetryTarget[], {
         localeByUser,
         settleAttempt: async (outcome) => {
           const { error } = await admin.rpc('settle_push_attempt', {
@@ -207,17 +249,28 @@ Deno.serve(async (req: Request) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
     );
 
+    // The database has already persisted a unique row for this transition. Only
+    // one edge invocation may fan it out, including after a duplicate HTTP call.
+    const queuedId = body.enqueuedMessageId;
+    if (queuedId && !await claimQueuedOrderMessage(admin, queuedId, body.event, orderId)) {
+      return new Response('ok (queued message already handled or expired)', { status: 200 });
+    }
+
     // Resolve recipients: explicit, else the order's customer.
     let userIds = body.recipientUserIds ?? [];
     if (userIds.length === 0 && orderId) {
-      const { data: order } = await admin
+      const { data: order, error: orderError } = await admin
         .from('orders')
         .select('user_id')
         .eq('id', orderId)
         .single();
+      if (queuedId && orderError) return new Response('order lookup unavailable', { status: 503 });
       if (order?.user_id) userIds = [order.user_id];
     }
-    if (userIds.length === 0) return new Response('ok (no recipients)', { status: 200 });
+    if (userIds.length === 0) {
+      if (queuedId) await suppressMessage(admin, queuedId, 'no_recipient');
+      return new Response('ok (no recipients)', { status: 200 });
+    }
 
     // ---- Notification preferences (mig 138) --------------------------------
     //
@@ -251,28 +304,16 @@ Deno.serve(async (req: Request) => {
         );
       }
       if (userIds.length === 0) {
+        if (queuedId) await suppressMessage(admin, queuedId, 'opted_out');
         return new Response('ok (all recipients opted out)', { status: 200 });
       }
     }
 
-    // Look up Expo tokens with their owning user, so copy can be localized per
-    // recipient (table may not exist yet — handle gracefully).
-    const { data: tokens, error } = await admin
-      .from('push_tokens')
-      // [P03-C] `id` is selected so push_attempts can reference the token row.
-      // It is nullable there and ON DELETE SET NULL, so a missing id degrades to
-      // "we tried this token text" rather than losing the attempt entirely.
-      .select('id, token, user_id')
-      .in('user_id', userIds);
-    if (error) {
-      // push_tokens not provisioned yet — no-op, don't fail the order flow.
-      return new Response('ok (push_tokens unavailable)', { status: 200 });
-    }
-    const validTokens = (tokens ?? []).filter(
-      (t: { id?: string; token: string; user_id: string }) =>
-        t.token?.startsWith('ExponentPushToken'),
-    );
-
+    const { data: tokens, error } = await admin.rpc('scoped_push_targets', {
+      p_event: body.event, p_reference_id: orderId || null, p_route: body.route || null, p_user_ids: userIds,
+    });
+    if (error) return new Response('token audience unavailable', { status: 503 });
+    const validTokens = ((tokens ?? []) as TargetToken[]).filter(t => isExpoPushToken(t.token));
 
     // Recording the "nobody has a token" case needs the copy/vertical values
     // resolved below, so the suppression row is written after they exist — see
@@ -317,10 +358,11 @@ Deno.serve(async (req: Request) => {
     //
     // Recording NEVER blocks the send: outboxMsg is null on any failure (including
     // the outbox tables not being deployed) and everything below still runs.
-    const outboxMsg = await recordMessage(admin, {
+    const outboxMsg = queuedId ? { id: queuedId, recorded: true } : await recordMessage(admin, {
       event: body.event,
       orderId,
       recipientUserIds: userIds,
+      supportMessageId: body.supportMessageId,
       route: body.route,
       vertical,
       customTitle,
@@ -351,12 +393,17 @@ Deno.serve(async (req: Request) => {
     // [P03-C] One attempt row per token, created BEFORE the Expo call. A row that
     // only appeared after a successful response could never record a network
     // failure — exactly the case that used to vanish.
-    const seeds = (validTokens as { id?: string; token: string; user_id: string }[]).map((t) => ({
+    const seeds = validTokens.map((t) => ({
       token: t.token,
       userId: t.user_id,
       tokenId: t.id ?? null,
     }));
     const attempts = outboxMsg ? await recordAttempts(admin, outboxMsg.id, seeds) : [];
+    if (queuedId && (attempts.length !== seeds.length || attempts.some(attempt => !attempt.attemptId))) {
+      // Avoid an untracked provider send. The database can recover an empty
+      // claim; token-specific retries own every attempt already persisted.
+      return new Response('token attempts unavailable', { status: 503 });
+    }
     const attemptIdByToken = new Map<string, string | null>(
       attempts.map((a) => [a.token, a.attemptId]),
     );
@@ -365,8 +412,8 @@ Deno.serve(async (req: Request) => {
     // [P03-D] The token travels WITH the message so a positional ticket can be
     // attributed to the right attempt row. Expo answers tickets[j] for chunk[j],
     // and that correlation is the only link between a send and its receipt.
-    const messagesByLocale = new Map<Locale, { msg: ExpoMessage; token: string }[]>();
-    for (const t of validTokens as { token: string; user_id: string }[]) {
+    const messagesByLocale = new Map<Locale, { msg: ExpoMessage; token: string; project: string | null }[]>();
+    for (const t of validTokens) {
       const locale = localeByUser.get(t.user_id) ?? 'en';
       const copy = resolveCopy(body.event, locale, vertical);
       const message: ExpoMessage = {
@@ -384,8 +431,9 @@ Deno.serve(async (req: Request) => {
         },
       };
       const group = messagesByLocale.get(locale);
-      if (group) group.push({ msg: message, token: t.token });
-      else messagesByLocale.set(locale, [{ msg: message, token: t.token }]);
+      const entry = { msg: message, token: t.token, project: t.expo_project_id };
+      if (group) group.push(entry);
+      else messagesByLocale.set(locale, [entry]);
     }
 
     // [M2] Send in Expo-sized chunks; collect dead tokens from error tickets.
@@ -397,8 +445,7 @@ Deno.serve(async (req: Request) => {
     const outcomes: AttemptOutcome[] = [];
     for (const [locale, messages] of messagesByLocale) {
       total += messages.length;
-      for (let i = 0; i < messages.length; i += EXPO_CHUNK_SIZE) {
-        const chunk = messages.slice(i, i + EXPO_CHUNK_SIZE);
+      for (const chunk of expoProjectBatches(messages, entry => entry.project)) {
         try {
           const res = await fetch(EXPO_PUSH_URL, {
             method: 'POST',
@@ -413,7 +460,7 @@ Deno.serve(async (req: Request) => {
             // customers were owed a notification. Now every message in the chunk
             // gets a durable outcome, and a 429/5xx is marked retryable so the
             // dispatcher picks it up.
-            console.error(`expo-push: Expo API ${res.status} for ${locale} chunk ${i / EXPO_CHUNK_SIZE}`);
+            console.error(`expo-push: Expo API ${res.status} for ${locale} batch`);
             const retryable = res.status === 429 || res.status >= 500;
             for (const c of chunk) {
               outcomes.push({

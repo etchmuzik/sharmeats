@@ -1,0 +1,6 @@
+appId: ${APP_ID}
+---
+- tapOn: ${POST}
+- extendedWaitUntil:
+    visible: ${POSTED}
+    timeout: 25000

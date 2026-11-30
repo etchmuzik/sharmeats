@@ -1,10 +1,16 @@
+import { receiptShowsItemDecision } from '../../src/data/orderItemRecovery';
+import { useOrderAlert } from '../../src/components/OrderAlert';
+import type { OrderRecoveryStage, OrderSyncStatus } from '../../src/data/types';
+import { receiptDeliveryTiming, terminalReceipt, receiptEventTime, receiptAmounts, receiptLineTotal, receiptPaymentKey, receiptPaymentLabel } from '../../src/lib/orderReceipt';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Image, Linking, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AppState, Image, Linking, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
-import MapView, { Marker } from 'react-native-maps';
+import MapView, { Marker } from '../../src/components/DeliveryMap';
 import { BackButton } from '../../src/components/BackButton';
+import { HandoffContactCard } from '../../src/components/HandoffContactCard';
+import { KitchenRequestCard } from '../../src/components/KitchenRequestCard';
 import { GlassSurface } from '../../src/components/GlassSurface';
 import { Icon } from '../../src/components/Icon';
 import { shareUrlFor } from '../../src/lib/shareLink';
@@ -16,7 +22,9 @@ import { useDirection } from '../../src/lib/direction';
 import { db } from '../../src/data';
 import { SavedOrdersCapError } from '../../src/data/repositories/savedOrders';
 import type { Order, OrderStatus, Restaurant } from '../../src/data/types';
-import { formatEgp, formatNumber, formatTime } from '../../src/lib/format';
+import { formatEgp, formatNumber } from '../../src/lib/format';
+import { cairoTime } from '../../src/lib/openHours';
+import { timestampMs } from '../../src/lib/timestampMs';
 import { tap, success } from '../../src/haptics';
 import { track } from '../../src/lib/analytics';
 import { PushPrimer } from '../../src/components/PushPrimer';
@@ -28,7 +36,6 @@ import { SHARM_CENTER, type LatLng } from '../../src/components/MapPinPicker';
 import {
   CAMERA_REFIT_THRESHOLD_M,
   isDriverLocationStale,
-  latestArrivalAt,
   metersBetween,
   vehicleIconName,
 } from '../../src/lib/tracking';
@@ -50,10 +57,16 @@ const STEPS: { key: OrderStatus; tKey: string }[] = [
 
 // Guard: orders placed before mig 055 snapshot their modifier choices WITHOUT
 // optionId, so saving one as a preset would silently drop every add-on and
-// later reorder a cheaper, wrong order. Matches the guard in orders.tsx reorder().
+// later reorder a cheaper, wrong order. The reorder hook applies the same check before rebuilding a basket.
 function hasUnresolvableMods(items: { modifierChoices?: { optionId?: string }[] }[]): boolean {
   return items.some((it) => (it.modifierChoices ?? []).some((c) => !c.optionId));
 }
+
+const recoveryMessage = {
+  restaurant_confirmation: 'order.restaurantRecovery',
+  kitchen_progress: 'order.kitchenProgressRecovery',
+  driver_assignment: 'order.dispatchRecovery',
+} as const satisfies Record<OrderRecoveryStage, string>;
 
 export default function OrderTracking() {
   const colors = useThemeColors();
@@ -62,6 +75,7 @@ export default function OrderTracking() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const t = useT();
+  const showAlert = useOrderAlert();
   const dir = useDirection();
   const locale = useSession((s) => s.locale);
   const [order, setOrder] = useState<Order | null>(null);
@@ -72,6 +86,9 @@ export default function OrderTracking() {
   // tapping an order push after signing out.
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'not-found' | 'error'>('loading');
   const [reloadKey, setReloadKey] = useState(0);
+  const receiptRoute = useRef<string | null>(null);
+  const [syncStatus, setSyncStatus] = useState<OrderSyncStatus>('live');
+  const [recovery, setRecovery] = useState<OrderRecoveryStage | null>(null);
   const [showCelebration, setShowCelebration] = useState(shouldCelebrate(celebrate));
   const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
   const [now, setNow] = useState(Date.now());
@@ -104,27 +121,48 @@ export default function OrderTracking() {
   useEffect(() => {
     if (!id) return;
     let cancelled = false;
+    let hasNewerResult = false;
+    if (receiptRoute.current !== id) {
+      receiptRoute.current = id;
+      setOrder(null);
+      setLoadState('loading');
+      setSyncStatus('live');
+    }
     db.orders
       .get(id)
       .then((o) => {
-        if (cancelled) return;
+        if (cancelled || hasNewerResult) return;
         if (o) {
           setOrder(o);
           setLoadState('ready');
         } else {
+          setOrder(null);
           setLoadState('not-found');
         }
       })
       .catch(() => {
-        if (!cancelled) setLoadState('error');
+        if (cancelled || hasNewerResult) return;
+        setLoadState('error');
+        setSyncStatus('offline');
       });
     const unsub = db.orders.subscribe(
       id,
       (o) => {
+        if (cancelled) return;
+        hasNewerResult = true;
         setOrder(o);
         setLoadState('ready');
       },
       'tracking',
+      (status) => {
+        if (cancelled) return;
+        setSyncStatus(status);
+        if (status === 'unavailable') {
+          hasNewerResult = true;
+          setOrder(null);
+          setLoadState('not-found');
+        }
+      },
     );
     // 10s granularity is plenty: the countdown renders whole minutes and the
     // stale-fix threshold is 45s. A 1s tick re-rendered the screen every second.
@@ -135,6 +173,37 @@ export default function OrderTracking() {
       clearInterval(tick);
     };
   }, [id, reloadKey]);
+
+  const activeStatus = order?.id === id ? order.status : undefined;
+  useEffect(() => {
+    setRecovery(null);
+    if (!id || !activeStatus || !['placed', 'accepted', 'preparing', 'ready'].includes(activeStatus)) return;
+    let closed = false;
+    let pending = false;
+    const refresh = async () => {
+      if (pending) return;
+      pending = true;
+      try {
+        const stage = await db.orders.getRecovery(id);
+        if (!closed) setRecovery(stage);
+      } catch {
+        // Retain the last confirmed case until a successful check clears it.
+      } finally {
+        pending = false;
+      }
+    };
+    void refresh();
+    const timer = setInterval(() => void refresh(), 30_000);
+    return () => { closed = true; clearInterval(timer); };
+  }, [id, activeStatus]);
+  // An open tracker might have missed a push or a Realtime event while the
+  // phone slept. Re-read the authorized order on foreground.
+  useEffect(() => {
+    const resume = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setReloadKey((key) => key + 1);
+    });
+    return () => resume.remove();
+  }, []);
 
   // Pre-fill the save-preset name once the order loads and is delivered.
   useEffect(() => {
@@ -290,11 +359,11 @@ export default function OrderTracking() {
       await Share.share({ message: t('order.shareMessage', { url: shareUrlFor(token) }) });
       track('order_share_created', {});
     } catch {
-      Alert.alert(t('order.shareTitle'), t('order.shareFailed'));
+      showAlert(t('order.shareTitle'), t('order.shareFailed'));
     } finally {
       setSharing(false);
     }
-  }, [id, sharing, t]);
+  }, [id, sharing, t, showAlert]);
 
   const stopSharing = useCallback(async () => {
     if (!id || sharing) return;
@@ -304,14 +373,14 @@ export default function OrderTracking() {
       setShareToken(null);
       track('order_share_revoked', {});
     } catch {
-      Alert.alert(t('order.shareTitle'), t('order.shareFailed'));
+      showAlert(t('order.shareTitle'), t('order.shareFailed'));
     } finally {
       setSharing(false);
     }
-  }, [id, sharing, t]);
+  }, [id, sharing, t, showAlert]);
 
   // ---- Hooks end here. Everything below runs only with a loaded order. ------
-  if (!order) {
+  if (!order || order.id !== id) {
     // Not accessible to this session (signed-out / guest / other account), or a
     // transient failure. Give the customer a way out instead of a dead spinner.
     if (loadState === 'not-found' || loadState === 'error') {
@@ -367,8 +436,9 @@ export default function OrderTracking() {
   const remainingMin = Math.max(0, Math.ceil(remainingMs / 60_000));
   // What the engine actually credits (mig 062): 10% of SUBTOTAL, floored, 100 cap.
   const lateCreditEgp = slaCreditEgp(order.subtotalEgp);
-  const latestArrivalTime = formatTime(new Date(latestArrivalAt(order.etaAt)), locale);
+  const timing = receiptDeliveryTiming(order, locale);
   const isCancelled = order.status === 'cancelled' || order.status === 'rejected';
+  const terminal = terminalReceipt(order);
   // Customers may only cancel before the restaurant accepts; once a card order
   // is paid, cancellation implies a refund flow we don't have yet — hide it.
   const canCancel = order.status === 'placed' && order.paymentStatus !== 'paid';
@@ -378,7 +448,7 @@ export default function OrderTracking() {
 
   const confirmCancel = () => {
     tap();
-    Alert.alert(t('order.cancelConfirmTitle'), t('order.cancelConfirmBody'), [
+    showAlert(t('order.cancelConfirmTitle'), t('order.cancelConfirmBody'), [
       { text: t('order.cancelKeep'), style: 'cancel' },
       {
         text: t('order.cancelConfirmYes'),
@@ -391,7 +461,7 @@ export default function OrderTracking() {
             const fresh = await db.orders.get(order.id);
             if (fresh) setOrder(fresh);
           } catch {
-            Alert.alert(t('order.cancelFailed'));
+            showAlert(t('order.cancelFailed'));
           } finally {
             setCancelling(false);
           }
@@ -419,6 +489,7 @@ export default function OrderTracking() {
             latitudeDelta: 0.04,
             longitudeDelta: 0.04,
           }}>
+          {order.addressSnapshot.lat != null && order.addressSnapshot.lng != null && (
           <Marker
             coordinate={{ latitude: destination.lat, longitude: destination.lng }}
             anchor={{ x: 0.5, y: 0.5 }}>
@@ -431,6 +502,7 @@ export default function OrderTracking() {
               />
             </View>
           </Marker>
+          )}
           {driverLoc && order.rider && (
             <Marker
               coordinate={{ latitude: driverLoc.lat, longitude: driverLoc.lng }}
@@ -462,38 +534,58 @@ export default function OrderTracking() {
       <ScrollView
         style={styles.sheet}
         contentContainerStyle={{ padding: 20, paddingBottom: 60 + insets.bottom }}>
+        {['accepted','preparing','ready','picked_up','out_for_delivery'].includes(order.status) && (
+          <HandoffContactCard key={order.id} orderId={order.id} address={order.addressSnapshot} />
+        )}
+        {['placed','accepted','preparing','ready','cancelled','rejected'].includes(order.status) && (
+          <KitchenRequestCard key={order.id} order={order} now={now} onChanged={decision => {
+            if (!receiptShowsItemDecision(order, decision)) setReloadKey(value => value + 1);
+          }} />
+        )}
+        {recovery && (
+          <View style={{ gap: 8, paddingBottom: 16 }}>
+            <Text accessibilityLiveRegion="polite" style={[dir.text, { color: colors.ink }]}>
+              {t(recoveryMessage[recovery])}
+            </Text>
+            <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/help', params: { orderId: order.id, orderCode: order.shortCode } })}>
+              <Text style={[styles.helpLinkText, dir.text]}>{t('order.getHelp')}</Text>
+            </Pressable>
+          </View>
+        )}
+        {(syncStatus === 'offline' || syncStatus === 'polling') && (
+          <Text accessibilityLiveRegion="polite" style={[dir.text, { color: colors.ink2, marginBottom: 12 }]}>
+            {t(syncStatus === 'offline' ? 'order.statusOffline' : 'order.statusPolling')}
+          </Text>
+        )}
         <View style={styles.grabber} />
 
         <View style={[styles.etaRow, dir.row]}>
           <View style={{ flex: 1 }}>
-            {isCancelled ? (
-              <>
-                <Text style={[styles.etaLbl, dir.text]}>{t('order.tracking')}</Text>
-                <Text style={[styles.etaBig, { color: colors.red }, dir.text]}>
-                  {t(order.status === 'rejected' ? 'status.rejected' : 'status.cancelled')}
+            {terminal ? (
+              <View testID="order-terminal-heading">
+                <Text style={[styles.etaLbl, dir.text]}>{t('order.receiptHeading')}</Text>
+                <Text accessibilityRole="header" style={[styles.etaBig, isCancelled && { color: colors.red }, dir.text]}>
+                  {t(terminal.key)}
                 </Text>
-              </>
+              </View>
             ) : order.scheduledFor ? (
               <>
                 <Text style={[styles.etaLbl, dir.text]}>{t('order.scheduledFor')}</Text>
                 <Text style={[styles.etaBig, dir.text]}>
-                  {formatTime(new Date(order.scheduledFor), locale)}
+                  {timing.arrival}
                 </Text>
               </>
             ) : (
               <>
                 <Text style={[styles.etaLbl, dir.text]}>{t('order.arriving')}</Text>
                 <Text style={[styles.etaBig, dir.text]}>
-                  {order.status === 'delivered' ? '✓' : formatNumber(remainingMin, locale)}{' '}
-                  <Text style={styles.etaMin}>
-                    {order.status === 'delivered' ? t('order.delivered') : t('order.min')}
-                  </Text>
+                  {formatNumber(remainingMin, locale)}{' '}<Text style={styles.etaMin}>{t('order.min')}</Text>
                 </Text>
               </>
             )}
           </View>
           <View style={{ alignItems: dir.isRtl ? 'flex-start' : 'flex-end' }}>
-            {!isCancelled && (
+            {!terminal && timing.creditDeadline && (
               <View style={styles.slaChip}>
                 <Text style={styles.slaText}>{t('order.slaChip')}</Text>
               </View>
@@ -513,11 +605,14 @@ export default function OrderTracking() {
           </View>
         </View>
 
-        {!isCancelled && (
-          <Text style={[styles.slaLine, dir.text]}>
+        {terminal?.at !== undefined && (
+          <Text testID="order-receipt-event-time" style={[styles.slaLine, dir.text]}>{receiptEventTime(terminal.at, locale)}</Text>
+        )}
+        {!terminal && timing.creditDeadline && (
+          <Text testID="order-active-promise" style={[styles.slaLine, dir.text]}>
             {t('order.slaLine', {
-              time: formatTime(new Date(order.etaAt), locale),
-              latest: latestArrivalTime,
+              time: timing.arrival,
+              latest: timing.creditDeadline,
               credit: formatEgp(lateCreditEgp, locale),
             })}
           </Text>
@@ -539,6 +634,8 @@ export default function OrderTracking() {
           {STEPS.map((s, i) => {
             const status = i < stepIndex ? 'done' : i === stepIndex ? 'now' : 'pending';
             const histEntry = order.history.find((h) => h.status === s.key);
+            const at = timestampMs(histEntry?.at);
+            const detail = [at === undefined ? null : cairoTime(at, locale), histEntry?.note].filter(Boolean).join(' · ');
             const isOnTheWay = s.key === 'out_for_delivery';
             return (
               <View key={s.key} style={[styles.step, dir.row]}>
@@ -566,7 +663,7 @@ export default function OrderTracking() {
                       ? t('order.statusOnTheWay', { rider: order.rider?.name ?? t('order.unknownRider') })
                       : t(s.tKey)}
                   </Text>
-                  {histEntry && <Text style={[styles.stTime, dir.text]}>{formatTime(new Date(histEntry.at), locale)}{histEntry.note ? ` · ${histEntry.note}` : ''}</Text>}
+                  {!!detail && <Text style={[styles.stTime, dir.text]}>{detail}</Text>}
                 </View>
               </View>
             );
@@ -616,9 +713,9 @@ export default function OrderTracking() {
                     setSaveDone(true);
                   } catch (e) {
                     if (e instanceof SavedOrdersCapError) {
-                      Alert.alert(t('order.saveOrderTitle'), t('order.saveOrderCapMsg'));
+                      showAlert(t('order.saveOrderTitle'), t('order.saveOrderCapMsg'));
                     } else {
-                      Alert.alert(t('order.saveOrderTitle'), t('common.retry'));
+                      showAlert(t('order.saveOrderTitle'), t('common.retry'));
                     }
                   } finally {
                     setSaving(false);
@@ -653,8 +750,6 @@ export default function OrderTracking() {
           </View>
         )}
 
-        {/* Hotel handoff reassurance — for tourists, confirm the order is going
-            to their room with no phone call needed (the core trust promise). */}
         {!isCancelled && order.addressSnapshot?.kind === 'hotel' && (
           <View style={styles.handoffCard}>
             <View style={[styles.handoffHead, dir.row]}>
@@ -669,9 +764,6 @@ export default function OrderTracking() {
             <Text style={[styles.handoffLine, dir.text]}>
               {handoffLabel(order.addressSnapshot.handoff, t)}
             </Text>
-            <View style={[styles.handoffBadge, { alignSelf: dir.alignStart }]}>
-              <Text style={styles.handoffBadgeText}>{t('order.noCallNeeded')}</Text>
-            </View>
           </View>
         )}
 
@@ -757,19 +849,27 @@ export default function OrderTracking() {
         <View style={styles.summary}>
           <Text style={[styles.summaryTitle, dir.text]}>{order.restaurantName}</Text>
           {order.items.map((it) => (
-            <View key={it.lineId} style={[styles.summaryLine, dir.row]}>
+            <View key={it.lineId} testID={`receipt-line-${it.lineId}`} style={[styles.summaryLine, dir.row]}>
               <Text style={styles.summaryQ}>{formatNumber(it.quantity, locale)}×</Text>
-              <Text style={[{ flex: 1, fontSize: font.sizes.lg, color: colors.ink }, dir.text]}>{it.name}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.summaryItem, dir.text]}>{it.name}</Text>
+                {(it.modifierChoices ?? []).map((c, index) => (
+                  <Text key={c.optionId || index} style={[styles.summarySub, dir.text]}>
+                    {c.modifierName && `${c.modifierName} · `}{c.optionName}
+                    {c.priceDeltaEgp !== 0 && ` (${c.priceDeltaEgp > 0 ? '+' : ''}${formatEgp(c.priceDeltaEgp, locale)})`}
+                  </Text>
+                ))}
+                {!!it.notes && <Text style={[styles.summarySub, dir.text]}>{it.notes}</Text>}
+              </View>
+              <Text style={styles.summaryFeeVal}>{formatEgp(receiptLineTotal(it), locale)}</Text>
             </View>
           ))}
-          {/* Service fee — reads the REAL per-order value from the DB (mig 096),
-              so it is truthful for this order regardless of the current config. */}
-          {order.serviceFeeEgp > 0 && (
-            <View style={[styles.summaryFeeRow, dir.row]}>
-              <Text style={[styles.summaryFeeLabel, dir.text]}>{t('checkout.serviceFee')}</Text>
-              <Text style={styles.summaryFeeVal}>{formatEgp(order.serviceFeeEgp, locale)}</Text>
+          {receiptAmounts(order).map(row => (
+            <View key={row.key} style={[styles.summaryFeeRow, dir.row]}>
+              <Text style={[styles.summaryFeeLabel, dir.text]}>{t(row.key, { code: order.promoCode ?? '' })}</Text>
+              <Text style={styles.summaryFeeVal}>{formatEgp(row.amount, locale)}</Text>
             </View>
-          )}
+          ))}
           <View style={[styles.summaryTotal, dir.row]}>
             <Text style={{ fontSize: font.sizes['2xl'], fontWeight: font.weights.bold, color: colors.ink }}>
               {t('checkout.total')}
@@ -779,8 +879,8 @@ export default function OrderTracking() {
             </Text>
           </View>
           <Text style={[styles.summarySub, dir.text]}>
-            {(order.paymentStatus === 'paid' ? t('order.paid') : t('order.payOnDelivery'))} ·{' '}
-            {order.paymentLabel}
+            {t(receiptPaymentKey(order))} ·{' '}
+            {receiptPaymentLabel(order, t)}
           </Text>
         </View>
 
@@ -863,7 +963,7 @@ export default function OrderTracking() {
         <Pressable
           onPress={() => {
             tap();
-            router.push(`/help?orderCode=${order.shortCode}`);
+            router.push({ pathname: '/help', params: { orderId: order.id, orderCode: order.shortCode } });
           }}
           accessibilityRole="button"
           accessibilityLabel={t('order.getHelp')}
@@ -890,7 +990,7 @@ export default function OrderTracking() {
 
       <OrderCelebration
         visible={showCelebration}
-        etaText={order?.etaAt ? formatTime(new Date(order.etaAt), locale) : undefined}
+        etaText={timing.arrival}
         paymentMethodKind={order?.paymentMethodKind}
         onDone={() => {
           setShowCelebration(false);
@@ -1076,15 +1176,6 @@ const useStyles = makeStyles((colors) => ({
   handoffHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   handoffTitle: { flex: 1, fontSize: font.sizes.xl, fontWeight: font.weights.bold, color: colors.ink },
   handoffLine: { marginTop: 6, fontSize: font.sizes.lg, color: colors.ink2 },
-  handoffBadge: {
-    marginTop: 10,
-    alignSelf: 'flex-start',
-    backgroundColor: colors.seaSoft,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: radius.pill,
-  },
-  handoffBadgeText: { color: colors.sea, fontSize: font.sizes.sm, fontWeight: font.weights.bold },
   shareCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1143,6 +1234,7 @@ const useStyles = makeStyles((colors) => ({
   },
   summaryTitle: { fontSize: font.sizes['2xl'], fontWeight: font.weights.bold, color: colors.ink, marginBottom: 8 },
   summaryLine: { flexDirection: 'row', gap: 10, paddingVertical: 4 },
+  summaryItem: { fontSize: font.sizes.lg, color: colors.ink },
   summaryQ: { fontSize: font.sizes.lg, fontWeight: font.weights.bold, color: colors.ink2, width: 26 },
   summaryTotal: {
     marginTop: 8,

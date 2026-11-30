@@ -16,6 +16,7 @@ type Phase =
   | { state: 'error' }
   | {
       state: 'ready';
+      operatorId: string;
       orders: OpsOrder[];
       drivers: OpsDriver[];
       maxPingAgeSeconds: number;
@@ -75,7 +76,7 @@ export default function OpsPage() {
         supabase
           .from('orders')
           .select(
-            'id, short_code, restaurant_id, restaurant_name, status, payment_method, payment_status, fulfillment_type, total_egp, delivery_fee_egp, assigned_driver_id, zone, address_snapshot, placed_at, eta_at',
+            'id, short_code, restaurant_id, restaurant_name, status, payment_method, payment_status, fulfillment_type, total_egp, delivery_fee_egp, assigned_driver_id, rider, zone, address_snapshot, placed_at, eta_at, scheduled_for, sla_minutes',
           )
           .not('status', 'in', '(delivered,cancelled,rejected)')
           .order('placed_at', { ascending: true }),
@@ -116,6 +117,7 @@ export default function OpsPage() {
       }
       setPhase({
         state: 'ready',
+        operatorId: session.user.id,
         orders: dashboard.orders,
         drivers: dashboard.drivers,
         maxPingAgeSeconds: dashboard.maxPingAgeSeconds,
@@ -178,6 +180,8 @@ export default function OpsPage() {
   return (
     <main className="min-h-screen bg-bg">
       <DispatchBoard
+        key={phase.operatorId}
+        operatorId={phase.operatorId}
         initialOrders={phase.orders}
         initialDrivers={phase.drivers}
         maxPingAgeSeconds={phase.maxPingAgeSeconds}

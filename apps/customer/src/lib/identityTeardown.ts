@@ -43,7 +43,7 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { db } from '../data';
-import { useCart } from '../store/cart';
+import { useCart, waitForLocalCartWrites } from '../store/cart';
 import { useSession } from '../store/session';
 import { resetAnalyticsUser } from './analytics';
 import { clearNotificationAttribution } from './notificationAttribution';
@@ -143,6 +143,7 @@ export async function transitionIdentity(): Promise<IdentityTransitionResult> {
   //    holding the previous basket — a mounted cart screen would keep showing
   //    it and the next write would persist it straight back.
   useCart.getState().clear();
+  await waitForLocalCartWrites();
   useSession.getState().signOut();
   resetAnalyticsUser();
   // [P03-F] Forget any open notification-attribution window, so the next person to

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useCallback } from 'react';
-import { Alert, FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { font, radius, shadow, type Palette } from '../../src/theme';
@@ -10,11 +10,9 @@ import { db } from '../../src/data';
 import type { Order, OrderStatus } from '../../src/data/types';
 import { useT } from '../../src/i18n';
 import { formatEgp, formatTime } from '../../src/lib/format';
-import { tap, success } from '../../src/haptics';
-import { useCart } from '../../src/store/cart';
+import { tap } from '../../src/haptics';
+import { useReorder } from '../../src/hooks/useReorder';
 import { track } from '../../src/lib/analytics';
-import { describeReorderChanges } from '../../src/lib/reorderCheck';
-import { prepareReorder, isVerticalDenial } from '../../src/lib/prepareCart';
 import { useSession } from '../../src/store/session';
 import { useDirection } from '../../src/lib/direction';
 
@@ -57,120 +55,11 @@ export default function OrdersTab() {
   const [active, setActive] = useState<Order[]>([]);
   const [past, setPast] = useState<Order[]>([]);
   const [refreshing, setRefreshing] = useState(false);
-  // Order id being revalidated, so the tapped row can show progress and the
-  // button cannot be double-fired while the menu fetch is in flight.
-  const [reordering, setReordering] = useState<string | null>(null);
-  const loadFromOrder = useCart((s) => s.loadFromOrder);
+  const { review, checking: reordering } = useReorder('orders_tab');
 
   const reorder = (o: Order) => {
     track('reorder_tapped', { restaurantId: o.restaurantId });
-    // Guard: orders placed before mig 055 snapshot their modifier choices WITHOUT
-    // optionId, so one-tap reorder would silently drop every add-on and place a
-    // cheaper, wrong order. If any line has modifiers but is missing ids, send the
-    // user to the restaurant to rebuild it instead of quietly corrupting the cart.
-    const hasUnresolvableMods = o.items.some((it) =>
-      (it.modifierChoices ?? []).some((c) => !c.optionId),
-    );
-    if (hasUnresolvableMods) {
-      Alert.alert(t('orders.reorderTitle'), t('orders.reorderNeedsRebuild'), [
-        { text: t('common.cancel'), style: 'cancel' },
-        {
-          text: t('orders.reorderOpenMenu'),
-          onPress: () => router.push(`/restaurant/${o.restaurantId}`),
-        },
-      ]);
-      return;
-    }
-    void reorderWithCheck(o);
-  };
-
-  /**
-   * Reorder against the CURRENT menu, not the prices the past order paid.
-   *
-   * place_order recomputes every price server-side and raises ITEM_UNAVAILABLE,
-   * so money was never at risk — but the customer used to see last month's
-   * price all the way to checkout and get rejected at the final tap. Here we
-   * reconcile first and say plainly what changed.
-   */
-  const reorderWithCheck = async (o: Order) => {
-    setReordering(o.id);
-    try {
-      const menu = await db.menus.forRestaurant(o.restaurantId);
-      const { lines, changes, allGone, source } = await prepareReorder(
-        o.restaurantId,
-        o.items,
-        menu.items,
-      );
-
-      // Bounded issue COUNTS, never the item names or the customer's notes.
-      // "how often does a reorder come back changed" is the question; which
-      // dish it was is not analytics' business. `prepared_by` distinguishes the
-      // authoritative server path from the offline fallback, so a spike in
-      // fallbacks is visible rather than looking like clean reorders.
-      track('reorder_prepared', {
-        source: 'orders_tab',
-        prepared_by: source,
-        outcome: allGone ? 'all_unavailable' : changes.length > 0 ? 'changed' : 'exact',
-        change_count: changes.length,
-        line_count: lines.length,
-      });
-
-      if (allGone) {
-        Alert.alert(t('orders.reorderTitle'), t('orders.reorderAllGone'), [
-          { text: t('common.cancel'), style: 'cancel' },
-          {
-            text: t('orders.reorderOpenMenu'),
-            onPress: () => router.push(`/restaurant/${o.restaurantId}`),
-          },
-        ]);
-        return;
-      }
-
-      const proceed = () => {
-        success();
-        loadFromOrder({
-          restaurantId: o.restaurantId,
-          restaurantName: o.restaurantName,
-          lines,
-        });
-        router.push('/(tabs)/cart');
-      };
-
-      if (changes.length === 0) {
-        proceed();
-        return;
-      }
-
-      Alert.alert(
-        t('orders.reorderChangesTitle'),
-        describeReorderChanges(changes, t, (amount) => formatEgp(amount, locale)),
-        [
-        { text: t('common.cancel'), style: 'cancel' },
-        { text: t('orders.reorderContinue'), onPress: proceed },
-        ],
-      );
-    } catch (e) {
-      // A VERTICAL DENIAL IS NOT AN OUTAGE. prepareReorder re-throws
-      // VERTICAL_NOT_AVAILABLE, and swallowing it here would load the hidden
-      // merchant's basket from the SAVED order anyway -- reintroducing exactly
-      // the leak the server gate closes, from the customer's own history.
-      if (isVerticalDenial(e)) {
-        Alert.alert(t('orders.reorderTitle'), t('orders.reorderUnavailableNow'));
-        return;
-      }
-      // Menu fetch failed (offline). Fall back to the old behaviour rather than
-      // blocking the reorder: the server still validates everything, so the
-      // worst case is the pre-existing one, not a new failure.
-      success();
-      loadFromOrder({
-        restaurantId: o.restaurantId,
-        restaurantName: o.restaurantName,
-        lines: o.items,
-      });
-      router.push('/(tabs)/cart');
-    } finally {
-      setReordering(null);
-    }
+    void review(o);
   };
 
   const refresh = useCallback(async () => {
@@ -284,10 +173,11 @@ export default function OrdersTab() {
                     onPress={() => reorder(o)}
                     // Disabled while the menu is being revalidated so a second
                     // tap cannot load the cart twice.
-                    disabled={reordering === o.id}
+                    disabled={reordering !== null}
                     hitSlop={6}
                     accessibilityRole="button"
-                    accessibilityLabel={t('orders.reorder')}
+                    testID={`reorder-${o.id}`}
+                    accessibilityLabel={`${t('orders.reorder')} · #${o.shortCode}`}
                     style={[styles.reorderBtn, reordering === o.id && styles.reorderBtnBusy]}>
                     <Text style={[styles.reorderText, dir.text]}>
                       {reordering === o.id ? t('orders.reorderChecking') : `↻ ${t('orders.reorder')}`}

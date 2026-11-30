@@ -193,3 +193,21 @@ describe('decideRestore', () => {
     expect(d.kind).toBe('ask');
   });
 });
+
+it('writes repeated servings and detects a different count on another device even for free extras', () => {
+  const local = [line({ modifierChoices: [{ modifierId: 'm', modifierName: 'Extras', optionId: 'ch',
+    optionName: '2 × Chili', catalogOptionName: 'Chili', quantity: 2, unitPriceDeltaEgp: 0, priceDeltaEgp: 0 }] })];
+  const stored = toServerLines(local);
+  expect(stored[0]).toMatchObject({ modifierOptionIds: ['ch'], modifierQuantities: { ch: 2 } });
+  expect(sameAsServer(local, stored)).toBe(true);
+  expect(sameAsServer(local, [{ ...stored[0], modifierQuantities: undefined }])).toBe(false);
+});
+
+it('detects a different order-wide note or verified alert selection even with identical meals', () => {
+  const saved = serverCart({ kitchenNotes: 'Separate', aggregateAllergens:['sesame'] });
+  const local = { restaurantId: saved.restaurantId, lines:[line()], kitchenNotes:'Separate', aggregateAllergens:['sesame'] as const };
+  expect(decideRestore({ ...local, aggregateAllergens:['sesame'] }, saved).kind).toBe('in_sync');
+  expect(decideRestore({ ...local, kitchenNotes:'No salt', aggregateAllergens:['sesame'] }, saved).kind).toBe('ask');
+  expect(decideRestore({ ...local, aggregateAllergens:[] }, saved).kind).toBe('ask');
+  expect(decideRestore({ ...local, aggregateAllergens:['sesame'] }, { ...saved, aggregateAllergens:undefined }).kind).toBe('in_sync');
+});

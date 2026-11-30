@@ -14,7 +14,7 @@ export function EarningsGrid({ earnings }: { earnings: EarningsSummary }) {
   const details = [
     { label: t('earnings.deliveries'), value: number.format(earnings.todayCount) },
     { label: t('earnings.tips'), value: currency(earnings.todayTips) },
-    { label: t(earnings.codOwed !== 0 ? 'earnings.cashToSettle' : 'earnings.codOwed'), value: currency(earnings.codOwed), warn: earnings.codOwed !== 0 },
+    { label: t(earnings.codOwed != null && earnings.codOwed !== 0 ? 'earnings.cashToSettle' : 'earnings.codOwed'), value: earnings.codOwed === null ? t('earnings.unverified') : currency(earnings.codOwed), warn: earnings.codOwed !== 0 },
   ];
 
   return (

@@ -304,6 +304,7 @@ export type Database = {
       }
       customer_carts: {
         Row: {
+          aggregate_allergens: Database["public"]["Enums"]["allergy_key_type"][] | null
           expires_at: string
           items: Json
           kitchen_notes: string | null
@@ -313,6 +314,7 @@ export type Database = {
           version: number
         }
         Insert: {
+          aggregate_allergens?: Database["public"]["Enums"]["allergy_key_type"][] | null
           expires_at?: string
           items?: Json
           kitchen_notes?: string | null
@@ -322,6 +324,7 @@ export type Database = {
           version?: number
         }
         Update: {
+          aggregate_allergens?: Database["public"]["Enums"]["allergy_key_type"][] | null
           expires_at?: string
           items?: Json
           kitchen_notes?: string | null
@@ -1195,6 +1198,55 @@ export type Database = {
           {
             foreignKeyName: "driver_applications_provisioned_driver_id_fkey"
             columns: ["provisioned_driver_id"]
+            isOneToOne: false
+            referencedRelation: "public_drivers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      driver_cash_entry_receipts: {
+        Row: {
+          actor_id: string
+          amount_egp: number
+          balance_after: number | null
+          driver_id: string
+          reason: string
+          request_id: string
+        }
+        Insert: {
+          actor_id: string
+          amount_egp: number
+          balance_after?: number | null
+          driver_id: string
+          reason: string
+          request_id: string
+        }
+        Update: {
+          actor_id?: string
+          amount_egp?: number
+          balance_after?: number | null
+          driver_id?: string
+          reason?: string
+          request_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "driver_cash_entry_receipts_driver_id_fkey"
+            columns: ["driver_id"]
+            isOneToOne: false
+            referencedRelation: "driver_cash_balance"
+            referencedColumns: ["driver_id"]
+          },
+          {
+            foreignKeyName: "driver_cash_entry_receipts_driver_id_fkey"
+            columns: ["driver_id"]
+            isOneToOne: false
+            referencedRelation: "drivers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "driver_cash_entry_receipts_driver_id_fkey"
+            columns: ["driver_id"]
             isOneToOne: false
             referencedRelation: "public_drivers"
             referencedColumns: ["id"]
@@ -2109,6 +2161,7 @@ export type Database = {
           name: string
           price_egp: number
           requires_prescription: boolean
+          restock_at: string | null
           restaurant_id: string
           section_id: string
           sku: string | null
@@ -2126,6 +2179,7 @@ export type Database = {
           name: string
           price_egp: number
           requires_prescription?: boolean
+          restock_at?: string | null
           restaurant_id: string
           section_id: string
           sku?: string | null
@@ -2143,6 +2197,7 @@ export type Database = {
           name?: string
           price_egp?: number
           requires_prescription?: boolean
+          restock_at?: string | null
           restaurant_id?: string
           section_id?: string
           sku?: string | null
@@ -2288,11 +2343,14 @@ export type Database = {
           icon: string | null
           id: string
           image: string | null
+          is_available: boolean
           is_default: boolean
           modifier_id: string
           name: string
           popular: boolean
           price_delta_egp: number
+          max_quantity: number
+          restock_at: string | null
           sort_order: number
           subtitle: string | null
         }
@@ -2301,11 +2359,14 @@ export type Database = {
           icon?: string | null
           id?: string
           image?: string | null
+          is_available?: boolean
           is_default?: boolean
           modifier_id: string
           name: string
           popular?: boolean
           price_delta_egp?: number
+          max_quantity?: number
+          restock_at?: string | null
           sort_order?: number
           subtitle?: string | null
         }
@@ -2314,11 +2375,14 @@ export type Database = {
           icon?: string | null
           id?: string
           image?: string | null
+          is_available?: boolean
           is_default?: boolean
           modifier_id?: string
           name?: string
           popular?: boolean
           price_delta_egp?: number
+          max_quantity?: number
+          restock_at?: string | null
           sort_order?: number
           subtitle?: string | null
         }
@@ -2717,6 +2781,7 @@ export type Database = {
           notes: string | null
           order_id: string
           quantity: number
+          receipt_line_index: number | null
           requires_prescription_snapshot: boolean | null
           sku_snapshot: string | null
           unit_price_snapshot: number
@@ -2733,6 +2798,7 @@ export type Database = {
           notes?: string | null
           order_id: string
           quantity: number
+          receipt_line_index?: number | null
           requires_prescription_snapshot?: boolean | null
           sku_snapshot?: string | null
           unit_price_snapshot: number
@@ -2749,6 +2815,7 @@ export type Database = {
           notes?: string | null
           order_id?: string
           quantity?: number
+          receipt_line_index?: number | null
           requires_prescription_snapshot?: boolean | null
           sku_snapshot?: string | null
           unit_price_snapshot?: number
@@ -2974,10 +3041,15 @@ export type Database = {
             | null
           eta_at: string
           fulfillment_type: string
+          handoff_issue_id: string | null
           history: Json
           id: string
           idempotency_key: string | null
+          item_recovery_id: string | null
           items: Json
+          kitchen_prep_minutes: number | null
+          kitchen_ready_by: string | null
+          kitchen_start_at: string | null
           kitchen_notes: string | null
           payment_label: string
           payment_method: string
@@ -3036,10 +3108,15 @@ export type Database = {
             | null
           eta_at: string
           fulfillment_type?: string
+          handoff_issue_id?: string | null
           history?: Json
           id?: string
           idempotency_key?: string | null
+          item_recovery_id?: string | null
           items: Json
+          kitchen_prep_minutes?: number | null
+          kitchen_ready_by?: string | null
+          kitchen_start_at?: string | null
           kitchen_notes?: string | null
           payment_label: string
           payment_method?: string
@@ -3098,10 +3175,15 @@ export type Database = {
             | null
           eta_at?: string
           fulfillment_type?: string
+          handoff_issue_id?: string | null
           history?: Json
           id?: string
           idempotency_key?: string | null
+          item_recovery_id?: string | null
           items?: Json
+          kitchen_prep_minutes?: number | null
+          kitchen_ready_by?: string | null
+          kitchen_start_at?: string | null
           kitchen_notes?: string | null
           payment_label?: string
           payment_method?: string
@@ -3712,6 +3794,8 @@ export type Database = {
       }
       push_tokens: {
         Row: {
+          app_surface: string | null
+          expo_project_id: string | null
           created_at: string
           id: string
           platform: string | null
@@ -3720,6 +3804,8 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          app_surface?: string | null
+          expo_project_id?: string | null
           created_at?: string
           id?: string
           platform?: string | null
@@ -3728,6 +3814,8 @@ export type Database = {
           user_id: string
         }
         Update: {
+          app_surface?: string | null
+          expo_project_id?: string | null
           created_at?: string
           id?: string
           platform?: string | null
@@ -4362,6 +4450,7 @@ export type Database = {
           author_id: string | null
           body: string
           case_id: string | null
+          client_request_id: string | null
           created_at: string
           from_support: boolean
           id: string
@@ -4372,6 +4461,7 @@ export type Database = {
           author_id?: string | null
           body: string
           case_id?: string | null
+          client_request_id?: string | null
           created_at?: string
           from_support?: boolean
           id?: string
@@ -4382,6 +4472,7 @@ export type Database = {
           author_id?: string | null
           body?: string
           case_id?: string | null
+          client_request_id?: string | null
           created_at?: string
           from_support?: boolean
           id?: string
@@ -5455,6 +5546,10 @@ export type Database = {
       }
       disablelongtransactions: { Args: never; Returns: string }
       dispatch_churn_watchdog: { Args: never; Returns: number }
+      dispatch_offer_driver: {
+        Args: { p_order_id: string; p_driver_id: string; p_previous_offer_id: string | null }
+        Returns: undefined
+      }
       dispatch_push_outbox: { Args: { p_limit?: number }; Returns: number }
       dispatch_push_retries: { Args: { p_limit?: number }; Returns: number }
       dispatch_stuck_report: {
@@ -5466,6 +5561,40 @@ export type Database = {
           shape: string
           status: string
         }[]
+      }
+      dispatch_offer_driver_once: {
+        Args: { p_request_id: string; p_order_id: string; p_driver_id: string; p_previous_offer_id: string | null }
+        Returns: {
+        request_id: string
+        order_id: string
+        driver_id: string
+        assignment_id: string
+        status: string
+      }[]
+      }
+      get_checkout_delivery_slots: {
+        Args: { p_restaurant_id: string; p_address_id: string; p_times: string[] }
+        Returns: {
+          delivery_at: string
+          available: boolean
+          reason: string
+          prep_start_at: string | null
+          pickup_at: string | null
+        }[]
+      }
+      get_dispatch_offer_receipt: {
+        Args: { p_request_id: string }
+        Returns: {
+        request_id: string
+        order_id: string
+        driver_id: string
+        assignment_id: string
+        status: string
+      }[]
+      }
+      dispatch_offer_at: {
+        Args: { p_scheduled_for: string | null; p_sla_minutes: number }
+        Returns: string | null
       }
       dispatch_sweep: { Args: never; Returns: number }
       dispatch_watchdog: { Args: never; Returns: undefined }
@@ -5699,6 +5828,10 @@ export type Database = {
         Returns: boolean
       }
       geomfromewkt: { Args: { "": string }; Returns: unknown }
+      get_my_order_recovery: {
+        Args: { p_order_id: string }
+        Returns: { opened_at: string; stage: string }[]
+      }
       get_notification_prefs: {
         Args: never
         Returns: {
@@ -5718,6 +5851,44 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      get_order_handoff_issue: {
+        Args: { p_order_id: string }
+        Returns: Json
+      }
+      get_restaurant_availability: {
+        Args: { p_restaurant_ids: string[]; p_at?: string | null }
+        Returns: {
+          restaurant_id: string
+          is_open: boolean
+          reason: string
+          next_open_at: string | null
+          evaluated_at: string
+          timezone: string
+          schedule_configured: boolean
+          paused_until: string | null
+        }[]
+      }
+      get_restaurant_availability_slots: {
+        Args: { p_restaurant_id: string; p_times: string[] }
+        Returns: {
+          restaurant_id: string
+          is_open: boolean
+          reason: string
+          next_open_at: string | null
+          evaluated_at: string
+          timezone: string
+          schedule_configured: boolean
+          paused_until: string | null
+        }[]
+      }
+      get_restaurant_service_settings: {
+        Args: { p_restaurant_id: string }
+        Returns: Json
+      }
+      set_restaurant_service_settings: {
+        Args: { p_restaurant_id: string; p_weekly_hours: Json; p_paused_until: string | null; p_expected_revision: number }
+        Returns: Json
       }
       get_restaurant_reviews: {
         Args: { p_limit?: number; p_restaurant_id: string }
@@ -5881,6 +6052,10 @@ export type Database = {
       }
       longtransactionsenabled: { Args: never; Returns: boolean }
       loyalty_tier_sweep: { Args: never; Returns: number }
+      manage_order_ops_exception: {
+        Args: { p_action: string; p_episode: number; p_order_id: string }
+        Returns: undefined
+      }
       mark_cod_collected: {
         Args: { p_amount: number; p_order_id: string }
         Returns: undefined
@@ -5899,6 +6074,14 @@ export type Database = {
       }
       mark_settlement_paid: {
         Args: { p_reference: string; p_settlement_id: string }
+        Returns: undefined
+      }
+      mark_my_support_messages_read: {
+        Args: { p_case_id: string | null; p_message_ids: string[] }
+        Returns: undefined
+      }
+      mark_support_inbox_read: {
+        Args: { p_customer_id: string; p_case_id: string | null; p_message_ids: string[] }
         Returns: undefined
       }
       mark_support_thread_read: {
@@ -5936,6 +6119,27 @@ export type Database = {
       merchant_role_has: {
         Args: { p_capability: string; p_role: string }
         Returns: boolean
+      }
+      merchant_save_modifier_group: {
+        Args: {
+          p_group_id: string
+          p_item_id: string
+          p_max_select: number
+          p_min_select: number
+          p_name: string
+          p_options: Json
+          p_required: boolean
+          p_style: string
+        }
+        Returns: string
+      }
+      merchant_set_menu_item_available: {
+        Args: { p_available: boolean; p_item_id: string; p_restock_at?: string | null; p_duration_minutes?: number | null }
+        Returns: undefined
+      }
+      merchant_set_modifier_option_available: {
+        Args: { p_available: boolean; p_option_id: string; p_restock_at?: string | null; p_duration_minutes?: number | null }
+        Returns: undefined
       }
       my_cash_balance: { Args: never; Returns: number }
       my_cod_capacity: {
@@ -6116,6 +6320,18 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      my_order_support_cases: {
+        Args: { p_case_id?: string | null; p_order_id?: string | null; p_offset?: number }
+        Returns: {
+          id: string
+          order_id: string
+          order_code: string
+          reason_code: string
+          status: string
+          last_message_at: string
+          unread: number
+        }[]
+      }
       my_restaurant_tier: {
         Args: never
         Returns: {
@@ -6134,6 +6350,11 @@ export type Database = {
           restaurant_id: string
           tier: string
         }[]
+      }
+      my_support_conversation: {
+        Args: { p_case_id?: string | null }
+        Returns: Database["public"]["Tables"]["support_messages"]["Row"][]
+        SetofOptions: { from: "*"; to: "support_messages"; isOneToOne: false; isSetofReturn: true }
       }
       my_support_unread_count: { Args: never; Returns: number }
       my_unread_message_count: { Args: never; Returns: number }
@@ -6159,6 +6380,14 @@ export type Database = {
       ops_alert: { Args: { p_text: string }; Returns: undefined }
       ops_can: { Args: { p_capability: string }; Returns: boolean }
       ops_daily_digest: { Args: never; Returns: undefined }
+      get_ops_delivery_photo_review: {
+        Args: { p_order_id: string }
+        Returns: Json
+      }
+      review_delivery_photo_exception: {
+        Args: { p_order_id: string; p_episode: number; p_source: string; p_evidence_reference: string | null }
+        Returns: Json
+      }
       ops_deliveries_missing_proof: {
         Args: { p_since?: string }
         Returns: {
@@ -6172,6 +6401,46 @@ export type Database = {
         }[]
       }
       ops_stats_text: { Args: { p_scope: string }; Returns: string }
+      decide_order_item_recovery: {
+        Args: { p_proposal_id: string; p_decision: string }
+        Returns: Json
+      }
+      get_order_item_recovery: {
+        Args: { p_order_id: string }
+        Returns: Json
+      }
+      propose_order_item_recovery: {
+        Args: { p_order_id: string; p_line_index: number; p_expected_line: Json; p_replacement_id?: string | null; p_previous_id?: string | null }
+        Returns: Json
+      }
+      item_in_stock: {
+        Args: { "": Database["public"]["Tables"]["menu_items"]["Row"] }
+        Returns: boolean
+      }
+      option_in_stock: {
+        Args: { "": Database["public"]["Tables"]["modifier_options"]["Row"] }
+        Returns: boolean
+      }
+      order_ops_exception_history: {
+        Args: { p_order_id: string }
+        Returns: { actor: string | null; event: string; happened_at: string; source: string }[]
+      }
+      order_ops_exception_queue: {
+        Args: never
+        Returns: {
+          admin_override: boolean
+          episode: number
+          opened_at: string
+          order_id: string
+          owner_name: string | null
+          ownership: string
+          reasons: string[]
+          response_due_at: string
+          restaurant_name: string
+          short_code: string
+          status: string
+        }[]
+      }
       payment_reconciliation_findings: {
         Args: { p_days?: number }
         Returns: {
@@ -6226,6 +6495,7 @@ export type Database = {
           p_customer_phone?: string
           p_dropoff_note?: string
           p_dropoff_preference?: Database["public"]["Enums"]["dropoff_preference"]
+          p_expected_total_egp?: number
           p_idempotency_key?: string
           p_kitchen_notes?: string
           p_payment_method: string
@@ -6318,6 +6588,24 @@ export type Database = {
       }
       push_headers: { Args: never; Returns: Json }
       push_receipt_sweep: { Args: never; Returns: number }
+      quote_checkout: {
+        Args: {
+          p_address_id: string
+          p_promo_code?: string
+          p_restaurant_id: string
+          p_subtotal_egp: number
+          p_tip_egp?: number
+        }
+        Returns: {
+          below_minimum: boolean
+          delivery_fee_egp: number
+          discount_egp: number
+          minimum_order_egp: number
+          service_fee_egp: number
+          small_order_fee_egp: number
+          total_egp: number
+        }[]
+      }
       quote_delivery_fee: {
         Args: {
           p_dropoff: unknown
@@ -6378,6 +6666,14 @@ export type Database = {
       }
       reclaim_stuck_push_messages: { Args: never; Returns: number }
       reconcile_push_campaigns: { Args: never; Returns: number }
+      report_order_handoff_issue: {
+        Args: { p_order_id: string; p_kind: string; p_request_id: string }
+        Returns: Json
+      }
+      respond_order_handoff_issue: {
+        Args: { p_issue_id: string; p_action: string }
+        Returns: Json
+      }
       reconcile_stale_card_orders: { Args: never; Returns: number }
       record_acquisition_touch: {
         Args: {
@@ -6389,6 +6685,15 @@ export type Database = {
           p_source: string
         }
         Returns: undefined
+      }
+      record_cash_entry_once: {
+        Args: {
+          p_amount_egp: number
+          p_driver_id: string
+          p_reason: string
+          p_request_id: string
+        }
+        Returns: number
       }
       record_cash_handin: {
         Args: {
@@ -6406,6 +6711,10 @@ export type Database = {
           p_policy_version?: string
           p_source?: string
         }
+        Returns: string
+      }
+      confirm_uploaded_delivery_proof: {
+        Args: { p_order_id: string; p_storage_path: string }
         Returns: string
       }
       record_delivery_proof: {
@@ -6432,17 +6741,43 @@ export type Database = {
       }
       redeem_credit: { Args: { p_amount_egp: number }; Returns: string }
       redeem_points: { Args: { p_points: number }; Returns: string }
+      register_app_push_token: {
+        Args: { p_token: string; p_platform: string; p_app_surface: string; p_project_id: string }
+        Returns: undefined
+      }
+      scoped_push_targets: {
+        Args: { p_event: string; p_reference_id: string | null; p_route: string | null; p_user_ids: string[] }
+        Returns: { id: string; token: string; user_id: string; expo_project_id: string | null }[]
+      }
+      scoped_push_retry_targets: {
+        Args: { p_attempt_ids: string[] }
+        Returns: { attempt_id: string; message_id: string; token: string; user_id: string; expo_project_id: string | null }[]
+      }
       register_push_token: {
         Args: { p_platform: string; p_token: string }
         Returns: undefined
       }
       reorder_cadence_sweep: { Args: never; Returns: number }
+      post_order_support_report: {
+        Args: { p_order_id: string; p_reason_code: string; p_message: string; p_request_id: string; p_case_id?: string | null }
+        Returns: Database["public"]["Tables"]["support_messages"]["Row"]
+        SetofOptions: { from: "*"; to: "support_messages"; isOneToOne: true; isSetofReturn: false }
+      }
+      release_support_case: {
+        Args: { p_case_id: string; p_expected_owner: string }
+        Returns: undefined
+      }
+      reply_to_support_inbox: {
+        Args: { p_customer_id: string; p_case_id: string | null; p_message: string; p_request_id: string }
+        Returns: string
+      }
       reply_support_message: {
         Args: { p_body: string; p_user_id: string }
         Returns: {
           author_id: string | null
           body: string
           case_id: string | null
+          client_request_id: string | null
           created_at: string
           from_support: boolean
           id: string
@@ -6568,12 +6903,23 @@ export type Database = {
           suppressed_quiet_hours: number
         }[]
       }
+      support_operator_queue: {
+        Args: { p_view: string; p_offset?: number }
+        Returns: {
+          case_id: string | null; customer_id: string; customer_name: string | null; order_code: string | null
+          reason_code: string | null; priority: string | null; status: string | null; owner_id: string | null
+          owner_name: string | null; response_due_at: string | null; resolution_due_at: string | null
+          first_responded_at: string | null; resolution_code: string | null; resolution_note: string | null
+          unread: number; last_body: string | null; last_at: string
+        }[]
+      }
       send_support_message: {
         Args: { p_body: string }
         Returns: {
           author_id: string | null
           body: string
           case_id: string | null
+          client_request_id: string | null
           created_at: string
           from_support: boolean
           id: string
@@ -7257,6 +7603,20 @@ export type Database = {
       }
       upsert_my_cart: {
         Args: {
+          p_expected_version: number
+          p_items: Json
+          p_kitchen_notes: string
+          p_restaurant_id: string
+        }
+        Returns: {
+          expires_at: string
+          updated_at: string
+          version: number
+        }[]
+      }
+      upsert_my_cart_with_allergens: {
+        Args: {
+          p_aggregate_allergens: Database["public"]["Enums"]["allergy_key_type"][] | null
           p_expected_version: number
           p_items: Json
           p_kitchen_notes: string

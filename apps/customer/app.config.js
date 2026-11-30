@@ -63,6 +63,9 @@ module.exports = () => {
   // The key is restricted (Android apps, this package + SHA-1) in the Google
   // console; a Maps key ships inside every APK by design, so restriction, not
   // secrecy, is what protects it.
+  // The embedded Android app can render delivery details without constructing
+  // the native Google map when a local or preview build omits its credential.
+  expo.extra = { ...expo.extra, androidMapsConfigured: Boolean(mapsApiKey) };
   if (mapsApiKey) {
     expo.android = {
       ...expo.android,

@@ -22,10 +22,13 @@ export interface OpsOrder {
   total_egp: number;
   delivery_fee_egp: number;
   assigned_driver_id: string | null;
+  rider?: Record<string, unknown> | null;
   zone: string | null;
   address_snapshot: { kind?: string; label?: string; hotelName?: string; roomNumber?: string };
   placed_at: string;
   eta_at: string;
+  scheduled_for?: string | null;
+  sla_minutes?: number | null;
 }
 
 export interface OpsDriver {

@@ -33,7 +33,7 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 import Animated from 'react-native-reanimated';
-import type { OrderStatus, RestaurantOrder } from '../orders';
+import type { RestaurantOrder } from '../orders';
 import { font, radius, spacing } from '../theme';
 import { useThemeColors } from '../themeProvider';
 import { Icon } from './Icon';
@@ -42,7 +42,9 @@ import { ContactButtons } from './ContactButtons';
 import { cardEnter, cardExit, listReflow, usePulse } from './motion';
 import { notifyWarning, tapHeavy, tapLight } from '../lib/haptics';
 import { useLocale } from '../locale';
-import type { TranslationKey, TranslationParams } from '../i18n';
+import { kitchenAddress, kitchenChoices } from '../orders';
+import { kitchenTime } from '../kitchenTime';
+import { KitchenTargets } from './KitchenTargets';
 
 /** Seconds an unaccepted ticket may wait before it reads as a warning. */
 const WARN_AFTER_S = 60;
@@ -93,24 +95,6 @@ function formatWait(totalSeconds: number): string {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
-type Translate = (key: TranslationKey, params?: TranslationParams) => string;
-
-function addressLine(order: RestaurantOrder, t: Translate): string {
-  const addr = order.address_snapshot;
-  if (addr?.kind === 'hotel') {
-    return `${addr.hotelName ?? t('order.hotel')} · ${t('order.room')} ${
-      addr.roomNumber ?? t('order.roomNotProvided')
-    }`;
-  }
-  if (addr?.kind === 'street') {
-    return `${addr.streetText ?? ''} ${addr.building ?? ''}`.trim() || t('order.address');
-  }
-  if (addr?.kind === 'beach_pin') {
-    return `${t('order.beach')} · ${addr.beachName ?? ''}`;
-  }
-  return addr?.label ?? t('order.address');
-}
-
 type Props = {
   order: RestaurantOrder;
   busy: boolean;
@@ -120,8 +104,7 @@ type Props = {
   onOpenDetail?: () => void;
   onAccept?: () => void;
   onReject?: (reason?: string) => void;
-  primary?: { label: string; next: OrderStatus };
-  onPrimary?: (next: OrderStatus) => void;
+  primary?: { label: string; run: () => void };
   /** True when the kiosk chime is muted — suppresses the escalation haptic too. */
   muted?: boolean;
   /**
@@ -140,12 +123,11 @@ export function OrderRow({
   onAccept,
   onReject,
   primary,
-  onPrimary,
   muted = false,
   warnedIds,
 }: Props) {
   const colors = useThemeColors();
-  const { direction, isRtl, t } = useLocale();
+  const { direction, isRtl, t, locale } = useLocale();
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
   const paymentStatus = t(`payment.status.${order.payment_status}`);
@@ -277,13 +259,10 @@ export function OrderRow({
                 writingDirection: isRtl ? 'rtl' : 'ltr',
               }}
             >
-              {new Date(order.placed_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              {kitchenTime(order.placed_at, locale)}
               {order.scheduled_for
                 ? ` · ${t('order.scheduled', {
-                    time: new Date(order.scheduled_for).toLocaleTimeString([], {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    }),
+                    time: kitchenTime(order.scheduled_for, locale, true),
                   })}`
                 : ''}
             </Text>
@@ -321,6 +300,8 @@ export function OrderRow({
           </Text>
         </View>
       </Pressable>
+
+      <KitchenTargets order={order} />
 
       {/* [H-REST3] Live wait timer on an unaccepted ticket. Text, not just hue. */}
       {unacked && waiting !== 'calm' && (
@@ -365,7 +346,7 @@ export function OrderRow({
               {it.modifierChoices && it.modifierChoices.length > 0 ? (
                 <Text style={{ color: colors.ink3 }}>
                   {' '}
-                  ({it.modifierChoices.map((m) => m.optionName).filter(Boolean).join(', ')})
+                  ({kitchenChoices(it).join(direction === 'rtl' ? '، ' : ', ')})
                 </Text>
               ) : null}
             </Text>
@@ -408,7 +389,7 @@ export function OrderRow({
       >
         <Icon name="location" size={13} color={colors.ink3} />
         <Text selectable style={{ flex: 1, flexShrink: 1, fontSize: font.sizes.xs, color: colors.ink2 }}>
-          {addressLine(order, t)}
+          {kitchenAddress(order.address_snapshot, t)}
         </Text>
         <View style={{ borderRadius: radius.sm, backgroundColor: colors.sand, paddingHorizontal: 6, paddingVertical: 2 }}>
           <Text style={{ fontSize: font.sizes.xs, textTransform: isRtl ? 'none' : 'uppercase', color: colors.ink2 }}>
@@ -567,11 +548,11 @@ export function OrderRow({
               )}
             </Pressable>
           )}
-          {primary && onPrimary && (
+          {primary && (
             <Pressable
               onPress={() => {
                 tapHeavy();
-                onPrimary(primary.next);
+                primary.run();
               }}
               disabled={busy}
               accessibilityRole="button"

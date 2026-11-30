@@ -329,6 +329,7 @@ export function OfferCard({ offer, onAccept, onDecline, onExpire, responding = f
           }}
           disabled={expired || responding}
           accessibilityRole="button"
+          testID={`accept-offer-${offer.id}`}
           accessibilityLabel={t('offer.acceptA11y', {
             restaurant: offer.restaurant_name,
             amount: payout,

@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
+  dispatchOfferAt,
   isPingStale,
   lastSeenLabel,
+  dispatchSnapshotDue,
   isDispatchable,
   DEFAULT_MAX_PING_AGE_SECONDS,
 } from './dispatch';
@@ -112,5 +114,41 @@ describe('isDispatchable', () => {
 
   it('rejects a driver that has never pinged', () => {
     expect(isDispatchable({ ...fresh, last_ping_at: null }, NOW)).toBe(false);
+  });
+});
+
+describe('groupDispatchExceptions', () => {
+  it('keeps one card per order, shows all causes, and puts the oldest first', async () => {
+    const { groupDispatchExceptions } = await import('./dispatch');
+    expect(groupDispatchExceptions([
+      { order_id:'later', shape:'undispatched', age_minutes:11 },
+      { order_id:'old', shape:'offer_churn', age_minutes:19 },
+      { order_id:'old', shape:'undispatched', age_minutes:20 },
+    ])).toEqual([
+      { orderId:'old', reasons:['offer_churn','undispatched'], age:20 },
+      { orderId:'later', reasons:['undispatched'], age:11 },
+    ]);
+  });
+});
+
+it('matches the SQL dispatch window for ASAP, legacy estimates and nonpositive lead times', () => {
+  const scheduled_for = '2026-11-30T22:30:00Z';
+  const service = Date.parse(scheduled_for);
+  expect(dispatchOfferAt({ scheduled_for: null })).toBeNull();
+  expect(dispatchOfferAt({ scheduled_for, sla_minutes: null })).toBe(service - 30 * 60_000);
+  expect(dispatchOfferAt({ scheduled_for, sla_minutes: 0 })).toBe(service);
+  expect(dispatchOfferAt({ scheduled_for, sla_minutes: -2 })).toBe(service);
+  expect(dispatchOfferAt({ scheduled_for, sla_minutes: 45 })).toBe(service - 45 * 60_000);
+});
+
+describe('dispatch snapshot recovery', () => {
+  it('rereads once a minute when a subscribed socket silently loses an order update', () => {
+    expect(dispatchSnapshotDue(true, NOW, NOW + 59_999)).toBe(false);
+    expect(dispatchSnapshotDue(true, NOW, NOW + 60_000)).toBe(true);
+  });
+
+  it('keeps the faster retry after a failed snapshot or a disconnected socket', () => {
+    expect(dispatchSnapshotDue(true, null, NOW)).toBe(true);
+    expect(dispatchSnapshotDue(false, NOW, NOW + 15_000)).toBe(true);
   });
 });

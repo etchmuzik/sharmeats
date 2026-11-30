@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { effectiveIsOpen, availabilityLabel, cairoTime } from '../../src/lib/openHours';
+import { scheduledOrdersEnabled } from '../../src/lib/scheduledOrders';
+import { useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -18,21 +20,25 @@ import { RxBadge } from '../../src/components/RxBadge';
 import { PrimaryButton } from '../../src/components/PrimaryButton';
 import { QuantityStepper } from '../../src/components/QuantityStepper';
 import { AllergyChipRow } from '../../src/components/AllergyChipRow';
+import { useOrderAlert } from '../../src/components/OrderAlert';
+import { checkReorder, describeReorderChanges } from '../../src/lib/reorderCheck';
 import { ModifierGroup } from '../../src/components/ModifierGroup';
 import { font, radius } from '../../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../../src/themeProvider';
 import { Icon } from '../../src/components/Icon';
 import { LinearGradient } from 'expo-linear-gradient';
 import { db } from '../../src/data';
+import { useMenuStockRefresh } from '../../src/lib/useMenuStockRefresh';
+import { nextMenuStockRead, unavailableStockChoices } from '../../src/lib/menuStockRefresh';
 import {
-  ALLERGY_TO_FLAG,
   type AllergyKey,
   type CartItemModifierChoice,
   type MenuItem,
   type Restaurant,
 } from '../../src/data/types';
 import { useCart } from '../../src/store/cart';
-import { useT } from '../../src/i18n';
+import { kitchenNoteTranslations, useT } from '../../src/i18n';
+import { choiceForOption, customizationAllergyConflicts, editableLineNote, kitchenLineNote, lineAllergens, removedIngredients, validModifierCount } from '../../src/lib/itemCustomization';
 import { formatEgp } from '../../src/lib/format';
 import { success, tap } from '../../src/haptics';
 import { useGoBack } from '../../src/lib/navigation';
@@ -43,8 +49,8 @@ import { itemSubmissionFeedback } from '../../src/lib/itemSubmissionFeedback';
 import { useSession } from '../../src/store/session';
 
 interface SelectionMap {
-  // modifierId → Set of optionIds
-  [modifierId: string]: Set<string>;
+  // Each selected option carries its number of servings per meal.
+  [modifierId: string]: Map<string, number>;
 }
 
 export default function ItemModal() {
@@ -54,6 +60,7 @@ export default function ItemModal() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const t = useT();
+  const showAlert = useOrderAlert();
   const locale = useSession((s) => s.locale);
   const dir = useDirection();
   const addToCart = useCart((s) => s.add);
@@ -74,6 +81,18 @@ export default function ItemModal() {
   );
   const [loadError, setLoadError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [hoursRetry, setHoursRetry] = useState(0);
+  const restaurantId = item?.restaurantId;
+  useEffect(() => {
+    if (!restaurantId) return;
+    let current = true;
+    db.restaurants.get(restaurantId).then(fresh => {
+      if (!current) return;
+      setRestaurant(fresh);
+      setLoadError(!fresh);
+    }).catch(() => { if (current) setLoadError(true); });
+    return () => { current = false; };
+  }, [restaurantId, hoursRetry, reloadKey]);
   // Dismiss to the parent restaurant when there's no history (deep link / cold
   // launch into the item modal); otherwise just pop the modal.
   const goBack = useGoBack(
@@ -84,7 +103,7 @@ export default function ItemModal() {
   const [sel, setSel] = useState<SelectionMap>({});
   const [allergies, setAllergies] = useState<AllergyKey[]>([]);
   const [profileAllergies, setProfileAllergies] = useState<AllergyKey[]>([]);
-  const [bypassConflict, setBypassConflict] = useState(false);
+  const [acknowledgedConflict, setAcknowledgedConflict] = useState<string | null>(null);
   const [allergyOpen, setAllergyOpen] = useState(false);
   const [isConfirmingAdd, setIsConfirmingAdd] = useState(false);
   const submitLock = useRef(false);
@@ -109,49 +128,48 @@ export default function ItemModal() {
       });
   }, [editingLine]);
 
-  useEffect(() => {
-    if (!id) return;
-    setLoadError(false);
-    // Both load-bearing calls MUST .catch: on flaky hotel wifi a rejection
-    // otherwise leaves `item`/`restaurant` null forever and freezes the modal
-    // on a blank loading view with no way out. On failure we show a retry view.
-    db.menus.getItem(id).then((i) => {
+  const seededDraft = useRef<string | undefined>(undefined);
+  const [stockStale, setStockStale] = useState(false);
+  const [itemMissing, setItemMissing] = useState(false);
+  const draftId = id ? [id, lineId ?? 'new'].join('/') : undefined;
+  useMenuStockRefresh(draftId, reloadKey, () => db.menus.getItem(id), i => {
+    setStockStale(false);
+    setItemMissing(!i);
+    if (!i) {
+      // Customers cannot read a sold-out dish. Keep their existing form visible and disable submission.
+      setItem(current => current?.id === id ? { ...current, isAvailable: false } : null);
+    } else {
       setItem(i);
-      if (!i) {
-        // Unknown/removed item resolves null — surface the error state instead
-        // of spinning forever.
-        setLoadError(true);
-      }
-      if (i) {
-        db.restaurants
-          .get(i.restaurantId)
-          .then(setRestaurant)
-          .catch(() => setLoadError(true));
-        if (editingLine) {
-          // Edit mode: rebuild selection state from saved line.
-          const initial: SelectionMap = {};
-          for (const m of i.modifiers) initial[m.id] = new Set();
-          for (const c of editingLine.modifierChoices) {
-            if (!initial[c.modifierId]) initial[c.modifierId] = new Set();
-            initial[c.modifierId].add(c.optionId);
+      if (seededDraft.current === draftId) return nextMenuStockRead([i], Date.now());
+      seededDraft.current = draftId;
+      if (editingLine) {
+        // Edit mode: rebuild selection state from saved line.
+        const initial: SelectionMap = {};
+        for (const m of i.modifiers) initial[m.id] = new Map();
+        for (const c of editingLine.modifierChoices) {
+          const group = i.modifiers.find(m => m.id === c.modifierId);
+          const option = group?.options.find(o => o.id === c.optionId && o.isAvailable !== false);
+          if (group && option) {
+            initial[group.id].set(option.id, choiceForOption(group, option, c.quantity).quantity ?? 1);
           }
-          setSel(initial);
-          setQty(editingLine.quantity);
-          setNotes(editingLine.notes ?? '');
-          setAllergies(editingLine.allergens ?? []);
-        } else {
-          // Fresh add: seed defaults.
-          const initial: SelectionMap = {};
-          for (const m of i.modifiers) {
-            initial[m.id] = new Set(m.options.filter((o) => o.isDefault).map((o) => o.id));
-          }
-          setSel(initial);
         }
+        setSel(initial);
+        setQty(editingLine.quantity);
+        setNotes(editableLineNote(editingLine, i.modifiers, kitchenNoteTranslations));
+        setAllergies(lineAllergens(editingLine, kitchenNoteTranslations));
+      } else {
+        // Fresh add: seed defaults.
+        const initial: SelectionMap = {};
+        for (const m of i.modifiers) {
+          initial[m.id] = new Map(m.options.filter(o => o.isDefault && o.isAvailable !== false).map(o => [o.id, 1]));
+        }
+        setSel(initial);
       }
-    }).catch(() => setLoadError(true));
-  }, [id, editingLine, reloadKey]);
+    }
+    return nextMenuStockRead(i ? [i] : [], Date.now());
+  }, () => setStockStale(true));
 
-  if (loadError && (!item || !restaurant)) {
+  if ((loadError || stockStale || itemMissing) && (!item || item.id !== id || !restaurant || restaurant.id !== item.restaurantId)) {
     return (
       <View style={styles.loading}>
         <ThemedStatusBar />
@@ -179,7 +197,7 @@ export default function ItemModal() {
     );
   }
 
-  if (!item || !restaurant) {
+  if (!item || item.id !== id || !restaurant || restaurant.id !== item.restaurantId) {
     return (
       <View style={styles.loading}>
         <ThemedStatusBar />
@@ -199,7 +217,7 @@ export default function ItemModal() {
 
   const toggleOption = (modifierId: string, optionId: string, maxSelect: number) => {
     setSel((prev) => {
-      const cur = new Set(prev[modifierId] ?? []);
+      const cur = new Map(prev[modifierId]);
       if (cur.has(optionId)) {
         cur.delete(optionId);
       } else {
@@ -208,7 +226,7 @@ export default function ItemModal() {
         } else if (cur.size >= maxSelect) {
           return prev;
         }
-        cur.add(optionId);
+        cur.set(optionId, 1);
       }
       return { ...prev, [modifierId]: cur };
     });
@@ -217,74 +235,44 @@ export default function ItemModal() {
   const choices: CartItemModifierChoice[] = [];
   let extras = 0;
   for (const m of item.modifiers) {
-    const selectedOpts = sel[m.id] ?? new Set();
+    const selectedOpts = sel[m.id];
     for (const o of m.options) {
-      if (selectedOpts.has(o.id)) {
-        choices.push({
-          modifierId: m.id,
-          modifierName: m.name,
-          optionId: o.id,
-          optionName: o.name,
-          priceDeltaEgp: o.priceDeltaEgp,
-        });
-        extras += o.priceDeltaEgp;
+      if (o.isAvailable !== false && selectedOpts?.has(o.id)) {
+        const choice = choiceForOption(m, o, selectedOpts.get(o.id));
+        choices.push(choice);
+        extras += choice.priceDeltaEgp;
       }
     }
   }
+  const unavailable = unavailableStockChoices(item, sel);
+  const stockChanged = unavailable.length > 0;
   const linePrice = (item.priceEgp + extras) * qty;
   const requiredOk = item.modifiers.every(
-    (m) => !m.required || (sel[m.id]?.size ?? 0) >= m.minSelect,
+    (m) => validModifierCount(m, choices.filter(c => c.modifierId === m.id).length),
   );
 
-  // Conflict = the selected allergens whose flag intersects this item's flags.
-  const conflicts: AllergyKey[] = allergies.filter((a) => {
-    const flag = ALLERGY_TO_FLAG[a];
-    return flag ? item.flags.includes(flag) : false;
-  });
+  const conflicts = customizationAllergyConflicts(item, choices, allergies);
   const hasConflict = conflicts.length > 0;
-  const blocked = hasConflict && !bypassConflict;
+  // Acknowledgment applies only to these choices and warnings for this dish.
+  const conflictKey = JSON.stringify([item.id, choices.map(c => [c.optionId, c.quantity ?? 1]), conflicts]);
+  const blocked = hasConflict && acknowledgedConflict !== conflictKey;
 
-  // Default ingredients (style 'ingredients') the user removed -> "No X" lines
-  // for the kitchen. A removed ingredient is an isDefault option that's no
-  // longer selected; these aren't priced choices, so they live in the note.
-  const removedIngredients: string[] = [];
-  for (const m of item.modifiers) {
-    if (m.style !== 'ingredients') continue;
-    const selectedOpts = sel[m.id] ?? new Set();
-    for (const o of m.options) {
-      if (o.isDefault && !selectedOpts.has(o.id)) removedIngredients.push(o.name);
-    }
-  }
+  const restaurantOpen = effectiveIsOpen(restaurant);
+  const venueBlocksAdd = !isEditing && !restaurantOpen && restaurant.availability !== null && !scheduledOrdersEnabled();
 
-  // Compose the notes sent to the kitchen: removed ingredients, then an allergen
-  // line, then the user's free-text note.
-  const composeNotes = (): string | undefined => {
-    const lines: string[] = [];
-    if (removedIngredients.length > 0) {
-      lines.push(`No: ${removedIngredients.join(', ')}`);
-    }
-    if (allergies.length > 0) {
-      lines.push(
-        `⚠ ${t('cart.allergensPrefix')}: ${allergies.map((a) => t(`allergy.${a}`)).join(', ')}`,
-      );
-    }
-    const userNote = notes.trim();
-    if (userNote) lines.push(userNote);
-    return lines.length > 0 ? lines.join('\n') : undefined;
-  };
-
-  const onSubmit = () => {
-    if (submitLock.current) return;
+  const saveLine = () => {
+    if (submitLock.current || stockStale || stockChanged || venueBlocksAdd || !item.isAvailable || !requiredOk || blocked) return;
     submitLock.current = true;
 
     const payload = {
       quantity: qty,
       modifierChoices: choices,
-      notes: composeNotes(),
+      notes: kitchenLineNote(removedIngredients(item.modifiers, choices), allergies, notes, t),
+      customerNote: notes.trim(),
       allergens: allergies.length > 0 ? allergies : undefined,
     };
     if (isEditing && lineId) {
-      updateLine(lineId, payload);
+      updateLine(lineId, { ...payload, name: item.name, basePriceEgp: item.priceEgp });
     } else {
       addToCart({
         itemId: item.id,
@@ -315,10 +303,24 @@ export default function ItemModal() {
     confirmationTimer.current = setTimeout(goBack, feedback.navigationDelayMs);
   };
 
+  const onSubmit = () => {
+    if (editingLine) {
+      const { changes } = checkReorder([editingLine], [item]);
+      if (changes.length) {
+        showAlert(t('orders.reorderChangesTitle'), describeReorderChanges(changes, t, amount => formatEgp(amount, locale)), [
+          { text: t('common.cancel'), style: 'cancel' },
+          { text: t('item.updateLine', { amount: formatEgp(linePrice, locale) }), onPress: saveLine },
+        ]);
+        return;
+      }
+    }
+    saveLine();
+  };
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <StatusBar style="light" />
-      <ScrollView contentContainerStyle={{ paddingBottom: 140 + insets.bottom }}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 16 }}>
         <View style={styles.hero}>
           {item.image ? (
             <Image source={{ uri: item.image }} style={{ width: '100%', height: '100%' }} />
@@ -376,7 +378,12 @@ export default function ItemModal() {
             <ModifierGroup
               key={m.id}
               modifier={m}
-              selected={sel[m.id] ?? new Set()}
+              quantities={sel[m.id] ?? new Map()}
+              onSetQuantity={(optionId, count) => setSel(previous => {
+                const current = previous[m.id];
+                if (!current?.has(optionId)) return previous;
+                return { ...previous, [m.id]: new Map(current).set(optionId, count) };
+              })}
               onToggle={(optionId) => toggleOption(m.id, optionId, m.maxSelect)}
             />
           ))}
@@ -437,9 +444,9 @@ export default function ItemModal() {
                     allergens: conflicts.map((c) => t(`allergy.${c}`)).join(', '),
                   })}
                 </Text>
-                {!bypassConflict && (
+                {blocked && (
                   <Pressable
-                    onPress={() => setBypassConflict(true)}
+                    onPress={() => setAcknowledgedConflict(conflictKey)}
                     hitSlop={6}
                     accessibilityRole="button"
                     accessibilityLabel={t('item.addAnyway')}>
@@ -471,17 +478,37 @@ export default function ItemModal() {
       </ScrollView>
 
       <View style={[styles.bottom, { paddingBottom: 24 + insets.bottom }]}>
+        {!restaurantOpen && (
+          <View style={{ paddingBottom: 8 }}>
+            <Text style={[styles.qtyLabel, dir.text]}>{t(availabilityLabel(restaurant))}</Text>
+            {!!restaurant.availability?.nextOpenAt && <Text style={dir.text}>{t('restaurant.reopensAt', {
+              time: cairoTime(restaurant.availability.nextOpenAt, locale, true),
+            })}</Text>}
+            {restaurant.availability === null && <Pressable accessibilityRole="button" onPress={() => setHoursRetry(n => n + 1)}><Text style={[styles.editLink, dir.text]}>{t('common.retry')}</Text></Pressable>}
+          </View>
+        )}
+        {stockStale && <Pressable accessibilityRole="button" onPress={() => setReloadKey(key => key + 1)}>
+          <Text style={styles.retryText}>{t('common.error')} · {t('common.retry')}</Text>
+        </Pressable>}
+        {stockChanged && <View>
+          <Text accessibilityLiveRegion="polite" style={styles.qtyLabel}>{t('saved.unavailable')} {unavailable.map(choice => choice.name).filter(Boolean).join(', ')}</Text>
+          <Pressable accessibilityRole="button" onPress={() => setSel(previous => {
+            const next = Object.fromEntries(Object.entries(previous).map(([group, options]) => [group, new Map(options)]));
+            for (const { groupId, optionId } of unavailable) next[groupId]?.delete(optionId);
+            return next;
+          })}><Text style={styles.retryText}>{t('modifier.remove')}</Text></Pressable>
+        </View>}
         <PrimaryButton
           testID={isEditing ? 'item-update-cart' : 'item-add-to-cart'}
           label={
-            isConfirmingAdd
+            venueBlocksAdd ? t(availabilityLabel(restaurant)) : !item.isAvailable ? t('saved.unavailable') : isConfirmingAdd
               ? `✓ ${t('item.added')}`
               : isEditing
               ? t('item.updateLine', { amount: formatEgp(linePrice, locale) })
               : t('item.addToCart', { amount: formatEgp(linePrice, locale) })
           }
           onPress={onSubmit}
-          disabled={!requiredOk || blocked || isConfirmingAdd}
+          disabled={stockStale || stockChanged || venueBlocksAdd || !item.isAvailable || !requiredOk || blocked || isConfirmingAdd}
           style={isConfirmingAdd ? styles.addConfirmation : undefined}
         />
       </View>
@@ -656,10 +683,6 @@ const useStyles = makeStyles((colors) => ({
     textDecorationLine: 'underline',
   },
   bottom: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
     backgroundColor: colors.surface,
     borderTopWidth: 1,
     borderTopColor: colors.line,

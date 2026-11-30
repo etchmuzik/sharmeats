@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { LanguageSwitch, MerchantLanguageProvider } from '../MerchantLanguage';
 import { MenuManager } from './MenuManager';
 
 const rpc = vi.fn();
@@ -46,6 +47,16 @@ describe('MenuManager locked append paths', () => {
     directInsert.mockReset();
     directInsert.mockResolvedValue({ data: null, error: null });
     toast.mockReset();
+  });
+
+  it('preserves an open menu draft when staff switch from English to Arabic', async () => {
+    localStorage.clear();
+    render(<MerchantLanguageProvider><LanguageSwitch /><MenuManager restaurantId="restaurant-1" editable /></MerchantLanguageProvider>);
+    fireEvent.click(await screen.findByRole('button', { name: /^Item$/i }));
+    fireEvent.change(screen.getByLabelText(/Item name/), { target: { value: 'Grilled fish' } });
+    fireEvent.click(screen.getByRole('button', { name: 'العربية' }));
+    expect(await screen.findByLabelText(/اسم الصنف/)).toHaveValue('Grilled fish');
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it('appends a section through the transactional RPC instead of a direct table insert', async () => {

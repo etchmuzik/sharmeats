@@ -1,5 +1,7 @@
 import type { RealtimeChannel } from '@supabase/supabase-js';
+import { isKitchenHeld, kitchenStartAt } from '@sharmeats/kitchen-queue';
 import { getSupabase } from './supabase';
+import type { TranslationKey } from './i18n';
 
 export type OrderStatus =
   | 'placed'
@@ -26,9 +28,10 @@ export interface AddressSnapshot {
 }
 
 export interface OrderItem {
+  itemId?: string;
   name: string;
   quantity: number;
-  modifierChoices?: { optionName?: string }[];
+  modifierChoices?: { modifierName?: string; optionName?: string }[];
   notes?: string;
   allergens?: AllergenKey[];
   /**
@@ -41,6 +44,32 @@ export interface OrderItem {
    * must render as an ordinary line rather than as a false warning.
    */
   requiresPrescription?: boolean;
+}
+
+/** A choice needs its group: "Remove: onion" is a different instruction from "Add: onion". */
+export function kitchenChoices(item: OrderItem): string[] {
+  return (item.modifierChoices ?? []).flatMap(({ modifierName, optionName }) =>
+    optionName ? [modifierName ? `${modifierName}: ${optionName}` : optionName] : [],
+  );
+}
+
+export function kitchenAddress(addr: AddressSnapshot | null, t: (key: TranslationKey) => string): string {
+  if (!addr) return t('order.address');
+  const parts: (string | undefined)[] = [];
+  if (addr.kind === 'hotel') {
+    parts.push(addr.hotelName || addr.label || t('order.hotel'));
+    if (addr.roomNumber) parts.push(`${t('order.room')} ${addr.roomNumber}`);
+    switch (addr.handoff) {
+      case 'lobby': case 'reception': case 'poolside': parts.push(t(`order.handoff.${addr.handoff}`)); break;
+    }
+  } else if (addr.kind === 'street') {
+    parts.push(addr.streetText || addr.label, addr.building);
+    if (addr.apartment) parts.push(`${t('order.apartment')} ${addr.apartment}`);
+  } else {
+    parts.push(addr.beachName || addr.label);
+  }
+  parts.push(addr.landmark);
+  return parts.filter(Boolean).join(' · ') || t('order.address');
 }
 
 /** Structured allergen keys (mirrors the DB allergy_key_type enum, migration 003). */
@@ -78,10 +107,16 @@ export interface RestaurantOrder {
   payment_status: 'pending' | 'paid' | 'failed' | 'refunded';
   fulfillment_type: 'platform' | 'self_delivery';
   total_egp: number;
+  item_recovery_id?: string | null;
+  handoff_issue_id?: string | null;
   address_snapshot: AddressSnapshot | null;
   items: OrderItem[];
   kitchen_notes: string | null;
   scheduled_for: string | null;
+  sla_minutes?: number | null;
+  kitchen_prep_minutes?: number | null;
+  kitchen_start_at?: string | null;
+  kitchen_ready_by?: string | null;
   placed_at: string;
   // [H-REST2] Authoritative allergy briefing for the kitchen (food safety).
   aggregate_allergens: AllergenKey[] | null;
@@ -134,8 +169,23 @@ export function brandShortName(name: string): string {
 
 const ORDER_SELECT =
   'id, short_code, restaurant_id, status, payment_method, payment_status, fulfillment_type,' +
-  ' total_egp, address_snapshot, items, kitchen_notes, scheduled_for, placed_at,' +
-  ' aggregate_allergens, customer_phone';
+  ' total_egp, item_recovery_id, handoff_issue_id, address_snapshot, items, kitchen_notes, scheduled_for, placed_at,' +
+  ' aggregate_allergens, customer_phone, sla_minutes';
+
+const KITCHEN_TARGET_COLUMNS = 'kitchen_prep_minutes,kitchen_start_at,kitchen_ready_by';
+
+async function readKitchenOrder<T>(
+  select: (columns: string) => PromiseLike<{ data: T; error: { code: string; message: string } | null }>,
+): Promise<T> {
+  let result = await select(ORDER_SELECT + ',' + KITCHEN_TARGET_COLUMNS);
+  if (result.error && ['42703', 'PGRST204'].includes(result.error.code)
+    && /\b(kitchen_prep_minutes|kitchen_start_at|kitchen_ready_by)\b/.test(result.error.message)) {
+    // An older API can still supply the saved delivery slot and its original SLA.
+    result = await select(ORDER_SELECT);
+  }
+  if (result.error) throw result.error;
+  return result.data;
+}
 
 /**
  * place_order snapshots the original addresses row with to_jsonb(), so the
@@ -253,14 +303,12 @@ export async function getActiveOrders(
 ): Promise<RestaurantOrder[]> {
   const ids = Array.isArray(restaurantIds) ? restaurantIds : [restaurantIds];
   if (ids.length === 0) return [];
-  const { data, error } = await getSupabase()
+  const data = await readKitchenOrder(columns => getSupabase()
     .from('orders')
-    .select(ORDER_SELECT)
+    .select(columns)
     .in('restaurant_id', ids)
-    .not('status', 'in', '(delivered,cancelled,rejected)')
-    .or('payment_method.eq.cash_on_delivery,payment_status.eq.paid')
-    .order('placed_at', { ascending: true });
-  if (error) throw error;
+    .or('and(status.not.in.(delivered,cancelled,rejected),or(payment_method.eq.cash_on_delivery,payment_status.eq.paid)),and(status.eq.delivered,fulfillment_type.eq.self_delivery,payment_method.eq.cash_on_delivery,payment_status.eq.pending)')
+    .order('placed_at', { ascending: true }));
   return (data ?? []).map((row) =>
     normalizeRestaurantOrder(row as unknown as Record<string, unknown>),
   );
@@ -268,12 +316,11 @@ export async function getActiveOrders(
 
 /** Read a single order by id (RLS-scoped to the staffer's restaurant). */
 export async function getOrder(orderId: string): Promise<RestaurantOrder | null> {
-  const { data, error } = await getSupabase()
+  const data = await readKitchenOrder(columns => getSupabase()
     .from('orders')
-    .select(ORDER_SELECT)
+    .select(columns)
     .eq('id', orderId)
-    .maybeSingle();
-  if (error) throw error;
+    .maybeSingle());
   return data
     ? normalizeRestaurantOrder(data as unknown as Record<string, unknown>)
     : null;
@@ -367,6 +414,29 @@ export async function advanceStatus(
   if (error) throw error;
 }
 
+export function needsCashConfirmation(row: RestaurantOrder): boolean {
+  return row.status === 'delivered' && row.fulfillment_type === 'self_delivery' &&
+    row.payment_method === 'cash_on_delivery' && row.payment_status === 'pending';
+}
+
+export function nextKitchenStep(order: RestaurantOrder, nowMs = Date.now()): { next: OrderStatus; label: TranslationKey } | undefined {
+  if (order.item_recovery_id || (order.status === 'accepted' || order.status === 'preparing') && isKitchenHeld(order)) return;
+  if (order.status === 'accepted' && (kitchenStartAt(order) ?? -Infinity) > nowMs) return;
+  if (order.status === 'accepted') return { next: 'preparing', label: 'queue.startPreparing' };
+  if (order.status === 'preparing') return { next: 'ready', label: 'queue.markReady' };
+  if (order.fulfillment_type !== 'self_delivery') return;
+  if (order.status === 'ready') return { next: 'picked_up', label: 'queue.confirmPickup' };
+  if (order.status === 'picked_up') return { next: 'out_for_delivery', label: 'queue.startDelivery' };
+  if (order.status === 'out_for_delivery') return { next: 'delivered', label: 'queue.confirmDelivery' };
+}
+
+/** Only called after a staff member confirms receipt of the full amount. */
+export async function confirmSelfDeliveryCash(order: RestaurantOrder): Promise<void> {
+  if (!needsCashConfirmation(order)) throw new Error('No outstanding self-delivery cash');
+  const { error } = await getSupabase().rpc('mark_cod_collected', { p_order_id: order.id, p_amount: order.total_egp });
+  if (error) throw error;
+}
+
 /** Toggle the restaurant open/closed (RLS restaurants_merchant_update permits it). */
 export async function setRestaurantOpen(restaurantId: string, open: boolean): Promise<void> {
   const { error } = await getSupabase()
@@ -377,6 +447,10 @@ export async function setRestaurantOpen(restaurantId: string, open: boolean): Pr
 }
 
 /** Is this order still active (not terminal)? */
+export function canRejectKitchenOrder(status: OrderStatus): boolean {
+  return status === 'placed' || status === 'accepted';
+}
+
 export function isActive(s: OrderStatus): boolean {
   return !['delivered', 'cancelled', 'rejected'].includes(s);
 }

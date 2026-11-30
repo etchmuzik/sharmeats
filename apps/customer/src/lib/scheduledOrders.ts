@@ -1,11 +1,9 @@
 /**
  * Scheduled ordering is a release-gated capability, not only a checkout control.
  *
- * The current backend stores `scheduled_for`, but it does not yet enforce
- * restaurant operating hours or hold acceptance, kitchen progression and
- * dispatch until the correct preparation window. Showing arbitrary time chips
- * before those controls exist can create an order that moves immediately while
- * the customer expects it later.
+ * The availability API verifies a selected time against the merchant's hours.
+ * Offering future orders also requires acceptance, kitchen progression and
+ * dispatch to respect the preparation window.
  *
  * Fail closed. Enable only after the complete scheduled-order lifecycle has
  * production evidence.

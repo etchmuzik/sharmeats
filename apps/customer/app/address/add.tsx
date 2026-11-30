@@ -61,7 +61,7 @@ export default function AddAddress() {
       : t('address.pinned'),
     locateMe: t('address.locateMe'),
     locating: t('address.locating'),
-    denied: t('address.locationDenied'),
+    denied: t(Platform.OS === 'web' ? 'address.browserLocationDenied' : 'address.locationDenied'),
     failed: t('address.locationFailed'),
   };
 

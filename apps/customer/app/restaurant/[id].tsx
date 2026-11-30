@@ -22,6 +22,8 @@ import { ThemedStatusBar, makeStyles, useThemeColors } from '../../src/themeProv
 import { Icon } from '../../src/components/Icon';
 import { LinearGradient } from 'expo-linear-gradient';
 import { db } from '../../src/data';
+import { useMenuStockRefresh } from '../../src/lib/useMenuStockRefresh';
+import { nextMenuStockRead } from '../../src/lib/menuStockRefresh';
 import type { MenuItem, MenuSection, Restaurant, Review } from '../../src/data/types';
 import { formatEgp, formatNumber, formatPrepTime } from '../../src/lib/format';
 import { useT } from '../../src/i18n';
@@ -29,7 +31,7 @@ import { useDirection } from '../../src/lib/direction';
 import { useCart } from '../../src/store/cart';
 import { tap, selection } from '../../src/haptics';
 import { useFavorite } from '../../src/lib/favorites';
-import { effectiveIsOpen, closedReasonKey } from '../../src/lib/openHours';
+import { effectiveIsOpen, availabilityLabel, cairoTime } from '../../src/lib/openHours';
 import { track } from '../../src/lib/analytics';
 import { useSession } from '../../src/store/session';
 
@@ -69,6 +71,13 @@ export default function RestaurantDetail() {
 
   useEffect(() => {
     if (!id) return;
+    let current = true;
+    if (restaurant?.id !== id) {
+      setSections([]);
+      setItems([]);
+      setActiveSection('');
+      setReviews([]);
+    }
     track('restaurant_viewed', { restaurantId: id });
     setLoadError(false);
     // The two load-bearing calls MUST .catch: on flaky hotel wifi a rejection
@@ -76,23 +85,25 @@ export default function RestaurantDetail() {
     // "Loading…" with no way out. On failure we show a retry view instead.
     db.restaurants
       .get(id)
-      .then(setRestaurant)
-      .catch(() => setLoadError(true));
-    db.menus
-      .forRestaurant(id)
-      .then((m) => {
-        setSections(m.sections);
-        setItems(m.items);
-        setActiveSection(m.sections[0]?.id ?? '');
-      })
-      .catch(() => setLoadError(true));
+      .then(fresh => { if (current) { setRestaurant(fresh); setLoadError(!fresh); } })
+      .catch(() => { if (current) setLoadError(true); });
     db.restaurants
       .reviews(id, 10)
       // Body-less ratings feed the aggregate score, not the review rail — a
       // starred card with no words reads as filler.
-      .then((rs) => setReviews(rs.filter((rv) => !!rv.comment?.trim())))
-      .catch(() => setReviews([]));
+      .then((rs) => { if (current) setReviews(rs.filter((rv) => !!rv.comment?.trim())); })
+      .catch(() => { if (current) setReviews([]); });
+    return () => { current = false; };
   }, [id, reloadKey]);
+
+  const [stockStale, setStockStale] = useState(false);
+  useMenuStockRefresh(id, reloadKey, () => db.menus.forRestaurant(id), menu => {
+    setStockStale(false);
+    setSections(menu.sections);
+    setItems(menu.items);
+    setActiveSection(current => menu.sections.some(s => s.id === current) ? current : menu.sections[0]?.id ?? '');
+    return nextMenuStockRead(menu.items, Date.now());
+  }, () => setStockStale(true));
 
   const itemsBySection = useMemo(() => {
     const map = new Map<string, MenuItem[]>();
@@ -101,7 +112,7 @@ export default function RestaurantDetail() {
     return map;
   }, [sections, items]);
 
-  if (loadError && !restaurant) {
+  if (loadError && restaurant?.id !== id) {
     return (
       <View style={styles.loading}>
         <ThemedStatusBar />
@@ -124,7 +135,7 @@ export default function RestaurantDetail() {
     );
   }
 
-  if (!restaurant) {
+  if (!restaurant || restaurant.id !== id) {
     return (
       <View style={styles.loading}>
         <ThemedStatusBar />
@@ -143,7 +154,6 @@ export default function RestaurantDetail() {
   // MERCHANT_CLOSED at checkout. We still show the menu (browsing is fine), but
   // disable add-to-cart and surface a clear banner.
   const open = effectiveIsOpen(restaurant);
-  const closedReason = closedReasonKey(restaurant);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.surface }}>
@@ -201,9 +211,14 @@ export default function RestaurantDetail() {
           {!open && (
             <View style={styles.closedBanner} accessibilityRole="alert">
               <Text style={styles.closedTitle}>
-                {closedReason === 'fridayPrayer' ? t('restaurant.fridayPrayer') : t('restaurant.closed')}
+                {t(availabilityLabel(restaurant))}
               </Text>
-              <Text style={styles.closedBody}>{t('restaurant.closedBanner')}</Text>
+              <Text style={styles.closedBody}>{restaurant.availability?.nextOpenAt
+                ? t('restaurant.reopensAt', { time: cairoTime(restaurant.availability.nextOpenAt, locale, true) })
+                : t(restaurant.availability === null ? 'restaurant.availabilityRetry' : 'restaurant.closedBanner')}</Text>
+              {restaurant.availability === null && <Pressable accessibilityRole="button" onPress={() => setReloadKey(n => n + 1)}>
+                <Text style={styles.closedTitle}>{t('common.retry')}</Text>
+              </Pressable>}
             </View>
           )}
 
@@ -245,6 +260,9 @@ export default function RestaurantDetail() {
           )}
         </View>
 
+        {stockStale && <Pressable accessibilityRole="button" onPress={() => setReloadKey(key => key + 1)} style={styles.retryBtn}>
+          <Text style={styles.retryText}>{t('common.error')} · {t('common.retry')}</Text>
+        </Pressable>}
         <View style={styles.menuNav}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 18, paddingHorizontal: 20 }}>
             {sections.map((s) => (
@@ -286,10 +304,8 @@ export default function RestaurantDetail() {
               {(itemsBySection.get(sec.id) ?? []).map((it) => (
                 <Pressable
                   key={it.id}
-                  onPress={() => open && router.push(`/item/${it.id}` as never)}
-                  disabled={!open}
-                  accessibilityState={{ disabled: !open }}
-                  style={({ pressed }) => [styles.item, pressed && open && { opacity: 0.93 }]}>
+                  onPress={() => router.push(`/item/${it.id}` as never)}
+                  style={({ pressed }) => [styles.item, pressed && { opacity: 0.93 }]}>
                   <View style={{ flex: 1, paddingRight: 12 }}>
                     <Text style={styles.itemName}>{it.name}</Text>
                     <Text style={styles.itemDesc} numberOfLines={2}>

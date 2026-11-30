@@ -6,7 +6,7 @@ import { db } from '../data';
 import type { Order } from '../data/types';
 import { useT } from '../i18n';
 import { useDirection } from '../lib/direction';
-import { formatTime } from '../lib/format';
+import { confirmedDeliveryTime } from '../lib/openHours';
 import { useSession } from '../store/session';
 import { font, radius, shadow } from '../theme';
 import { makeStyles } from '../themeProvider';
@@ -84,7 +84,7 @@ export function ActiveOrderBanner({ inline = false }: { inline?: boolean }) {
 
   const remainingMin = Math.max(0, Math.ceil((order.etaAt - now) / 60_000));
   const etaText = order.scheduledFor
-    ? formatTime(new Date(order.scheduledFor), locale)
+    ? confirmedDeliveryTime(order.scheduledFor, locale)
     : t('banner.etaMin', { n: remainingMin });
 
   return (

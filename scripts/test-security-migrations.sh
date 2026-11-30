@@ -36,6 +36,7 @@ trap cleanup EXIT
 "${postgres_bin_dir}/initdb" \
   -D "${test_data_dir}" \
   --auth=trust \
+  --no-sync \
   --encoding=UTF8 \
   --no-locale >/dev/null
 
@@ -61,9 +62,45 @@ test_files=(
   "supabase/tests/204_app_review_demo_financials.test.sql"
   "supabase/tests/205_promo_release_and_remainder.test.sql"
   "supabase/tests/216_realtime_driver_location_authorization.test.sql"
+  "supabase/tests/230_dispatch_offer_confirmation.test.sql"
+  "supabase/tests/231_order_operations_exceptions.test.sql"
+  "supabase/tests/232_order_support_reports.test.sql"
+  "supabase/tests/236_operator_support_inbox.test.sql"
   "supabase/tests/220_restrict_restaurant_commission_read.test.sql"
   "supabase/tests/221_server_payment_gate.test.sql"
   "supabase/tests/222_featured_merchandising_and_trigger_acl.test.sql"
+  "supabase/tests/229_order_customization_and_checkout.test.sql"
+  "supabase/tests/233_timed_modifier_stock.test.sql"
+  "supabase/tests/235_order_item_recovery.test.sql"
+  "supabase/tests/237_order_modifier_quantities.test.sql"
+  "supabase/tests/238_customer_support_conversations.test.sql"
+  "supabase/tests/240_order_handoff_interruptions.test.sql"
+  "supabase/tests/241_repeatable_order_notifications.test.sql"
+  "supabase/tests/242_scoped_mobile_push.test.sql"
+  "supabase/tests/243_driver_proof_receipts.test.sql"
+  "supabase/tests/244_missing_delivery_photo_reviews.test.sql"
+  "supabase/tests/245_verified_card_refund_updates.test.sql"
+  "supabase/tests/246_order_chat_notification_identity.test.sql"
+  "supabase/tests/247_restaurant_service_hours.test.sql"
+  "supabase/tests/248_timed_menu_item_stock.test.sql"
+  "supabase/tests/249_kitchen_progress_recovery.test.sql"
+  "supabase/tests/250_scheduled_dispatch_window.test.sql"
+  "supabase/tests/251_dispatch_offer_receipts.test.sql"
+  "supabase/tests/252_order_kitchen_plan.test.sql"
+  "supabase/tests/253_address_aware_delivery_slots.test.sql"
+  "supabase/tests/254_evidenced_restaurant_scorecards.test.sql"
+  "supabase/tests/255_dispatch_receipt_admin_assurance.test.sql"
+  "supabase/tests/256_scorecard_mfa_rollout.test.sql"
+  "supabase/tests/257_order_item_line_identity.test.sql"
+  "supabase/tests/258_reviewed_item_recovery.test.sql"
+  "supabase/tests/259_item_hold_dispatch_recovery.test.sql"
+  "supabase/tests/260_cart_kitchen_alerts.test.sql"
+  "supabase/tests/261_order_credit_ceiling.test.sql"
+  "supabase/tests/262_cash_entry_receipts.test.sql"
+  "supabase/tests/263_settlement_period_exclusivity.test.sql"
+  "supabase/tests/264_delivery_operations.test.sql"
+  "supabase/tests/265_delivery_cash_flow.test.sql"
+  "supabase/tests/266_driver_offer_notification_fallbacks.test.sql"
   "supabase/tests/20260815044226_enforce_admin_mfa_authority.test.sql"
   "supabase/tests/20260815044230_push_retry_state_machine.test.sql"
   "supabase/tests/20260815044234_enforce_order_modifier_invariants.test.sql"
@@ -116,6 +153,9 @@ do
     -p "${test_db_port}" \
     -d "${test_database}" \
     -f "${project_root}/${test_file}"
+  # Each fixture starts from an empty database. Release its space before
+  # allocating the next one, including PostGIS catalogs for the fleet tests.
+  "${postgres_bin_dir}/dropdb" -h "${test_socket_dir}" -p "${test_db_port}" "${test_database}"
 done
 
 staff_role_database="test_136_merchant_staff_role_enforcement"

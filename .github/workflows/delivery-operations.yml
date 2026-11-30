@@ -1,0 +1,60 @@
+name: Delivery operations journey
+on:
+  pull_request:
+    paths:
+      - 'supabase/**'
+      - 'apps/admin-web/src/app/delivery-operations/**'
+      - 'apps/admin-web/src/components/DeliveryCashFlow.tsx'
+      - 'apps/admin-web/src/lib/deliveryOperations.ts'
+      - 'apps/admin-web/src/app/OpsShell.tsx'
+      - 'apps/admin-web/package*.json'
+      - 'scripts/test-delivery-browser.cjs'
+      - 'scripts/test-delivery-operations.sh'
+      - 'scripts/staging-local-up.sh'
+      - '.github/workflows/delivery-operations.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  journey:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.99.0
+      - name: Start an empty local Supabase stack
+        run: |
+          mkdir -p "$RUNNER_TEMP/delivery-ops/supabase"
+          # The pinned CLI uses the previous name of the local test mail service.
+          sed -i 's/^\[local_smtp\]$/[inbucket]/' supabase/config.toml
+          cp supabase/config.toml "$RUNNER_TEMP/delivery-ops/supabase/"
+          supabase start --workdir "$RUNNER_TEMP/delivery-ops" --exclude studio,imgproxy,edge-runtime,logflare,vector,supavisor,inbucket
+      - name: Apply the ordered schema and staging fixtures
+        run: bash scripts/staging-local-up.sh
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: apps/admin-web/package-lock.json
+      - name: Install the admin app and pinned browser
+        run: |
+          npm ci --prefix apps/admin-web
+          npm install --prefix "$RUNNER_TEMP/delivery-browser" --no-save --ignore-scripts playwright-core@1.62.1
+          node "$RUNNER_TEMP/delivery-browser/node_modules/playwright-core/cli.js" install --with-deps chromium
+      - name: Verify the order journey and rendered admin and dispatcher reports
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: local-browser-fixture
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: |
+          (cd apps/admin-web && exec node node_modules/next/dist/bin/next dev --hostname 127.0.0.1 --port 31386) >"$RUNNER_TEMP/delivery-next.log" 2>&1 &
+          app_pid=$!
+          trap 'kill "$app_pid" 2>/dev/null || true' EXIT
+          for attempt in {1..60}; do
+            if curl --fail --silent --max-time 10 http://127.0.0.1:31386/delivery-operations >/dev/null; then break; fi
+            kill -0 "$app_pid" || { cat "$RUNNER_TEMP/delivery-next.log"; exit 1; }
+            sleep 2
+          done
+          NODE_PATH="$RUNNER_TEMP/delivery-browser/node_modules" bash scripts/test-delivery-operations.sh --browser http://127.0.0.1:31386

@@ -60,3 +60,6 @@ export const LOCALE_LABELS: Record<Locale, string> = {
 export const ALL_LOCALES: Locale[] = (Object.keys(DICTS) as Locale[]).filter(
   (l) => DICTS[l] != null,
 );
+
+/** Decoders for kitchen instructions saved before structured cart notes. */
+export const kitchenNoteTranslations = ALL_LOCALES.map(locale => (key: string) => translateForLocale(locale, key));

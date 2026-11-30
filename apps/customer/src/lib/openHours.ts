@@ -1,45 +1,70 @@
-import type { Restaurant } from '../data/types';
+import type { CheckoutDeliverySlot, Restaurant, RestaurantAvailability } from '../data/types';
+import type { Locale } from '../store/session';
 
-/**
- * Effective is-open check that layers cultural conventions on top of the
- * restaurant's static `isOpen` flag. Today this only handles the Egyptian
- * Friday prayer break (≈ 12:30–14:30 local) for non-24h venues whose cuisine
- * mix includes Egyptian street food, breakfast, or sit-down Egyptian food.
- *
- * Replace with a real per-restaurant `openHours` JSONB column when we wire
- * Supabase. Until then this is a heuristic that errs on the side of "open"
- * for tourist-safe venues.
- */
-export function effectiveIsOpen(r: Restaurant, now: Date = new Date()): boolean {
-  if (!r.isOpen) return false;
-  if (r.isOpen24h) return true;
-
-  // Friday is day 5 in JS (Sunday=0).
-  const isFriday = now.getDay() === 5;
-  if (!isFriday) return true;
-
-  const minutes = now.getHours() * 60 + now.getMinutes();
-  const friStart = 12 * 60 + 30; // 12:30
-  const friEnd = 14 * 60 + 30; // 14:30
-  if (minutes < friStart || minutes > friEnd) return true;
-
-  // During the window, only close venues that locals would expect to close:
-  // Egyptian street food, breakfast, traditional Egyptian. Tourist-leaning
-  // venues stay open.
-  const localCuisines: Restaurant['cuisines'] = ['street_food', 'breakfast', 'egyptian'];
-  return !r.cuisines.some((c) => localCuisines.includes(c));
+export function effectiveIsOpen(r: Restaurant): boolean {
+  return r.availability === undefined ? r.isOpen : r.availability?.isOpen === true;
 }
 
-export function openRestaurants(restaurants: readonly Restaurant[], now = new Date()): Restaurant[] {
-  return restaurants.filter(restaurant => effectiveIsOpen(restaurant, now));
+export function openRestaurants(restaurants: readonly Restaurant[]): Restaurant[] {
+  return restaurants.filter(effectiveIsOpen);
 }
 
-/** Reason text for the closed badge — UI may want to show "Friday prayer" instead of just "Closed". */
-export function closedReasonKey(r: Restaurant, now: Date = new Date()): 'closed' | 'fridayPrayer' {
-  if (!r.isOpen) return 'closed';
-  const isFriday = now.getDay() === 5;
-  if (!isFriday) return 'closed';
-  const minutes = now.getHours() * 60 + now.getMinutes();
-  if (minutes >= 12 * 60 + 30 && minutes <= 14 * 60 + 30) return 'fridayPrayer';
-  return 'closed';
+export function checkoutTimeAvailable(restaurant: Restaurant | null, selected: number | null, openSlots: readonly number[]): boolean {
+  if (!restaurant || restaurant.availability === null) return false;
+  if (selected === null) return effectiveIsOpen(restaurant);
+  const now = restaurant.availability?.evaluatedAt ?? Date.now();
+  return selected > now && openSlots.includes(selected);
+}
+
+export function emptyDeliverySlotsLabel(hasAddress: boolean, complete: boolean, slots: CheckoutDeliverySlot[] | null) {
+  if (!hasAddress) return 'address.chooseAddress';
+  if (!complete) return 'checkout.slotsUnverified';
+  const reason = slots?.[0]?.reason;
+  if (slots?.some(slot => slot.reason !== reason)) return 'checkout.noAvailableSlots';
+  switch (reason) {
+    case 'route_unverified': return 'checkout.slotRouteUnverified';
+    case 'scheduling_disabled': return 'checkout.schedulingDisabled';
+    case 'out_of_range': return 'error.outOfRange';
+    default: return 'checkout.noAvailableSlots';
+  }
+}
+
+export function availabilityLabel(r: Restaurant): 'restaurant.availabilityUnknown' | 'restaurant.ordersPaused' | 'restaurant.closed' {
+  if (r.availability === null) return 'restaurant.availabilityUnknown';
+  return r.availability?.reason === 'paused' ? 'restaurant.ordersPaused' : 'restaurant.closed';
+}
+
+/** A restaurant's hours always refer to Cairo, including for visiting customers. */
+export function cairoTime(at: number, locale: Locale, withDay = false): string {
+  return new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : locale, {
+    timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit', ...(withDay ? { weekday: 'short' as const } : {}),
+  }).format(at);
+}
+
+export function confirmedDeliveryTime(at: number, locale: Locale): string {
+  return new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : locale, {
+    timeZone: 'Africa/Cairo', weekday: 'short', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+  }).format(at);
+}
+
+export function deliveryTimeLabels(times: number[], locale: Locale): Map<number, string> {
+  const labels = new Map(times.map(time => [time, cairoTime(time, locale, true)]));
+  const counts = new Map<string, number>();
+  for (const label of labels.values()) counts.set(label, (counts.get(label) ?? 0) + 1);
+  // At the autumn clock change two valid instants can share a local date and time.
+  for (const [time, label] of labels) {
+    if (counts.get(label) === 1) continue;
+    labels.set(time, confirmedDeliveryTime(time, locale));
+  }
+  return labels;
+}
+
+export function upcomingSlots(now: number): number[] {
+  const halfHour = 30 * 60_000;
+  const first = (Math.floor(now / halfHour) + 1) * halfHour;
+  return Array.from({ length: 8 }, (_, i) => first + i * halfHour);
+}
+
+export function fixtureAvailability(r: Restaurant, at: number): RestaurantAvailability {
+  return { isOpen: r.isOpen, reason: r.isOpen ? 'open' : 'manual_closed', evaluatedAt: at, nextOpenAt: null, scheduleConfigured: false };
 }

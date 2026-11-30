@@ -120,3 +120,11 @@ describe('driver localization', () => {
     ).toBe('سيدفع العميل 600 ج.م. أحضر 28 ج.م فكة.');
   });
 });
+
+it('explains a kitchen hold reported while accepting an offer or confirming pickup in each language', () => {
+  const held = { code: '23514', message: 'CUSTOMER_ITEM_DECISION_PENDING' };
+  expect(localizedOperationalError('ar', 'offerAccept', held)).toContain('العرض متوقف');
+  expect(localizedOperationalError('ar', 'jobUpdate', held)).toContain('استنى');
+  expect(localizedOperationalError('en', 'offerAccept', held)).toContain('offer is on hold');
+  expect(localizedOperationalError('en', 'jobUpdate', held)).toContain('Wait before going');
+});

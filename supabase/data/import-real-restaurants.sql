@@ -7,7 +7,10 @@ insert into public.restaurants
    rating, rating_count, tourist_safe, is_open, is_active, featured,
    vertical_id, fulfillment_type, phone, address, website, place_id, geo,
    featured_manual)
-select v.*, v.featured
+select v.id::uuid, v.slug, v.name, v.description, v.cuisines, v.cuisine_label,
+  v.cover_image, v.zone::zone_type, v.rating, v.rating_count, v.tourist_safe,
+  v.is_open, v.is_active, v.featured, v.vertical_id, v.fulfillment_type,
+  v.phone, v.address, v.website, v.place_id, v.geo, v.featured
 from (
 values
   ('0d0bcac1-51e7-55a5-9f3b-9f7d212ef8ea', 'dananeer-seafood-steak-house', 'Dananeer Seafood & Steak House', 'Independent seafood & steakhouse operating since 1996; located upstairs by McDonald''s overlooking Movenpick',

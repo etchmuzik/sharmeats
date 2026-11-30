@@ -171,6 +171,15 @@ begin
       v_new := 'if not (coalesce(public.auth_role()::text, '''') = ''admin'' or public.is_merchant_staff(p_restaurant_id)) then';
     end if;
 
+    -- The staged-ledger rollout may install 254 before enabling global MFA.
+    -- Its existing NULL-safe guard already consumes the effective auth_role().
+    if v_name = 'restaurant_scorecard' and strpos(v_source, $guard$begin
+ if auth.uid() is null or not(coalesce(public.auth_role()::text,'')='admin' or coalesce(public.is_merchant_staff(p_restaurant_id),false)) then
+   raise exception 'NOT_AUTHORIZED' using errcode='23514';end if;
+ return query$guard$) > 0 then
+      continue;
+    end if;
+
     -- Already NULL-safe: migration role_checks_fail_closed (2026-11-29) applied
     -- this exact rewrite to production first. Skip only when the new guard is
     -- present exactly once and no legacy guard remains; any other body still

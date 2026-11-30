@@ -13,13 +13,14 @@
  *  - On sign-out call unregisterPush() so the next user on this device does
  *    not receive the previous account's order updates.
  */
-import { useEffect } from 'react';
-import { Platform } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
-import { useRouter } from 'expo-router';
+import { useNavigationContainerRef, useRouter } from 'expo-router';
+import { expoTapSource, listenForNotificationTaps } from './notificationTaps';
 import { db, isBackendLive } from '../data';
 import { captureError, track } from './analytics';
 import {
@@ -96,11 +97,12 @@ async function ensureAndroidChannel(): Promise<void> {
 async function registerToken(): Promise<void> {
   await ensureAndroidChannel();
   const projectId = easProjectId();
+  if (!projectId) throw new Error('Missing Expo project for push registration');
   const { data: token } = await Notifications.getExpoPushTokenAsync(
-    projectId ? { projectId } : undefined,
+    { projectId },
   );
   if (!token || token === lastToken) return;
-  await db.user.registerPushToken(token, Platform.OS as 'ios' | 'android');
+  await db.user.registerPushToken(token, Platform.OS as 'ios' | 'android', projectId);
   lastToken = token;
   await AsyncStorage.setItem(PUSH_TOKEN_STORAGE_KEY, token).catch((storageError) => {
     captureError(storageError, { where: 'registerForPush.persistToken' });
@@ -124,7 +126,9 @@ async function registerToken(): Promise<void> {
 export async function registerForPush(): Promise<void> {
   if (!isBackendLive) return;
   try {
-    if ((await getPermissionDecision()) !== 'register') return;
+    const permission = await getPermissionDecision();
+    if (permission === 'settings_only') await unregisterPush();
+    if (permission !== 'register') return;
     await registerToken();
   } catch (e) {
     // Push is best-effort — never block app start on it.
@@ -164,13 +168,7 @@ export async function requestPushPermission(context: PrimerContext): Promise<boo
 /** Message ids are uuids we minted; anything else is not ours. */
 const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
-/**
- * Record a notification open BEFORE navigating (package 01 §4).
- *
- * Order matters: routing can unmount this hook's tree, and on a cold start the
- * push that launched the app is the first thing that happens — track after
- * navigating and the head of the attribution chain is the event most likely to
- * be lost.
+/** Record one accepted notification open for the customer funnel.
  *
  * A notification payload is UNTRUSTED input: it arrives from the network and is
  * not signed. So nothing is forwarded verbatim. `event` is length-capped and
@@ -210,46 +208,22 @@ function trackNotificationOpen(data: Record<string, unknown> | undefined, route:
   }
 }
 
-/**
- * Route notification taps to the right screen — both while the app is running
- * (addNotificationResponseReceivedListener) and on a cold start where the app
- * was launched by tapping a push (getLastNotificationResponseAsync). Mount once
- * from the root layout. Previously order-update pushes carried an orderId that
- * nothing consumed, so a tap just opened the home screen.
- */
-export function useNotificationRouting(): void {
+// The OS retains a launch tap while persisted session settings and the navigator hydrate.
+export function useNotificationRouting(hydrated: boolean): void {
   const router = useRouter();
+  const navigation = useNavigationContainerRef();
+  const handled = useRef(new Set<string>());
   useEffect(() => {
-    let handled = false;
-    // Cold start: was the app opened by tapping a notification?
-    Notifications.getLastNotificationResponseAsync()
-      .then((response) => {
-        if (handled || !response) return;
-        const data = response.notification.request.content.data as
-          | Record<string, unknown>
-          | undefined;
-        const route = routeForNotification(data);
-        if (route) {
-          handled = true;
-          trackNotificationOpen(data, route);
-          router.push(route);
-        }
-      })
-      .catch(() => {});
-
-    // Warm taps while the app is running.
-    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
-      const data = response.notification.request.content.data as
-        | Record<string, unknown>
-        | undefined;
+    if (Platform.OS === 'web' || !hydrated) return;
+    return listenForNotificationTaps(expoTapSource(navigation, AppState, Notifications), handled.current, data => {
       const route = routeForNotification(data);
-      if (route) {
-        trackNotificationOpen(data, route);
-        router.push(route);
-      }
-    });
-    return () => sub.remove();
-  }, [router]);
+      if (!route) return;
+      router.navigate(route);
+      // navigate returns synchronously. Count the tap only after it was accepted.
+      try { trackNotificationOpen(data, route); }
+      catch (error) { captureError(error, { where: 'customer.notificationOpenAnalytics' }); }
+    }, error => captureError(error, { where: 'customer.notificationTap' }));
+  }, [hydrated, navigation, router]);
 }
 
 /** Revoke this device's push identity, including after a cold process restart. */

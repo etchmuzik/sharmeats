@@ -8,6 +8,10 @@ export type CustomerErrorContext = 'sendOtp' | 'verifyOtp' | 'resendOtp' | 'plac
 
 export type CustomerErrorKey =
   | 'common.error'
+  | 'checkout.slotUnavailable'
+  | 'checkout.slotTooSoon'
+  | 'checkout.slotRouteUnverified'
+  | 'checkout.schedulingDisabled'
   | 'error.addressNotFound'
   | 'error.authRequired'
   | 'error.belowMinOrder'
@@ -22,6 +26,8 @@ export type CustomerErrorKey =
   | 'error.newUserOrderLimit'
   | 'error.otpInvalid'
   | 'error.otpResendFailed'
+  | 'error.orderSelectionChanged'
+  | 'error.orderPriceChanged'
   | 'error.modifierInvalid'
   | 'error.modifierSelection'
   | 'error.otpSendFailed'
@@ -31,8 +37,15 @@ export type CustomerErrorKey =
   | 'error.userBlocked';
 
 const checkoutErrorKeys: Record<string, CustomerErrorKey> = {
+  ORDER_SELECTION_CHANGED: 'error.orderSelectionChanged',
+  ORDER_PRICE_CHANGED: 'error.orderPriceChanged',
+  MODIFIER_UNAVAILABLE: 'error.modifierInvalid',
   EMPTY_CART: 'error.emptyCart',
   MERCHANT_CLOSED: 'error.merchantClosed',
+  SCHEDULED_SLOT_UNAVAILABLE: 'checkout.slotUnavailable',
+  SCHEDULED_TOO_SOON: 'checkout.slotTooSoon',
+  SCHEDULED_ROUTE_UNVERIFIED: 'checkout.slotRouteUnverified',
+  SCHEDULED_ORDERS_DISABLED: 'checkout.schedulingDisabled',
   MERCHANT_NOT_FOUND: 'error.merchantNotFound',
   CASH_NOT_ACCEPTED: 'error.cashNotAccepted',
   CARD_NOT_ACCEPTED: 'error.cardNotAccepted',
@@ -51,6 +64,7 @@ const checkoutErrorKeys: Record<string, CustomerErrorKey> = {
   // dropped from the snapshot, so these never reached the client.
   INVALID_MODIFIER_OPTION: 'error.modifierInvalid',
   DUPLICATE_MODIFIER_OPTION: 'error.modifierInvalid',
+  MODIFIER_QUANTITY_INVALID: 'error.modifierSelection',
   MODIFIER_MIN_SELECTION: 'error.modifierSelection',
   MODIFIER_MAX_SELECTION: 'error.modifierSelection',
 };
@@ -69,13 +83,37 @@ function errorFields(error: unknown): string[] {
   }
 }
 
+/** Only emit these bounded reasons. Neither backend details nor order contents
+ * belong in customization analytics. */
+const customizationReasons = {
+  ORDER_SELECTION_CHANGED: 'selection_changed',
+  MODIFIER_UNAVAILABLE: 'option_unavailable',
+  INVALID_MODIFIER_OPTION: 'invalid_option',
+  DUPLICATE_MODIFIER_OPTION: 'duplicate_option',
+  MODIFIER_QUANTITY_INVALID: 'quantity_invalid',
+  MODIFIER_MIN_SELECTION: 'below_minimum',
+  MODIFIER_MAX_SELECTION: 'above_maximum',
+} as const;
+
+export function customizationFailureReason(error: unknown) {
+  const fields = errorFields(error);
+  for (const [code, reason] of Object.entries(customizationReasons)) {
+    if (hasErrorCode(fields, code)) return reason;
+  }
+  return null;
+}
+
+function hasErrorCode(fields: string[], code: string): boolean {
+  const pattern = new RegExp(`(?:^|[^A-Z0-9_])${code}(?:$|[^A-Z0-9_])`);
+  return fields.some(field => pattern.test(field.toUpperCase()));
+}
+
 function checkoutErrorKey(error: unknown): CustomerErrorKey {
   const fields = errorFields(error);
   if (fields.includes('401')) return 'error.authRequired';
 
   for (const [code, key] of Object.entries(checkoutErrorKeys)) {
-    const codePattern = new RegExp(`(?:^|[^A-Z0-9_])${code}(?:$|[^A-Z0-9_])`);
-    if (fields.some((field) => codePattern.test(field.toUpperCase()))) return key;
+    if (hasErrorCode(fields, code)) return key;
   }
 
   return 'error.placeOrderFailed';

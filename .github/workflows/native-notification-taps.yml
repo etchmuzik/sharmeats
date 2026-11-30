@@ -1,0 +1,124 @@
+name: Installed app notification taps
+on:
+  workflow_call:
+  pull_request:
+    paths:
+      - '.github/workflows/native-notification-taps.yml'
+      - 'scripts/qa/native-notification/**'
+      - '.maestro/native/*notification.yaml'
+      - 'packages/notification-taps/**'
+      - 'apps/customer/src/lib/notificationRoute.ts'
+      - 'apps/customer/src/lib/push.ts'
+      - 'apps/driver/src/orderAlert.ts'
+      - 'apps/driver/app/_layout.tsx'
+# The PR path filter sees the cumulative diff. Coalesce automatic builds after
+# subsequent pushes while keeping the explicitly pinned manual fixture separate.
+concurrency:
+  group: notification-taps-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  android-taps:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        role: [customer, driver]
+    env:
+      EXPO_NO_DOTENV: '1'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_USE_SUPABASE: 'true'
+      EXPO_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+      SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.99.0
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: apps/${{ matrix.role }}/package-lock.json
+      - name: Start the isolated local Supabase stack
+        run: |
+          sed -i 's/^\[local_smtp\]$/[inbucket]/' supabase/config.toml
+          mkdir -p "$RUNNER_TEMP/notification-stack/supabase"
+          cp supabase/config.toml "$RUNNER_TEMP/notification-stack/supabase/"
+          sed -i '/^\[auth.mfa.totp\]$/,/^$/s/^\(enroll_enabled\|verify_enabled\) = false$/\1 = true/' "$RUNNER_TEMP/notification-stack/supabase/config.toml"
+          bash scripts/qa/native-notification/start-stack.sh
+      - name: Apply ordered migrations and staging fixtures
+        run: bash scripts/staging-local-up.sh > "$RUNNER_TEMP/notification-setup.log"
+      - name: Prepare signed orders and assigned driver in local Supabase
+        env:
+          E2E_HANDOFF_SCOPE: native-notifications
+          E2E_BROWSER_ACCOUNTS_PATH: ${{ runner.temp }}/private-actors.json
+          E2E_EVIDENCE_PATH: ${{ runner.temp }}/fixture-receipts.json
+          NATIVE_ROLE: ${{ matrix.role }}
+        run: |
+          node scripts/qa/order-handoff.mjs
+          node scripts/qa/native-notification/prepare.mjs "$NATIVE_ROLE"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+          cache-dependency-path: apps/${{ matrix.role }}/package-lock.json
+      - name: Build isolated app with a local notification sender
+        working-directory: apps/${{ matrix.role }}
+        run: |
+          npm ci --no-audit --no-fund
+          jq '.expo.updates.enabled = false' app.json > "$RUNNER_TEMP/app.json"
+          cp "$RUNNER_TEMP/app.json" app.json
+          node node_modules/expo/bin/cli prebuild --platform android --no-install
+          cd android
+          # This disposable APK reaches the local GoTrue/PostgREST fixture through adb reverse.
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          manifest = Path('app/src/main/AndroidManifest.xml')
+          tree = ET.parse(manifest)
+          namespace = 'http://schemas.android.com/apk/res/android'
+          ET.register_namespace('android', namespace)
+          ET.register_namespace('tools', 'http://schemas.android.com/tools')
+          tree.find('application').set('{'+namespace+'}usesCleartextTraffic','true')
+          tree.write(manifest, encoding='utf-8', xml_declaration=True)
+          PY
+          echo 'android.lint.checkReleaseBuilds = false' >> app/build.gradle
+          set -o pipefail
+          timeout --kill-after=30s 35m ./gradlew :app:assembleRelease \
+            -PreactNativeArchitectures=x86_64 -Pkotlin.compiler.execution.strategy=in-process \
+            '-Dorg.gradle.jvmargs=-Xmx3072m -XX:MaxMetaspaceSize=1536m -Dfile.encoding=UTF-8' \
+            --no-daemon --max-workers=2 --stacktrace --console=plain > "$RUNNER_TEMP/build.log" 2>&1 || { tail -100 "$RUNNER_TEMP/build.log"; exit 1; }
+      - name: Install Maestro and enable hardware acceleration
+        run: |
+          curl -fsSL --retry 3 https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.13.0/maestro.zip -o "$RUNNER_TEMP/maestro.zip"
+          echo "ccc536679ed35e3a84b7e9e5c364f2371204c291fb331fec8c00e3e496dda5ff  $RUNNER_TEMP/maestro.zip" | sha256sum --check --status
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP/native-tools"
+          echo "$RUNNER_TEMP/native-tools/maestro/bin" >> "$GITHUB_PATH"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Open a cold chat and background order from the Android system tray
+        uses: reactivecircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          script: bash scripts/qa/native-notification/exercise.sh ${{ matrix.role }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-notification-${{ matrix.role }}
+          path: |
+            ${{ runner.temp }}/native-notification-evidence/**/*.png
+            ${{ runner.temp }}/native-notification-evidence/failure.xml
+            ${{ runner.temp }}/native-notification-evidence/*.json
+          if-no-files-found: ignore

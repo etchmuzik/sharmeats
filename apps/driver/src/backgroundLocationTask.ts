@@ -3,6 +3,8 @@ import type { LocationObject } from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import {
   authoritativePingDue,
+  deliveryFix,
+  fixIsRecent,
   latestValidFix,
   toBroadcastPayload,
   type RawLocationFix,
@@ -70,7 +72,7 @@ async function broadcastLocation(
   }
 }
 
-async function handleLocationBatch(locations: LocationObject[]): Promise<void> {
+export async function handleLocationBatch(locations: LocationObject[]): Promise<void> {
   const [orderId, onlineMarker] = await Promise.all([
     AsyncStorage.getItem(ACTIVE_ORDER_STORAGE_KEY),
     AsyncStorage.getItem(DRIVER_ONLINE_STORAGE_KEY),
@@ -81,13 +83,13 @@ async function handleLocationBatch(locations: LocationObject[]): Promise<void> {
   if (!orderId && onlineMarker !== '1') return;
 
   const fix = latestValidFix(locations as RawLocationFix[]);
-  if (!fix) return;
+  const now = Date.now();
+  if (!fix || !fixIsRecent(fix.timestamp, now)) return;
 
   const supabase = getSupabase();
   const { data: sessionData } = await supabase.auth.getSession();
   if (!sessionData.session) return;
 
-  const now = Date.now();
   const lastPingAt = await readLastPingAt();
   const work: Promise<unknown>[] = [];
 
@@ -95,6 +97,12 @@ async function handleLocationBatch(locations: LocationObject[]): Promise<void> {
     // Realtime is best-effort in the background. The database position remains
     // authoritative even if the OS briefly suspends the socket.
     work.push(broadcastLocation(orderId, toBroadcastPayload(fix)).catch(() => undefined));
+    // The presence throttle spans idle and active work. Keep it from losing
+    // the first pickup fix or the final metres before handoff.
+    const sample = deliveryFix(orderId, fix, now);
+    if (sample) {
+      work.push(Promise.resolve(supabase.rpc('record_delivery_fix', sample)).catch(() => undefined));
+    }
   }
 
   if (authoritativePingDue(lastPingAt, now)) {

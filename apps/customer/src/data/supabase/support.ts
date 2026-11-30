@@ -1,4 +1,6 @@
+import { isOrderSupportReason } from '../../lib/orderSupport';
 import { getSupabase } from './client';
+import type { OrderReport, OrderSupportCase, ReportReceipt } from '../../lib/orderSupport';
 import type { OrderMessage } from '../types';
 
 interface SupportRow {
@@ -22,14 +24,36 @@ const rowToMessage = (r: SupportRow): OrderMessage => ({
   readAt: r.read_at ? new Date(r.read_at).getTime() : null,
 });
 
+let subscription = 0;
+
 export const supportRepoSupabase = {
-  async list(): Promise<OrderMessage[]> {
-    const { data, error } = await getSupabase()
-      .from('support_messages')
-      .select('*')
-      .order('created_at', { ascending: true });
+  async list(_userId: string, caseId: string | null = null, offset = 0): Promise<OrderMessage[]> {
+    const { data, error } = await getSupabase().rpc('my_support_conversation', { p_case_id: caseId })
+      .order('created_at', { ascending: false }).order('id', { ascending: false }).range(offset, offset + 99);
     if (error) throw error;
-    return (data ?? []).map((r) => rowToMessage(r as SupportRow));
+    return (data ?? []).map((r: SupportRow) => rowToMessage(r)).reverse();
+  },
+
+  async cases(_userId: string, filter: { caseId?: string; orderId?: string; offset?: number }): Promise<OrderSupportCase[]> {
+    const { data, error } = await getSupabase().rpc('my_order_support_cases', {
+      p_case_id: filter.caseId ?? null, p_order_id: filter.orderId ?? null, p_offset: filter.offset ?? 0,
+    });
+    if (error) throw error;
+    type CaseRow = { id: string; order_id: string; order_code: string; reason_code: string; status: string; last_message_at: string; unread: number };
+    return (data ?? []).map((r: CaseRow) => ({
+      id: r.id, orderId: r.order_id, orderCode: r.order_code, reason: isOrderSupportReason(r.reason_code) ? r.reason_code : null,
+      status: r.status, lastUpdate: Date.parse(r.last_message_at), unread: r.unread,
+    }));
+  },
+
+  async postOrderReport(report: OrderReport, requestId: string): Promise<ReportReceipt> {
+    const { data, error } = await getSupabase().rpc('post_order_support_report', {
+      p_order_id: report.orderId, p_reason_code: report.reason, p_message: report.body,
+      p_request_id: requestId, p_case_id: report.caseId ?? null,
+    }).single<SupportRow & { case_id: string | null }>();
+    if (error) throw error;
+    if (!data?.case_id || !data?.id) throw new Error('MISSING_RECEIPT');
+    return { caseId: data.case_id, message: rowToMessage(data as SupportRow) };
   },
 
   async send(body: string): Promise<OrderMessage> {
@@ -38,8 +62,9 @@ export const supportRepoSupabase = {
     return rowToMessage(data as SupportRow);
   },
 
-  async markRead(): Promise<void> {
-    const { error } = await getSupabase().rpc('mark_support_thread_read', { p_user_id: null });
+  async markRead(caseId: string | null = null, ids: string[] = []): Promise<void> {
+    if (!ids.length) return;
+    const { error } = await getSupabase().rpc('mark_my_support_messages_read', { p_case_id: caseId, p_message_ids: ids });
     if (error) throw error;
   },
 
@@ -49,29 +74,11 @@ export const supportRepoSupabase = {
     return typeof data === 'number' ? data : 0;
   },
 
-  subscribe(cb: (m: OrderMessage) => void): () => void {
+  subscribe(userId: string, refresh: () => void): () => void {
     const sb = getSupabase();
-    const name = 'support:self';
-    for (const existing of sb.getChannels()) {
-      if (existing.topic === `realtime:${name}`) sb.removeChannel(existing);
-    }
-    const channel = sb
-      .channel(name)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'support_messages' }, (payload) => {
-        cb(rowToMessage(payload.new as SupportRow));
-      })
-      .subscribe((status) => {
-        if (status === 'SUBSCRIBED') {
-          sb.from('support_messages')
-            .select('*')
-            .order('created_at', { ascending: true })
-            .then(({ data }) => {
-              for (const r of data ?? []) cb(rowToMessage(r as SupportRow));
-            });
-        }
-      });
-    return () => {
-      sb.removeChannel(channel);
-    };
+    const channel = sb.channel('support:' + userId + ':' + ++subscription)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'support_messages', filter: 'user_id=eq.' + userId }, refresh)
+      .subscribe(status => { if (status === 'SUBSCRIBED') refresh(); });
+    return () => { void sb.removeChannel(channel); };
   },
 };

@@ -1,12 +1,15 @@
 'use client';
 
-import { safeDisplayError } from '@/lib/displayError';
-
 import { useEffect, useState } from 'react';
+import { useMerchantLanguage } from './MerchantLanguage';
 import { MerchantShell } from './MerchantShell';
 import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import type { MerchantContext, MerchantOrder } from '@/lib/types';
+import { MERCHANT_QUEUE_FILTER } from '@/lib/merchantQueue';
+import { BusyPrep } from './BusyPrep';
+import { ManualIntake } from './ManualIntake';
+import { ServiceHours } from './ServiceHours';
 import { OrderQueue } from './OrderQueue';
 import { SignOutButton } from './SignOutButton';
 import { OrderQueueSkeleton } from './Skeleton';
@@ -19,10 +22,7 @@ import { ApplicationStatus } from './onboarding/ApplicationStatus';
 import { resolveOnboardingPhase, type StaffOnboardingRow } from '@/lib/onboarding';
 import {
   canToggleOpen,
-  deniedByNoRows,
-  permissionDeniedCopy,
   staffRoleLabel,
-  PERMISSION_DENIED_COPY,
 } from '@/lib/capabilities';
 import { ScorecardCard } from './ScorecardCard';
 import { resolveMerchantOrders } from '@/lib/webState';
@@ -43,13 +43,11 @@ type Phase =
  * server component reading the session from cookies + a middleware guard.)
  */
 export default function DashboardPage() {
+  const { text, direction, language } = useMerchantLanguage();
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>({ state: 'loading' });
-  // Open/closed is toggleable by manager+ from the header (migration 136 gates
-  // restaurants_merchant_update). Held in local state so the badge updates
-  // instantly; seeded from the resolved context once ready.
+  // The manual intake flag is seeded by the merchant lookup and refreshed after each change.
   const [isOpen, setIsOpen] = useState(false);
-  const [togglingOpen, setTogglingOpen] = useState(false);
   const [reloadKey, setReloadKey] = useState(0); // [H-BIZ1] bump to retry the load
 
   useEffect(() => {
@@ -133,8 +131,7 @@ export default function DashboardPage() {
         .from('orders')
         .select('*')
         .eq('restaurant_id', ctx.restaurantId)
-        .not('status', 'in', '(delivered,cancelled,rejected)')
-        .or('payment_method.eq.cash_on_delivery,payment_status.eq.paid')
+        .or(MERCHANT_QUEUE_FILTER)
         .order('placed_at', { ascending: true });
 
       if (cancelled) return;
@@ -148,21 +145,33 @@ export default function DashboardPage() {
       }
       setIsOpen(ctx.isOpen);
       setPhase({ state: 'ready', ctx, initialOrders: orderState.orders });
-    })();
+    })().catch(() => {
+      if (!cancelled) setPhase({ state: 'error' });
+    });
 
     return () => {
       cancelled = true;
     };
   }, [router, reloadKey]);
 
+  useEffect(() => {
+    if (phase.state !== 'error') return;
+    const retry = () => {
+      setPhase({ state: 'loading' });
+      setReloadKey(key => key + 1);
+    };
+    window.addEventListener('online', retry);
+    return () => window.removeEventListener('online', retry);
+  }, [phase.state]);
+
   if (phase.state === 'loading') return <OrderQueueSkeleton />;
 
   if (phase.state === 'error') {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-bg px-4 text-center">
+      <main dir={direction} lang={language} className="flex min-h-screen items-center justify-center bg-bg px-4 text-center">
         <div className="max-w-md">
-          <h1 className="text-xl font-bold">Couldn&apos;t load the dashboard</h1>
-          <p className="mt-2 text-ink2">Check your connection and try again.</p>
+          <h1 className="text-xl font-bold">{text('Could not load the order board', 'تعذّر تحميل لوحة الطلبات')}</h1>
+          <p className="mt-2 text-ink2">{text('Check your connection and try again.', 'تحقق من اتصالك وحاول مجددًا.')}</p>
           <div className="mt-6 flex flex-col items-center gap-3">
             <button
               onClick={() => {
@@ -171,7 +180,7 @@ export default function DashboardPage() {
               }}
               className="rounded-lg bg-accent px-6 py-2 font-semibold text-white"
             >
-              Retry
+              {text('Retry', 'إعادة المحاولة')}
             </button>
             <SignOutButton />
           </div>
@@ -190,42 +199,6 @@ export default function DashboardPage() {
 
   const { ctx, initialOrders } = phase;
 
-  // Self-serve pause/resume intake. Lets an overwhelmed kitchen stop new orders
-  // without phoning the platform. Optimistic with rollback on failure.
-  //
-  // Manager+ only since mig 136 — closing the storefront costs every order until
-  // someone reopens it. The button is hidden below for the staff tier; this
-  // guard is the second line, and the `.select('id')` is the third.
-  //
-  // WHY `.select('id')`: an RLS policy denial on UPDATE does NOT raise. Postgres
-  // filters the row out of the statement and PostgREST reports success with
-  // error === null (verified against a local replica, 2026-07-27). Without a
-  // returned row to count, a refused "pause orders" would look like it worked
-  // and the kitchen would keep receiving tickets it thought it had stopped.
-  const toggleOpen = async () => {
-    if (togglingOpen) return;
-    if (!canToggleOpen(ctx.staffRole)) {
-      alert(PERMISSION_DENIED_COPY);
-      return;
-    }
-    setTogglingOpen(true);
-    const next = !isOpen;
-    setIsOpen(next); // optimistic
-    const supabase = createSupabaseBrowserClient();
-    const { data, error } = await supabase
-      .from('restaurants')
-      .update({ is_open: next })
-      .eq('id', ctx.restaurantId)
-      .select('id');
-    if (error || deniedByNoRows(error, data)) {
-      setIsOpen(!next); // rollback
-      alert(permissionDeniedCopy(error) ?? (error
-        ? safeDisplayError(error, { fallback: 'Could not update the order status. Please try again.' })
-        : PERMISSION_DENIED_COPY));
-    }
-    setTogglingOpen(false);
-  };
-
   const mayToggleOpen = canToggleOpen(ctx.staffRole);
 
   return (
@@ -233,30 +206,15 @@ export default function DashboardPage() {
       name={ctx.restaurantName}
       role={staffRoleLabel(ctx.staffRole)}
       page="orders"
-      action={mayToggleOpen ? (
-        <button
-          type="button"
-          onClick={toggleOpen}
-          disabled={togglingOpen}
-          aria-pressed={isOpen}
-          title={isOpen ? 'Tap to stop accepting new orders' : 'Tap to start accepting orders'}
-          className={`intake-control ${isOpen ? 'intake-open' : 'intake-closed'}`}
-        >
-          {togglingOpen ? '…' : isOpen ? 'Open · tap to pause' : 'Closed · tap to open'}
-        </button>
-      ) : (
-        <span
-          title="Only an owner or manager can pause or reopen the storefront"
-          className={`intake-control ${isOpen ? 'intake-open' : 'intake-closed'}`}
-        >
-          {isOpen ? 'Open' : 'Closed'}
-        </span>
-      )}
+      action={<ManualIntake key={ctx.restaurantId} restaurantId={ctx.restaurantId} editable={mayToggleOpen} open={isOpen} onConfirmed={setIsOpen} />}
     >
-      <div className="merchant-title-row">
-        <h1>Order board</h1>
+      <div dir={direction} className="merchant-title-row">
+        {/* The high-frequency order workflow follows the operator’s language. */}
+        <h1 lang={language}>{text('Order board', 'لوحة الطلبات')}</h1>
         <TodayStrip restaurantId={ctx.restaurantId} />
       </div>
+      <BusyPrep key={ctx.restaurantId} restaurantId={ctx.restaurantId} editable={mayToggleOpen} />
+      <ServiceHours key={'hours-' + ctx.restaurantId} restaurantId={ctx.restaurantId} manualOpen={isOpen} editable={mayToggleOpen} />
       <OrderQueue context={ctx} initialOrders={initialOrders} />
 
       <div className="merchant-reports" aria-label="Restaurant reports">

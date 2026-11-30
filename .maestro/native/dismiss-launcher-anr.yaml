@@ -1,0 +1,4 @@
+appId: ${APP_ID}
+---
+- assertVisible: "Pixel Launcher isn't responding"
+- tapOn: "Close app"

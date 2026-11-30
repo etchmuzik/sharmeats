@@ -1,13 +1,17 @@
-import { useEffect } from 'react';
+import { expoTapSource, listenForNotificationTaps } from '@sharmeats/notification-taps';
+import { useEffect, useRef } from 'react';
+import { ActivityIndicator, AppState, Platform, View } from 'react-native';
+import { Stack, useNavigationContainerRef, useRouter } from 'expo-router';
+import * as Notifications from 'expo-notifications';
+import { configureNotificationHandler, registerForPush } from '../src/push';
+import { merchantAlertDestination } from '../src/orderAlert';
 import { CoastalTypeProvider } from '../src/components/CoastalType';
-import { AppState } from 'react-native';
-import { Stack } from 'expo-router';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from '../src/auth';
 import { ToastProvider } from '../src/components/Toast';
 import { ThemeProvider, ThemedStatusBar, useThemeColors } from '../src/themeProvider';
-import { initCrashReporting } from '../src/lib/crash';
+import { captureError, initCrashReporting } from '../src/lib/crash';
 import { getSupabase, isSupabaseConfigured } from '../src/supabase';
 import { ScreenErrorBoundary } from '../src/components/ScreenErrorBoundary';
 import { LocaleProvider, useLocale } from '../src/locale';
@@ -23,12 +27,21 @@ export default function RootLayout() {
   useEffect(() => {
     if (!isSupabaseConfigured()) return;
     const sb = getSupabase();
+    const receipt = Platform.OS === 'web' ? null : Notifications.addNotificationReceivedListener((notification) => {
+      if (AppState.currentState !== 'active') return;
+      const id = notification.request.content.data?.messageId;
+      if (typeof id !== 'string' || !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) return;
+      void sb.rpc('record_notification_received', { p_message_id: id }).then(({ error }) => {
+        if (error && error.code !== 'PGRST202') captureError(error, { where: 'push.foregroundReceipt' });
+      }, (error: unknown) => captureError(error, { where: 'push.foregroundReceipt' }));
+    });
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') sb.auth.startAutoRefresh();
       else sb.auth.stopAutoRefresh();
     });
     if (AppState.currentState === 'active') sb.auth.startAutoRefresh();
     return () => {
+      receipt?.remove();
       sub.remove();
       sb.auth.stopAutoRefresh();
     };
@@ -72,8 +85,38 @@ export default function RootLayout() {
  */
 function RestaurantStack() {
   const colors = useThemeColors();
-  const { session } = useAuth();
+  const { session, loading } = useAuth();
   const { t } = useLocale();
+  const router = useRouter();
+  const navigation = useNavigationContainerRef();
+  const handledTaps = useRef(new Set<string>());
+  const profileId = session?.user.id;
+  useEffect(() => {
+    if (Platform.OS === 'web' || !profileId) return;
+    configureNotificationHandler();
+    void registerForPush();
+    return listenForNotificationTaps(
+      expoTapSource(navigation, AppState, Notifications),
+      handledTaps.current,
+      data => {
+        if (typeof data.messageId === 'string' && isSupabaseConfigured()) {
+          void getSupabase().rpc('record_notification_open', { p_message_id: data.messageId }).then(({ error }) => {
+            if (error) captureError(error, { where: 'push.openReceipt' });
+          }, (error: unknown) => captureError(error, { where: 'push.openReceipt' }));
+        }
+        const destination = merchantAlertDestination(data);
+        if (destination) router.navigate(destination);
+      },
+      error => captureError(error, { where: 'restaurant.notificationTap' }),
+    );
+  }, [profileId, router, navigation]);
+
+  // A protected route can only be selected after the persisted session has loaded.
+  if (loading) return (
+    <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.bg }}>
+      <ActivityIndicator color={colors.accent} />
+    </View>
+  );
 
   return (
     <Stack

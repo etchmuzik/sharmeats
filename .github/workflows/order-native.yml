@@ -1,0 +1,113 @@
+name: Native customer customization
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/order-native.yml'
+      - '.maestro/native/**'
+      - 'scripts/qa/native-order-android.sh'
+      - 'apps/customer/app/item/**'
+      - 'apps/customer/src/components/ModifierGroup.tsx'
+      - 'apps/customer/src/store/cart.ts'
+  workflow_dispatch:
+    inputs:
+      notification_taps:
+        description: Run installed customer and driver notification tap acceptance
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: native-order-${{ github.ref }}-${{ inputs.notification_taps || false }}
+  cancel-in-progress: false
+jobs:
+  notification-taps:
+    if: github.event_name == 'workflow_dispatch' && inputs.notification_taps
+    uses: ./.github/workflows/native-notification-taps.yml
+  android:
+    if: github.event_name != 'workflow_dispatch' || !inputs.notification_taps
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      EXPO_NO_DOTENV: '1'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_USE_SUPABASE: 'false'
+      SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+    steps:
+      - uses: actions/checkout@v5
+      - name: Identify the native build inputs
+        id: native-inputs
+        run: |
+          fingerprint=$(git rev-parse HEAD:apps/customer HEAD:packages HEAD:.nvmrc HEAD:.github/workflows/order-native.yml | sha256sum | cut -d' ' -f1)
+          echo "key=customer-api35-x86_64-$fingerprint" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: native-cache
+        with:
+          path: ${{ runner.temp }}/native-customer.apk
+          key: ${{ steps.native-inputs.outputs.key }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: apps/customer/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+          cache-dependency-path: apps/customer/package-lock.json
+      - name: Install app and Maestro
+        run: |
+          (cd apps/customer && npm ci --no-audit --no-fund)
+          curl -fsSL --retry 3 https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.13.0/maestro.zip -o "$RUNNER_TEMP/maestro.zip"
+          echo "ccc536679ed35e3a84b7e9e5c364f2371204c291fb331fec8c00e3e496dda5ff  $RUNNER_TEMP/maestro.zip" | sha256sum --check --status
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP/native-tools"
+          echo "$RUNNER_TEMP/native-tools/maestro/bin" >> "$GITHUB_PATH"
+      - name: Build an installed app with the fixture catalog
+        if: steps.native-cache.outputs.cache-hit != 'true'
+        working-directory: apps/customer
+        run: |
+          set -euo pipefail
+          # This runner builds a disposable emulator APK. Keep it on the
+          # embedded revision even if a real over-the-air update is available.
+          jq '.expo.updates.enabled = false' app.json > "$RUNNER_TEMP/native-app.json"
+          cp "$RUNNER_TEMP/native-app.json" app.json
+          node node_modules/expo/bin/cli prebuild --platform android --no-install
+          cd android
+          # The emulator APK needs packaging, signing and the embedded JS bundle.
+          # Release verification of dependencies exhausted Gradle's 512 MiB
+          # metaspace on this runner. This generated project exists only in CI.
+          echo 'android.lint.checkReleaseBuilds = false' >> app/build.gradle
+          mkdir -p "$RUNNER_TEMP/native-order"
+          timeout --kill-after=30s 35m ./gradlew :app:assembleRelease \
+            -PreactNativeArchitectures=x86_64 -Pkotlin.compiler.execution.strategy=in-process \
+            '-Dorg.gradle.jvmargs=-Xmx3072m -XX:MaxMetaspaceSize=1536m -Dfile.encoding=UTF-8' \
+            --no-daemon --max-workers=2 --stacktrace --console=plain 2>&1 | tee "$RUNNER_TEMP/native-order/gradle.log"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/native-customer.apk"
+      - uses: actions/cache/save@v4
+        if: steps.native-cache.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}/native-customer.apk
+          key: ${{ steps.native-inputs.outputs.key }}
+      - name: Enable hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Exercise English and Arabic cart customization
+        uses: reactivecircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          script: bash scripts/qa/native-order-android.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: customer-native-cart
+          path: |
+            ${{ runner.temp }}/native-order/**/*.png
+            ${{ runner.temp }}/native-order/failure.xml
+            ${{ runner.temp }}/native-order/gradle.log
+          if-no-files-found: warn

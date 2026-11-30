@@ -10,10 +10,16 @@ export interface MerchantOrder {
   subtotal_egp: number;
   delivery_fee_egp: number;
   total_egp: number;
-  address_snapshot: AddressSnapshot;
+  item_recovery_id?: string | null;
+  handoff_issue_id?: string | null;
+  address_snapshot: AddressSnapshot | null;
+  aggregate_allergens?: string[] | null;
   items: OrderItemSnapshot[];
   kitchen_notes: string | null;
   scheduled_for: string | null;
+  sla_minutes?: number | null;
+  kitchen_start_at?: string | null;
+  kitchen_ready_by?: string | null;
   placed_at: string;
   eta_at: string;
 }
@@ -32,6 +38,10 @@ export type OrderStatus =
 export interface AddressSnapshot {
   kind: 'hotel' | 'street' | 'beach_pin';
   label?: string;
+  hotel_name?: string | null;
+  room_number?: string | null;
+  street_text?: string | null;
+  beach_name?: string | null;
   hotelName?: string;
   roomNumber?: string;
   handoff?: string;
@@ -43,6 +53,7 @@ export interface AddressSnapshot {
 }
 
 export interface OrderItemSnapshot {
+  itemId?: string;
   name: string;
   quantity: number;
   basePriceEgp: number;
@@ -82,5 +93,6 @@ export interface MenuItem {
   image: string;
   flags: ItemFlag[];
   is_available: boolean;
+  restock_at?: string | null;
   sort_order: number;
 }

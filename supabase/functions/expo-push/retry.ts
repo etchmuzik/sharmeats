@@ -1,3 +1,4 @@
+import { expoProjectBatches, isExpoPushToken } from './projectBatches.ts';
 import { type Locale, resolveCopy } from './copy.ts';
 import { isRetryable } from './outbox.ts';
 
@@ -16,6 +17,9 @@ export interface RetryAttempt {
   recipientUserId: string | null;
   token: string;
   attemptNo: number;
+  offerExpiresAt?: string;
+  expiresAt?: string;
+  assignmentId?: string;
 }
 
 export interface RetryAttemptOutcome {
@@ -36,12 +40,15 @@ interface ExpoTicket {
 interface ExpoMessage {
   to: string;
   sound: 'default';
+  expiration?: number;
+  channelId?: 'offers' | 'orders';
   title: string;
   body: string;
   data: {
     orderId: string;
     event: string;
     messageId: string;
+    assignmentId?: string;
     route?: string;
   };
 }
@@ -80,7 +87,7 @@ export function parseRetryAttempts(value: unknown): RetryAttempt[] | null {
       typeof row.message_id !== 'string' ||
       typeof row.event !== 'string' ||
       typeof row.token !== 'string' ||
-      !row.token.startsWith('ExponentPushToken') ||
+      !isExpoPushToken(row.token) ||
       typeof row.attempt_no !== 'number' ||
       !Number.isInteger(row.attempt_no) ||
       // A fresh attempt starts at #1. It normally settles in the same edge
@@ -104,6 +111,9 @@ export function parseRetryAttempts(value: unknown): RetryAttempt[] | null {
       recipientUserId: nullableString(row.recipient_user_id),
       token: row.token,
       attemptNo: row.attempt_no,
+      ...(typeof row.expires_at === 'string' ? { expiresAt: row.expires_at } : {}),
+      ...(typeof row.assignment_id === 'string' ? { assignmentId: row.assignment_id } : {}),
+      ...(typeof row.offer_expires_at === 'string' ? { offerExpiresAt: row.offer_expires_at } : {}),
     });
   }
   return parsed;
@@ -120,12 +130,21 @@ function expoMessage(
   return {
     to: attempt.token,
     sound: 'default',
+    ...(attempt.event === 'order_placed_merchant' || attempt.event === 'order_cancelled_merchant'
+      ? { channelId: 'orders' as const } : {}),
+    ...(attempt.event === 'order_ready_pickup' || attempt.event === 'order_cancelled_driver'
+      ? { channelId: 'offers' as const } : {}),
+    ...(attempt.expiresAt ? { expiration: Math.floor(Date.parse(attempt.expiresAt) / 1000) } : {}),
+    ...(attempt.event === 'new_offer' && attempt.offerExpiresAt
+      ? { channelId: 'offers' as const, expiration: Math.floor(Date.parse(attempt.offerExpiresAt) / 1000) }
+      : {}),
     title: attempt.customTitle ?? copy.title,
     body: attempt.customBody ?? copy.body,
     data: {
       orderId: attempt.orderId ?? '',
       event: attempt.event,
       messageId: attempt.messageId,
+      ...(attempt.assignmentId ? { assignmentId: attempt.assignmentId } : {}),
       ...(attempt.route ? { route: attempt.route } : {}),
     },
   };
@@ -206,7 +225,25 @@ export async function sendRetryAttempts(
   };
 
   for (let i = 0; i < attempts.length; i += EXPO_CHUNK_SIZE) {
-    const chunk = attempts.slice(i, i + EXPO_CHUNK_SIZE);
+    const batch = attempts.slice(i, i + EXPO_CHUNK_SIZE);
+    // Validate again just before each fetch: a slow earlier chunk or locale
+    // lookup can consume an entire offer window. Expo also receives the deadline.
+    const chunk = batch.filter((attempt) => {
+      const deadline = attempt.event === 'new_offer' ? (attempt.offerExpiresAt ?? '') : attempt.expiresAt;
+      return deadline === undefined || Math.floor(Date.parse(deadline) / 1000) > Math.floor(Date.now() / 1000);
+    });
+    for (const expired of batch.filter((attempt) => !chunk.includes(attempt))) {
+      summary.failed++;
+      try {
+        await dependencies.settleAttempt({
+          attemptId: expired.attemptId, status: 'permanent_failed', ticketId: null,
+          errorCode: expired.event === 'new_offer' ? 'OFFER_UNAVAILABLE' : 'NOTICE_NO_LONGER_ELIGIBLE', errorDetail: null,
+        });
+      } catch {
+        summary.settleFailures++;
+      }
+    }
+    if (chunk.length === 0) continue;
     let outcomes: RetryAttemptOutcome[];
 
     try {
@@ -262,4 +299,45 @@ export async function sendRetryAttempts(
   }
 
   return summary;
+}
+
+export interface CurrentRetryTarget {
+  attempt_id: string;
+  message_id: string;
+  token: string;
+  user_id: string;
+  expo_project_id: string | null;
+}
+
+/** Reconcile each claimed snapshot with current ownership and role routing.
+ * A removed, transferred or unauthorized device receives no provider request. */
+export async function sendCurrentRetryAttempts(
+  attempts: RetryAttempt[],
+  targets: CurrentRetryTarget[],
+  dependencies: RetrySendDependencies,
+): Promise<RetrySendSummary> {
+  const byId = new Map(targets.map(target => [target.attempt_id, target]));
+  const valid: RetryAttempt[] = [];
+  const result: RetrySendSummary = { total: attempts.length, accepted: 0, failed: 0, deadTokens: [], settleFailures: 0 };
+  for (const attempt of attempts) {
+    const target = byId.get(attempt.attemptId);
+    if (target && target.message_id === attempt.messageId && target.token === attempt.token &&
+        target.user_id === attempt.recipientUserId) {
+      valid.push(attempt);
+      continue;
+    }
+    result.failed++;
+    try {
+      await dependencies.settleAttempt({ attemptId: attempt.attemptId, status: 'permanent_failed',
+        ticketId: null, errorCode: 'AUDIENCE_CHANGED', errorDetail: 'Device is no longer an eligible recipient.' });
+    } catch { result.settleFailures++; }
+  }
+  for (const batch of expoProjectBatches(valid, attempt => byId.get(attempt.attemptId)?.expo_project_id ?? null)) {
+    const sent = await sendRetryAttempts(batch, dependencies);
+    result.accepted += sent.accepted;
+    result.failed += sent.failed;
+    result.deadTokens.push(...sent.deadTokens);
+    result.settleFailures += sent.settleFailures;
+  }
+  return result;
 }

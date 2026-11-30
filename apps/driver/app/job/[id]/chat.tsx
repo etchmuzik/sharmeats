@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useI18n } from '../../../src/i18n-context';
 import { useAuth } from '../../../src/auth';
 import { list, markRead, send, subscribe, type OrderMessage } from '../../../src/messages';
 import { font, radius, spacing } from '../../../src/theme';
@@ -25,6 +26,7 @@ import { useToast } from '../../../src/components/Toast';
  */
 export default function ChatScreen() {
   const colors = useThemeColors();
+  const { t, direction } = useI18n();
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const { session } = useAuth();
@@ -75,17 +77,17 @@ export default function ChatScreen() {
     try {
       await send(id, body);
       // The realtime INSERT will refetch the thread; no optimistic append needed.
-    } catch (e) {
+    } catch {
       setDraft(body); // restore so the driver doesn't lose their text
-      toast(e instanceof Error ? e.message : "Couldn't send. Try again.", 'error');
+      toast(t('chat.sendError'), 'error');
     } finally {
       setSending(false);
     }
-  }, [id, draft, sending, toast]);
+  }, [id, draft, sending, toast, t]);
 
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: colors.bg }}
+      style={{ flex: 1, backgroundColor: colors.bg, direction: direction.direction }}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       // The native Stack header sits above this view, so the screen already
       // starts below it — no manual offset to compensate for.
@@ -111,16 +113,16 @@ export default function ChatScreen() {
           onLayout={() => listRef.current?.scrollToEnd({ animated: false })}
           ListEmptyComponent={
             <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: spacing.xxxl }}>
-              <Icon name="chat" size={40} color={colors.ink3} accessibilityLabel="No messages" />
+              <Icon name="chat" size={40} color={colors.ink3} accessibilityLabel={t('chat.empty')} />
               <Text style={{ color: colors.ink2, marginTop: spacing.md, textAlign: 'center' }}>
-                No messages yet.
+                {t('chat.empty')}
               </Text>
               <Text style={{ color: colors.ink3, marginTop: 2, textAlign: 'center', fontSize: font.sizes.sm }}>
-                Say hi or share an update with the customer.
+                {t('chat.emptyHint')}
               </Text>
             </View>
           }
-          renderItem={({ item }) => <Bubble message={item} mine={isMine(item, myId)} />}
+          renderItem={({ item }) => <Bubble message={item} mine={myId === item.sender_id} />}
         />
       )}
 
@@ -141,12 +143,13 @@ export default function ChatScreen() {
         <TextInput
           value={draft}
           onChangeText={setDraft}
-          placeholder="Message the customer…"
+          placeholder={t('chat.inputPlaceholder')}
           placeholderTextColor={colors.ink3}
           multiline
-          accessibilityLabel="Message"
+          accessibilityLabel={t('chat.inputPlaceholder')}
           style={{
             flex: 1,
+            textAlign: direction.textAlign,
             maxHeight: 120,
             minHeight: 44,
             backgroundColor: colors.bgSoft,
@@ -162,7 +165,7 @@ export default function ChatScreen() {
           onPress={onSend}
           disabled={sending || draft.trim().length === 0}
           accessibilityRole="button"
-          accessibilityLabel="Send message"
+          accessibilityLabel={t('chat.sendA11y')}
           style={{
             width: 44,
             height: 44,
@@ -183,19 +186,19 @@ export default function ChatScreen() {
   );
 }
 
-/** True when the message was sent by the current driver. */
-function isMine(m: OrderMessage, myId: string | null): boolean {
-  if (myId && m.sender_id === myId) return true;
-  return m.sender_role === 'driver';
-}
+const chatRoleKey = {
+  customer: 'chat.customer', driver: 'chat.driver', merchant_staff: 'chat.restaurant',
+  restaurant: 'chat.restaurant', dispatcher: 'chat.support', admin: 'chat.support',
+} as const satisfies Record<OrderMessage['sender_role'], string>;
 
 function Bubble({ message, mine }: { message: OrderMessage; mine: boolean }) {
   const colors = useThemeColors();
+  const { t, locale } = useI18n();
   return (
     <View style={{ alignItems: mine ? 'flex-end' : 'flex-start' }}>
       {!mine && (
         <Text style={{ fontSize: font.sizes.xs, color: colors.ink3, marginBottom: 2, marginLeft: spacing.sm }}>
-          {roleLabel(message.sender_role)}
+          {t(chatRoleKey[message.sender_role])}
         </Text>
       )}
       <View
@@ -216,19 +219,15 @@ function Bubble({ message, mine }: { message: OrderMessage; mine: boolean }) {
         </Text>
       </View>
       <Text style={{ fontSize: font.sizes.xs, color: colors.ink3, marginTop: 2, marginHorizontal: spacing.sm }}>
-        {formatTime(message.created_at)}
+        {formatTime(message.created_at, locale)}
       </Text>
     </View>
   );
 }
 
-function roleLabel(role: OrderMessage['sender_role']): string {
-  return { customer: 'Customer', driver: 'You', restaurant: 'Restaurant' }[role];
-}
-
 /** Short HH:MM local time for a message timestamp; empty on parse failure. */
-function formatTime(iso: string): string {
+function formatTime(iso: string, locale: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
 }

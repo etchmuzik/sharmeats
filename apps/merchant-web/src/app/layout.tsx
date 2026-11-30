@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { ToastProvider } from './Toast';
+import { MerchantLanguageProvider } from './MerchantLanguage';
 import { SentryInit } from './SentryInit';
 
 export const metadata: Metadata = {
@@ -17,7 +18,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body>
         <SentryInit />
-        <ToastProvider>{children}</ToastProvider>
+        <MerchantLanguageProvider><ToastProvider>{children}</ToastProvider></MerchantLanguageProvider>
       </body>
     </html>
   );

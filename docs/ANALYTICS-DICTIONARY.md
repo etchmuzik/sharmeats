@@ -54,12 +54,14 @@ different JS; only `app_update_id` distinguishes them.
 | `restaurant_viewed` | restaurant screen opens | `restaurantId` | Growth | browse → cart |
 | `add_to_cart` | item added | `restaurantId`, item id | Growth | cart conversion |
 | `checkout_opened` | checkout screen opens | `restaurantId` | Growth | checkout conversion |
-| `order_placed` | `place_order` succeeds | `restaurantId`, totals | Ops | orders/day |
+| `checkout_attempted` | A customer passes the checkout guards and submits | `attempt_id` | Ops | Distinct submitted checkout attempts. Retries within the same screen share one anonymous measurement ID. |
+| `customization_failed` | The server refuses the submitted choices | `attempt_id`, bounded `reason` | Ops | Distinct affected attempts divided by submitted attempts. Repeated refusals with the same reason count once. |
+| `order_placed` | The app reads the confirmed order | `attempt_id`, `restaurantId`, totals | Ops | Distinct successful attempt IDs divided by distinct submitted attempt IDs. Earlier builds did not emit the ID. |
 | `order_delivered` | order screen observes `delivered`; **idempotent per order per mount** | `order_id`, `restaurantId` | Ops | funnel close; delivery rate |
 | `reorder_tapped` | "Order again" / saved preset tapped | `restaurantId` | Growth | repeat intent |
 | `featured_tapped` | Featured-carousel card tapped | `restaurantId` | Growth | merchandising CTR — prices future placement |
 | `offer_tapped` | Offers-rail chip tapped | `restaurantId` | Growth | offer engagement |
-| `reorder_prepared` | after the cart is reconciled against the live menu | `source` (`orders_tab` \| `saved_preset`), `prepared_by` (`server` \| `client`), `outcome` (`exact` \| `changed` \| `all_unavailable`), `change_count`, `line_count` | Growth | reorder quality |
+| `reorder_prepared` | after the cart is reconciled against the live menu | `source` (`orders_tab` \| `saved_preset` \| `kitchen_cancellation`), `prepared_by` (`server` \| `client`), `outcome` (`exact` \| `changed` \| `all_unavailable`), `change_count`, `line_count` | Growth | reorder quality |
 | `notification_opened` | push tapped, **before** routing | `notification_event`, `destination`, `campaign_id` | CRM | push → order attribution |
 | `cart_restored` | a server/local cart is restored (two call sites in the cart tab since Package 02 Slice D — this row previously said "no call site yet" long after they existed) | `source` | Growth | cross-device continuity |
 | `review_prompt_shown` | store-review prompt **requested** | `trigger`, `available` | Growth | rating funnel |
@@ -85,6 +87,8 @@ Expo ticket a delivery. `available` records what we could actually observe.
 `notification_opened` likewise records a **tap**, which is the only
 user-confirmed step in the whole push chain — Expo acceptance and provider
 receipts are not evidence a human saw anything.
+
+`kitchen_cancellation` identifies a customer reviewing the remaining dishes from a cancelled ticket. The event records counts and the menu check outcome. Recipe notes and allergy choices stay out of analytics.
 
 `reorder_prepared.prepared_by` distinguishes the authoritative server path
 (`prepare_cart`, mig 145) from the offline client fallback. Without it a rise in
@@ -145,6 +149,12 @@ only-banned properties leaks nothing into the serialized event.
 
 Attribution window for push → order is **24 hours**, bounded deliberately: a
 longer window would credit CRM for organic repeat orders.
+
+## Dashboard response time
+
+The merchant order queue and the admin dispatch board record `dashboard.queue_snapshot.duration` through their existing browser Sentry integration when `NEXT_PUBLIC_SENTRY_DSN` is configured. The distribution measures milliseconds from the start of a foreground queue read until updated rows have been reconciled or the read fails. The dispatch read includes the driver roster. Compare p50 and p95 by `surface` (merchant or dispatch) and `outcome` (success or failure). This metric supplies no customer, restaurant, driver, order or location identifiers. Hidden tabs and abandoned views are excluded.
+
+The authenticated staging dashboard journey separately captures navigation to a visible order and the interval from clicking “Start preparing” to seeing the updated ticket. These timings include rendering and are scoped to the browser and staging environment used. Production baselines require readings from a released, opted-in build.
 
 ## Verification status
 

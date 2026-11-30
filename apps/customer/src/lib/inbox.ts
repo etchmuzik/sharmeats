@@ -68,6 +68,8 @@ const EVENT_LABELS: Record<string, string> = {
   order_rejected: 'inbox.labelOrder',
   order_cancelled: 'inbox.labelOrder',
   driver_assigned: 'inbox.labelOrder',
+  customer_handoff_request: 'inbox.labelOrder',
+  order_refunded: 'inbox.labelPayment',
   payment_failed: 'inbox.labelPayment',
   credit_issued: 'inbox.labelReward',
   referral_rewarded: 'inbox.labelReward',
@@ -101,6 +103,7 @@ export function inboxCopyKeys(m: InboxMessage): InboxCopyKeys {
  */
 export function inboxRoute(m: InboxMessage): string | null {
   if (m.route && isAllowedRoute(m.route)) return m.route;
+  if (m.event === 'support_reply') return '/support';
   if (m.orderId) {
     const candidate = `/order/${m.orderId}`;
     return isAllowedRoute(candidate) ? candidate : null;

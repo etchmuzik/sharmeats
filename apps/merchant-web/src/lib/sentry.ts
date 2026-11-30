@@ -100,3 +100,17 @@ export function captureError(error: unknown, context?: Record<string, unknown>):
   const merged = { ...extra, ...telemetryContext(context) };
   Sentry.captureException(normalised, Object.keys(merged).length > 0 ? { extra: merged } : undefined);
 }
+
+/** One foreground queue read through reconciliation, before React paints the result. */
+export function recordQueueSnapshot(startedAt: number | null, outcome: 'success' | 'failure'): void {
+  if (!SENTRY_DSN || startedAt === null || document.visibilityState !== 'visible') return;
+  const elapsed = performance.now() - startedAt;
+  if (!Number.isFinite(elapsed) || elapsed < 0) return;
+  try {
+    Sentry.metrics.distribution('dashboard.queue_snapshot.duration', Math.round(elapsed), {
+      unit: 'millisecond', attributes: { surface: 'merchant', outcome },
+    });
+  } catch {
+    // A reporting failure must leave the operator's verified queue available.
+  }
+}

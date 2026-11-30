@@ -8,10 +8,6 @@ const mocks = vi.hoisted(() => {
   return { rpc, getUser };
 });
 
-// orders.ts imports i18n only for its server-error mapper. Keep this payment
-// boundary test independent of React Native and the translation catalogue.
-vi.mock('../../i18n', () => ({ t: (key: string) => key }));
-
 vi.mock('./client', () => ({
   getSupabase: () => ({
     auth: { getUser: mocks.getUser },
@@ -49,4 +45,61 @@ describe('Supabase order payment conversion', () => {
       expect(mocks.rpc).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('checkout quote and customer consent', () => {
+  it('sends the displayed grand total, each component price, the kitchen note and retry identity', async () => {
+    const rejected = { message: 'ORDER_PRICE_CHANGED' };
+    mocks.rpc.mockResolvedValue({ data: null, error: rejected });
+    await expect(ordersRepoSupabase.create({
+      ...input, expectedTotalEgp: 310, idempotencyKey: 'same-attempt',
+      items: [{
+        itemId: 'burger', lineId: 'l', restaurantId: 'r', name: 'Burger', image: '',
+        basePriceEgp: 100, quantity: 2,
+        modifierChoices: [
+          { modifierId: 'size', modifierName: 'Size', optionId: 'lg', optionName: 'Large', priceDeltaEgp: 20 },
+          { modifierId: 'extras', modifierName: 'Extra', optionId: 'ch', optionName: 'Cheese', priceDeltaEgp: 20 },
+        ],
+        notes: 'بدون: بصل\nالصوص لوحده',
+      }],
+    })).rejects.toEqual(rejected);
+    expect(mocks.rpc).toHaveBeenCalledWith('place_order', expect.objectContaining({
+      p_expected_total_egp: 310, p_idempotency_key: 'same-attempt',
+      p_cart: [{ item_id: 'burger', quantity: 2, modifier_option_ids: ['lg', 'ch'],
+        expected_item_name: 'Burger', expected_modifier_labels: { lg: ['Size', 'Large'], ch: ['Extra', 'Cheese'] },
+        expected_base_price_egp: 100, expected_modifier_prices: { lg: 20, ch: 20 },
+        notes: 'بدون: بصل\nالصوص لوحده' }],
+    }));
+  });
+
+  it('returns all fee components and fails on an incomplete quote', async () => {
+    mocks.rpc.mockResolvedValueOnce({ data: [{ delivery_fee_egp: 8, service_fee_egp: 11, small_order_fee_egp: 6,
+      discount_egp: 2, total_egp: 130, minimum_order_egp: 110, below_minimum: false }], error: null })
+      .mockResolvedValueOnce({ data: [{ total_egp: 130 }], error: null });
+    await expect(ordersRepoSupabase.quoteCheckout('r', 'hotel', 100, 7, 'SAVE')).resolves.toEqual({
+      deliveryFeeEgp: 8, serviceFeeEgp: 11, smallOrderFeeEgp: 6, discountEgp: 2, totalEgp: 130,
+      minimumOrderEgp: 110, belowMinimum: false,
+    });
+    expect(mocks.rpc).toHaveBeenCalledWith('quote_checkout', { p_restaurant_id: 'r', p_address_id: 'hotel',
+      p_subtotal_egp: 100, p_tip_egp: 7, p_promo_code: 'SAVE' });
+    await expect(ordersRepoSupabase.quoteCheckout('r', 'hotel', 100, 7)).rejects.toThrow('CHECKOUT_QUOTE_UNAVAILABLE');
+  });
+});
+
+it('quotes and places two servings as one selection, reviews the raw name and verifies the combined price', async () => {
+  const items = [{ itemId: 'burger', lineId: 'l', restaurantId: 'r', name: 'Burger', image: '',
+    quantity: 3, basePriceEgp: 100, modifierChoices: [{ modifierId: 'extras', modifierName: 'Extras',
+      optionId: 'ch', catalogOptionName: 'Cheese', optionName: '2 × Cheese', quantity: 2, unitPriceDeltaEgp: 15, priceDeltaEgp: 30 }] }];
+  const selection = { quantity: 3, modifier_option_ids: ['ch'], modifier_quantities: { ch: 2 } };
+  mocks.rpc.mockResolvedValueOnce({ data: [{}], error: null });
+  await ordersRepoSupabase.prepareCart('r', items);
+  expect(mocks.rpc).toHaveBeenCalledWith('prepare_cart', expect.objectContaining({
+    p_cart: [expect.objectContaining(selection)],
+  }));
+  mocks.rpc.mockResolvedValueOnce({ data: null, error: { message: 'MODIFIER_QUANTITY_INVALID' } });
+  await expect(ordersRepoSupabase.create({ ...input, items })).rejects.toMatchObject({ message: 'MODIFIER_QUANTITY_INVALID' });
+  expect(mocks.rpc).toHaveBeenCalledWith('place_order', expect.objectContaining({
+    p_cart: [expect.objectContaining({ ...selection, expected_modifier_labels: { ch: ['Extras', 'Cheese'] },
+      expected_modifier_prices: { ch: 30 } })],
+  }));
 });

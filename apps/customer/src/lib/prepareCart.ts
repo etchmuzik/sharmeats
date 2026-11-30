@@ -21,7 +21,7 @@
  */
 import type { CartItem, MenuItem, PreparedCart, PreparedCartIssue } from '../data/types';
 import { db, isBackendLive } from '../data';
-import { checkReorder, type LineChange, type ReorderCheck } from './reorderCheck';
+import { checkReorder, lineMenuChanges, type LineChange, type ReorderCheck } from './reorderCheck';
 
 /**
  * The canonical server refusals that mean "you may not have this merchant".
@@ -74,15 +74,18 @@ export interface PreparedReorder extends ReorderCheck {
 }
 
 /** Server issue codes -> the client change vocabulary the UI already renders. */
-function issueToChange(issue: PreparedCartIssue): LineChange | null {
-  const base = { itemId: issue.itemId ?? '', name: issue.name ?? '' };
+function issueToChange(issue: PreparedCartIssue, before: CartItem | undefined, prepared: PreparedCart): LineChange | null {
+  const base = { itemId: issue.itemId ?? '', name: issue.name ?? before?.name ?? '' };
   switch (issue.code) {
     case 'ITEM_NOT_FOUND':
       return { kind: 'removed', ...base };
     case 'ITEM_UNAVAILABLE':
       return { kind: 'unavailable', ...base };
-    case 'MODIFIER_GONE':
-      return { kind: 'modifier_gone', ...base };
+    case 'MODIFIER_GONE': {
+      const retained = prepared.lines.find(line => line.index === issue.index)?.modifierChoices ?? [];
+      const missing = before?.modifierChoices.filter(c => !retained.some(option => option.optionId === c.optionId));
+      return { kind: 'modifier_gone', ...base, details: missing?.map(c => c.optionName).join(', ') };
+    }
     // REQUIRED_MODIFIER_MISSING used to be non-blocking here, because
     // place_order accepted it. Since migration 20260815044234 placement raises
     // MODIFIER_MIN_SELECTION for exactly this shape, so a silently adopted line
@@ -90,9 +93,11 @@ function issueToChange(issue: PreparedCartIssue): LineChange | null {
     // Preparation must not be laxer than placement: report it with the change
     // vocabulary the UI already renders, and drop the line (see fromServer).
     case 'REQUIRED_MODIFIER_MISSING':
-      return { kind: 'modifier_gone', ...base };
+      return { kind: 'modifier_gone', ...base, details: issue.modifiers?.join(', ') };
     // INVALID_QTY cannot come from a saved order — quantities are validated on
     // the way in.
+    // lineMenuChanges describes each adjusted add-on with its previous and new count.
+    case 'MODIFIER_QUANTITY_CHANGED':
     case 'INVALID_QTY':
       return null;
   }
@@ -103,10 +108,9 @@ function issueToChange(issue: PreparedCartIssue): LineChange | null {
  * comparing each prepared line against what the past order paid.
  */
 function fromServer(prepared: PreparedCart, past: CartItem[]): PreparedReorder {
-  const pastById = new Map(past.map((p) => [p.itemId, p]));
 
   const changes: LineChange[] = prepared.issues
-    .map(issueToChange)
+    .map(issue => issueToChange(issue, past[issue.index], prepared))
     .filter((c): c is LineChange => c !== null);
 
   // A line whose required group has nothing selected is reported by the server
@@ -122,38 +126,25 @@ function fromServer(prepared: PreparedCart, past: CartItem[]): PreparedReorder {
   const lines: CartItem[] = prepared.lines
     .filter((l) => !unsatisfiedIndexes.has(l.index))
     .map((l) => {
-    const before = pastById.get(l.itemId);
-    const newUnit = l.unitPriceEgp + l.modifierChoices.reduce((a, c) => a + c.priceDeltaEgp, 0);
+      const before = past[l.index];
+      if (before) changes.push(...lineMenuChanges(before, l.name, l.unitPriceEgp, l.modifierChoices));
 
-    if (before) {
-      const oldUnit =
-        before.basePriceEgp + before.modifierChoices.reduce((a, c) => a + c.priceDeltaEgp, 0);
-      if (newUnit !== oldUnit) {
-        changes.push({
-          kind: newUnit > oldUnit ? 'price_up' : 'price_down',
-          itemId: l.itemId,
-          name: l.name,
-          oldPriceEgp: oldUnit,
-          newPriceEgp: newUnit,
-        });
-      }
-    }
-
-    return {
-      // lineId is client-local; keep the original so cart edits stay stable.
-      lineId: before?.lineId ?? `${l.itemId}-${l.index}`,
-      itemId: l.itemId,
-      restaurantId: prepared.restaurantId,
-      name: l.name,
-      basePriceEgp: l.unitPriceEgp,
-      image: l.image ?? before?.image ?? '',
-      quantity: l.quantity,
-      modifierChoices: l.modifierChoices,
-      notes: l.notes ?? undefined,
-      // The customer's own allergen selection is not menu data, so the server
-      // neither stores nor returns it. Carry it across untouched.
-      allergens: before?.allergens,
-    };
+      return {
+        // lineId is client-local; keep the original so cart edits stay stable.
+        lineId: before?.lineId ?? `${l.itemId}-${l.index}`,
+        itemId: l.itemId,
+        restaurantId: prepared.restaurantId,
+        name: l.name,
+        basePriceEgp: l.unitPriceEgp,
+        image: l.image ?? before?.image ?? '',
+        quantity: l.quantity,
+        modifierChoices: l.modifierChoices,
+        notes: l.notes ?? undefined,
+        // The customer's own allergen selection is not menu data, so the server
+        // neither stores nor returns it. Carry it across untouched.
+        allergens: before?.allergens,
+        customerNote: before?.customerNote,
+      };
   });
 
   return {
@@ -176,7 +167,7 @@ function fromServer(prepared: PreparedCart, past: CartItem[]): PreparedReorder {
 export async function prepareReorder(
   restaurantId: string,
   past: CartItem[],
-  menuForFallback: MenuItem[],
+  menuForFallback: MenuItem[] | (() => Promise<MenuItem[]>),
 ): Promise<PreparedReorder> {
   if (isBackendLive) {
     try {
@@ -194,5 +185,6 @@ export async function prepareReorder(
       // precisely beats an error dialog on the highest-intent tap in the app.
     }
   }
-  return { ...checkReorder(past, menuForFallback), source: 'client' };
+  const menu = typeof menuForFallback === 'function' ? await menuForFallback() : menuForFallback;
+  return { ...checkReorder(past, menu), source: 'client' };
 }

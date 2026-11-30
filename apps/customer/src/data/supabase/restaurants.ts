@@ -1,4 +1,5 @@
 import { getSupabase } from './client';
+import { availabilitySlots, withAvailability } from './availability';
 import { rowToRestaurant, type RestaurantRow } from './mappers';
 import type { Cuisine, Restaurant, Review, VerticalId } from '../types';
 
@@ -28,6 +29,7 @@ export const RESTAURANT_COLUMNS =
   'website, merchant_type, vertical_id';
 
 export const restaurantsRepoSupabase = {
+  availabilitySlots,
   async list(filter?: { cuisine?: Cuisine; query?: string; verticalId?: VerticalId }): Promise<Restaurant[]> {
     let q = getSupabase().from('restaurants').select(RESTAURANT_COLUMNS).eq('is_active', true);
     if (filter?.cuisine) q = q.contains('cuisines', [filter.cuisine]);
@@ -38,9 +40,9 @@ export const restaurantsRepoSupabase = {
     // vertical landing passes its own id; server launch_stage + private-access
     // still gate which merchants any account can see at all.
     const vertical = filter?.verticalId ?? 'food';
-    return ((data ?? []) as unknown as RestaurantRow[])
+    return withAvailability(((data ?? []) as unknown as RestaurantRow[])
       .map(rowToRestaurant)
-      .filter((r) => r.verticalId === vertical);
+      .filter((r) => r.verticalId === vertical));
   },
 
   async listFeatured(): Promise<Restaurant[]> {
@@ -52,9 +54,9 @@ export const restaurantsRepoSupabase = {
     if (error) throw error;
     // The home featured carousel is a food surface; other verticals get their
     // own merchandising when they have the supply to need it.
-    return ((data ?? []) as unknown as RestaurantRow[])
+    return withAvailability(((data ?? []) as unknown as RestaurantRow[])
       .map(rowToRestaurant)
-      .filter((r) => r.verticalId === 'food');
+      .filter((r) => r.verticalId === 'food'));
   },
 
   async get(id: string): Promise<Restaurant | null> {
@@ -64,7 +66,7 @@ export const restaurantsRepoSupabase = {
       .eq('id', id)
       .maybeSingle();
     if (error) throw error;
-    return data ? rowToRestaurant(data as unknown as RestaurantRow) : null;
+    return data ? (await withAvailability([rowToRestaurant(data as unknown as RestaurantRow)]))[0] : null;
   },
 
   async getBySlug(slug: string): Promise<Restaurant | null> {
@@ -74,7 +76,7 @@ export const restaurantsRepoSupabase = {
       .eq('slug', slug)
       .maybeSingle();
     if (error) throw error;
-    return data ? rowToRestaurant(data as unknown as RestaurantRow) : null;
+    return data ? (await withAvailability([rowToRestaurant(data as unknown as RestaurantRow)]))[0] : null;
   },
 
   /**

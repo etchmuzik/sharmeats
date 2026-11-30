@@ -67,6 +67,8 @@ export type AnalyticsEvent =
   | 'restaurant_viewed'
   | 'add_to_cart'
   | 'checkout_opened'
+  | 'checkout_attempted'
+  | 'customization_failed'
   | 'order_placed'
   | 'order_cancelled'
   | 'promo_applied'

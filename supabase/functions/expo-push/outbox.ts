@@ -63,8 +63,12 @@ export function idempotencyKey(input: {
   orderId?: string;
   recipientUserIds?: string[];
   campaignId?: string;
+  supportMessageId?: string;
 }): string {
   const parts = [`evt:${input.event}`];
+  if (input.supportMessageId && ['support_reply','support_new_message'].includes(input.event)) {
+    parts.push(`message:${input.supportMessageId}`);
+  }
   if (input.orderId) parts.push(`order:${input.orderId}`);
   if (input.campaignId) parts.push(`campaign:${input.campaignId}`);
   // A campaign already has a unique id, so its recipients need not be hashed in.
@@ -93,6 +97,7 @@ export async function recordMessage(
     customTitle?: string | null;
     customBody?: string | null;
     campaignId?: string;
+    supportMessageId?: string;
     category?: 'operational' | 'marketing';
   },
 ): Promise<OutboxMessage | null> {

@@ -14,6 +14,7 @@ import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { resolveOnboardingPhase, type StaffOnboardingRow } from '@/lib/onboarding';
 import { canEditMenu, staffRoleLabel } from '@/lib/capabilities';
 import { MenuManager } from './MenuManager';
+import { useMerchantLanguage } from '../MerchantLanguage';
 import { MerchantShell } from '../MerchantShell';
 import { Skeleton } from '../Skeleton';
 
@@ -24,6 +25,7 @@ type Phase =
   | { state: 'ready'; restaurantId: string; name: string; role: string; editable: boolean };
 
 export default function MerchantMenuPage() {
+  const { text } = useMerchantLanguage();
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>({ state: 'loading' });
   const [reloadKey, setReloadKey] = useState(0); // [M2] bump to retry the load
@@ -103,11 +105,10 @@ export default function MerchantMenuPage() {
   }
   return (
     <MerchantShell name={phase.name} role={phase.role} page="menu">
-      <div className="merchant-title-row"><h1>Menu</h1></div>
+      <div className="merchant-title-row"><h1>{text('Menu','القائمة')}</h1></div>
       {!phase.editable && (
         <p className="mb-4 rounded-xl border border-line bg-white px-4 py-3 text-sm text-ink2">
-          You can mark items in or out of stock. Editing prices, adding items and changing sections
-          needs an owner or manager.
+          {text('You can change availability for dishes and choices. An owner or manager can edit prices and menu structure.', 'يمكنك تعديل توفر الأطباق والاختيارات. يمكن للمالك أو المدير تعديل الأسعار وأقسام القائمة.')}
         </p>
       )}
       <MenuManager restaurantId={phase.restaurantId} editable={phase.editable} />

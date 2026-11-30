@@ -1,3 +1,5 @@
+import type { ItemDecision, ItemRecovery } from '../orderItemRecovery';
+import type { OrderRecoveryStage, OrderSyncStatus } from '../types';
 /**
  * Supabase orders adapter — RPC-backed (server authority).
  *
@@ -16,12 +18,14 @@
  *   - driver GPS: Realtime BROADCAST on `order:{id}:driver_loc`
  *     (subscribeDriverLocation()) — ephemeral, no DB writes.
  */
+import { modifierQuantities } from '../../lib/itemCustomization';
 import { getSupabase } from './client';
+import { checkoutDeliverySlots } from './availability';
 import { rowToOrder } from './mappers';
-import { t } from '../../i18n';
 import { isTrustedPaymobCheckoutUrl, toOrderPaymentMethod } from '../../lib/payments';
 import type {
   CartItem,
+  CheckoutQuote,
   Order,
   PreparedCart,
   PreparedCartIssue,
@@ -29,12 +33,24 @@ import type {
 } from '../types';
 import type { CreateOrderInput } from '../repositories/orders';
 
+function modifierSelection(choices: CartItem['modifierChoices']) {
+  const quantities = modifierQuantities(choices);
+  return {
+    modifier_option_ids: choices.map(c => c.optionId),
+    ...(quantities ? { modifier_quantities: quantities } : {}),
+  };
+}
+
 /** Build the RPC p_cart jsonb from the app's CartItem[]. */
 function toCartPayload(items: CreateOrderInput['items']) {
   return items.map((ci) => ({
     item_id: ci.itemId,
     quantity: ci.quantity,
-    modifier_option_ids: ci.modifierChoices.map((c) => c.optionId),
+    expected_item_name: ci.name,
+    expected_modifier_labels: Object.fromEntries(ci.modifierChoices.map(c => [c.optionId, [c.modifierName, c.catalogOptionName ?? c.optionName]])),
+    expected_base_price_egp: ci.basePriceEgp,
+    expected_modifier_prices: Object.fromEntries(ci.modifierChoices.map(c => [c.optionId, c.priceDeltaEgp])),
+    ...modifierSelection(ci.modifierChoices),
     notes: ci.notes ?? null,
   }));
 }
@@ -47,6 +63,17 @@ export interface DriverLocation {
 }
 
 export const ordersRepoSupabase = {
+  checkoutDeliverySlots,
+  async findCheckoutReceipt(checkoutKey: string): Promise<string | null> {
+    const client = getSupabase();
+    const { data: { user }, error: authError } = await client.auth.getUser();
+    if (authError) throw authError;
+    if (!user) throw new Error('Not authenticated');
+    const { data, error } = await client.from('orders').select('id')
+      .eq('user_id', user.id).eq('idempotency_key', checkoutKey).maybeSingle();
+    if (error) throw error;
+    return data?.id ?? null;
+  },
   async create(input: CreateOrderInput): Promise<Order> {
     const sb = getSupabase();
     const {
@@ -59,6 +86,7 @@ export const ordersRepoSupabase = {
       p_restaurant_id: input.restaurantId,
       p_address_id: input.address.id,
       p_cart: toCartPayload(input.items),
+      p_expected_total_egp: input.expectedTotalEgp ?? null,
       p_payment_method: toOrderPaymentMethod(input.payment.kind),
       p_tip: input.tipEgp ?? 0,
       p_kitchen_notes: input.kitchenNotes ?? null,
@@ -76,7 +104,7 @@ export const ordersRepoSupabase = {
       // a binary with this line before 214 is prod-applied.
       p_aggregate_allergens: input.aggregateAllergens?.length ? input.aggregateAllergens : null,
     });
-    if (error) throw mapPlaceOrderError(error);
+    if (error) throw error;
 
     // place_order returns [{ id, short_code, total_egp }]. Re-read the full order.
     const row = Array.isArray(data) ? data[0] : data;
@@ -108,6 +136,23 @@ export const ordersRepoSupabase = {
       throw new Error('Payment checkout URL was not trusted');
     }
     return { checkoutUrl: data.checkoutUrl };
+  },
+
+  async quoteCheckout(restaurantId: string, addressId: string, subtotal: number, tip: number, promo?: string): Promise<CheckoutQuote> {
+    const { data, error } = await getSupabase().rpc('quote_checkout', {
+      p_restaurant_id: restaurantId, p_address_id: addressId,
+      p_subtotal_egp: subtotal, p_tip_egp: tip, p_promo_code: promo ?? null,
+    });
+    if (error) throw error;
+    const quote = Array.isArray(data) ? data[0] : data;
+    if (!quote || ![quote.delivery_fee_egp, quote.service_fee_egp, quote.small_order_fee_egp,
+      quote.discount_egp, quote.total_egp, quote.minimum_order_egp].every(Number.isFinite)
+      || typeof quote.below_minimum !== 'boolean') throw new Error('CHECKOUT_QUOTE_UNAVAILABLE');
+    return {
+      deliveryFeeEgp: quote.delivery_fee_egp, serviceFeeEgp: quote.service_fee_egp,
+      smallOrderFeeEgp: quote.small_order_fee_egp, discountEgp: quote.discount_egp,
+      totalEgp: quote.total_egp, minimumOrderEgp: quote.minimum_order_egp, belowMinimum: quote.below_minimum,
+    };
   },
 
   /**
@@ -194,7 +239,7 @@ export const ordersRepoSupabase = {
       p_cart: items.map((i) => ({
         item_id: i.itemId,
         quantity: i.quantity,
-        modifier_option_ids: i.modifierChoices.map((c) => c.optionId),
+        ...modifierSelection(i.modifierChoices),
         notes: i.notes ?? null,
       })),
     });
@@ -220,6 +265,30 @@ export const ordersRepoSupabase = {
     });
     if (error) throw error;
     return typeof data === 'number' ? data : 0;
+  },
+
+  async itemRecovery(orderId: string): Promise<ItemRecovery | null> {
+    const { data, error } = await getSupabase().rpc('get_order_item_recovery', { p_order_id: orderId });
+    if (error) throw error;
+    if (data === null) return null;
+    const proposal = data as ItemRecovery;
+    if (proposal.order_id !== orderId || !proposal.id) throw new Error('Unexpected kitchen request');
+    return proposal;
+  },
+
+  async decideItemRecovery(id: string, decision: ItemDecision): Promise<ItemRecovery> {
+    const { data, error } = await getSupabase().rpc('decide_order_item_recovery', { p_proposal_id: id, p_decision: decision });
+    if (error) throw error;
+    const proposal = data as ItemRecovery | null;
+    if (proposal?.id !== id) throw new Error('Kitchen decision unconfirmed');
+    return proposal;
+  },
+
+  async getRecovery(orderId: string): Promise<OrderRecoveryStage | null> {
+    const { data, error } = await getSupabase().rpc('get_my_order_recovery', { p_order_id: orderId });
+    if (error) throw error;
+    const stage = (Array.isArray(data) ? data[0] : data)?.stage;
+    return stage === 'restaurant_confirmation' || stage === 'kitchen_progress' || stage === 'driver_assignment' ? stage : null;
   },
 
   async get(id: string): Promise<Order | null> {
@@ -276,7 +345,7 @@ export const ordersRepoSupabase = {
    * supabase-js "reuse an already-subscribed channel by name → .on() throws"
    * case for a single subscriber that remounts.
    */
-  subscribe(orderId: string, cb: (o: Order) => void, subscriberKey = 'default'): () => void {
+  subscribe(orderId: string, cb: (o: Order) => void, subscriberKey = 'default', onSync?: (status: OrderSyncStatus) => void): () => void {
     const sb = getSupabase();
     const name = `order:${orderId}:status:${subscriberKey}`;
     // supabase-js returns an EXISTING channel if one with this name is still
@@ -288,33 +357,55 @@ export const ordersRepoSupabase = {
     for (const existing of sb.getChannels()) {
       if (existing.topic === `realtime:${name}`) sb.removeChannel(existing);
     }
-    const channel = sb
-      .channel(name)
-      .on(
-        'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'orders', filter: `id=eq.${orderId}` },
-        (payload) => {
-          cb(rowToOrder(payload.new as Parameters<typeof rowToOrder>[0]));
-        },
-      )
-      .subscribe((status) => {
-        // [H-CUST2] On (re)connect, refetch the order once. supabase-js rejoins
-        // the channel after a network drop but does NOT replay events emitted
-        // during the outage, so a status change while offline would be missed.
-        // A one-shot fetch on SUBSCRIBED closes that gap (and the join-window
-        // gap between the initial fetch and the first subscribe).
-        if (status === 'SUBSCRIBED') {
-          sb.from('orders')
-            .select('*')
-            .eq('id', orderId)
-            .maybeSingle()
-            .then(({ data }) => {
-              if (data) cb(rowToOrder(data as Parameters<typeof rowToOrder>[0]));
-            });
+    let closed = false;
+    let connected = false;
+    let refreshNeeded = true;
+    let refreshing = false;
+    let eventVersion = 0;
+
+    const refresh = async () => {
+      if (refreshing || closed) return;
+      refreshing = true;
+      const version = eventVersion;
+      try {
+        const result = await sb.from('orders').select('*').eq('id', orderId).maybeSingle();
+        if (closed || version !== eventVersion) return;
+        if (result.error) throw result.error;
+        if (result.data) cb(rowToOrder(result.data));
+        refreshNeeded = false;
+        onSync?.(result.data ? (connected ? 'live' : 'polling') : 'unavailable');
+      } catch {
+        if (!closed && version === eventVersion) {
+          refreshNeeded = true;
+          onSync?.('offline');
         }
-      });
+      } finally {
+        refreshing = false;
+      }
+    };
+    const channel = sb.channel(name).on(
+      'postgres_changes',
+      { event: 'UPDATE', schema: 'public', table: 'orders', filter: `id=eq.${orderId}` },
+      (payload) => {
+        if (closed) return;
+        eventVersion++;
+        refreshNeeded = false;
+        cb(rowToOrder(payload.new as Parameters<typeof rowToOrder>[0]));
+        onSync?.('live');
+      },
+    ).subscribe((status) => {
+      if (closed) return;
+      connected = status === 'SUBSCRIBED';
+      if (!connected) onSync?.('polling');
+      void refresh();
+    });
+    const timer = setInterval(() => {
+      if (!connected || refreshNeeded) void refresh();
+    }, 20_000);
     return () => {
-      sb.removeChannel(channel);
+      closed = true;
+      clearInterval(timer);
+      void sb.removeChannel(channel);
     };
   },
 
@@ -418,33 +509,3 @@ export const ordersRepoSupabase = {
     return data ? rowToOrder(data) : null;
   },
 };
-
-/** Turn RPC check_violation codes into friendly, localized user-facing errors. */
-function mapPlaceOrderError(error: { message?: string }): Error {
-  const msg = error.message ?? '';
-  const map: Record<string, string> = {
-    EMPTY_CART: 'error.emptyCart',
-    MERCHANT_CLOSED: 'error.merchantClosed',
-    MERCHANT_NOT_FOUND: 'error.merchantNotFound',
-    CASH_NOT_ACCEPTED: 'error.cashNotAccepted',
-    CARD_NOT_ACCEPTED: 'error.cardNotAccepted',
-    ADDRESS_NOT_FOUND: 'error.addressNotFound',
-    ITEM_NOT_FOUND: 'error.itemNotFound',
-    ITEM_UNAVAILABLE: 'error.itemUnavailable',
-    BELOW_MIN_ORDER: 'error.belowMinOrder',
-    INVALID_QTY: 'error.invalidQty',
-    AUTH_REQUIRED: 'error.authRequired',
-    OUT_OF_RANGE: 'error.outOfRange',
-    USER_BLOCKED: 'error.userBlocked',
-    TOO_MANY_ACTIVE_ORDERS: 'error.tooManyActiveOrders',
-    NEW_USER_ORDER_LIMIT: 'error.newUserOrderLimit',
-    INVALID_MODIFIER_OPTION: 'error.modifierInvalid',
-    DUPLICATE_MODIFIER_OPTION: 'error.modifierInvalid',
-    MODIFIER_MIN_SELECTION: 'error.modifierSelection',
-    MODIFIER_MAX_SELECTION: 'error.modifierSelection',
-  };
-  for (const key of Object.keys(map)) {
-    if (msg.includes(key)) return new Error(t(map[key]));
-  }
-  return new Error(msg || t('error.placeOrderFailed'));
-}

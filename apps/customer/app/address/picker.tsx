@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react';
-import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
+import { Alert, AppState, Pressable, ScrollView, Text, View } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackButton } from '../../src/components/BackButton';
@@ -16,6 +16,11 @@ import { radioAccessibilityState } from '../../src/lib/accessibility';
 import { useGoBack } from '../../src/lib/navigation';
 
 export default function AddressPicker() {
+  const identity = useSession(state => state.phone);
+  return <AddressList key={identity ?? 'anonymous'} />;
+}
+
+function AddressList() {
   const colors = useThemeColors();
   const styles = useStyles();
   const router = useRouter();
@@ -25,6 +30,10 @@ export default function AddressPicker() {
   const selectedAddressId = useSession((s) => s.selectedAddressId);
   const setSelectedAddressId = useSession((s) => s.setSelectedAddressId);
   const [addresses, setAddresses] = useState<Address[]>([]);
+  const [read, setRead] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [revision, setRevision] = useState(0);
+  const [deleteFailed, setDeleteFailed] = useState(false);
+  const uncertainRemoval = useRef<string | null>(null);
   const [active, setActive] = useState<'hotel' | 'street' | 'beach_pin'>('street');
 
   // Re-fetch on every focus (incl. returning from Add) so a just-saved address
@@ -32,20 +41,36 @@ export default function AddressPicker() {
   // popping back from Add reveals this already-mounted screen without remount.
   useFocusEffect(
     useCallback(() => {
-      let alive = true;
-      db.user.listAddresses().then((all) => {
-        if (!alive) return;
-        setAddresses(all);
-        // Land on the tab of the currently-selected address so a freshly-saved
-        // one (selectedAddressId set by Add) is on a visible tab, not hidden
-        // under the default 'street' tab.
-        const sel = all.find((a) => a.id === selectedAddressId);
-        if (sel) setActive(sel.kind);
-      });
+      let sequence = 0;
+      function refresh() {
+        const request = ++sequence;
+        setRead('loading');
+        db.user.listAddresses().then(all => {
+          if (request !== sequence) return;
+          setAddresses(all);
+          setRead('ready');
+          const selected = all.find(a => a.id === useSession.getState().selectedAddressId);
+          if (selected) setActive(selected.kind);
+          if (uncertainRemoval.current) {
+            const id = uncertainRemoval.current;
+            const remains = all.some(address => address.id === id);
+            setDeleteFailed(remains);
+            if (!remains && useSession.getState().selectedAddressId === id) setSelectedAddressId(null);
+            uncertainRemoval.current = null;
+          }
+        }).catch(() => {
+          if (request === sequence) setRead('failed');
+        });
+      }
+      refresh();
+      const resume = AppState.addEventListener('change', state => { if (state === 'active') refresh(); });
+      if (typeof window !== 'undefined') window.addEventListener?.('online', refresh);
       return () => {
-        alive = false;
+        ++sequence;
+        resume.remove();
+        if (typeof window !== 'undefined') window.removeEventListener?.('online', refresh);
       };
-    }, [selectedAddressId]),
+    }, [revision, setSelectedAddressId]),
   );
 
   const filtered = addresses.filter((a) => a.kind === active);
@@ -57,10 +82,18 @@ export default function AddressPicker() {
         text: t('address.delete'),
         style: 'destructive',
         onPress: async () => {
-          await db.user.removeAddress(id);
-          if (id === selectedAddressId) setSelectedAddressId(null);
-          const all = await db.user.listAddresses();
-          setAddresses(all);
+          setDeleteFailed(false);
+          setRead('loading');
+          try {
+            await db.user.removeAddress(id);
+            if (useSession.getState().selectedAddressId === id) setSelectedAddressId(null);
+          } catch {
+            // A dropped reply may follow a committed removal. Read the list
+            // before asking the customer to retry the destructive action.
+            uncertainRemoval.current = id;
+          } finally {
+            setRevision(value => value + 1);
+          }
         },
       },
     ]);
@@ -96,7 +129,15 @@ export default function AddressPicker() {
       </View>
 
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 140 + insets.bottom, gap: 10 }}>
-        {filtered.length === 0 && (
+        {read === 'loading' && <Text accessibilityRole="text" style={styles.cardSub}>{t('common.loading')}</Text>}
+        {read === 'failed' && (
+          <View testID="address-picker-read-error" accessibilityRole="alert" style={{ gap: 10 }}>
+            <Text style={styles.cardSub}>{t('checkout.addressUnverified')}</Text>
+            <PrimaryButton label={t('common.retry')} variant="secondary" onPress={() => setRevision(value => value + 1)} />
+          </View>
+        )}
+        {deleteFailed && <Text accessibilityRole="alert" style={styles.cardSub}>{t('common.error')}</Text>}
+        {read === 'ready' && filtered.length === 0 && (
           <View style={{ paddingTop: 40, alignItems: 'center' }}>
             <Text style={{ color: colors.ink3, fontSize: font.sizes.lg }}>{t('address.empty')}</Text>
           </View>
@@ -107,6 +148,7 @@ export default function AddressPicker() {
             <View key={a.id} style={[styles.card, isSel && styles.cardActive]}>
               <Pressable
                 testID={`address-option-${a.id}`}
+                disabled={read !== 'ready'}
                 onPress={() => {
                   tap();
                   setSelectedAddressId(a.id);
@@ -138,6 +180,7 @@ export default function AddressPicker() {
                 </View>
               </Pressable>
               <Pressable
+                disabled={read !== 'ready'}
                 onPress={() => removeAddress(a.id)}
                 hitSlop={10}
                 accessibilityRole="button"
@@ -157,7 +200,8 @@ export default function AddressPicker() {
       </ScrollView>
 
       <View style={[styles.bottom, { paddingBottom: 24 + insets.bottom }]}>
-        <PrimaryButton testID="address-picker-use-this" label={t('address.useThis')} onPress={goBack} />
+        <PrimaryButton testID="address-picker-use-this" label={t('address.useThis')}
+          disabled={read !== 'ready' || !filtered.some(a => a.id === selectedAddressId)} onPress={goBack} />
       </View>
     </View>
   );

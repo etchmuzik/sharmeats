@@ -1,3 +1,4 @@
+import { useOrderAlert } from '../src/components/OrderAlert';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -7,6 +8,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackButton } from '../src/components/BackButton';
 import { PrimaryButton } from '../src/components/PrimaryButton';
+import { AllergyChipRow } from '../src/components/AllergyChipRow';
 import { KitchenBriefing } from '../src/components/KitchenBriefing';
 import { CheckoutStepper } from '../src/components/CheckoutStepper';
 import { CheckoutPromiseCard } from '../src/components/CheckoutPromiseCard';
@@ -14,23 +16,29 @@ import { DropoffPreferenceCard } from '../src/components/DropoffPreferenceCard';
 import { Icon, type IconName } from '../src/components/Icon';
 import { font, radius, shadow } from '../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../src/themeProvider';
-import { useT } from '../src/i18n';
+import { kitchenNoteTranslations, useT } from '../src/i18n';
+import { checkoutAllergens } from '../src/lib/itemCustomization';
 import { useDirection } from '../src/lib/direction';
-import { useCart } from '../src/store/cart';
+import { priceForLine, useCart } from '../src/store/cart';
 import { useSession, type Currency } from '../src/store/session';
 import { db } from '../src/data';
-import type { Address, AllergyKey, DropoffPreference, PaymentMethod, Restaurant } from '../src/data/types';
-import { formatEgp, formatNumber, formatTime } from '../src/lib/format';
-import { serviceFeeEgp } from '../src/lib/serviceFee';
+import type { Address, CheckoutQuote, DropoffPreference, PaymentMethod } from '../src/data/types';
+import { formatEgp, formatNumber } from '../src/lib/format';
+import { prepareReorder } from '../src/lib/prepareCart';
+import { describeReorderChanges } from '../src/lib/reorderCheck';
 import { formatCurrencyAtRate, fxRateLineAtRate, ALL_CURRENCIES } from '../src/currency/fx';
 import { resolveRate } from '../src/currency/rates';
 import { success, selection } from '../src/haptics';
 import { isTrustedPaymobCheckoutUrl, localizedPayment } from '../src/lib/payments';
 import { captureError, track } from '../src/lib/analytics';
+import { createCheckoutMetrics } from '../src/lib/checkoutMetrics';
+import { newCheckoutId } from '../src/lib/checkoutId';
 import { customerErrorKey } from '../src/lib/customerError';
 import { radioAccessibilityState } from '../src/lib/accessibility';
 import { LEGAL_URLS, openLegal } from '../src/legal';
 import { scheduledOrdersEnabled } from '../src/lib/scheduledOrders';
+import { availabilityLabel, cairoTime, checkoutTimeAvailable, deliveryTimeLabels, emptyDeliverySlotsLabel, effectiveIsOpen } from '../src/lib/openHours';
+import { useCheckoutAvailability } from '../src/lib/useCheckoutAvailability';
 import {
   cashTenderForTotal,
   composeDriverDropoffNote,
@@ -48,33 +56,13 @@ function isPrefillablePhone(phone: string | null): phone is string {
   return phone.replace(/\D/g, '').length >= 8;
 }
 
-// Crash-safe idempotency key. Tries expo-crypto's randomUUID (best), but a native
-// failure (module-init throw on some device/arch combos) must NEVER break checkout
-// render — falls back to a plain JS UUIDv4. The value only needs to be unique per
-// checkout attempt for place_order's dedup; cryptographic quality is not required.
-function makeIdempotencyKey(): string {
-  try {
-    // Lazy require so the native module is only touched here, never at module-eval.
-    const crypto = require('expo-crypto') as { randomUUID?: () => string };
-    const id = crypto?.randomUUID?.();
-    if (id) return id;
-  } catch {
-    // fall through to JS fallback
-  }
-  // RFC4122-ish v4 from Math.random — fine for a request-dedup token.
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0;
-    const v = c === 'x' ? r : (r & 0x3) | 0x8;
-    return v.toString(16);
-  });
-}
-
 export default function Checkout() {
   const colors = useThemeColors();
   const styles = useStyles();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const t = useT();
+  const showAlert = useOrderAlert();
   const dir = useDirection();
   const lines = useCart((s) => s.lines);
   const restaurantId = useCart((s) => s.restaurantId);
@@ -84,18 +72,6 @@ export default function Checkout() {
   // and the server row should be retired rather than left for another device to
   // restore. Local-only clear() is for sign-out.
   const clearEverywhere = useCart((s) => s.clearEverywhere);
-
-  // [031] Idempotency key for this checkout attempt. Stable across retries
-  // (double-tap, network retry) so place_order returns the existing order
-  // instead of creating a duplicate. Reset after a successful placement so a
-  // subsequent order gets a fresh key.
-  //
-  // Generated lazily inside useRef's initializer (runs once, NOT on every
-  // render) and guarded: a native randomUUID() failure must never throw during
-  // checkout's render — it would trip the ScreenErrorBoundary. Falls back to a
-  // plain JS UUID; the value only needs to be unique-per-checkout, not crypto.
-  const idempotencyKey = useRef<string>(undefined as unknown as string);
-  if (!idempotencyKey.current) idempotencyKey.current = makeIdempotencyKey();
 
   const selectedAddressId = useSession((s) => s.selectedAddressId);
   const sessionPhone = useSession((s) => s.phone);
@@ -107,27 +83,47 @@ export default function Checkout() {
   const showCurrencyPicker = !(locale === 'ar' && currency === 'EGP');
   const canSchedule = scheduledOrdersEnabled();
 
-  const [address, setAddress] = useState<Address | null>(null);
+  const [addressRead, setAddressRead] = useState<{ id: string; value: Address | null; failed: boolean } | null>(null);
+  const [addressRevision, setAddressRevision] = useState(0);
+  const currentAddress = addressRead?.id === selectedAddressId ? addressRead : null;
+  const address = currentAddress?.value ?? null;
   const [payment, setPayment] = useState<PaymentMethod | null>(null);
-  const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
+  const availability = useCheckoutAvailability(restaurantId, address?.id ?? null, canSchedule);
+  const restaurant = availability.restaurant;
+  const checkoutKey = useCart(s => s.checkoutKey);
+  const [findingReceipt, setFindingReceipt] = useState(false);
+  const receiptInFlight = useRef(false);
+  const [receiptMessage, setReceiptMessage] = useState<string | null>(null);
   const [tipEgp, setTipEgp] = useState(0);
   const [placing, setPlacing] = useState(false);
+  const placementInFlight = useRef(false);
+  const [checkoutMetrics] = useState(() => createCheckoutMetrics(newCheckoutId));
   const [currencyOpen, setCurrencyOpen] = useState(false);
-  const [kitchenNotes, setKitchenNotes] = useState('');
+  const kitchenNotes = useCart(s => s.kitchenNotes);
+  const orderWideAllergens = useCart(s => s.aggregateAllergens);
+  const allergyReviewRequired = useCart(s => s.allergyReviewRequired);
+  const setKitchenDraft = useCart(s => s.setKitchenDraft);
   const [dropoffPreference, setDropoffPreference] = useState<DropoffPreference | null>(null);
   // Free-text driver note (gate code, "ring twice"), threaded to db.orders.create().
   const [dropoffNote, setDropoffNote] = useState('');
   const [cashTenderInput, setCashTenderInput] = useState('');
-  const [contactPhone, setContactPhone] = useState('');
+  const [editedContactPhone, setEditedContactPhone] = useState<string | null>(null);
   const [scheduledFor, setScheduledFor] = useState<number | null>(null);
+  const [rejectedSlot, setRejectedSlot] = useState<number | null>(null);
   // Guest consent gate. A guest reaches checkout via startAsGuest() without ever
   // seeing the consent sentence a signed-in user accepts, so we require an
   // explicit tick here before the order can be placed. Signed-in users already
   // accepted the current Terms via the app-open consent checkpoint.
   const isGuest = !isSignedIn || sessionPhone === 'guest';
+  // The session can hydrate after direct navigation or a restart. An explicit edit,
+  // including clearing the field, always takes precedence over the signed-in phone.
+  const contactPhone = editedContactPhone ?? (!isGuest && isPrefillablePhone(sessionPhone) ? sessionPhone : '');
   const [guestConsent, setGuestConsent] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
-  const [quotedFee, setQuotedFee] = useState<number | null>(null);
+  const [quote, setQuote] = useState<(CheckoutQuote & { key: string; etaMinutes: number | null }) | null>(null);
+  const [quoteRevision, setQuoteRevision] = useState(0);
+  const [reviewRequired, setReviewRequired] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
   // Track the delivery-fee quote lifecycle so we never show — or let the user
   // commit to — a total the server won't honor. place_order recomputes the fee
   // from zone rules server-side (client p_delivery_fee is ignored), so only a
@@ -141,6 +137,9 @@ export default function Checkout() {
   const [promoApplied, setPromoApplied] = useState<{ code: string; discount: number } | null>(null);
   const [promoError, setPromoError] = useState(false);
   const [promoChecking, setPromoChecking] = useState(false);
+  const promoCode = promoApplied?.code;
+  const quoteKey = JSON.stringify([restaurantId, address?.id, subtotal, tipEgp, promoCode, quoteRevision]);
+  const currentQuote = quote?.key === quoteKey ? quote : null;
   // The backend input and analytics use this fail-closed value, not only the
   // visibility of the timing controls. A hidden control must never leave a
   // stale scheduled timestamp capable of reaching place_order.
@@ -148,45 +147,66 @@ export default function Checkout() {
 
   useEffect(() => {
     track('checkout_opened', { subtotal, itemCount: lines.length });
-    // Prefill the contact number from the phone the user entered at sign-in,
-    // but only when it's a real number — a guest session's phone is the
-    // literal string 'guest', which must not pre-fill the field.
-    if (!isGuest && isPrefillablePhone(sessionPhone)) setContactPhone(sessionPhone);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // A usable contact number needs at least 8 digits (handles +20 / spaces).
   const phoneValid = contactPhone.replace(/\D/g, '').length >= 8;
 
-  // Generate 8 half-hour slots starting at the next half hour, capped at ~4h.
-  const scheduleSlots = useMemo<number[]>(() => {
-    if (!canSchedule) return [];
-    const now = Date.now();
-    const firstSlot = new Date(now);
-    firstSlot.setSeconds(0, 0);
-    firstSlot.setMinutes(firstSlot.getMinutes() < 30 ? 30 : 60);
-    const slots: number[] = [];
-    for (let i = 0; i < 8; i++) {
-      slots.push(firstSlot.getTime() + i * 30 * 60_000);
-    }
-    return slots;
-  }, [canSchedule]);
+  const openNow = !!restaurant && effectiveIsOpen(restaurant);
+  const asapSelected = openNow && scheduledFor === null;
+  const scheduleSlots = useMemo(() => (availability.slots ?? []).filter(slot => slot.available).map(slot => slot.deliveryAt), [availability.slots]);
+  const noSlotsLabel = emptyDeliverySlotsLabel(!!address, availability.slotsComplete, availability.slots);
+  const slotLabels = useMemo(() => deliveryTimeLabels(scheduleSlots, locale), [scheduleSlots, locale]);
+  const timingConfirmed = (effectiveScheduledFor === null || rejectedSlot !== effectiveScheduledFor)
+    && checkoutTimeAvailable(restaurant, effectiveScheduledFor, scheduleSlots);
+  function chooseDeliveryTime(at: number | null) {
+    selection();
+    setScheduledFor(at);
+    setRejectedSlot(null);
+    setPaymentError(null);
+  }
 
-  // Aggregate distinct allergens across all cart lines.
-  const aggregateAllergens = useMemo<AllergyKey[]>(() => {
-    const set = new Set<AllergyKey>();
-    for (const l of lines) {
-      for (const a of l.allergens ?? []) set.add(a);
+  const findReceipt = async (key: string) => {
+    if (receiptInFlight.current) return false;
+    receiptInFlight.current = true;
+    setFindingReceipt(true);
+    setReceiptMessage(null);
+    try {
+      const receiptId = await db.orders.findCheckoutReceipt(key);
+      if (useCart.getState().checkoutKey !== key) return false;
+      if (receiptId) {
+        void clearEverywhere();
+        router.replace(`/order/${receiptId}`);
+        return true;
+      }
+      setReceiptMessage(t('checkout.receiptMissing'));
+    } catch {
+      if (useCart.getState().checkoutKey === key) setReceiptMessage(t('checkout.receiptUnavailable'));
+    } finally {
+      receiptInFlight.current = false;
+      setFindingReceipt(false);
     }
-    return Array.from(set);
-  }, [lines]);
+    return false;
+  };
 
-  useEffect(() => {
-    if (!selectedAddressId) return;
-    db.user.listAddresses().then((all) => {
-      setAddress(all.find((a) => a.id === selectedAddressId) ?? all[0] ?? null);
-    });
-  }, [selectedAddressId]);
+  const aggregateAllergens = useMemo(
+    () => checkoutAllergens(lines, orderWideAllergens, kitchenNoteTranslations),
+    [lines, orderWideAllergens],
+  );
+
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    setAddressRead(null);
+    if (selectedAddressId) {
+      db.user.listAddresses().then(all => {
+        if (active) setAddressRead({ id: selectedAddressId, value: all.find(a => a.id === selectedAddressId) ?? null, failed: false });
+      }).catch(() => {
+        if (active) setAddressRead({ id: selectedAddressId, value: null, failed: true });
+      });
+    }
+    return () => { active = false; };
+  }, [selectedAddressId, addressRevision]));
 
   // On FOCUS, not mount: the payment picker is pushed on top of this screen
   // and pops back with router.back(), so checkout stays mounted the whole
@@ -206,32 +226,24 @@ export default function Checkout() {
     }, []),
   );
 
-  useEffect(() => {
-    if (!restaurantId) return;
-    db.restaurants.get(restaurantId).then(setRestaurant);
-  }, [restaurantId]);
 
-  // Ask the backend what it will actually charge (zone rule + free-over
-  // threshold) so the button total always matches place_order's math. Falls
-  // back to the restaurant's flat fee while loading or on error.
+  // Re-quote every input that contributes to the amount the customer accepts.
   useEffect(() => {
     if (!restaurantId || !address) return;
     let cancelled = false;
     setQuoteState('loading');
-    // Two questions, two RPCs. `quote_delivery_fee` answers "what will this
-    // cost", `delivery_feasibility` answers "will you deliver here at all".
-    // Checkout used to ask only the first and treat a price as permission,
-    // but quote_delivery_fee resolves a zone and returns a flat rule — it
-    // never reads distance or max_delivery_radius_m, and falls back to a flat
-    // 30 when nothing matches. So an out-of-range address priced fine, this
-    // button unlocked, and place_order raised OUT_OF_RANGE only after the tap.
+    // A priced basket and a deliverable address are independent checks.
     Promise.all([
-      db.orders.quoteDeliveryFee(restaurantId, address.id, subtotal),
+      db.orders.quoteCheckout(restaurantId, address.id, subtotal, tipEgp, promoCode),
       db.orders.checkDeliveryFeasibility(restaurantId, address.id),
     ])
-      .then(([fee, feasibility]) => {
+      .then(([fresh, feasibility]) => {
         if (cancelled) return;
-        setQuotedFee(fee);
+        setQuote({ ...fresh, key: quoteKey, etaMinutes: feasibility.inRange ? feasibility.etaMinutes : null });
+        if (promoCode && fresh.discountEgp === 0) {
+          setPromoApplied(null);
+          setPromoError(true);
+        }
         setQuoteState('ok');
         setOutOfRange(!feasibility.inRange);
         track('service_area_checked', {
@@ -240,7 +252,7 @@ export default function Checkout() {
       })
       .catch(() => {
         if (cancelled) return;
-        setQuotedFee(null);
+        setQuote(null);
         setQuoteState('failed');
         // Do NOT set outOfRange here. 'failed', not 'out_of_area': a network
         // error is indistinguishable from a radius rejection at this layer,
@@ -253,22 +265,13 @@ export default function Checkout() {
     return () => {
       cancelled = true;
     };
-  }, [restaurantId, address, subtotal]);
+  }, [restaurantId, address, subtotal, tipEgp, promoCode, quoteKey]);
 
-  // Only the server-quoted fee is trustworthy. While loading / on failure we fall
-  // back to the restaurant's flat fee for a rough preview, but the Place button is
-  // gated on quoteState === 'ok' below so the user can never COMMIT to a total the
-  // server won't charge.
-  const deliveryFee = quotedFee ?? restaurant?.deliveryFeeEgp ?? 30;
-  // Tax-inclusive at launch — mirrors place_order (v_tax := 0). The VAT row
-  // stays hidden until the platform setting flips on.
-  const tax: number = 0;
-  // Service fee mirrors place_order (mig 096). Dark now: SERVICE_FEE_PCT=0 => 0,
-  // so this adds nothing to the preview until the config + constant are flipped
-  // together, keeping the previewed total equal to what place_order charges.
-  const serviceFee = serviceFeeEgp(subtotal);
-  const discount = promoApplied?.discount ?? 0;
-  const total = Math.max(0, subtotal + deliveryFee + tax + serviceFee + tipEgp - discount);
+  const deliveryFee = currentQuote?.deliveryFeeEgp ?? restaurant?.deliveryFeeEgp ?? 0;
+  const serviceFee = currentQuote?.serviceFeeEgp ?? 0;
+  const smallOrderFee = currentQuote?.smallOrderFeeEgp ?? 0;
+  const discount = currentQuote?.discountEgp ?? 0;
+  const total = currentQuote?.totalEgp ?? subtotal + tipEgp + deliveryFee;
   const cashTender: CashTender =
     payment?.kind === 'cash'
       ? cashTenderForTotal(cashTenderInput, total)
@@ -276,17 +279,15 @@ export default function Checkout() {
   const cashTenderInvalid = cashTender.kind === 'invalid';
   const effectiveDropoffNote = composeDriverDropoffNote(dropoffNote, cashTender);
 
-  // Honest client-side "promised by" estimate for the v2 promise card. Server
-  // authority still sets the real eta_at inside place_order (prep + travel +
-  // dispatch buffer); this is a pre-placement preview: a scheduled slot if the
-  // user picked one, else now + the restaurant's high prep estimate + a 5-min
-  // dispatch buffer (mirrors dispatch_buffer_minutes default in mig 079).
-  const promisedTime = useMemo<string | null>(() => {
-    if (effectiveScheduledFor) return formatTime(new Date(effectiveScheduledFor), locale);
-    if (!restaurant) return null;
-    const mins = (restaurant.prepTimeHigh || 30) + 5;
-    return formatTime(new Date(Date.now() + mins * 60_000), locale);
-  }, [effectiveScheduledFor, locale, restaurant]);
+  // ASAP feasibility uses this address, the kitchen's current prep time and the dispatch buffer.
+  const selectedTime = effectiveScheduledFor === null ? undefined : slotLabels.get(effectiveScheduledFor);
+  const etaMinutes = currentQuote?.etaMinutes;
+  let deliveryTitle: string | null = null;
+  if (timingConfirmed && address && selectedTime) {
+    deliveryTitle = t('checkout.selectedDeliveryTime', { time: selectedTime });
+  } else if (timingConfirmed && effectiveScheduledFor === null && typeof etaMinutes === 'number' && etaMinutes > 0) {
+    deliveryTitle = t('checkout.estimatedDelivery', { minutes: formatNumber(etaMinutes, locale) });
+  }
 
   const applyPromo = async () => {
     const code = promoInput.trim();
@@ -314,11 +315,53 @@ export default function Checkout() {
 
   const isCard = payment?.kind === 'card' || payment?.kind === 'apple_pay';
 
+  const reviewUpdatedOrder = async () => {
+    if (!restaurant || reviewing) return;
+    setReviewing(true);
+    try {
+      const prepared = await prepareReorder(restaurant.id, lines, async () => (await db.menus.forRestaurant(restaurant.id)).items);
+      if (useCart.getState().lines !== lines) return;
+      if (prepared.allGone) {
+        showAlert(t('orders.reorderChangesTitle'), t('orders.reorderAllGone'), [
+          { text: t('common.cancel'), style: 'cancel' },
+          { text: t('orders.reorderOpenMenu'), onPress: () => router.push(`/restaurant/${restaurant.id}`) },
+        ]);
+        return;
+      }
+      const accept = () => {
+        const cart = useCart.getState();
+        if (cart.lines !== lines) return;
+        cart.loadFromOrder({
+          restaurantId: restaurant.id, restaurantName: restaurant.name, lines: prepared.lines,
+          kitchenNotes: cart.kitchenNotes, aggregateAllergens: cart.aggregateAllergens,
+          allergyReviewRequired: cart.allergyReviewRequired,
+        });
+        setQuoteRevision(n => n + 1);
+        setReviewRequired(false);
+        setPaymentError(null);
+      };
+      if (prepared.changes.length) {
+        showAlert(t('orders.reorderChangesTitle'),
+          describeReorderChanges(prepared.changes, t, amount => formatEgp(amount, locale)), [
+            { text: t('common.cancel'), style: 'cancel' },
+            { text: t('checkout.reviewChanges'), onPress: accept },
+          ]);
+      } else {
+        accept();
+      }
+    } catch {
+      setPaymentError(t('orders.reorderCheckFailed'));
+    } finally {
+      setReviewing(false);
+    }
+  };
+
   const place = async () => {
     if (
       !restaurant ||
       !address ||
-      !payment ||
+      !payment || !currentQuote || currentQuote.belowMinimum || outOfRange ||
+      quoteState !== 'ok' || !timingConfirmed || reviewRequired || allergyReviewRequired || placing || receiptInFlight.current || promoChecking ||
       lines.length === 0 ||
       !phoneValid ||
       cashTenderInvalid
@@ -326,7 +369,9 @@ export default function Checkout() {
       return;
     }
     // A guest must explicitly accept the Terms/Privacy before ordering.
-    if (isGuest && !guestConsent) return;
+    if ((isGuest && !guestConsent) || placementInFlight.current) return;
+    placementInFlight.current = true;
+    const attemptId = checkoutMetrics.begin();
     setPlacing(true);
     // Remember the order once place_order commits: if anything AFTER that throws
     // (card-intent open, a read-back hiccup), the order already exists on the
@@ -334,8 +379,13 @@ export default function Checkout() {
     // route to the real order rather than show an error and strand the customer
     // on a basket that no longer matches what was placed.
     let placedOrderId: string | null = null;
+    let idempotencyKey: string | null = null;
     try {
       // place_order (server-authoritative). Returns the created order.
+      idempotencyKey = await useCart.getState().reserveCheckoutKey(lines);
+      const draft = useCart.getState();
+      if (draft.lines !== lines || draft.allergyReviewRequired) throw new Error('CART_CHANGED');
+      const alerts = checkoutAllergens(lines, draft.aggregateAllergens, kitchenNoteTranslations);
       const order = await db.orders.create({
         restaurantId: restaurant.id,
         restaurantName: restaurant.name,
@@ -344,18 +394,20 @@ export default function Checkout() {
         payment: { kind: payment.kind, label: payment.label },
         tipEgp,
         deliveryFeeEgp: deliveryFee,
+        expectedTotalEgp: total,
         taxRate: 0,
-        kitchenNotes: kitchenNotes.trim() || undefined,
+        kitchenNotes: draft.kitchenNotes.trim() || undefined,
         dropoffPreference: dropoffPreference ?? undefined,
         dropoffNote: effectiveDropoffNote || undefined,
-        aggregateAllergens: aggregateAllergens.length > 0 ? aggregateAllergens : undefined,
+        aggregateAllergens: alerts.length ? alerts : undefined,
         scheduledFor: effectiveScheduledFor ?? undefined,
         promoCode: promoApplied?.code,
         customerPhone: contactPhone.trim(),
-        idempotencyKey: idempotencyKey.current,
+        idempotencyKey,
       });
       placedOrderId = order.id;
       track('order_placed', {
+        attempt_id: attemptId,
         orderId: order.id,
         total: order.totalEgp,
         payment: payment.kind,
@@ -403,7 +455,7 @@ export default function Checkout() {
       // Fire-and-forget: the order is already placed and clear_my_cart is
       // idempotent, so a failed retire must not turn a successful order into an
       // error dialog. The next sync or placement cleans up.
-      void clearEverywhere();
+      if (useCart.getState().checkoutKey === idempotencyKey) void clearEverywhere();
       router.replace(`/order/${order.id}?celebrate=1`);
     } catch (e) {
       captureError(e, { where: 'checkout.place', placedOrderId });
@@ -411,12 +463,24 @@ export default function Checkout() {
         // The order committed server-side; only a later step failed. Retire the
         // cart and route to the real order — a card order that never opened
         // checkout still shows as pending and can be paid from tracking.
-        void clearEverywhere();
+        if (useCart.getState().checkoutKey === idempotencyKey) void clearEverywhere();
         router.replace(`/order/${placedOrderId}`);
       } else {
-        setPaymentError(t(customerErrorKey(e, 'placeOrder')));
+        const key = customerErrorKey(e, 'placeOrder');
+        if (key === 'error.placeOrderFailed' && idempotencyKey && await findReceipt(idempotencyKey)) return;
+        checkoutMetrics.rejected(e);
+        setPaymentError(t(key));
+        if (['error.merchantClosed', 'checkout.slotUnavailable', 'checkout.slotTooSoon',
+          'checkout.slotRouteUnverified', 'checkout.schedulingDisabled', 'error.outOfRange'].includes(key)) {
+          setRejectedSlot(effectiveScheduledFor);
+          availability.retry();
+        }
+        if (key === 'error.addressNotFound') setAddressRevision(n => n + 1);
+        if (['error.orderSelectionChanged', 'error.orderPriceChanged', 'error.modifierInvalid', 'error.modifierSelection',
+          'error.itemNotFound', 'error.itemUnavailable', 'error.belowMinOrder'].includes(key)) setReviewRequired(true);
       }
     } finally {
+      placementInFlight.current = false;
       setPlacing(false);
     }
   };
@@ -459,11 +523,10 @@ export default function Checkout() {
         keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: 16, paddingBottom: 200 }}>
-        {/* [App v2] Honest-ETA promise card — the design's signature checkout header. */}
-        {promisedTime && <CheckoutPromiseCard promisedTime={promisedTime} />}
+        {deliveryTitle && <CheckoutPromiseCard title={deliveryTitle} />}
 
         {/* Address card */}
-        <View style={styles.card}>
+        <View testID="checkout-delivery-address" style={styles.card}>
           <View style={[styles.cardHead, dir.row]}>
             <Text style={styles.cardTitle}>{t('checkout.deliverTo')}</Text>
             <Pressable
@@ -483,12 +546,16 @@ export default function Checkout() {
               <View style={{ flex: 1 }}>
                 <Text style={styles.hotelName}>{addrText}</Text>
                 {!!handoffText && <Text style={styles.handoff}>{handoffText}</Text>}
-                {address?.kind === 'hotel' && (
-                  <View style={styles.tagWrap}>
-                    <Text style={styles.tag}>{t('address.verifiedHotelTag')}</Text>
-                  </View>
-                )}
               </View>
+            </View>
+          ) : selectedAddressId ? (
+            !currentAddress ? <Text style={dir.text}>{t('common.loading')}</Text> :
+            <View accessibilityRole="alert">
+              <Text style={dir.text}>{t(currentAddress.failed ? 'checkout.addressUnverified' : 'error.addressNotFound')}</Text>
+              <Pressable accessibilityRole="button" style={styles.compactAction}
+                onPress={currentAddress.failed ? () => setAddressRevision(n => n + 1) : () => router.push('/address/picker')}>
+                <Text style={[styles.edit, dir.text]}>{t(currentAddress.failed ? 'common.retry' : 'address.chooseAddress')}</Text>
+              </Pressable>
             </View>
           ) : (
             // No saved address yet (typical for a brand-new tourist): give an
@@ -534,7 +601,7 @@ export default function Checkout() {
           <Text style={styles.cardTitle}>{t('checkout.contactTitle')}</Text>
           <TextInput
             value={contactPhone}
-            onChangeText={setContactPhone}
+            onChangeText={setEditedContactPhone}
             placeholder={t('checkout.contactPlaceholder')}
             placeholderTextColor={colors.ink3}
             keyboardType="phone-pad"
@@ -547,53 +614,67 @@ export default function Checkout() {
         </View>
 
         {/* Cart preview */}
-        <View style={styles.card}>
+        <View testID="checkout-cart-summary" style={styles.card}>
           <Text style={styles.cardTitle}>{t('cart.from', { name: restaurantName ?? '' })}</Text>
           <View style={{ marginTop: 10, gap: 12 }}>
             {lines.map((l) => (
-              <View key={l.lineId} style={styles.cartLine}>
+              <View key={l.lineId} testID={`checkout-line-${l.lineId}`} style={[styles.cartLine, dir.row]}>
                 <View style={styles.cartQty}>
                   <Text style={styles.cartQtyText}>{formatNumber(l.quantity, locale)}×</Text>
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.cartName}>{l.name}</Text>
+                  <Text style={[styles.cartName, dir.text]}>{l.name}</Text>
                   {l.modifierChoices.length > 0 && (
-                    <Text style={styles.cartMods}>
+                    <Text style={[styles.cartMods, dir.text]}>
                       {l.modifierChoices.map((c) => c.optionName).join(' · ')}
                     </Text>
                   )}
+                  {!!l.notes && <Text style={[styles.cartMods, dir.text]}>{l.notes}</Text>}
                 </View>
                 <Text style={styles.cartPrice}>
-                  {formatEgp(
-                    (l.basePriceEgp + l.modifierChoices.reduce((a, c) => a + c.priceDeltaEgp, 0)) *
-                      l.quantity,
-                    locale,
-                  )}
+                  {formatEgp(priceForLine(l), locale)}
                 </Text>
               </View>
             ))}
           </View>
         </View>
 
-        {/* canSchedule gate from main: scheduled orders stay hidden until
-            operating-hours validation and delayed kitchen/dispatch release make
-            the promise truthful. Labels use onInk, not white — the active chip
-            fills with `ink`, which inverts between themes. */}
+        {restaurantId && !availability.checked && <Text style={dir.text}>{t('common.loading')}</Text>}
+        {availability.checked && !timingConfirmed && (
+          <View testID="checkout-timing-recovery" style={styles.card} accessibilityRole="alert">
+            <Text style={[styles.cardTitle, dir.text]}>{effectiveScheduledFor !== null
+              ? t('checkout.slotUnavailable')
+              : t(restaurant ? availabilityLabel(restaurant) : 'restaurant.availabilityUnknown')}</Text>
+            {!!restaurant?.availability?.nextOpenAt && <Text style={dir.text}>{t('restaurant.reopensAt', {
+              time: cairoTime(restaurant.availability.nextOpenAt, locale, true),
+            })}</Text>}
+            <Pressable accessibilityRole="button" onPress={availability.retry}>
+              <Text style={[styles.cardTitle, dir.text]}>{t('common.retry')}</Text>
+            </Pressable>
+          </View>
+        )}
+        {checkoutKey && !placing && (
+          <View style={styles.card}>
+            <Pressable accessibilityRole="button" disabled={findingReceipt} onPress={() => { if (!placementInFlight.current) void findReceipt(checkoutKey); }}>
+              <Text style={[styles.cardTitle, dir.text]}>{t('checkout.findReceipt')}</Text>
+            </Pressable>
+            {receiptMessage && <Text accessibilityRole="alert" style={dir.text}>{receiptMessage}</Text>}
+          </View>
+        )}
         {canSchedule && (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>{t('checkout.timing')}</Text>
+            <Text style={dir.text}>{t('checkout.sharmTime')}</Text>
             <View style={styles.timingRow}>
               <Pressable
-                onPress={() => {
-                  selection();
-                  setScheduledFor(null);
-                }}
+                onPress={() => chooseDeliveryTime(null)}
                 accessibilityRole="radio"
+                disabled={!openNow}
                 accessibilityLabel={t('checkout.timingAsap')}
-                accessibilityState={radioAccessibilityState(scheduledFor === null)}
-                style={[styles.timingChipAsap, scheduledFor === null && styles.timingChipActive]}>
-                <Icon name="bolt" size={14} color={scheduledFor === null ? colors.onInk : colors.accent} />
-                <Text style={[styles.timingChipText, scheduledFor === null && { color: colors.onInk }]}>
+                accessibilityState={{ ...radioAccessibilityState(asapSelected), disabled: !openNow }}
+                style={[styles.timingChipAsap, asapSelected && styles.timingChipActive, !openNow && styles.timingChipDisabled]}>
+                <Icon name="bolt" size={14} color={asapSelected ? colors.onInk : colors.ink2} />
+                <Text style={[styles.timingChipText, asapSelected && { color: colors.onInk }]}>
                   {t('checkout.timingAsap')}
                 </Text>
               </Pressable>
@@ -602,26 +683,33 @@ export default function Checkout() {
                 return (
                   <Pressable
                     key={slot}
-                    onPress={() => {
-                      selection();
-                      setScheduledFor(slot);
-                    }}
+                    testID={`checkout-slot-${slot}`}
+                    onPress={() => chooseDeliveryTime(slot)}
                     accessibilityRole="radio"
-                    accessibilityLabel={formatTime(new Date(slot), locale)}
+                    accessibilityLabel={slotLabels.get(slot)}
                     accessibilityState={radioAccessibilityState(isSel)}
                     style={[styles.timingChip, isSel && styles.timingChipActive]}>
                     <Text style={[styles.timingChipText, isSel && { color: colors.onInk }]}>
-                      {formatTime(new Date(slot), locale)}
+                      {slotLabels.get(slot)}
                     </Text>
                   </Pressable>
                 );
               })}
             </View>
-            {scheduledFor !== null && (
+            {availability.slotsPending && !scheduleSlots.length && <Text style={dir.text}>{t('common.loading')}</Text>}
+            {availability.checked && !availability.slotsPending && !scheduleSlots.length && (
+              <View>
+                <Text style={dir.text}>{t(noSlotsLabel)}</Text>
+                {!!address && !availability.slotsComplete && timingConfirmed && <Pressable accessibilityRole="button" onPress={availability.retry}>
+                  <Text style={[styles.cardTitle, dir.text]}>{t('common.retry')}</Text>
+                </Pressable>}
+              </View>
+            )}
+            {scheduledFor !== null && timingConfirmed && (
               <View style={styles.scheduledLineRow}>
                 <Icon name="calendar" size={15} color={colors.sea} />
                 <Text style={styles.scheduledLine}>
-                  {t('checkout.scheduledFor', { time: formatTime(new Date(scheduledFor), locale) })}
+                  {t('checkout.scheduledFor', { time: slotLabels.get(scheduledFor) ?? '' })}
                 </Text>
               </View>
             )}
@@ -632,8 +720,21 @@ export default function Checkout() {
         <KitchenBriefing
           allergens={aggregateAllergens}
           notes={kitchenNotes}
-          onChangeNotes={setKitchenNotes}
+          onChangeNotes={value => setKitchenDraft(lines, { kitchenNotes: value })}
         />
+        <View testID="checkout-order-allergies" style={styles.card}>
+          <Text accessibilityRole="header" style={[styles.cardTitle, dir.text]}>{t('checkout.orderAllergies')}</Text>
+          <AllergyChipRow selected={orderWideAllergens} onChange={value => setKitchenDraft(lines, { aggregateAllergens: value })} />
+          {allergyReviewRequired && (
+            <View>
+              <Text style={dir.text}>{t('checkout.restoreAllergiesReview')}</Text>
+              <Pressable accessibilityRole="button" style={styles.compactAction}
+                onPress={() => setKitchenDraft(lines, { allergyReviewRequired: false })}>
+                <Text style={[styles.cardTitle, dir.text]}>{t('checkout.confirmAllergies')}</Text>
+              </Pressable>
+            </View>
+          )}
+        </View>
 
         {/* Payment card */}
         <View style={styles.card}>
@@ -745,7 +846,7 @@ export default function Checkout() {
           {promoApplied ? (
             <View style={[styles.promoApplied, dir.row]}>
               <Text style={styles.promoAppliedText}>
-                ✓ {promoApplied.code} · −{formatEgp(promoApplied.discount, locale)}
+                ✓ {promoApplied.code} · −{formatEgp(currentQuote?.discountEgp ?? promoApplied.discount, locale)}
               </Text>
               <Pressable
                 onPress={() => {
@@ -805,13 +906,13 @@ export default function Checkout() {
           <View style={[styles.totRow, dir.row]}>
             <Text style={styles.totLabel}>{t('checkout.delivery')}</Text>
             <Text style={[styles.totVal, deliveryFee === 0 && { color: colors.green }]}>
-              {deliveryFee === 0 ? t('checkout.deliveryFree') : formatEgp(deliveryFee, locale)}
+              {!currentQuote ? '—' : deliveryFee === 0 ? t('checkout.deliveryFree') : formatEgp(deliveryFee, locale)}
             </Text>
           </View>
-          {tax > 0 && (
+          {smallOrderFee > 0 && (
             <View style={[styles.totRow, dir.row]}>
-              <Text style={styles.totLabel}>{t('checkout.tax')}</Text>
-              <Text style={styles.totVal}>{formatEgp(tax, locale)}</Text>
+              <Text style={styles.totLabel}>{t('checkout.smallOrderFee')}</Text>
+              <Text style={styles.totVal}>{formatEgp(smallOrderFee, locale)}</Text>
             </View>
           )}
           {serviceFee > 0 && (
@@ -836,9 +937,9 @@ export default function Checkout() {
           )}
           <View style={[styles.totRow, styles.totTotal, dir.row]}>
             <Text style={styles.totTotalLabel}>{t('checkout.total')}</Text>
-            <Text style={styles.totTotalVal}>{formatEgp(total, locale)}</Text>
+            <Text style={styles.totTotalVal}>{currentQuote ? formatEgp(total, locale) : '—'}</Text>
           </View>
-          {currency !== 'EGP' &&
+          {currentQuote && currency !== 'EGP' &&
             (() => {
               // [P05-B] The rate now comes from the server resolver (mig 182),
               // not the static table. A stale or static-fallback rate switches
@@ -867,7 +968,7 @@ export default function Checkout() {
 
       <View style={[styles.bottom, { paddingBottom: 24 + insets.bottom }]}>
         {paymentError && (
-          <View accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.payErr}>
+          <View testID="checkout-placement-error" accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.payErr}>
             <Text style={styles.payErrText}>{paymentError}</Text>
           </View>
         )}
@@ -879,7 +980,7 @@ export default function Checkout() {
             always equals what the server charges at the door. */}
         {address && quoteState === 'failed' && (
           <Pressable
-            onPress={() => setAddress((a) => (a ? { ...a } : a))}
+            onPress={() => setQuoteRevision(n => n + 1)}
             accessibilityRole="button"
             accessibilityLabel={t('checkout.feeRetry')}>
             <Text style={styles.cardHint}>{t('checkout.feeRetry')}</Text>
@@ -893,6 +994,16 @@ export default function Checkout() {
           <View accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.payErr}>
             <Text style={styles.payErrText}>{t('error.outOfRange')}</Text>
           </View>
+        )}
+        {currentQuote?.belowMinimum && (
+          <Pressable accessibilityRole="button" onPress={() => router.push('/(tabs)/cart')}>
+            <Text style={styles.cardHint}>{t('checkout.minOrderShort', { amount: formatEgp(currentQuote.minimumOrderEgp - subtotal, locale) })} · {t('tabs.cart')}</Text>
+          </Pressable>
+        )}
+        {reviewRequired && (
+          <Pressable accessibilityRole="button" disabled={reviewing} onPress={reviewUpdatedOrder}>
+            <Text style={styles.edit}>{reviewing ? t('common.loading') : t('checkout.reviewChanges')}</Text>
+          </Pressable>
         )}
         {isCard && (
           <Text style={styles.cardHint}>{t('checkout.cardHint')}</Text>
@@ -939,20 +1050,20 @@ export default function Checkout() {
           label={
             placing
               ? t('checkout.placing')
-              : isCard
+              : !currentQuote ? t('checkout.title') : isCard
               ? t('checkout.payCard', { amount: formatEgp(total, locale) })
               : t('checkout.place', { amount: formatEgp(total, locale) })
           }
           onPress={place}
           loading={placing}
           disabled={
-            placing ||
+            placing || findingReceipt || !timingConfirmed || allergyReviewRequired ||
             !address ||
             !payment ||
             lines.length === 0 ||
             !phoneValid ||
             cashTenderInvalid ||
-            quoteState !== 'ok' ||
+            quoteState !== 'ok' || !currentQuote || currentQuote.belowMinimum || reviewRequired || promoChecking ||
             outOfRange ||
             (isGuest && !guestConsent)
           }
@@ -1024,16 +1135,6 @@ const useStyles = makeStyles((colors) => ({
   pin: { width: 38, height: 38, borderRadius: 11, backgroundColor: colors.sea, alignItems: 'center', justifyContent: 'center' },
   hotelName: { fontSize: font.sizes.xl, fontWeight: font.weights.bold, color: colors.ink },
   handoff: { fontSize: font.sizes.md, color: colors.ink2, marginTop: 2 },
-  tagWrap: { marginTop: 8, alignSelf: 'flex-start' },
-  tag: {
-    backgroundColor: colors.seaSoft,
-    color: colors.sea,
-    fontSize: font.sizes.xs,
-    fontWeight: font.weights.bold,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: radius.pill,
-  },
   cartLine: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   cartQty: { backgroundColor: colors.sand, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 3 },
   cartQtyText: { fontSize: font.sizes.md, fontWeight: font.weights.bold, color: colors.ink },
@@ -1125,6 +1226,7 @@ const useStyles = makeStyles((colors) => ({
     borderWidth: 1,
     borderColor: colors.line,
   },
+  timingChipDisabled: { opacity: 0.55 },
   timingChipActive: { backgroundColor: colors.ink, borderColor: colors.ink },
   timingChipText: { fontSize: font.sizes.lg, color: colors.ink, fontWeight: font.weights.bold },
   scheduledLineRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 },

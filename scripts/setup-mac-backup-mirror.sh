@@ -69,6 +69,7 @@ set_env() { # plist key value
     || "$PB" -c "Add :EnvironmentVariables:$2 string $3" "$1"
 }
 
+python3 scripts/configure-backup-agent.py "$DB_PLIST"
 set_env "$DB_PLIST" MIRROR_DIR "$MIRROR"
 note "patched $(basename "$DB_PLIST") with MIRROR_DIR"
 
@@ -76,6 +77,7 @@ if [[ ! -f "$ST_PLIST" ]]; then
   cp scripts/com.sharmeats.storage-backup.plist "$ST_PLIST"
   note "installed $(basename "$ST_PLIST")"
 fi
+python3 scripts/configure-backup-agent.py "$ST_PLIST"
 if [[ "$ENCRYPTED" == "yes" ]]; then
   set_env "$ST_PLIST" MIRROR_DIR "$MIRROR"
   set_env "$ST_PLIST" STORAGE_MIRROR_ENCRYPTED yes

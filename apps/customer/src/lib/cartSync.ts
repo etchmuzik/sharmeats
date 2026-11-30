@@ -28,12 +28,15 @@
  */
 import type { CartItem, ServerCart, ServerCartLine } from '../data/types';
 
+import { modifierQuantities } from './itemCustomization';
+
 /** Local cart lines -> the identity-only shape the server stores. */
 export function toServerLines(lines: CartItem[]): ServerCartLine[] {
   return lines.map((l) => ({
     itemId: l.itemId,
     quantity: l.quantity,
     modifierOptionIds: l.modifierChoices.map((c) => c.optionId),
+    modifierQuantities: modifierQuantities(l.modifierChoices),
     notes: l.notes,
   }));
 }
@@ -56,6 +59,7 @@ export function sameAsServer(local: CartItem[], server: ServerCartLine[]): boole
     if (!s) return false;
     if (l.itemId !== s.itemId || l.quantity !== s.quantity) return false;
     if ((l.notes ?? undefined) !== (s.notes ?? undefined)) return false;
+    if (l.modifierChoices.some(c => (c.quantity ?? 1) !== (s.modifierQuantities?.[c.optionId] ?? 1))) return false;
     const a = l.modifierChoices.map((c) => c.optionId);
     const b = s.modifierOptionIds;
     if (a.length !== b.length) return false;
@@ -95,7 +99,7 @@ export type RestoreDecision =
   | { kind: 'in_sync'; cart: ServerCart };
 
 export function decideRestore(
-  local: { restaurantId: string | null; lines: CartItem[] },
+  local: Pick<ServerCart, 'restaurantId' | 'kitchenNotes' | 'aggregateAllergens'> & { lines: CartItem[]; allergyReviewRequired?: boolean },
   server: ServerCart | null,
   now = Date.now(),
 ): RestoreDecision {
@@ -105,7 +109,11 @@ export function decideRestore(
 
   if (local.lines.length === 0) return { kind: 'adopt_server', cart: server, stale };
 
-  if (sameAsServer(local.lines, server.lines) && local.restaurantId === server.restaurantId) {
+  const alertsMatch = server.aggregateAllergens === undefined || (!local.allergyReviewRequired
+    && server.aggregateAllergens.length === (local.aggregateAllergens?.length ?? 0)
+    && server.aggregateAllergens.every(key => local.aggregateAllergens?.includes(key)));
+  if (sameAsServer(local.lines, server.lines) && local.restaurantId === server.restaurantId
+      && (local.kitchenNotes?.trim() ?? '') === (server.kitchenNotes?.trim() ?? '') && alertsMatch) {
     return { kind: 'in_sync', cart: server };
   }
 

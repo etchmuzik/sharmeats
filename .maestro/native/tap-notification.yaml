@@ -1,0 +1,21 @@
+appId: ${APP_ID}
+---
+# Reopen the shade if attaching the Android accessibility driver dismissed it.
+- repeat:
+    times: 3
+    while:
+      notVisible: ${TITLE}
+    commands:
+      - swipe:
+          start: "50%,1%"
+          end: "50%,84%"
+          duration: 550
+- extendedWaitUntil:
+    visible: ${TITLE}
+    timeout: 20000
+- takeScreenshot: ${MODE}-notification-tray
+- tapOn: ${TITLE}
+- extendedWaitUntil:
+    visible: ${EXPECTED}
+    timeout: 70000
+- takeScreenshot: ${MODE}-notification-destination

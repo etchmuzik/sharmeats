@@ -1,0 +1,8 @@
+{
+  "name": "@sharmeats/notification-taps",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Handle notification opens consistently across the three SharmEats mobile apps.",
+  "main": "index.ts",
+  "types": "index.ts"
+}

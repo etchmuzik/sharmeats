@@ -111,7 +111,7 @@ export const userRepo = {
   },
 
   /** Mock push registration — no backend to deliver to, so these are no-ops. */
-  async registerPushToken(_token: string, _platform: 'ios' | 'android' | 'web'): Promise<void> {
+  async registerPushToken(_token: string, _platform: 'ios' | 'android' | 'web', _projectId: string): Promise<void> {
     return delay(undefined);
   },
 

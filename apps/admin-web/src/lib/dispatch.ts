@@ -23,6 +23,11 @@
  */
 export const DEFAULT_MAX_PING_AGE_SECONDS = 300;
 
+/** Reconcile a visible board even if Realtime misses a change while still subscribed. */
+export function dispatchSnapshotDue(connected: boolean, lastSuccess: number | null, now: number): boolean {
+  return !connected || lastSuccess === null || now - lastSuccess >= 60_000;
+}
+
 /**
  * True when a driver's phone has not reported recently enough to be trusted.
  *
@@ -57,12 +62,20 @@ export function isPingStale(
 export function lastSeenLabel(
   lastPingAt: string | null | undefined,
   nowMs: number,
+  arabic = false,
 ): string {
-  if (!lastPingAt) return 'never seen';
+  if (!lastPingAt) return arabic ? 'لا يوجد اتصال سابق' : 'never seen';
   const pingedMs = Date.parse(lastPingAt);
-  if (Number.isNaN(pingedMs)) return 'never seen';
+  if (Number.isNaN(pingedMs)) return arabic ? 'لا يوجد اتصال سابق' : 'never seen';
 
   const seconds = Math.max(0, Math.floor((nowMs - pingedMs) / 1000));
+  if (arabic) {
+    const formatter = new Intl.RelativeTimeFormat('ar-EG', { numeric: 'always' });
+    if (seconds < 60) return formatter.format(-seconds, 'second');
+    if (seconds < 3600) return formatter.format(-Math.floor(seconds / 60), 'minute');
+    if (seconds < 86_400) return formatter.format(-Math.floor(seconds / 3600), 'hour');
+    return formatter.format(-Math.floor(seconds / 86_400), 'day');
+  }
   if (seconds < 60) return `${seconds}s ago`;
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
   if (seconds < 86_400) return `${Math.floor(seconds / 3600)}h ago`;
@@ -90,4 +103,38 @@ export function isDispatchable(
     driver.is_verified &&
     !isPingStale(driver.last_ping_at, nowMs, maxAgeSeconds)
   );
+}
+
+export interface DispatchExceptionRow {
+  shape: string;
+  order_id: string;
+  age_minutes: number;
+}
+
+export interface DispatchOffer {
+  id: string;
+  status: string;
+  driver_id: string;
+  assigned_at: string;
+  offer_expires_at: string | null;
+}
+
+/** The watchdog can report several symptoms for one order. Show it once. */
+export function groupDispatchExceptions(rows: DispatchExceptionRow[]) {
+  const groups = new Map<string, { orderId: string; age: number; reasons: string[] }>();
+  for (const row of rows) {
+    const group = groups.get(row.order_id) ?? { orderId: row.order_id, age: 0, reasons: [] };
+    group.age = Math.max(group.age, row.age_minutes);
+    if (!group.reasons.includes(row.shape)) group.reasons.push(row.shape);
+    groups.set(row.order_id, group);
+  }
+  return [...groups.values()].sort((a,b) => b.age-a.age || a.orderId.localeCompare(b.orderId));
+}
+
+/** Earliest instant for a live driver offer, using the estimate captured at checkout. */
+export function dispatchOfferAt(order: { scheduled_for?: string | null; sla_minutes?: number | null }): number | null {
+  if (!order.scheduled_for) return null;
+  const service = Date.parse(order.scheduled_for);
+  if (!Number.isFinite(service)) return Infinity;
+  return service - Math.max(0, order.sla_minutes ?? 30) * 60_000;
 }

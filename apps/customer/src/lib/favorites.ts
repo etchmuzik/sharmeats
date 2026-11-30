@@ -22,119 +22,149 @@ import { useSession } from '../store/session';
 import { db, isBackendLive } from '../data';
 import { track } from './analytics';
 
+type Kind = 'restaurant' | 'dish';
+type Read = { version: number; changed: Set<string>; listed: Promise<boolean>; done: Promise<void> };
+const reads: Partial<Record<Kind, Read>> = {};
+const writes = new Map<string, Promise<void>>();
+const current = useSession.getState;
+
+function savedState(kind: Kind) {
+  const s = current();
+  return kind === 'restaurant'
+    ? { ids: s.favoriteIds, synced: s.syncedFavoriteIds, removals: s.pendingFavoriteRemovals }
+    : { ids: s.favoriteItemIds, synced: s.syncedFavoriteItemIds, removals: s.pendingFavoriteItemRemovals };
+}
+
+function noteChange(kind: Kind, id: string) {
+  const read = reads[kind];
+  if (read?.version === current().favoriteIdentityVersion) read.changed.add(id);
+}
+
+function isCurrent(version: number, owner: string) {
+  const s = current();
+  return s.favoriteIdentityVersion === version && s.favoriteItemsOwner?.id === owner;
+}
+
+async function verifiedOwner(version: number) {
+  const previous = current().favoriteItemsOwner?.id;
+  const owner = await db.auth.currentUserId();
+  if (!owner || current().favoriteIdentityVersion !== version) return null;
+  const legacyPhone = current().legacyFavoritesPhone;
+  let discardLegacy = false;
+  if (legacyPhone) {
+    const profile = await db.user.getMe();
+    if (profile.id !== owner) return null;
+    // The OTP flow mirrors its verified number into this profile. Old storage
+    // has no UID, so transfer its unsynced choices only for the same phone.
+    discardLegacy = !profile.phone || profile.phone.replace(/[^0-9]/g, '') !== legacyPhone.replace(/[^0-9]/g, '');
+  }
+  const s = current();
+  if (s.favoriteIdentityVersion !== version) return null;
+  // Another completed identity check can supersede a delayed auth response.
+  if (s.favoriteItemsOwner?.id !== previous && s.favoriteItemsOwner?.id !== owner) return null;
+  s.bindFavoriteItemsOwner(owner, discardLegacy);
+  return owner;
+}
+
+// Each restaurant or dish writes in tap order. Unrelated favorites can sync independently.
+function writeFavorite(kind: Kind, id: string, on: boolean, verified?: string) {
+  const version = current().favoriteIdentityVersion;
+  const key = `${version}/${kind}/${id}`;
+  const previous = writes.get(key) ?? Promise.resolve();
+  const next = previous.then(async () => {
+    if (current().favoriteIdentityVersion !== version) return;
+    const owner = verified ?? await verifiedOwner(version);
+    if (!owner || !isCurrent(version, owner)) return;
+    const { ids, synced, removals } = savedState(kind);
+    if (on ? !ids.includes(id) || synced.includes(id) : !removals.includes(id)) return;
+    if (kind === 'restaurant') {
+      await db.user.setFavorite(id, on, owner);
+    } else {
+      const venue = current().favoriteItemRestaurantIds[id];
+      if (on && !venue) return;
+      await db.user.setFavoriteItem(id, venue, on, owner);
+    }
+    if (!isCurrent(version, owner)) return;
+    noteChange(kind, id);
+    if (kind === 'dish') current().confirmFavoriteItem(id, on);
+    else if (on) current().markFavoriteSynced(id);
+    else current().clearPendingFavoriteRemoval(id);
+  }).catch(() => {
+    // An unacknowledged write leaves its individual intent persisted for reconnect.
+  });
+  writes.set(key, next);
+  void next.then(() => { if (writes.get(key) === next) writes.delete(key); });
+  return next;
+}
+
+export function toggleFavoriteRestaurant(id: string) {
+  const on = !current().favoriteIds.includes(id);
+  noteChange('restaurant', id);
+  current().toggleFavorite(id, isBackendLive);
+  track('favorite_toggled', { restaurantId: id, on });
+  return isBackendLive ? writeFavorite('restaurant', id, on) : Promise.resolve();
+}
+
 export function useFavorite(restaurantId: string) {
-  const isFav = useSession((s) => s.favoriteIds.includes(restaurantId));
-
-  const toggle = () => {
-    const next = !isFav;
-    useSession.getState().toggleFavorite(restaurantId);
-    track('favorite_toggled', { restaurantId, on: next });
-    if (isBackendLive) {
-      db.user
-        .setFavorite(restaurantId, next)
-        .then(() => {
-          // Only now do we know the server has it. Un-favouriting drops the id
-          // from both lists via toggleFavorite, so nothing to mark on removal.
-          if (next) useSession.getState().markFavoriteSynced(restaurantId);
-        })
-        .catch(() => {
-          // Best-effort: local state is already correct, and because this id is
-          // NOT marked synced, the next merge will re-upload it instead of
-          // dropping it.
-        });
-    }
-  };
-
-  return { isFav, toggle };
+  const isFav = useSession(s => s.favoriteIds.includes(restaurantId));
+  return { isFav, toggle: () => toggleFavoriteRestaurant(restaurantId) };
 }
 
-/**
- * Save/unsave a single dish. Same local-first + confirmed-sync model as
- * useFavorite, so a guest's saved dishes survive sign-in (see mergeFavorites).
- * restaurantId is required because the row denormalises it and the composite FK
- * rejects a value that disagrees with the item.
- */
+export function changeFavoriteItem(id: string, restaurantId: string, on: boolean) {
+  noteChange('dish', id);
+  current().setFavoriteItemIntent(id, restaurantId, on);
+  track('favorite_toggled', { menuItemId: id, restaurantId, on, kind: 'item' });
+  return isBackendLive ? writeFavorite('dish', id, on) : Promise.resolve();
+}
+
 export function useFavoriteItem(menuItemId: string, restaurantId: string) {
-  const isFav = useSession((s) => s.favoriteItemIds.includes(menuItemId));
-
-  const toggle = () => {
-    const next = !isFav;
-    useSession.getState().toggleFavoriteItem(menuItemId, restaurantId);
-    track('favorite_toggled', { menuItemId, restaurantId, on: next, kind: 'item' });
-    if (isBackendLive) {
-      db.user
-        .setFavoriteItem(menuItemId, restaurantId, next)
-        .then(() => {
-          if (next) useSession.getState().markFavoriteItemSynced(menuItemId);
-        })
-        .catch(() => {
-          // Not marked synced => the next merge re-uploads it rather than
-          // dropping it.
-        });
-    }
-  };
-
-  return { isFav, toggle };
+  const isFav = useSession(s => s.favoriteItemIds.includes(menuItemId));
+  const toggle = () => changeFavoriteItem(menuItemId, restaurantId, !current().favoriteItemIds.includes(menuItemId));
+  const remove = () => changeFavoriteItem(menuItemId, restaurantId, false);
+  return { isFav, toggle, remove };
 }
 
-/**
- * Reconcile local and server favourites on app start, then push up anything the
- * server has never seen. Safe to call on every launch and after sign-in.
- * Covers both restaurants and dishes.
- */
+function reconcile(kind: Kind): Read {
+  const version = current().favoriteIdentityVersion;
+  const existing = reads[kind];
+  if (existing?.version === version) return existing;
+  const prefix = `${version}/${kind}/`;
+  const changed = new Set([...writes.keys()].filter(key => key.startsWith(prefix)).map(key => key.slice(prefix.length)));
+  let owner: string | null = null;
+  const listed = (async () => {
+    owner = await verifiedOwner(version);
+    if (!owner) return false;
+    const ids = kind === 'restaurant' ? await db.user.listFavorites(owner) : await db.user.listFavoriteItemIds(owner);
+    if (!isCurrent(version, owner)) return false;
+    if (kind === 'restaurant') current().mergeFavoritesFromServer(ids, changed);
+    else current().mergeFavoriteItemsFromServer(ids, changed);
+    return true;
+  })().catch(() => false);
+  const done = listed.then(async () => {
+    const account = owner;
+    if (!account || !isCurrent(version, account)) return;
+    // A failing SELECT cannot erase pending work. Each write is owner-scoped.
+    const { ids, synced, removals } = savedState(kind);
+    await Promise.all([
+      ...ids.filter(id => !synced.includes(id)).map(id => writeFavorite(kind, id, true, account)),
+      ...removals.map(id => writeFavorite(kind, id, false, account)),
+    ]);
+  });
+  const read = { version, changed, listed, done };
+  reads[kind] = read;
+  void done.then(() => { if (reads[kind] === read) delete reads[kind]; });
+  return read;
+}
+
+export function syncFavoriteRestaurantsFromServer(): Promise<boolean> {
+  if (!isBackendLive || !current().hydrated) return Promise.resolve(false);
+  return reconcile('restaurant').listed;
+}
+
+export async function syncFavoriteItemsFromServer(): Promise<void> {
+  if (isBackendLive && current().hydrated) await reconcile('dish').done;
+}
+
 export async function syncFavoritesFromServer(): Promise<void> {
-  if (!isBackendLive) return;
-
-  // Restaurants and dishes are reconciled independently: one failing (or the
-  // dish table not existing on an older backend) must not abandon the other.
-  try {
-    const serverIds = await db.user.listFavorites();
-    const { needsUpload, needsRemoval } = useSession
-      .getState()
-      .mergeFavoritesFromServer(serverIds);
-    // Upload the rescued guest picks. Each is marked synced only on success, so
-    // a failure here leaves it queued for the next launch rather than lost.
-    await Promise.all(
-      needsUpload.map((id) =>
-        db.user
-          .setFavorite(id, true)
-          .then(() => useSession.getState().markFavoriteSynced(id))
-          .catch(() => {}),
-      ),
-    );
-    // Replay removals whose DELETE never landed. Without this the tombstone
-    // only hides the row locally and the server copy lives forever, so a
-    // reinstall would bring every "removed" favourite back.
-    await Promise.all(
-      needsRemoval.map((id) =>
-        db.user
-          .setFavorite(id, false)
-          .then(() => useSession.getState().clearPendingFavoriteRemoval(id))
-          // Still offline: keep the tombstone and retry next launch.
-          .catch(() => {}),
-      ),
-    );
-  } catch {
-    // Offline or not signed in yet — keep the local list untouched.
-  }
-
-  try {
-    const serverItemIds = await db.user.listFavoriteItemIds();
-    const needsUpload = useSession.getState().mergeFavoriteItemsFromServer(serverItemIds);
-    await Promise.all(
-      needsUpload.map((id) => {
-        const restaurantId = useSession.getState().favoriteItemRestaurantIds[id];
-        // Without the restaurant id we cannot satisfy the composite FK, so skip
-        // rather than send a write we know will fail. The id stays unsynced and
-        // is retried once the user opens that item again.
-        if (!restaurantId) return Promise.resolve();
-        return db.user
-          .setFavoriteItem(id, restaurantId, true)
-          .then(() => useSession.getState().markFavoriteItemSynced(id))
-          .catch(() => {});
-      }),
-    );
-  } catch {
-    // Offline — keep the local list untouched.
-  }
+  if (isBackendLive && current().hydrated) await Promise.all([reconcile('restaurant').done, reconcile('dish').done]);
 }

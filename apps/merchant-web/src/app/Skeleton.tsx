@@ -1,3 +1,6 @@
+'use client';
+
+import { useMerchantLanguage } from './MerchantLanguage';
 import { MerchantBrand } from './MerchantShell';
 
 export function Skeleton({ className = '' }: { className?: string }) {
@@ -5,8 +8,9 @@ export function Skeleton({ className = '' }: { className?: string }) {
 }
 
 export function OrderQueueSkeleton() {
+  const { text, direction, language } = useMerchantLanguage();
   return (
-    <div className="merchant-workspace" aria-busy="true" aria-label="Loading the merchant workspace">
+    <div className="merchant-workspace" dir={direction} lang={language} aria-busy="true" aria-label={text('Loading the order board', 'جارٍ تحميل لوحة الطلبات')}>
       <header className="merchant-mast"><div className="merchant-wrap merchant-mast-inner"><MerchantBrand /></div></header>
       <main className="merchant-wrap">
         <div className="merchant-identity"><Skeleton className="h-10 w-48" /></div>

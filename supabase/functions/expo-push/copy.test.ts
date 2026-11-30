@@ -239,3 +239,16 @@ Deno.test('parity: every vertical-sensitive event has copy in all 5 locales', ()
     }
   }
 });
+
+Deno.test('a rejected order points to its details without claiming a refund before payment confirmation', () => {
+  const details = {
+    en: 'Open your order for details.', ar: 'افتح طلبك لمعرفة التفاصيل.',
+    ru: 'Откройте заказ, чтобы узнать подробности.', it: 'Apri l’ordine per i dettagli.',
+    de: 'Öffne deine Bestellung für weitere Details.',
+  };
+  for (const locale of SUPPORTED_LOCALES) {
+    for (const vertical of ['food', 'pharmacy', 'grocery', 'unknown']) {
+      assertEquals(resolveCopy('order_rejected', locale, vertical).body.endsWith(details[locale]), true);
+    }
+  }
+});

@@ -1,0 +1,48 @@
+// Copied only into a disposable emulator build by prepare.mjs.
+import { useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import * as Notifications from 'expo-notifications';
+import { getSupabase } from '__CLIENT__';
+__CUSTOMER_IMPORTS__
+
+export default function NativeNotificationFixture() {
+  const [status, setStatus] = useState('Choose a fixture notification');
+  async function post(mode: 'cold' | 'background') {
+    let stage = 'context';
+    try {
+      setStatus('Loading the local fixture');
+      const response = await fetch('http://127.0.0.1:8765/context.json');
+      if (!response.ok) throw new Error();
+      const fixture = await response.json();
+      const client = getSupabase();
+      stage = 'identity';
+      const current = await client.auth.getSession();
+      if (current.data.session?.user.id !== fixture.actor) {
+        const { data, error } = await client.auth.signInWithPassword(fixture.login);
+        if (error || data.user?.id !== fixture.actor) throw new Error();
+      }
+      stage = 'account setup';
+      __CUSTOMER_SETUP__
+      stage = 'channel';
+      const channelId = 'native-acceptance';
+      await Notifications.setNotificationChannelAsync(channelId, {
+        name: 'Delivery notifications', importance: Notifications.AndroidImportance.HIGH,
+      });
+      stage = 'notification';
+      await Notifications.scheduleNotificationAsync({
+        content: { title: 'Sharm Eats ' + mode, body: 'Open your delivery update.', data: fixture[mode] },
+        trigger: { channelId },
+      });
+      setStatus('Posted ' + mode);
+    } catch {
+      setStatus('Local fixture failed at ' + stage);
+    }
+  }
+  return <View style={{ flex: 1, padding: 32, justifyContent: 'center', gap: 24, backgroundColor: 'white' }}>
+    <Text style={{ color: 'black' }}>{status}</Text>
+    {(['cold', 'background'] as const).map(mode => <Pressable key={mode}
+      accessibilityRole="button" accessibilityLabel={'Post ' + mode} onPress={() => { void post(mode); }}>
+      <Text style={{ color: 'black', padding: 12 }}>{'Post ' + mode}</Text>
+    </Pressable>)}
+  </View>;
+}

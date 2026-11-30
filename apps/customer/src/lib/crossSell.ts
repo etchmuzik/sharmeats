@@ -27,5 +27,5 @@ export function isCrossSellEligible(item: MenuItem): boolean {
   // still excluding every item the pharmacy catalog flags.
   if (item.requiresPrescription) return false;
   if (!item.isAvailable) return false;
-  return item.modifiers.every((m) => !m.required);
+  return item.modifiers.every((m) => !m.required && !m.options.some(o => o.isDefault));
 }

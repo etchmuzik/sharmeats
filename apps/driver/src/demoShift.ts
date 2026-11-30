@@ -55,7 +55,7 @@ export interface DemoShiftState {
   offerNumber: number;
   stage: 'idle' | 'offered' | ActiveStage;
   expiresAt: number;
-  earnings: EarningsSummary;
+  earnings: EarningsSummary & { codOwed: number };
 }
 
 export type DemoShiftAction =

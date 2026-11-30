@@ -8,6 +8,8 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
+import { Platform } from 'react-native';
+import { startForegroundLocationTask } from './foregroundLocationTask';
 import {
   ACTIVE_ORDER_STORAGE_KEY,
   DRIVER_LOCATION_TASK,
@@ -18,6 +20,7 @@ import {
   presenceNotificationCopy,
   trackingNotificationCopy,
 } from './i18n';
+import { fixIsRecent } from './locationCore';
 import { getSupabase } from './supabase';
 
 const ACTIVE_DISTANCE_INTERVAL_M = 25;
@@ -31,6 +34,7 @@ interface ActiveStream {
 let active: ActiveStream | null = null;
 let heartbeat: ReturnType<typeof setInterval> | null = null;
 let presenceStart: Promise<void> | null = null;
+let stopWebTask: (() => void) | null = null;
 
 /** Connection-health states the caller can surface. */
 export type StreamHealth = 'connected' | 'reconnecting' | 'disconnected';
@@ -52,7 +56,10 @@ async function requireBackgroundLocation(mode: PermissionMode): Promise<void> {
   if (foreground.status !== 'granted' && mode === 'request') {
     foreground = await Location.requestForegroundPermissionsAsync();
   }
-  if (foreground.status !== 'granted') throw new Error('Location permission denied');
+  if (foreground.status !== 'granted') {
+    throw new Error(Platform.OS === 'web' ? 'BROWSER_LOCATION_PERMISSION_REQUIRED' : 'Location permission denied');
+  }
+  if (Platform.OS === 'web') return;
 
   let background = await Location.getBackgroundPermissionsAsync();
   if (background.status !== 'granted' && mode === 'request') {
@@ -66,10 +73,16 @@ async function requireBackgroundLocation(mode: PermissionMode): Promise<void> {
 }
 
 async function taskStarted(): Promise<boolean> {
+  if (Platform.OS === 'web') return stopWebTask !== null;
   return Location.hasStartedLocationUpdatesAsync(DRIVER_LOCATION_TASK).catch(() => false);
 }
 
 async function stopLocationTask(): Promise<void> {
+  if (Platform.OS === 'web') {
+    stopWebTask?.();
+    stopWebTask = null;
+    return;
+  }
   if (await taskStarted()) {
     await Location.stopLocationUpdatesAsync(DRIVER_LOCATION_TASK);
   }
@@ -85,6 +98,11 @@ async function notificationCopy(mode: 'delivery' | 'presence') {
 }
 
 async function startLocationTask(mode: 'delivery' | 'presence'): Promise<void> {
+  if (Platform.OS === 'web') {
+    stopWebTask?.();
+    stopWebTask = startForegroundLocationTask(mode === 'delivery' ? 5000 : null);
+    return;
+  }
   const notification = await notificationCopy(mode);
   const delivery = mode === 'delivery';
   await Location.startLocationUpdatesAsync(DRIVER_LOCATION_TASK, {
@@ -128,6 +146,7 @@ export async function startStreaming(orderId: string, mode: PermissionMode = 'ch
   await stopLocationTask();
   await AsyncStorage.setItem(ACTIVE_ORDER_STORAGE_KEY, normalizedOrderId);
   try {
+    if (Platform.OS === 'web') await pingOnce(undefined, { requireSuccess: true });
     await startLocationTask('delivery');
   } catch (error) {
     await AsyncStorage.removeItem(ACTIVE_ORDER_STORAGE_KEY);
@@ -140,7 +159,7 @@ export async function startStreaming(orderId: string, mode: PermissionMode = 'ch
 
   active = { orderId: normalizedOrderId, connected: true };
   emitHealth('connected');
-  await pingOnce();
+  if (Platform.OS !== 'web') await pingOnce();
 }
 
 /** Stop delivery streaming and return to idle presence if the driver is online. */
@@ -168,12 +187,24 @@ export async function pingOnce(
   status?: 'online' | 'offline' | 'on_job',
   { requireSuccess = false }: PingOptions = {},
 ): Promise<void> {
+  if (Platform.OS === 'web' && document.visibilityState !== 'visible') {
+    if (requireSuccess) throw new Error('BROWSER_LOCATION_PERMISSION_REQUIRED');
+    return;
+  }
   const permission = await Location.getForegroundPermissionsAsync();
   if (permission.status !== 'granted') {
-    if (requireSuccess) throw new Error('Location permission denied');
+    if (requireSuccess) throw new Error(Platform.OS === 'web' ? 'BROWSER_LOCATION_PERMISSION_REQUIRED' : 'Location permission denied');
     return;
   }
   const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+  if (Platform.OS === 'web' && document.visibilityState !== 'visible') {
+    if (requireSuccess) throw new Error('BROWSER_LOCATION_PERMISSION_REQUIRED');
+    return;
+  }
+  if (!fixIsRecent(pos.timestamp, Date.now())) {
+    if (requireSuccess) throw new Error('A fresh location is required to go online');
+    return;
+  }
   try {
     const { error } = await getSupabase().rpc('driver_ping', {
       p_lng: pos.coords.longitude,

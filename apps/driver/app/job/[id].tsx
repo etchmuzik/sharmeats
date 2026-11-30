@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   Linking,
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -11,26 +13,32 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
-import { advance, collectCod, completeCodDelivery, fetchJob, subscribeJob, type Job } from '../../src/jobs';
+import { advance, canShowLastJob, collectCod, completeCodDelivery, fetchJob, subscribeJob, type Job } from '../../src/jobs';
+import { getPendingProof, putPendingProof, removePendingProof } from '../../src/pendingProofStorage';
 import { isProofRequired, recordProof } from '../../src/proofOfDelivery';
-import { startStreaming, stopStreaming } from '../../src/location';
+import { isStreaming, startStreaming, stopStreaming } from '../../src/location';
 import { parseWkbPoint } from '../../src/geo';
 import { openDirections } from '../../src/navigation';
+import { confirmDriverAction } from '../../src/confirmDriverAction';
 import { dialablePhone } from '../../src/dialablePhone';
 import { font, radius, spacing } from '../../src/theme';
 import { useThemeColors } from '../../src/themeProvider';
 import { Icon } from '../../src/components/Icon';
 import { useToast } from '../../src/components/Toast';
 import { useI18n } from '../../src/i18n-context';
+import { jobPaymentLabel } from '../../src/jobPayment';
 import { deliveryStatusKey } from '../../src/i18n';
+import { DriverHandoffPanel } from '../../src/components/DriverHandoffPanel';
 import { DeliveryAction } from '../../src/components/DeliveryAction';
 import { DeliveryOverview, beforePickup } from '../../src/components/DeliveryOverview';
 import { captureError } from '../../src/lib/crash';
+import { useAuth } from '../../src/auth';
 
 export default function JobScreen() {
   const colors = useThemeColors();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const profileId = useAuth().session?.user.id;
   const insets = useSafeAreaInsets();
   const { toast } = useToast();
   const { direction, errorMessage, t } = useI18n();
@@ -38,51 +46,59 @@ export default function JobScreen() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // Handoff photo, held locally until the delivery is confirmed. Capture is
-  // instant and offline; the UPLOAD deliberately happens after the status
-  // advance, so a weak signal can never strand a completed delivery.
-  const [proof, setProof] = useState<{ uri: string; mime?: string | null; size?: number | null } | null>(
-    null,
-  );
+  const handoffWriting = useRef(false);
+  const advancing = useRef(false);
+  // Captures survive restarts. Upload is eligible after the server confirms delivery.
+  const [proof, setProof] = useState<(NonNullable<Awaited<ReturnType<typeof getPendingProof>>> & { profileId: string }) | null>(null);
   const [capturing, setCapturing] = useState(false);
   const trackingErrorShown = useRef(false);
 
-  const load = useCallback(async () => {
-    if (!id) return;
+  const readRequest = useRef(0);
+  const refresh = useCallback(async () => {
+    if (!id || !profileId) return;
+    const request = ++readRequest.current;
     try {
-      const j = await fetchJob(id);
-      setJob(j);
+      const current = await fetchJob(id, profileId);
+      if (request !== readRequest.current) return;
+      setJob(current);
       setLoadError(null);
+      if (isStreaming(id) && current?.status !== 'picked_up' && current?.status !== 'out_for_delivery') {
+        await stopStreaming();
+      }
     } catch (error) {
-      captureError(error, {
-        where: 'driver.job.load',
-        orderId: id,
-      });
-      const message = errorMessage('jobUpdate', error);
-      setLoadError(message);
-      toast(message, 'error');
+      if (request !== readRequest.current) return;
+      if (!canShowLastJob(error)) setJob(null);
+      captureError(error, { where: 'driver.job.load', orderId: id });
+      setLoadError(errorMessage('jobUpdate', error));
+      throw error;
     } finally {
-      setLoading(false);
+      if (request === readRequest.current) setLoading(false);
     }
-  }, [errorMessage, id, toast]);
+  }, [errorMessage, id, profileId]);
+  const load = useCallback(() => refresh().catch(() => undefined), [refresh]);
 
   useEffect(() => {
-    load();
-  }, [load]);
-
-  // Live job updates: without this the screen fetched once and went stale, so a
-  // kitchen marking the order ready — or a dispatcher reassigning/cancelling —
-  // stayed invisible until the driver left and re-entered. Mirrors the customer
-  // order subscription; refetches on any orders UPDATE and on reconnect.
-  useEffect(() => {
-    if (!id) return;
-    const unsubscribe = subscribeJob(id, (j) => {
-      setJob(j);
-      setLoadError(null);
-      setLoading(false);
+    setJob(null);
+    setProof(null);
+    setLoadError(null);
+    setLoading(true);
+    if (!id || !profileId) return;
+    let mounted = true;
+    void getPendingProof(profileId, id).then(saved => {
+      if (mounted && saved) setProof(current => current?.profileId === profileId && current.orderId === id && current.capturedAt >= saved.capturedAt ? current : { ...saved, profileId });
+    }).catch(() => { if (mounted) toast(t('proof.restoreFailed'), 'error'); });
+    void load();
+    const unsubscribe = subscribeJob(id, refresh);
+    const foreground = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void load();
     });
-    return unsubscribe;
-  }, [id]);
+    return () => {
+      mounted = false;
+      ++readRequest.current;
+      unsubscribe();
+      foreground.remove();
+    };
+  }, [id, profileId, load, refresh, t, toast]);
 
   // Ensure streaming matches the job state when the screen mounts/updates:
   // stream between picked_up and out_for_delivery; stop once delivered/terminal.
@@ -106,16 +122,26 @@ export default function JobScreen() {
 
   const doAdvance = useCallback(
     async (next: Job['status']) => {
-      if (!id) return;
+      if (!id || !profileId || advancing.current || job?.handoffIssueId || (next === 'picked_up' && job?.pickupOnHold)) return;
+      advancing.current = true;
       setBusy(true);
       try {
         // Give the driver a prominent disclosure immediately before Android/iOS
         // asks for background access. Do not advance to picked_up if tracking
         // cannot start: the customer and dispatch would otherwise see stale GPS.
         if (next === 'picked_up') {
-          const accepted = await confirmBackgroundTracking(
+          // A missed hold or reassignment must not lead to a GPS prompt or pickup.
+          const current = await fetchJob(id, profileId);
+          if (!current || current.pickupOnHold || current.handoffIssueId || current.status !== 'ready') {
+            await load();
+            const message = !current ? 'job.assignmentChanged' : current.pickupOnHold ? 'job.pickupHoldHint'
+              : current.handoffIssueId ? 'job.handoffHold' : 'job.statusChanged';
+            toast(t(message), 'error');
+            return;
+          }
+          const accepted = await confirmDriverAction(
             t('tracking.title'),
-            t('tracking.body'),
+            t(Platform.OS === 'web' ? 'tracking.browserBody' : 'tracking.body'),
             t('tracking.notNow'),
             t('common.continue'),
           );
@@ -140,14 +166,20 @@ export default function JobScreen() {
           nextStatus: next,
         });
         toast(errorMessage('jobUpdate', e), 'error');
+        if (next === 'picked_up' && isStreaming(id)) {
+          await stopStreaming().catch((error) => captureError(error, { where: 'driver.job.stopUnconfirmedPickup' }));
+        }
+        await load();
       } finally {
+        advancing.current = false;
         setBusy(false);
       }
     },
-    [errorMessage, id, load, t],
+    [errorMessage, id, profileId, job?.pickupOnHold, job?.handoffIssueId, load, t, toast],
   );
 
   const capturePhoto = useCallback(async () => {
+    if (!id || !profileId) return;
     setCapturing(true);
     try {
       const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -165,13 +197,16 @@ export default function JobScreen() {
       });
       if (result.canceled || !result.assets?.[0]?.uri) return;
       const asset = result.assets[0];
-      setProof({ uri: asset.uri, mime: asset.mimeType, size: asset.fileSize });
+      const saved = await putPendingProof(profileId, id, {
+        uri: asset.uri, mime: asset.mimeType, size: asset.fileSize, capturedAt: Date.now(),
+      });
+      setProof({ ...saved, profileId });
     } catch (e) {
       toast(e instanceof Error ? e.message : t('proof.cameraOpenFailed'), 'error');
     } finally {
       setCapturing(false);
     }
-  }, [toast]);
+  }, [id, profileId, t, toast]);
 
   /**
    * Index the captured photo AFTER the delivery is already recorded.
@@ -183,102 +218,78 @@ export default function JobScreen() {
    */
   const uploadProofBestEffort = useCallback(
     async (orderId: string) => {
-      if (!proof) return;
+      if (!proof || proof.profileId !== profileId || proof.orderId !== orderId) return;
       try {
-        await recordProof(orderId, proof.uri, Date.now(), proof.mime, proof.size);
+        await recordProof(orderId, proof.uri, proof.capturedAt, proof.mime, proof.size, profileId);
+        await removePendingProof(profileId, orderId, proof.capturedAt);
       } catch {
         toast(t('proof.uploadFailed'), 'error');
       }
     },
-    [proof, toast],
+    [profileId, proof, t, toast],
   );
 
   const completeDelivery = useCallback(async () => {
-    if (!id || !job) return;
-    // COD: confirm cash collected before marking delivered.
-    if (job.payment_method === 'cash_on_delivery' && job.payment_status !== 'paid') {
-      Alert.alert(
-        t('job.collectCashTitle'),
-        t('job.collectCashBody', { amount: job.total_egp }),
-        [
-          { text: t('common.cancel'), style: 'cancel' },
-          {
-            text: t('job.cashCollected', { amount: job.total_egp }),
-            onPress: async () => {
-              setBusy(true);
-              try {
-                // Deliver first, then settle the cash — mark_cod_collected
-                // (mig 202 F-06) rejects collection on a non-delivered order.
-                // If collectCod throws after the advance, the order is correctly
-                // delivered and the row below offers a retry rather than
-                // stranding it.
-                await completeCodDelivery(id, job.total_egp);
-                // After the advance, on purpose: the photo must never gate the
-                // status change (see src/proofOfDelivery.ts).
-                await uploadProofBestEffort(id);
-                await stopStreaming();
-                router.replace('/home');
-              } catch (e) {
-                captureError(e, {
-                  where: 'driver.job.completeCod',
-                  orderId: id,
-                });
-                toast(errorMessage('jobComplete', e), 'error');
-              } finally {
-                setBusy(false);
-              }
-            },
-          },
-        ],
-      );
-      return;
-    }
-    // Card (already paid): just deliver.
+    if (!id || !profileId || handoffWriting.current) return;
+    handoffWriting.current = true;
     setBusy(true);
     try {
-      await advance(id, 'delivered');
+      const latest = await fetchJob(id, profileId);
+      setJob(latest);
+      if (!latest || latest.status !== 'out_for_delivery' || latest.handoffIssueId) return;
+      if (isProofRequired(latest.dropoff_preference) && (proof?.orderId !== id || proof.profileId !== profileId)) return;
+      if (latest.payment_method === 'cash_on_delivery' && !['paid', 'pending'].includes(latest.payment_status)) {
+        toast(t(jobPaymentLabel(latest), { amount: latest.total_egp }), 'error');
+        return;
+      }
+      if (jobPaymentLabel(latest) === 'job.collectCash') {
+        const confirmed = await confirmDriverAction(t('job.confirmCashReceipt'),
+          t('job.confirmCashReceiptBody', { amount: latest.total_egp }), t('common.cancel'), t('job.confirmCashReceipt'));
+        if (!confirmed) return;
+        await completeCodDelivery(id, latest.total_egp);
+      } else {
+        await advance(id, 'delivered');
+      }
       await uploadProofBestEffort(id);
       await stopStreaming();
       router.replace('/home');
-    } catch (e) {
-      captureError(e, {
-        where: 'driver.job.completeCard',
-        orderId: id,
-      });
-      toast(errorMessage('jobComplete', e), 'error');
+    } catch (error) {
+      captureError(error, { where: 'driver.job.completeDelivery', orderId: id });
+      toast(errorMessage('jobComplete', error), 'error');
+      await load();
     } finally {
+      handoffWriting.current = false;
       setBusy(false);
     }
-  }, [errorMessage, id, job, router, t, toast, uploadProofBestEffort]);
+  }, [errorMessage, id, load, profileId, proof, router, t, toast, uploadProofBestEffort]);
 
   // Recovery: the order is already delivered but the cash was never settled
   // (collectCod threw after the advance succeeded). Retry only the settlement —
   // no status change, so it is safe to repeat until the ledger is written.
   const settleCod = useCallback(async () => {
-    if (!id || !job) return;
-    Alert.alert(
-      t('job.collectCashTitle'),
-      t('job.collectCashBody', { amount: job.total_egp }),
-      [
-        { text: t('common.cancel'), style: 'cancel' },
-        {
-          text: t('job.cashCollected', { amount: job.total_egp }),
-          onPress: async () => {
-            setBusy(true);
-            try {
-              await collectCod(id, job.total_egp);
-              await load();
-            } catch (e) {
-              captureError(e, { where: 'driver.job.settleCod', orderId: id });
-              toast(errorMessage('jobComplete', e), 'error');
-            } finally {
-              setBusy(false);
-            }
-          },
-        },
-      ],
-    );
-  }, [errorMessage, id, job, load, t, toast]);
+    if (!id || !profileId || handoffWriting.current) return;
+    handoffWriting.current = true;
+    setBusy(true);
+    try {
+      // Reconcile a lost response before ever asking about money again. The signed
+      // read also verifies that this driver still owns this exact delivery.
+      const latest = await fetchJob(id, profileId);
+      if (!latest || jobPaymentLabel(latest) !== 'job.cashUnrecorded') return;
+      const confirmed = await confirmDriverAction(t('job.confirmCashReceipt'),
+        t('job.confirmCashReceiptBody', { amount: latest.total_egp }), t('common.cancel'),
+        t('job.confirmCashReceipt'));
+      if (!confirmed) return;
+      await collectCod(id, latest.total_egp);
+      await uploadProofBestEffort(id);
+    } catch (error) {
+      captureError(error, { where: 'driver.job.settleCod', orderId: id });
+      toast(errorMessage('jobComplete', error), 'error');
+    } finally {
+      await load();
+      handoffWriting.current = false;
+      setBusy(false);
+    }
+  }, [errorMessage, id, load, profileId, t, toast, uploadProofBestEffort]);
 
   const navigateTo = useCallback(
     async (kind: 'restaurant' | 'dropoff') => {
@@ -331,12 +342,18 @@ export default function JobScreen() {
   if (!job) {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg }}>
-        <Text style={{ color: colors.ink2 }}>{t('job.notFound')}</Text>
+        <Text testID="driver-job-assignment-ended" style={{ color: colors.ink2, textAlign: 'center', paddingHorizontal: spacing.xl }}>
+          {t('job.assignmentChanged')}
+        </Text>
+        <Pressable onPress={() => router.replace('/home')} accessibilityRole="button" style={{ padding: spacing.lg }}>
+          <Text style={{ color: colors.accentText, fontWeight: '700' }}>{t('nav.deliveries')}</Text>
+        </Pressable>
       </View>
     );
   }
 
   const customerDialPhone = dialablePhone(job.customer_phone);
+  const hasCurrentProof = proof?.orderId === job.id && proof.profileId === profileId;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg, direction: direction.direction }}>
@@ -346,7 +363,7 @@ export default function JobScreen() {
       >
         <DeliveryOverview
           job={job}
-          navigation={!['delivered', 'cancelled', 'rejected'].includes(job.status) && (
+          navigation={!loadError && !job.pickupOnHold && !job.handoffIssueId && !['delivered', 'cancelled', 'rejected'].includes(job.status) && (
             <View style={{ marginTop: spacing.xl, flexDirection: 'row', gap: spacing.md }}>
               {beforePickup(job.status) ? (
                 <NavButton
@@ -363,7 +380,7 @@ export default function JobScreen() {
               )}
             </View>
           )}
-          contact={!['delivered', 'cancelled', 'rejected'].includes(job.status) && (
+          contact={!loadError && !['delivered', 'cancelled', 'rejected'].includes(job.status) && (
             <View style={{ marginTop: spacing.md, flexDirection: 'row', gap: spacing.md }}>
               {customerDialPhone && !beforePickup(job.status) && (
                 <ContactButton
@@ -384,90 +401,84 @@ export default function JobScreen() {
             </View>
           )}
         />
+        {profileId && <DriverHandoffPanel key={profileId + job.id} job={job} profileId={profileId} stale={Boolean(loadError)} refreshJob={refresh} />}
       </ScrollView>
 
       {/* Action bar */}
       <View style={{ padding: spacing.xl, paddingBottom: insets.bottom + spacing.md, borderTopWidth: 1, borderColor: colors.line, backgroundColor: colors.surface }}>
-        {job.status === 'ready' && (
-          <DeliveryAction label={t('job.pickedUpAction')} busy={busy} onPress={() => doAdvance('picked_up')} />
-        )}
-        {job.status === 'picked_up' && (
-          <DeliveryAction label={t('job.startDelivery')} busy={busy} onPress={() => doAdvance('out_for_delivery')} />
-        )}
-        {job.status === 'out_for_delivery' && (
+        {loadError ? (
           <View style={{ gap: spacing.md }}>
-            {/* Handoff photo. Required only where nobody is at the door to
-                receive the order — for an in-person handoff the customer is the
-                witness, and demanding a photo of them would be worse than
-                useless. isProofRequired mirrors mig 194's SQL definition. */}
-            <ProofRow
-              required={isProofRequired(job.dropoff_preference)}
-              captured={proof !== null}
-              capturing={capturing}
-              onCapture={capturePhoto}
-              onRetake={capturePhoto}
-            />
-            <DeliveryAction
-              label={t('job.completeDelivery')}
-              busy={busy}
-              disabled={isProofRequired(job.dropoff_preference) && proof === null}
-              onPress={completeDelivery}
-            />
-          </View>
-        )}
-        {['accepted', 'preparing'].includes(job.status) && (
-          <Text style={{ textAlign: 'center', color: colors.ink2 }}>
-            {t('job.waitingRestaurant')}
-          </Text>
-        )}
-        {job.status === 'delivered' &&
-        job.payment_method === 'cash_on_delivery' &&
-        job.payment_status !== 'paid' ? (
-          // Delivered but the cash settlement did not land (e.g. it failed
-          // right after the status advanced). Offer a retry rather than a
-          // terminal checkmark, so custody is never silently unledgered.
-          <View style={{ gap: spacing.md }}>
-            <Text style={{ textAlign: 'center', color: colors.ink2 }}>
-              {t('job.cashNotSettled')}
+            <Text accessibilityLiveRegion="polite" style={{ textAlign: direction.textAlign, color: colors.ink }}>
+              {t('job.staleAssignment')}
             </Text>
-            <DeliveryAction
-              label={t('job.cashCollected', { amount: job.total_egp })}
-              busy={busy}
-              onPress={settleCod}
-            />
+            <DeliveryAction label={t('common.retry')} busy={false} onPress={() => void load()} />
           </View>
         ) : (
-          ['delivered', 'cancelled', 'rejected'].includes(job.status) && (
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-              {job.status === 'delivered' && <Icon name="check" size={18} color={colors.green} />}
-              <Text style={{ textAlign: 'center', color: colors.greenText, fontWeight: '700' }}>
-                {t(deliveryStatusKey(job.status))}
+          <>
+            {job.status === 'ready' && !job.pickupOnHold && !job.handoffIssueId && (
+              <DeliveryAction label={t('job.pickedUpAction')} busy={busy} onPress={() => doAdvance('picked_up')} />
+            )}
+            {job.status === 'picked_up' && (
+              <DeliveryAction label={t('job.startDelivery')} busy={busy} onPress={() => doAdvance('out_for_delivery')} />
+            )}
+            {job.status === 'out_for_delivery' && !job.handoffIssueId && (
+              <View style={{ gap: spacing.md }}>
+                {/* Handoff photo. Required only where nobody is at the door to
+                    receive the order — for an in-person handoff the customer is the
+                    witness, and demanding a photo of them would be worse than
+                    useless. isProofRequired mirrors mig 194's SQL definition. */}
+                <ProofRow
+                  required={isProofRequired(job.dropoff_preference)}
+                  captured={hasCurrentProof}
+                  capturing={capturing}
+                  onCapture={capturePhoto}
+                  onRetake={capturePhoto}
+                />
+                <DeliveryAction
+                  label={t('job.completeDelivery')}
+                  busy={busy}
+                  disabled={isProofRequired(job.dropoff_preference) && !hasCurrentProof}
+                  onPress={completeDelivery}
+                />
+              </View>
+            )}
+            {job.handoffIssueId && <Text accessibilityLiveRegion="polite" style={{ textAlign: 'center', color: colors.ink2 }}>{t('job.handoffHold')}</Text>}
+            {!job.handoffIssueId && (job.pickupOnHold || ['accepted', 'preparing'].includes(job.status)) && (
+              <Text accessibilityLiveRegion="polite" style={{ textAlign: 'center', color: colors.ink2 }}>
+                {t(job.pickupOnHold ? 'job.pickupHoldHint' : 'job.waitingRestaurant')}
               </Text>
-            </View>
-          )
+            )}
+            {job.status === 'delivered' &&
+            job.payment_method === 'cash_on_delivery' &&
+            job.payment_status === 'pending' ? (
+              // Delivered but the cash settlement did not land (e.g. it failed
+              // right after the status advanced). Offer a retry rather than a
+              // terminal checkmark, so custody is never silently unledgered.
+              <View style={{ gap: spacing.md }}>
+                <Text style={{ textAlign: 'center', color: colors.ink2 }}>
+                  {t('job.cashNotSettled')}
+                </Text>
+                <DeliveryAction
+                  label={t('job.confirmCashReceipt')}
+                  busy={busy}
+                  onPress={settleCod}
+                />
+              </View>
+            ) : (
+              ['delivered', 'cancelled', 'rejected'].includes(job.status) && (
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+                  {job.status === 'delivered' && <Icon name="check" size={18} color={colors.green} />}
+                  <Text style={{ textAlign: 'center', color: colors.greenText, fontWeight: '700' }}>
+                    {t(deliveryStatusKey(job.status))}
+                  </Text>
+                </View>
+              )
+            )}
+          </>
         )}
       </View>
     </View>
   );
-}
-
-function confirmBackgroundTracking(
-  title: string,
-  body: string,
-  cancel: string,
-  proceed: string,
-): Promise<boolean> {
-  return new Promise((resolve) => {
-    Alert.alert(
-      title,
-      body,
-      [
-        { text: cancel, style: 'cancel', onPress: () => resolve(false) },
-        { text: proceed, onPress: () => resolve(true) },
-      ],
-      { cancelable: true, onDismiss: () => resolve(false) },
-    );
-  });
 }
 
 /**

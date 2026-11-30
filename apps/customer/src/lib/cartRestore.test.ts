@@ -192,3 +192,25 @@ describe('restoreFailureReason', () => {
     expect(reason).not.toContain('214');
   });
 });
+
+it('revalidates the saved number of servings and flags a reduced cap during cross-device restore', async () => {
+  const { prepareReorder } = await import('./prepareCart');
+  vi.mocked(prepareReorder).mockResolvedValueOnce({ lines: [], allGone: false, source: 'server',
+    changes: [{ kind: 'quantity_changed', itemId: 'i1', name: 'Sauce', previousQuantity: 3, currentQuantity: 1 }] });
+  const result = await restoreServerCart(cart({ lines: [{ itemId: 'i1', quantity: 2,
+    modifierOptionIds: ['o1'], modifierQuantities: { o1: 3 } }] }));
+  expect(prepareReorder).toHaveBeenLastCalledWith('r1', [
+    expect.objectContaining({ quantity: 2, modifierChoices: [expect.objectContaining({ optionId: 'o1', quantity: 3 })] }),
+  ], []);
+  expect(result.changed).toBe(true);
+});
+
+it('restores the authoritative order briefing and requires review only when the saved alert selection is unknown', async () => {
+  for (const aggregateAllergens of [undefined, [], ['sesame']] as const) {
+    const source = cart({ kitchenNotes: 'Please separate sauces', aggregateAllergens: aggregateAllergens && [...aggregateAllergens] });
+    const result = await restoreServerCart(source);
+    expect(result.kitchenNotes).toBe(source.kitchenNotes);
+    expect(result.aggregateAllergens).toEqual(aggregateAllergens);
+    expect(result.allergyReviewRequired).toBe(aggregateAllergens === undefined);
+  }
+});

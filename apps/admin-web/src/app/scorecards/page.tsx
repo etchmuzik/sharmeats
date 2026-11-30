@@ -1,18 +1,13 @@
 'use client';
 
-import Link from "next/link";
-import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { mfaGate, mfaRouteRedirect } from '@/lib/mfa';
+import { useOpsLanguage } from '@/lib/opsLanguage';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
-import { safeDisplayError } from '@/lib/displayError';
 import { SignOutButton } from '../SignOutButton';
-import { useToast } from '../Toast';
-import { Skeleton } from '../Skeleton';
-
-type Phase =
-  | { state: 'loading' }
-  | { state: 'unauthorized' }
-  | { state: 'ready'; displayName: string };
+import './scorecards.css';
 
 interface Scorecard {
   restaurant_id: string;
@@ -26,158 +21,158 @@ interface Scorecard {
   avg_food_rating: number | null;
 }
 
-const pct = (v: number | null) => (v == null ? '—' : `${Math.round(v * 100)}%`);
-const num = (v: number | null, suffix = '') => (v == null ? '—' : `${v}${suffix}`);
-
-// A rate is "bad" if it crosses a concern threshold — highlight in red.
-const bad = (v: number | null, threshold: number) => v != null && v >= threshold;
-const lowRating = (v: number | null) => v != null && v < 4;
+type Access = 'checking' | 'allowed' | 'denied' | 'unknown';
+type State = 'loading' | 'ready' | 'error' | 'offline';
 
 export default function ScorecardsPage() {
   const router = useRouter();
-  const { toast } = useToast();
-  const [phase, setPhase] = useState<Phase>({ state: 'loading' });
+  const { arabic, label, toggleLanguage } = useOpsLanguage();
+  const [access, setAccess] = useState<Access>('checking');
   const [days, setDays] = useState(30);
-  const [rows, setRows] = useState<Scorecard[]>([]);
-
-  const load = useCallback(async () => {
-    const supabase = createSupabaseBrowserClient();
-    const { data, error } = await supabase.rpc('all_restaurant_scorecards', { p_days: days });
-    if (error) {
-      toast(safeDisplayError(error, { fallback: 'Could not load scorecards. Please try again.' }), 'error');
-      return;
+  const [state, setState] = useState<State>('loading');
+  const [snapshot, setSnapshot] = useState<{ days: number; rows: Scorecard[]; at: Date } | null>(null);
+  const request = useRef(0);
+  const invalidate = useCallback(() => { ++request.current; }, []);
+  const accountId = useRef<string | null>(null);
+  const [accountRevision, setAccountRevision] = useState(0);
+  const client = createSupabaseBrowserClient();
+  const refresh = useCallback(async () => {
+    const seq = ++request.current;
+    if (!navigator.onLine) { setState('offline'); return; }
+    setState('loading');
+    let verified = false;
+    try {
+      const { data: { session }, error: sessionError } = await client.auth.getSession();
+      if (seq !== request.current) return;
+      if (sessionError) throw sessionError;
+      if (!session) { setAccess('denied'); setSnapshot(null); router.replace('/login'); return; }
+      if (accountId.current !== session.user.id) {
+        accountId.current = session.user.id;
+        setSnapshot(null);
+        setAccess('checking');
+      }
+      const [profile, assurance] = await Promise.all([
+        client.from('users').select('role').eq('id', session.user.id).single(),
+        client.auth.mfa.getAuthenticatorAssuranceLevel(),
+      ]);
+      if (seq !== request.current) return;
+      if (profile.error || assurance.error || !profile.data?.role || !assurance.data) throw new Error('Access check unavailable');
+      if (profile.data.role !== 'admin') { setSnapshot(null); setAccess('denied'); return; }
+      const gate = mfaGate(assurance.data.currentLevel, assurance.data.nextLevel, { enrollmentRequired: true });
+      if (gate === 'indeterminate') throw new Error('Assurance unavailable');
+      const redirect = mfaRouteRedirect('/scorecards', 'admin', gate);
+      if (redirect) { setSnapshot(null); setAccess('denied'); router.replace(redirect); return; }
+      verified = true;
+      setAccess('allowed');
+      const { data, error } = await client.rpc('all_restaurant_scorecards', { p_days: days });
+      if (seq !== request.current) return;
+      if (error?.code === '42501' || /NOT_AUTHORIZED|ADMIN_REQUIRED/.test(error?.message ?? '')) {
+        setSnapshot(null); setAccess('denied'); return;
+      }
+      if (error || !Array.isArray(data)) throw new Error('Scorecards unavailable');
+      setSnapshot({ days, rows: data as Scorecard[], at: new Date() });
+      setState('ready');
+    } catch {
+      if (seq !== request.current) return;
+      if (!verified) { setAccess('unknown'); setSnapshot(null); }
+      setState(navigator.onLine ? 'error' : 'offline');
     }
-    setRows((data as Scorecard[]) ?? []);
-  }, [days, toast]);
+  }, [client, days, router]);
 
   useEffect(() => {
-    const supabase = createSupabaseBrowserClient();
-    let cancelled = false;
-    (async () => {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (!session) {
+    const { data: { subscription } } = client.auth.onAuthStateChange((event, session) => {
+      const id = session?.user.id ?? null;
+      if (event !== 'SIGNED_OUT' && (accountId.current === null || id === accountId.current)) return;
+      invalidate();
+      accountId.current = id;
+      setSnapshot(null);
+      if (!id) {
+        setAccess('denied');
         router.replace('/login');
-        return;
+      } else {
+        setAccess('checking');
+        setAccountRevision(value => value + 1);
       }
-      const { data: me } = await supabase.from('users').select('role, display_name').eq('id', session.user.id).single();
-      if ((me?.role as string | undefined) !== 'admin') {
-        if (!cancelled) setPhase({ state: 'unauthorized' });
-        return;
-      }
-      await load();
-      if (!cancelled) setPhase({ state: 'ready', displayName: me?.display_name ?? 'Admin' });
-    })();
+    });
+    return () => subscription.unsubscribe();
+  }, [client, router, invalidate]);
+
+  useEffect(() => {
+    void refresh();
+    const visible = () => { if (document.visibilityState === 'visible') void refresh(); };
+    const offline = () => { invalidate(); setState('offline'); };
+    window.addEventListener('online', refresh);
+    window.addEventListener('offline', offline);
+    document.addEventListener('visibilitychange', visible);
     return () => {
-      cancelled = true;
+      invalidate();
+      window.removeEventListener('online', refresh);
+      window.removeEventListener('offline', offline);
+      document.removeEventListener('visibilitychange', visible);
     };
-  }, [router, load]);
+  }, [refresh, accountRevision, invalidate]);
 
-  if (phase.state === 'loading') {
-    return (
-      <main className="min-h-screen bg-bg">
-        <header className="flex items-center justify-between border-b border-line bg-white px-6 py-4">
-          <Skeleton className="h-5 w-40" />
-        </header>
-        <div className="mx-auto max-w-5xl space-y-3 p-6">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <Skeleton key={i} className="h-12 w-full" />
-          ))}
+  const current = access === 'allowed' && snapshot?.days === days ? snapshot : null;
+  const locale = arabic ? 'ar-EG' : 'en-GB';
+  const integer = new Intl.NumberFormat(locale);
+  const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 });
+  const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
+  const headings = [
+    label('Orders', 'الطلبات'), label('Accepted', 'القبول'), label('Rejected', 'الرفض'), label('Cancelled', 'الإلغاء'),
+    label('On time', 'التوصيل في الموعد'), label('Average prep', 'متوسط التحضير'), label('Food rating', 'تقييم الطعام'),
+  ];
+  const unavailable = label('No measured result', 'لا تتوفر نتيجة مقاسة');
+  const formatted = (n: number | null, format: Intl.NumberFormat, suffix = '') => n === null ? null : format.format(n) + suffix;
+
+  return <main className="scorecards-page" dir={arabic ? 'rtl' : 'ltr'} lang={arabic ? 'ar' : 'en'}>
+    <header className="scorecards-head">
+      <h1>{label('Restaurant scorecards', 'مؤشرات أداء المطاعم')}</h1>
+      <button type="button" lang={arabic ? 'en' : 'ar'} onClick={toggleLanguage}>{arabic ? 'English' : 'العربية'}</button>
+    </header>
+    {access === 'denied' ? <section className="scorecards-notice">
+      <h2>{label('Admin access required', 'يلزم حساب مسؤول')}</h2>
+      <Link href="/">{label('Back to dispatch', 'العودة إلى التوزيع')}</Link> <SignOutButton />
+    </section> : <>
+      <div className="scorecards-tools">
+        <div role="group" aria-label={label('Reporting period', 'فترة التقرير')} className="scorecards-periods">
+          {[7, 30, 90].map(value => <button type="button" key={value} aria-pressed={value === days} onClick={() => setDays(value)}>
+            {integer.format(value)} {label('days', value === 7 ? 'أيام' : 'يومًا')}
+          </button>)}
         </div>
-      </main>
-    );
-  }
-
-  if (phase.state === 'unauthorized') {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-bg px-4 text-center">
-        <div className="max-w-md">
-          <h1 className="text-xl font-bold">Admin only</h1>
-          <p className="mt-2 text-ink2">Restaurant scorecards require an admin account.</p>
-          <div className="mt-6 flex justify-center gap-3">
-            <Link href="/" className="rounded-lg border border-line px-4 py-2 text-sm font-semibold">
-              Back to dispatch
-            </Link>
-            <SignOutButton />
-          </div>
-        </div>
-      </main>
-    );
-  }
-
-  return (
-    <main className="min-h-screen bg-bg">
-      <header className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-white/90 px-6 py-4 backdrop-blur">
-        <div>
-          <div className="text-lg font-extrabold">
-            Scorecards
-          </div>
-          <div className="text-xs text-ink3">Restaurant performance · {phase.displayName}</div>
-        </div>
-      </header>
-
-      <div className="mx-auto max-w-5xl space-y-4 p-6">
-        <div className="flex items-center gap-2">
-          {[7, 30, 90].map((d) => (
-            <button
-              key={d}
-              onClick={() => setDays(d)}
-              className={`rounded-lg px-3.5 py-2 text-sm font-semibold ${
-                days === d ? 'bg-accent text-white' : 'border border-line'
-              }`}
-            >
-              {d} days
-            </button>
-          ))}
-          <span className="ml-2 text-xs text-ink3">Sorted worst-first (lowest rating, then reject rate).</span>
-        </div>
-
-        {rows.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-line bg-white p-10 text-center text-ink3">
-            No orders in this window yet.
-          </div>
-        ) : (
-          <div className="overflow-x-auto rounded-2xl border border-line bg-white">
-            <table className="w-full text-sm">
-              <thead className="border-b border-line bg-bg text-left text-xs uppercase text-ink3">
-                <tr>
-                  <th className="px-4 py-3">Restaurant</th>
-                  <th className="px-4 py-3 text-right">Orders</th>
-                  <th className="px-4 py-3 text-right">Accept</th>
-                  <th className="px-4 py-3 text-right">Reject</th>
-                  <th className="px-4 py-3 text-right">Cancel</th>
-                  <th className="px-4 py-3 text-right">On-time</th>
-                  <th className="px-4 py-3 text-right">Prep</th>
-                  <th className="px-4 py-3 text-right">Rating</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => (
-                  <tr key={r.restaurant_id} className="border-b border-line last:border-0">
-                    <td className="px-4 py-3 font-semibold">{r.restaurant_name}</td>
-                    <td className="px-4 py-3 text-right">{r.orders}</td>
-                    <td className="px-4 py-3 text-right">{pct(r.acceptance_rate)}</td>
-                    <td className={`px-4 py-3 text-right ${bad(r.reject_rate, 0.1) ? 'font-bold text-red-600' : ''}`}>
-                      {pct(r.reject_rate)}
-                    </td>
-                    <td className={`px-4 py-3 text-right ${bad(r.cancel_rate, 0.1) ? 'font-bold text-red-600' : ''}`}>
-                      {pct(r.cancel_rate)}
-                    </td>
-                    <td className={`px-4 py-3 text-right ${r.on_time_rate != null && r.on_time_rate < 0.8 ? 'text-amber-600' : ''}`}>
-                      {pct(r.on_time_rate)}
-                    </td>
-                    <td className="px-4 py-3 text-right">{num(r.avg_prep_minutes, 'm')}</td>
-                    <td className={`px-4 py-3 text-right ${lowRating(r.avg_food_rating) ? 'font-bold text-red-600' : ''}`}>
-                      {num(r.avg_food_rating, '★')}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        <button type="button" onClick={refresh} disabled={state === 'loading'}>{label('Refresh', 'تحديث')}</button>
       </div>
-    </main>
-  );
+      <div role="status" className="scorecards-status">
+        {state === 'loading' && label('Loading scorecards…', 'جارٍ تحميل مؤشرات الأداء…')}
+        {state === 'offline' && label('Offline. Data will refresh when you reconnect.', 'أنت غير متصل. سيتم التحديث عند عودة الاتصال.')}
+        {state === 'error' && (access === 'unknown'
+          ? label('Could not verify admin access. Try refreshing.', 'تعذّر التحقق من صلاحية المسؤول. أعد التحديث.')
+          : label('Could not refresh this report. Try again.', 'تعذّر تحديث هذا التقرير. حاول مرة أخرى.'))}
+        {current && <span>{label('Last updated', 'آخر تحديث')} <time dateTime={current.at.toISOString()}>
+          {current.at.toLocaleString(locale, { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} {label('Cairo time', 'بتوقيت القاهرة')}
+        </time></span>}
+      </div>
+      {current && (current.rows.length === 0
+        ? <p className="scorecards-notice">{label('No restaurant orders in this period.', 'لا توجد طلبات للمطاعم في هذه الفترة.')}</p>
+        : <table role="table" className="scorecards-table" aria-label={label('Restaurant performance', 'أداء المطاعم')}>
+          <thead><tr><th scope="col">{label('Restaurant', 'المطعم')}</th>{headings.map(h => <th key={h} scope="col">{h}</th>)}</tr></thead>
+          <tbody>{current.rows.map(row => {
+            const values = [integer.format(row.orders), formatted(row.acceptance_rate, percent), formatted(row.reject_rate, percent),
+              formatted(row.cancel_rate, percent), formatted(row.on_time_rate, percent),
+              formatted(row.avg_prep_minutes, number, label(' min', ' د')), formatted(row.avg_food_rating, number, ' / ' + integer.format(5))];
+            const attention = [false, false, (row.reject_rate ?? 0) >= .1, (row.cancel_rate ?? 0) >= .1,
+              row.on_time_rate !== null && row.on_time_rate < .8, false, row.avg_food_rating !== null && row.avg_food_rating < 4];
+            return <tr key={row.restaurant_id}><th scope="row"><bdi>{row.restaurant_name}</bdi></th>
+              {values.map((value, i) => <td key={headings[i]} className={attention[i] ? 'scorecards-attention' : undefined}>
+                <span className="scorecards-cell-label" aria-hidden>{headings[i]}</span>
+                {value === null ? <><span aria-hidden>—</span><span className="sr-only">{unavailable}</span></> : <bdi>{value}</bdi>}
+              </td>)}</tr>;
+          })}</tbody>
+        </table>)}
+      {current && current.rows.length > 0 && <details className="scorecards-definitions">
+        <summary>{label('How the measures are calculated', 'كيف تُحسب المؤشرات؟')}</summary>
+        <p>{label('Acceptance counts recorded booking decisions. Average prep runs from confirmed cooking start to confirmed readiness. On-time delivery compares the recorded delivery time with the promised arrival. Orders that lack the timestamps for a measure do not enter its average or rate.',
+          'يُحسب القبول من القرارات المسجّلة على الطلبات. يُحسب متوسط التحضير من تأكيد بدء الطهي إلى تأكيد الجاهزية. ويُقارن وقت التسليم المسجّل بموعد الوصول الموعود. يحتاج كل مؤشر إلى الأوقات المسجّلة الخاصة به.')}</p>
+      </details>}
+    </>}
+  </main>;
 }

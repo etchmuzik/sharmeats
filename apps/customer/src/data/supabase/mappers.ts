@@ -1,3 +1,4 @@
+import { timestampMs } from '../../lib/timestampMs';
 import type {
   Address,
   Cuisine,
@@ -37,24 +38,6 @@ const FOOD_CUISINES: ReadonlySet<string> = new Set<Cuisine>([
  */
 function foodCuisines(values: readonly string[]): Cuisine[] {
   return values.filter((value): value is Cuisine => FOOD_CUISINES.has(value));
-}
-
-/**
- * Parse a Postgres timestamp to epoch ms, safely on Hermes (the on-device JS
- * engine). PostgREST returns ISO-8601 ("...T...+00:00") which Hermes parses, but
- * Realtime postgres_changes delivers the raw WAL form ("2026-06-27 23:36:59+00":
- * space separator, no colon in the offset) which Hermes' Date parser REJECTS
- * (returns NaN) — Node/V8 is lenient and hides this. A NaN etaAt then renders as
- * "NaN min" on the tracking screen the moment a status update arrives. Normalize
- * the space→T and the "+00"→"+00:00" offset so both forms parse to the real instant.
- */
-function tsToMs(s: string | number | null | undefined): number | undefined {
-  if (s == null) return undefined;
-  if (typeof s === 'number') return s;
-  const iso = s.replace(' ', 'T').replace(/([+-]\d{2})$/, '$1:00');
-  let ms = new Date(iso).getTime();
-  if (Number.isNaN(ms)) ms = new Date(s).getTime(); // last resort for already-ISO strings
-  return Number.isNaN(ms) ? undefined : ms;
 }
 
 /**
@@ -142,6 +125,7 @@ export function rowToRestaurant(r: RestaurantRow): Restaurant {
     distanceMeters: r.distance_meters,
     touristSafe: r.tourist_safe,
     isOpen: r.is_open,
+    availability: null,
     isOpen24h: r.is_open_24h ?? undefined,
     promo: r.promo ?? undefined,
     featured: r.featured ?? undefined,
@@ -278,6 +262,7 @@ interface MenuItemRow {
   image: string;
   flags: string[];
   is_available: boolean;
+  item_in_stock?: boolean;
   // Catalog identity, nullable in the database for every food row. Declared
   // optional AND nullable because this row shape is also satisfied by cached
   // payloads written before these columns were selected.
@@ -297,7 +282,7 @@ export function rowToMenuItem(i: MenuItemRow): MenuItem {
     priceEgp: i.price_egp,
     image: i.image,
     flags: i.flags as MenuItem['flags'],
-    isAvailable: i.is_available,
+    isAvailable: i.item_in_stock ?? i.is_available,
     modifiers: [],
     // Catalog identity. The menu query already selects '*', so these arrived
     // from the database all along and were simply dropped here -- which is why
@@ -366,6 +351,7 @@ interface OrderRow {
   kitchen_notes: string | null;
   dropoff_preference: Order['dropoffPreference'] | null;
   dropoff_note: string | null;
+  item_recovery_id?: string | null;
   aggregate_allergens: string[] | null;
   scheduled_for: string | null;
 }
@@ -373,6 +359,7 @@ interface OrderRow {
 export function rowToOrder(o: OrderRow): Order {
   return {
     id: o.id,
+    itemRecoveryId: o.item_recovery_id,
     // Snapshotted at placement (mig 157), never a live join.
     verticalId: ((o as { vertical_id?: string }).vertical_id ?? 'food') as Order['verticalId'],
     shortCode: o.short_code,
@@ -406,10 +393,14 @@ export function rowToOrder(o: OrderRow): Order {
     paymentLabel: o.payment_label,
     paymentStatus: (o.payment_status ?? undefined) as Order['paymentStatus'],
     status: o.status,
-    history: Array.isArray(o.history) ? o.history : [],
-    placedAt: tsToMs(o.placed_at) ?? Date.now(),
-    deliveredAt: tsToMs(o.delivered_at),
-    etaAt: tsToMs(o.eta_at) ?? Date.now(),
+    history: Array.isArray(o.history) ? o.history.flatMap(entry => {
+      if (!entry || typeof entry.status !== 'string') return [];
+      const at = timestampMs(entry.at);
+      return at === undefined ? [] : [{ ...entry, at }];
+    }) : [],
+    placedAt: timestampMs(o.placed_at) ?? Date.now(),
+    deliveredAt: timestampMs(o.delivered_at),
+    etaAt: timestampMs(o.eta_at) ?? Date.now(),
     slaMinutes: o.sla_minutes,
     customerPhone: (o as { customer_phone?: string | null }).customer_phone ?? undefined,
     rider: o.rider ?? undefined,
@@ -420,7 +411,7 @@ export function rowToOrder(o: OrderRow): Order {
     dropoffPreference: o.dropoff_preference ?? undefined,
     dropoffNote: o.dropoff_note ?? undefined,
     aggregateAllergens: (o.aggregate_allergens ?? undefined) as Order['aggregateAllergens'],
-    scheduledFor: tsToMs(o.scheduled_for),
+    scheduledFor: timestampMs(o.scheduled_for),
   };
 }
 
@@ -448,6 +439,6 @@ export function rowToRewardsHistoryEntry(row: {
     deltaPoints: row.delta_points,
     reason: row.reason as RewardsHistoryEntry['reason'],
     refOrderId: row.ref_order_id,
-    createdAt: tsToMs(row.created_at) ?? Date.now(),
+    createdAt: timestampMs(row.created_at) ?? Date.now(),
   };
 }

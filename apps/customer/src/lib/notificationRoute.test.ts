@@ -126,6 +126,13 @@ describe('routeForNotification precedence', () => {
     expect(routeForNotification({ route: '/signin', orderId: UUID })).toBe(`/order/${UUID}`);
   });
 
+  it('opens the case named in an order-support reply', () => {
+    const route = `/support/case/${UUID}`;
+    expect(routeForNotification({ event: 'support_reply', route, orderId: UUID })).toBe(route);
+    expect(isAllowedRoute('/support/case/unknown')).toBe(false);
+    expect(isAllowedRoute(route+'?case=other')).toBe(false);
+  });
+
   it('routes support_reply to /support with no order', () => {
     expect(routeForNotification({ event: 'support_reply' })).toBe('/support');
   });

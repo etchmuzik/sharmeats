@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import MapView, { Marker, type Region } from 'react-native-maps';
+import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import MapView, { Marker, type Region } from './DeliveryMap';
 import * as Location from 'expo-location';
 import { Icon } from './Icon';
 import { font, radius } from '../theme';
 import { makeStyles, useThemeColors } from '../themeProvider';
 import { selection, success } from '../haptics';
+import { nativeMapUnconfigured } from '../lib/nativeMaps';
 
 export interface LatLng {
   lat: number;
@@ -37,7 +38,7 @@ interface MapPinPickerProps {
     pinned: string; // shown after, with coords appended by the parent if desired
     locateMe: string;
     locating: string;
-    denied: string; // permission denied — tappable, deep-links to Settings
+    denied: string; // native settings action or browser pin instructions
     failed: string; // permission granted but no GPS fix (timeout / no signal)
   };
   /** Map height. */
@@ -73,6 +74,7 @@ export function MapPinPicker({
   };
 
   const moveTo = (coord: LatLng, recenter = false) => {
+    setError(null);
     onChange(coord);
     if (recenter) {
       mapRef.current?.animateToRegion(
@@ -151,7 +153,7 @@ export function MapPinPicker({
               coordinate={{ latitude: value.lat, longitude: value.lng }}
               onDragEnd={(e) => {
                 selection();
-                onChange({ lat: e.nativeEvent.coordinate.latitude, lng: e.nativeEvent.coordinate.longitude });
+                moveTo({ lat: e.nativeEvent.coordinate.latitude, lng: e.nativeEvent.coordinate.longitude });
               }}
               pinColor={colors.accent}
             />
@@ -173,10 +175,13 @@ export function MapPinPicker({
         </Pressable>
       </View>
 
-      <Text style={styles.hint}>
+      {(locating || value || !nativeMapUnconfigured()) && <Text style={styles.hint}>
         {locating ? labels.locating : value ? labels.pinned : labels.hint}
-      </Text>
-      {error === 'denied' && (
+      </Text>}
+      {error === 'denied' && Platform.OS === 'web' && (
+        <Text accessibilityRole="alert" style={styles.error}>{labels.denied}</Text>
+      )}
+      {error === 'denied' && Platform.OS !== 'web' && (
         <Pressable
           onPress={() => Linking.openSettings()}
           accessibilityRole="button"

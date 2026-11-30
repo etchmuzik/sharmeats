@@ -6,6 +6,7 @@ export interface RawLocationFix {
     latitude: number;
     longitude: number;
     heading?: number | null;
+    accuracy?: number | null;
   };
 }
 
@@ -55,5 +56,25 @@ export function toBroadcastPayload(fix: RawLocationFix): DriverLocationPayload {
     lng: fix.coords.longitude,
     ...(heading === undefined ? {} : { heading }),
     at: fix.timestamp,
+  };
+}
+
+/** An OS batch can arrive after connectivity returns or a new order starts. */
+export function fixIsRecent(timestamp: number, now: number): boolean {
+  return Number.isFinite(timestamp) && timestamp >= now - 120_000 && timestamp <= now + 5_000;
+}
+
+export function deliveryFix(orderId: string, fix: RawLocationFix, now: number) {
+  const accuracy = fix.coords.accuracy;
+  if (!fixIsRecent(fix.timestamp, now) || !isValidFix(fix) ||
+      typeof accuracy !== 'number' || !Number.isFinite(accuracy) || accuracy < 0 || accuracy > 65) {
+    return null;
+  }
+  return {
+    p_order_id: orderId,
+    p_at: new Date(fix.timestamp).toISOString(),
+    p_lat: fix.coords.latitude,
+    p_lng: fix.coords.longitude,
+    p_accuracy_m: accuracy,
   };
 }

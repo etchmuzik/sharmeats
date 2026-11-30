@@ -16,6 +16,8 @@
  * snapshots the order's dropoff preference server-side.
  */
 import { getSupabase } from './supabase';
+import { validateProofUpload } from './proofImage';
+export { validateProofUpload } from './proofImage';
 
 /**
  * Dropoff preferences where nobody is at the door, so a photo is the only
@@ -32,27 +34,6 @@ export const PROOF_REQUIRED_PREFERENCES = ['leave_at_door', 'no_bell'] as const;
 export function isProofRequired(dropoffPreference: string | null | undefined): boolean {
   if (!dropoffPreference) return false;
   return (PROOF_REQUIRED_PREFERENCES as readonly string[]).includes(dropoffPreference);
-}
-
-const MAX_PROOF_BYTES = 5 * 1024 * 1024;
-
-/** Mirrors the bucket's allowed_mime_types and the storage policy's extensions. */
-const PROOF_IMAGE_TYPES: Record<string, string> = {
-  'image/jpeg': 'jpg',
-  'image/png': 'png',
-  'image/webp': 'webp',
-};
-
-export function validateProofUpload(
-  mimeType: string | null | undefined,
-  size: number,
-): { contentType: string; extension: string } {
-  const normalizedMime = (mimeType ?? '').trim().toLowerCase();
-  const extension = PROOF_IMAGE_TYPES[normalizedMime];
-  if (!extension) throw new Error('The photo must be a JPEG, PNG, or WebP image');
-  if (!Number.isFinite(size) || size <= 0) throw new Error('The photo is empty');
-  if (size > MAX_PROOF_BYTES) throw new Error('The photo is larger than 5 MB');
-  return { contentType: normalizedMime, extension };
 }
 
 /**
@@ -73,54 +54,50 @@ export function buildProofPath(
   return `${userId}/${orderId}-${ts}.${extension}`;
 }
 
-/**
- * Upload the photo and index it. Resolves to the new proof id.
- *
- * If the upload lands but indexing fails, the orphaned object is deleted so the
- * bucket does not accumulate unreferenced bytes — the storage policy permits
- * deleting only one's own UNINDEXED objects, which is exactly this case.
- */
+/** The upload and metadata RPC can lose their responses independently. One
+ * capturedAt value and one immutable path survive every retry for this photo. */
 export async function recordProof(
   orderId: string,
   uri: string,
-  ts: number,
+  capturedAt: number,
   selectedMimeType?: string | null,
   selectedFileSize?: number | null,
+  expectedProfileId?: string,
 ): Promise<string> {
-  const supabase = getSupabase();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) throw new Error('Not signed in');
+  const client = getSupabase();
+  const { data: { user }, error } = await client.auth.getUser();
+  if (error) throw error;
+  if (!user || (expectedProfileId && user.id !== expectedProfileId)) throw new Error('Driver session changed');
 
-  const res = await fetch(uri);
-  const blob = await res.blob();
-  const { contentType, extension } = validateProofUpload(
-    selectedMimeType ?? blob.type,
-    Math.max(blob.size, selectedFileSize ?? 0),
-  );
-
-  const path = buildProofPath(user.id, orderId, ts, extension);
-  const bucket = supabase.storage.from('delivery-proof');
-
-  const { error: upErr } = await bucket.upload(path, blob, {
-    contentType,
-    // Evidence is immutable: a retry produces a new timestamped object rather
-    // than overwriting bytes ops may already have reviewed.
-    upsert: false,
-  });
-  if (upErr) throw upErr;
-
-  const { data, error: rpcErr } = await supabase.rpc('record_delivery_proof', {
-    p_order_id: orderId,
-    p_storage_path: path,
-  });
-  if (rpcErr) {
-    // Best-effort cleanup; the object is still unindexed at this point so the
-    // delete policy allows it. Swallow a cleanup failure — the original error is
-    // the one worth surfacing.
-    await bucket.remove([path]).catch(() => {});
-    throw rpcErr;
+  async function confirm(path: string): Promise<string | null> {
+    const { data, error: receiptError } = await client.rpc('confirm_uploaded_delivery_proof', {
+      p_order_id: orderId, p_storage_path: path,
+    });
+    if (receiptError?.code === '23514' && receiptError.message === 'PROOF_UPLOAD_REQUIRED') return null;
+    if (receiptError) throw receiptError;
+    if (typeof data !== 'string') throw new Error('Photo receipt unavailable');
+    return data;
   }
-  return data as string;
+
+  // A prior attempt may have succeeded even if the device lost its response.
+  const known = selectedMimeType && selectedFileSize ? validateProofUpload(selectedMimeType, selectedFileSize) : null;
+  if (known) {
+    const received = await confirm(buildProofPath(user.id, orderId, capturedAt, known.extension));
+    if (received) return received;
+  }
+  const response = await fetch(uri);
+  const blob = await response.blob();
+  const { contentType, extension } = validateProofUpload(selectedMimeType ?? blob.type, blob.size);
+  const path = buildProofPath(user.id, orderId, capturedAt, extension);
+  if (!known) {
+    const received = await confirm(path);
+    if (received) return received;
+  }
+  const bucket = client.storage.from('delivery-proof');
+  const { error: uploadError } = await bucket.upload(path, blob, { contentType, upsert: false });
+  // An already-existing object or a lost upload acknowledgment is recoverable
+  // by the same receipt RPC. Never remove bytes another attempt may have indexed.
+  const received = await confirm(path);
+  if (received) return received;
+  throw uploadError ?? new Error('Photo upload was not confirmed');
 }
