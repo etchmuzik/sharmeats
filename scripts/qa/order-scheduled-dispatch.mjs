@@ -17,11 +17,15 @@ export async function checkScheduledDispatch({ rpc, one, rows, fixture, dbUrl })
   const assign = id => rpc('ops','dispatch_offer_driver',{p_order_id:id,p_driver_id:fixture(8),p_previous_offer_id:null});
   const advance = (who,id,step) => rpc(who,'advance_order_status',{p_order_id:id,p_new_status:step,p_note:null});
   const offers = id => rows('ops','order_assignments',{order_id:'eq.'+id,select:'id,driver_id,status'});
-  const ticket = id => one('customer_en','orders',{id:'eq.'+id,select:'id,status,scheduled_for,sla_minutes,assigned_driver_id,rider'});
+  const ticket = id => one('customer_en','orders',{id:'eq.'+id,select:'id,status,placed_at,eta_at,scheduled_for,sla_minutes,assigned_driver_id,rider,kitchen_prep_minutes,kitchen_start_at,kitchen_ready_by'});
   const evidence=[];
+  const busy = extra => rpc('cook','set_busy_mode',{p_restaurant_id:fixture(1),p_extra_minutes:extra,p_duration_minutes:30});
+  const kitchen = await one('cook','restaurants',{id:'eq.'+fixture(1),select:'prep_time_high,busy_until,busy_extra_minutes'});
+  assert.equal(kitchen.busy_extra_minutes,0);
   sql("begin; update public.platform_settings set value='true' where key='scheduled_orders_enabled'; update public.zones set dispatch_mode='manual' where id='naama'; commit;");
   try {
     for (const minutes of [240,1]) {
+      if(minutes===240) await busy(10);
       const promise=new Date(Date.now()+minutes*60_000).toISOString();
       const [receipt]=await rpc('customer_en','place_order',{
         p_restaurant_id:fixture(1),p_address_id:fixture(7),p_cart:[{item_id:fixture(21),quantity:1}],
@@ -34,7 +38,14 @@ export async function checkScheduledDispatch({ rpc, one, rows, fixture, dbUrl })
       const initial=await ticket(id);
       const offerAt=await rpc('ops','dispatch_offer_at',{p_scheduled_for:initial.scheduled_for,p_sla_minutes:initial.sla_minutes});
       assert.equal(Date.parse(offerAt),Date.parse(promise)-Math.max(0,initial.sla_minutes)*60_000);
+      assert.equal(Date.parse(initial.eta_at),Date.parse(promise));
+      assert.equal(initial.kitchen_prep_minutes,Math.min(initial.sla_minutes,kitchen.prep_time_high+(minutes===240?10:0)));
+      const startAt=Math.max(Date.parse(initial.placed_at),Date.parse(offerAt));
+      assert.equal(Date.parse(initial.kitchen_start_at),startAt);
+      assert.equal(Date.parse(initial.kitchen_ready_by),Math.min(Date.parse(promise),startAt+initial.kitchen_prep_minutes*60_000));
       if(minutes===240) {
+        await busy(0);
+        assert.deepEqual(await ticket(id),initial);
         assert.ok(Date.parse(offerAt)>Date.now());
         assert.equal(sql("select public.auto_assign_order('"+id+"') is null"),'t');
         await assert.rejects(assign(id),/SCHEDULED_DISPATCH_NOT_DUE/);
@@ -51,11 +62,11 @@ export async function checkScheduledDispatch({ rpc, one, rows, fixture, dbUrl })
         assert.equal((await offers(id))[0].status,'accepted');
         assert.ok((await ticket(id)).rider);
       }
-      evidence.push({orderId:id,promisedAt:promise,offerAt,driverOffers:(await offers(id)).length});
+      evidence.push({orderId:id,promisedAt:promise,offerAt,kitchenStartAt:initial.kitchen_start_at,kitchenReadyBy:initial.kitchen_ready_by,capturedPrepMinutes:initial.kitchen_prep_minutes,driverOffers:(await offers(id)).length});
     }
   } finally {
     sql("begin; update public.platform_settings set value='"+previousSchedule+"' where key='scheduled_orders_enabled'; update public.zones set dispatch_mode="+(previousMode?"'"+previousMode+"'":"null")+" where id='naama'; commit;");
-    const cleanup=await Promise.allSettled(ids.map(id=>advance('ops',id,'cancelled')));
+    const cleanup=await Promise.allSettled([busy(0),...ids.map(id=>advance('ops',id,'cancelled'))]);
     for (const result of cleanup) if(result.status==='rejected') throw result.reason;
   }
   console.log('PASS signed early and due scheduled dispatch, helper parity, one offer and accepted rider');

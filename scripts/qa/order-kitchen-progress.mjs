@@ -11,31 +11,37 @@ export async function checkKitchenProgress({ rpc, one, rows, fixture, dbUrl, coo
   assert.equal(database.port, '54322');
   const venue = fixture(1);
   const sql = query => execFileSync('psql', [dbUrl,'-XAtq','-v','ON_ERROR_STOP=1','-c',query],{ encoding:'utf8' }).trim();
-  const [receipt] = await rpc('customer_en','place_order',{
+  const original = JSON.parse(sql("select json_build_array(prep_time_low,prep_time_high) from public.restaurants where id='"+venue+"'"));
+  assert.ok(original.length===2 && original.every(Number.isInteger));
+  let receipt;
+  // The new order snapshots its kitchen duration at checkout. Use a zero-minute
+  // synthetic dish so both one-second reminder thresholds elapse in real time.
+  sql("update public.restaurants set prep_time_low=0,prep_time_high=0 where id='"+venue+"'");
+  try {
+    [receipt] = await rpc('customer_en','place_order',{
     p_restaurant_id:venue,p_address_id:fixture(7),p_cart:[{item_id:fixture(21),quantity:1}],
     p_customer_phone:'+201000000000',p_payment_method:'cash_on_delivery',p_idempotency_key:randomUUID(),
-  });
+    });
+  } finally {
+    sql("update public.restaurants set prep_time_low="+original[0]+",prep_time_high="+original[1]+" where id='"+venue+"'");
+  }
   const orderId = receipt.id;
   assert.match(orderId,/^[a-f0-9-]{36}$/);
   assert.match(cookId,/^[a-f0-9-]{36}$/);
   const advance = (actor, step) => rpc(actor,'advance_order_status',{p_order_id:orderId,p_new_status:step,p_note:null});
   const ticket = () => one('customer_en','orders',{id:'eq.'+orderId,select:'id,status,ready_at,total_egp,payment_status'});
   const customerStage = actor => rpc(actor,'get_my_order_recovery',{p_order_id:orderId});
-  const states = () => rows('cook','order_status_events',{order_id:'eq.'+orderId,select:'status,actor_id'});
+  const states = () => rows('cook','order_status_events',{order_id:'eq.'+orderId,select:'status,actor_id',order:'created_at.asc,status.asc'});
   const queue = async () => (await rpc('ops','order_ops_exception_queue',{})).filter(item => item.order_id===orderId);
   const pushes = () => sql("select count(*) from public.push_messages where order_id='"+orderId+"' and event in ('order_ready','order_ready_pickup')");
   const tick = () => sql(`begin;
     select pg_advisory_xact_lock(hashtextextended('sharmeats:order-ops-exceptions',0));
     create temporary table original_settings on commit drop as
       select key,value from public.platform_settings where key in ('auto_advance_enabled','auto_advance_after_seconds');
-    create temporary table original_prep on commit drop as
-      select id,prep_time_low,prep_time_high from public.restaurants where id='${venue}';
     update public.platform_settings set value='true' where key='auto_advance_enabled';
     update public.platform_settings set value='1' where key='auto_advance_after_seconds';
-    update public.restaurants set prep_time_low=0,prep_time_high=0 where id='${venue}';
     select public.auto_advance_sweep();
     select public.auto_advance_sweep();
-    update public.restaurants r set prep_time_low=s.prep_time_low,prep_time_high=s.prep_time_high from original_prep s where r.id=s.id;
     update public.platform_settings p set value=s.value from original_settings s where p.key=s.key;
     commit;`);
   const alerts = cause => Number(sql(`select count(*) from public.push_messages where order_id='${orderId}' and event='merchant_ticket_update'

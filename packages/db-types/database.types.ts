@@ -2992,6 +2992,9 @@ export type Database = {
           idempotency_key: string | null
           item_recovery_id: string | null
           items: Json
+          kitchen_prep_minutes: number | null
+          kitchen_ready_by: string | null
+          kitchen_start_at: string | null
           kitchen_notes: string | null
           payment_label: string
           payment_method: string
@@ -3056,6 +3059,9 @@ export type Database = {
           idempotency_key?: string | null
           item_recovery_id?: string | null
           items: Json
+          kitchen_prep_minutes?: number | null
+          kitchen_ready_by?: string | null
+          kitchen_start_at?: string | null
           kitchen_notes?: string | null
           payment_label: string
           payment_method?: string
@@ -3120,6 +3126,9 @@ export type Database = {
           idempotency_key?: string | null
           item_recovery_id?: string | null
           items?: Json
+          kitchen_prep_minutes?: number | null
+          kitchen_ready_by?: string | null
+          kitchen_start_at?: string | null
           kitchen_notes?: string | null
           payment_label?: string
           payment_method?: string
