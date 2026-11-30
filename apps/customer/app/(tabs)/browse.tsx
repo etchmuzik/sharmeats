@@ -624,7 +624,7 @@ const useStyles = makeStyles((colors) => ({
   },
   searchFocused: { borderColor: colors.accent },
   clearSearch: { minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center' },
-  input: { flex: 1, minHeight: 44, fontSize: font.sizes.lg, color: colors.ink, paddingVertical: 6 },
+  input: { flex: 1, minWidth: 0, minHeight: 44, fontSize: font.sizes.lg, color: colors.ink, paddingVertical: 6 },
   cuisineRow: { gap: 6, paddingTop: 14, paddingBottom: 8, paddingHorizontal: 2 },
   flagRow: { gap: 8, paddingTop: 4, paddingBottom: 14, alignItems: 'center' },
   sortDivider: { width: 1, height: 22, backgroundColor: colors.line2, marginHorizontal: 4 },
