@@ -75,7 +75,7 @@ export default function OpsPage() {
         supabase
           .from('orders')
           .select(
-            'id, short_code, restaurant_id, restaurant_name, status, payment_method, payment_status, fulfillment_type, total_egp, delivery_fee_egp, assigned_driver_id, rider, zone, address_snapshot, placed_at, eta_at',
+            'id, short_code, restaurant_id, restaurant_name, status, payment_method, payment_status, fulfillment_type, total_egp, delivery_fee_egp, assigned_driver_id, rider, zone, address_snapshot, placed_at, eta_at, scheduled_for, sla_minutes',
           )
           .not('status', 'in', '(delivered,cancelled,rejected)')
           .order('placed_at', { ascending: true }),

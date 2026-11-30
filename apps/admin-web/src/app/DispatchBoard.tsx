@@ -8,6 +8,7 @@ import { cancelDispatchOrder } from '@/lib/dispatchCancellation';
 import type { OpsDriver, OpsOrder } from '@/lib/types';
 import {
   DEFAULT_MAX_PING_AGE_SECONDS,
+  dispatchOfferAt,
   isDispatchable,
   isPingStale,
   lastSeenLabel,
@@ -119,7 +120,7 @@ export function DispatchBoard({
       try {
         const [snapshot, roster] = await Promise.all([
           supabase.from('orders').select(
-            'id, short_code, restaurant_id, restaurant_name, status, payment_method, payment_status, fulfillment_type, total_egp, delivery_fee_egp, assigned_driver_id, rider, zone, address_snapshot, placed_at, eta_at',
+            'id, short_code, restaurant_id, restaurant_name, status, payment_method, payment_status, fulfillment_type, total_egp, delivery_fee_egp, assigned_driver_id, rider, zone, address_snapshot, placed_at, eta_at, scheduled_for, sla_minutes',
           ).not('status','in','(delivered,cancelled,rejected)').order('placed_at',{ascending:true}),
           supabase.from('drivers').select('id, name, phone, vehicle, status, is_verified, is_active, rating, home_zone, last_ping_at')
             .eq('is_active',true).order('status',{ascending:true}),
@@ -204,22 +205,28 @@ export function DispatchBoard({
     };
   }, [supabase, realtimeRetryKey]);
 
-  const needsDispatch = useMemo(
-    () =>
-      orders.filter(
-        (o) =>
-          o.fulfillment_type === 'platform' &&
-          !o.assigned_driver_id &&
-          // 'placed' included (2026-07-27): a pre-accept order was invisible on
-          // every ops screen — the one state where a stuck order could neither
-          // be seen nor cancelled. Auto-accept normally clears it in ~3 min, so
-          // a placed order lingering here means that flag is off or broken;
-          // the ElapsedChip ages it and the existing cancel action applies
-          // (advance_order_status allows admin cancel of any non-terminal).
-          ['placed', 'accepted', 'preparing', 'ready'].includes(o.status),
-      ),
-    [orders],
-  );
+  const { needsDispatch, upcoming } = useMemo(() => {
+    const needsDispatch: OpsOrder[] = [];
+    const upcoming: { order: OpsOrder; opensAt: number }[] = [];
+    for (const order of orders) {
+      if (order.fulfillment_type !== 'platform' || order.assigned_driver_id ||
+        !['placed', 'accepted', 'preparing', 'ready'].includes(order.status)) continue;
+      const opensAt = dispatchOfferAt(order);
+      if (opensAt !== null && opensAt > nowMs) upcoming.push({ order, opensAt });
+      else needsDispatch.push(order);
+    }
+    upcoming.sort((a, b) => a.opensAt - b.opensAt);
+    return { needsDispatch, upcoming };
+  }, [orders, nowMs]);
+  const firstUpcoming = upcoming[0]?.opensAt;
+  useEffect(() => {
+    if (!firstUpcoming || !Number.isFinite(firstUpcoming)) return;
+    const remaining = firstUpcoming - Date.now();
+    // The shared minute clock handles later windows. Open the next one at the exact boundary.
+    if (remaining > 60_000) return;
+    const timer = window.setTimeout(() => setNowMs(Date.now()), Math.max(0, remaining));
+    return () => window.clearTimeout(timer);
+  }, [firstUpcoming, nowMs]);
   const assigned = useMemo(
     () => orders.filter((o) => o.assigned_driver_id),
     [orders],
@@ -235,7 +242,8 @@ export function DispatchBoard({
     return () => window.removeEventListener('hashchange', readFragment);
   }, []);
   const linkedQueue = assigned.some(order => 'order-' + order.id === linkedTicket) ? 'assigned'
-    : needsDispatch.some(order => 'order-' + order.id === linkedTicket) ? 'unassigned' : null;
+    : needsDispatch.some(order => 'order-' + order.id === linkedTicket) ? 'unassigned'
+    : upcoming.some(({ order }) => 'order-' + order.id === linkedTicket) ? 'scheduled' : null;
   const lastFocusedTicket = useRef('');
   useEffect(() => {
     if (!linkedQueue) {
@@ -270,7 +278,8 @@ export function DispatchBoard({
         toast(label('Offer sent to driver', 'أُرسل العرض للسائق'), 'success');
         setSelectedOrder(null);
       } catch (error) {
-        toast(safeDisplayError(error, { fallback: label('Review the current offer and try again.', 'راجع العرض الحالي ثم حاول مرة أخرى.') }), 'error');
+        toast(safeDisplayError(error, { fallback: label('Review the current offer and try again.', 'راجع العرض الحالي ثم حاول مرة أخرى.'),
+          known: { SCHEDULED_DISPATCH_NOT_DUE: label('The dispatch window for this scheduled order has not opened yet.', 'لم يحن موعد إرسال عرض التوصيل لهذا الطلب المجدول بعد.') } }), 'error');
       } finally {
         setBusy(false);
         setRealtimeRetryKey((key) => key + 1);
@@ -313,7 +322,7 @@ export function DispatchBoard({
 
   const driverName = (id: string | null) => drivers.find((d) => d.id === id)?.name ?? '—';
 
-  const selected = orders.find((order) => order.id === selectedOrder &&
+  const selected = orders.find((order) => order.id === selectedOrder && (dispatchOfferAt(order) ?? 0) <= nowMs &&
     (previousOffer ? order.assigned_driver_id !== null && !order.rider : !order.assigned_driver_id) &&
     (order.payment_method === 'cash_on_delivery' || order.payment_status === 'paid') &&
     ['placed','accepted','preparing','ready'].includes(order.status));
@@ -321,6 +330,9 @@ export function DispatchBoard({
     Number(isDispatchable(b, nowMs, maxPingAgeSeconds)) - Number(isDispatchable(a, nowMs, maxPingAgeSeconds))
     || a.status.localeCompare(b.status) || a.name.localeCompare(b.name)
   );
+  const scheduleTime = useMemo(() => new Intl.DateTimeFormat(arabic ? 'ar-EG' : 'en-GB', {
+    timeZone: 'Africa/Cairo', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+  }), [arabic]);
   const date = new Intl.DateTimeFormat(arabic ? 'ar-EG' : 'en-GB', {
     timeZone: 'Africa/Cairo', weekday: 'short', day: 'numeric', month: 'short',
   }).format(nowMs);
@@ -391,7 +403,7 @@ export function DispatchBoard({
               <article id={`order-${order.id}`} tabIndex={-1} key={order.id} className={`order-ticket ${selected?.id === order.id ? 'is-selected' : ''}`}>
                 <div className="ticket-top">
                   <span className="ticket-code">{order.short_code}</span>
-                  <div className="ticket-state"><ElapsedChip arabic={arabic} placedAt={order.placed_at} nowMs={nowMs} /><span className="stage-tag">{readable(order.status, arabic)}</span></div>
+                  <div className="ticket-state"><ElapsedChip arabic={arabic} placedAt={new Date(Math.max(Date.parse(order.placed_at), dispatchOfferAt(order) ?? 0)).toJSON() ?? order.placed_at} nowMs={nowMs} /><span className="stage-tag">{readable(order.status, arabic)}</span></div>
                 </div>
                 <h3 dir="auto">{order.restaurant_name}</h3>
                 <div className="ticket-meta">
@@ -423,6 +435,20 @@ export function DispatchBoard({
               ))}
             </section>
           )}
+          {upcoming.length > 0 && <section className="board-panel" data-testid="scheduled-dispatch">
+            <div className="panel-heading"><h2>{label('Scheduled orders', 'طلبات مجدولة')}</h2><span className="section-count">{upcoming.length}</span></div>
+            {upcoming.map(({ order, opensAt }) => <article id={`order-${order.id}`} tabIndex={-1} className="assigned-ticket" key={order.id}>
+              <div className="assigned-main"><span className="ticket-code">{order.short_code}</span><h3 dir="auto">{order.restaurant_name}</h3></div>
+              <div className="assigned-progress">
+                {Number.isFinite(opensAt) && order.scheduled_for ? <>
+                  <span>{label('Scheduled for', 'موعد الطلب')} · <time dateTime={order.scheduled_for}>{scheduleTime.format(new Date(order.scheduled_for))}</time></span>
+                  <span>{label('Driver offers from', 'تبدأ عروض التوصيل')} · <time dateTime={new Date(opensAt).toISOString()}>{scheduleTime.format(opensAt)}</time></span>
+                  <span>{label('Cairo time', 'بتوقيت القاهرة')}</span>
+                </> : <span>{label('Schedule unavailable', 'موعد الطلب غير متاح')}</span>}
+              </div>
+              <button className="cancel-link" onClick={() => setCancelling(order)} aria-label={label(`Cancel order ${order.short_code}`,`إلغاء الطلب ${order.short_code}`)}>{label('Cancel','إلغاء')}</button>
+            </article>)}
+          </section>}
         </div>
 
         <section className="board-panel roster" id="driver-roster">

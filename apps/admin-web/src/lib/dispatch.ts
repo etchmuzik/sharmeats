@@ -125,3 +125,11 @@ export function groupDispatchExceptions(rows: DispatchExceptionRow[]) {
   }
   return [...groups.values()].sort((a,b) => b.age-a.age || a.orderId.localeCompare(b.orderId));
 }
+
+/** Earliest instant for a live driver offer, using the estimate captured at checkout. */
+export function dispatchOfferAt(order: { scheduled_for?: string | null; sla_minutes?: number }): number | null {
+  if (!order.scheduled_for) return null;
+  const service = Date.parse(order.scheduled_for);
+  if (!Number.isFinite(service)) return Infinity;
+  return service - Math.max(0, order.sla_minutes ?? 0) * 60_000;
+}

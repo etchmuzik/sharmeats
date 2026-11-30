@@ -1,3 +1,4 @@
+import { verifyScheduledDispatch } from './order-scheduled-dispatch-browser.mjs';
 // Check the same two browser-placed orders through both Next.js dashboards,
 // using separate signed-in roles against the disposable Supabase API.
 import { verifyPortionRows } from './order-portion-distribution.mjs';
@@ -164,6 +165,8 @@ try {
   try { await verifyMerchantHours({ browser: phoneBrowser, origin: sites.merchant.origin, openBoard, api, fixture, output }); }
   catch (error) { failures.push(error); }
   try { await verifyMerchantDishStock({ browser: phoneBrowser, origin: sites.merchant.origin, openBoard, api, fixture, output }); }
+  catch (error) { failures.push(error); }
+  try { await verifyScheduledDispatch({ browser: phoneBrowser, origin: sites.ops.origin, openBoard, fixture, output }); }
   catch (error) { failures.push(error); }
   if (failures.length) throw new AggregateError(failures, 'Dashboard acceptance failed');
 } finally {

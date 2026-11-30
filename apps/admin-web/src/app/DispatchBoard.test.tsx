@@ -98,3 +98,35 @@ it('reads again after a subscription joins mid-snapshot and recovers a closed ch
     vi.useRealTimers();
   }
 });
+
+it('keeps a future order out of dispatch until its quoted window opens and preserves the linked ticket', async () => {
+  vi.useFakeTimers();
+  const start = Date.parse('2026-11-30T22:30:00Z');
+  vi.setSystemTime(start);
+  const order = { id: '5a126feb-5bae-43e7-87cb-f523e5635f42', short_code: 'LATER', status: 'accepted', restaurant_name: 'Cafe',
+    payment_method: 'cash_on_delivery', fulfillment_type: 'platform', assigned_driver_id: null,
+    placed_at: new Date(start - 3600_000).toISOString(), scheduled_for: new Date(start + 31 * 60_000).toISOString(), sla_minutes: 30 } as OpsOrder;
+  const channel = { on: () => channel, subscribe: () => channel };
+  client.from.mockImplementation((table: string) => {
+    const query = { select: () => query, not: () => query, eq: () => query, order: async () => ({ data: table === 'orders' ? [order] : [], error: null }) };
+    return query;
+  });
+  client.channel.mockReturnValue(channel);
+  history.replaceState(null, '', '#order-' + order.id);
+  const view = render(<ToastProvider><DispatchBoard initialOrders={[order]} initialDrivers={[]} /></ToastProvider>);
+  try {
+    await act(async () => {});
+    const ticket = () => document.getElementById('order-' + order.id)!;
+    expect(view.getByTestId('scheduled-dispatch').contains(ticket())).toBe(true);
+    expect(ticket().querySelectorAll('time')[0].dateTime).toBe(order.scheduled_for);
+    expect(ticket().querySelectorAll('time')[1].dateTime).toBe(new Date(start + 60_000).toISOString());
+    expect(document.activeElement).toBe(ticket());
+    expect(ticket().querySelector('.assign-button')).toBeNull();
+    await act(async () => { vi.advanceTimersByTime(59_999); });
+    expect(view.getByTestId('scheduled-dispatch').contains(ticket())).toBe(true);
+    await act(async () => { vi.advanceTimersByTime(1); });
+    expect(view.queryByTestId('scheduled-dispatch')).toBeNull();
+    expect(ticket().querySelector('.assign-button')).toBeTruthy();
+    expect(document.activeElement).toBe(ticket());
+  } finally { view.unmount(); history.replaceState(null, '', '/'); vi.useRealTimers(); }
+});

@@ -27,6 +27,8 @@ export interface OpsOrder {
   address_snapshot: { kind?: string; label?: string; hotelName?: string; roomNumber?: string };
   placed_at: string;
   eta_at: string;
+  scheduled_for?: string | null;
+  sla_minutes?: number;
 }
 
 export interface OpsDriver {

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
-import { groupDispatchExceptions, type DispatchExceptionRow, type DispatchOffer } from '@/lib/dispatch';
+import { dispatchOfferAt, groupDispatchExceptions, type DispatchExceptionRow, type DispatchOffer } from '@/lib/dispatch';
 import { hasErrorMarker } from '@/lib/displayError';
 import { useToast } from './Toast';
 import { ItemRefund } from './ItemRefund';
@@ -408,6 +408,7 @@ export function DispatchExceptions({
                       order &&
                       payable &&
                       order.fulfillment_type === 'platform' &&
+                      (dispatchOfferAt(order) ?? 0) <= Date.now() &&
                       !causes.some(reason => recoverySteps[reason]) &&
                       ['placed', 'accepted', 'preparing', 'ready'].includes(order.status) &&
                       (!order.assigned_driver_id || pending) && (
