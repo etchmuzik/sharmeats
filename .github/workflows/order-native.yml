@@ -54,5 +54,7 @@ jobs:
         if: always()
         with:
           name: customer-native-cart
-          path: ${{ runner.temp }}/native-order/*.png
-          if-no-files-found: ignore
+          path: |
+            ${{ runner.temp }}/native-order/**/*.png
+            ${{ runner.temp }}/native-order/failure.xml
+          if-no-files-found: warn
