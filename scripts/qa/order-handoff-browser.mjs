@@ -95,16 +95,28 @@ async function openContext(browser, role, metro, user, locale) {
   const errors = [];
   page.on('pageerror', error => {
     const missing = error.message.match(/(?:Unable to resolve module|Cannot find module)\s+['"]?([@\w/.-]+)/i);
-    if (errors.length < 12) errors.push(missing ? 'Missing module ' + missing[1] : 'Page exception ' + error.name);
+    const method = error.message.match(/(?:^|\.)([A-Za-z_$][\w$]*) is not a function\b/);
+    const property = error.message.match(/Cannot read properties of (?:null|undefined) \(reading '([A-Za-z_$][\w$]*)'\)/);
+    if (errors.length < 12) errors.push(missing ? 'Missing module ' + missing[1]
+      : method ? 'Missing JS method ' + method[1] : property ? 'Unavailable JS property ' + property[1] : 'Page exception ' + error.name);
   });
-  page.on('response', response => {
+  page.on('response', async response => {
     if (response.status() < 400 || errors.length >= 12) return;
     const url = new URL(response.url());
     // Strip query strings and permit only public route identifiers. Never
     // include session headers or the fixture login in runner diagnostics.
     const route = url.origin === api.origin && url.pathname.match(/^\/(?:auth|rest)\/v1\/(?:rpc\/)?[a-z_]+/);
-    if (route) errors.push(response.status() + ' ' + route[0]);
-    else if (url.origin === metro.url) errors.push(response.status() + ' Metro resource');
+    if (route) {
+      let detail = '';
+      if (url.pathname.startsWith('/rest/v1/')) {
+        const failure = await response.json().catch(() => null);
+        const code = typeof failure?.code === 'string' && /^(?:[A-Z0-9]{5}|PGRST\d{3})$/.test(failure.code) ? failure.code : '';
+        const column = typeof failure?.message === 'string' && failure.message.match(/^column ([a-z_][a-z_0-9]*(?:\.[a-z_][a-z_0-9]*)?) does not exist$/i);
+        if (code) detail += ' ' + code;
+        if (column) detail += ' missing column ' + column[1];
+      }
+      if (errors.length < 12) errors.push(response.status() + ' ' + route[0] + detail);
+    } else if (url.origin === metro.url) errors.push(response.status() + ' Metro resource');
   });
   page.setDefaultTimeout(60000);
   page.setDefaultNavigationTimeout(150000);
