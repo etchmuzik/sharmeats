@@ -32,7 +32,7 @@ createServer(async (req, res) => {
   }
   if (req.method === 'GET' && pathname === '/fixture/evidence') {
     return send(armed && counts.passwordSignIns === 1 && counts.coldOrderReads > 0 ? 200 : 409,
-      { scope: 'iOS Simulator, Expo Go, synthetic loopback Auth and PostgREST', orderId: order.id, ...counts });
+      { scope: 'iOS Simulator, standalone restaurant Release, synthetic loopback Auth and PostgREST', orderId: order.id, ...counts });
   }
   if (req.method === 'POST' && pathname === '/auth/v1/token' && searchParams.get('grant_type') === 'password') {
     let raw = '';

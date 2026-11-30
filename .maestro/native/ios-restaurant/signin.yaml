@@ -1,12 +1,6 @@
-appId: host.exp.Exponent
+appId: eg.sharmeats.restaurant
 name: Sign in to the native restaurant queue on iOS
 ---
-- tapOn:
-    text: "Open"
-    optional: true
-- tapOn:
-    text: "Continue"
-    optional: true
 - extendedWaitUntil:
     visible:
       id: restaurant-email-input
