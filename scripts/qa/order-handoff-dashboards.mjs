@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { verifyPhoneBoards } from './order-handoff-phone.mjs';
 import { verifyOperatorSupportRun } from './operator-support-browser.mjs';
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -24,16 +25,24 @@ const responseTimes = [];
 const desktopViewport = { width: 1280, height: 900 };
 
 async function startDashboard(surface, port) {
-  const child = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'dev', '--hostname', '127.0.0.1', '--port', String(port)], {
-    cwd: join(root, surface), stdio: 'ignore', detached: true,
-    env: { ...process.env, NEXT_TELEMETRY_DISABLED: '1',
+  const cwd = join(root, surface);
+  const build = spawn('npm', ['run', 'build:export'], {
+    cwd, stdio: 'inherit',
+    env: { ...process.env, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1',
+      SENTRY_AUTH_TOKEN: '', NEXT_PUBLIC_SENTRY_DSN: '',
       NEXT_PUBLIC_SUPABASE_URL: api.origin, NEXT_PUBLIC_SUPABASE_ANON_KEY: fixture.anonKey },
+  });
+  const [code] = await once(build, 'exit');
+  assert.equal(code, 0, surface + ' production export');
+  // Both deployments serve directory indexes from out/ with trailing-slash routes.
+  const child = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1', '--directory', join(cwd, 'out')], {
+    cwd, stdio: 'ignore', detached: true,
   });
   const origin = 'http://127.0.0.1:' + port;
   const stop = () => { try { process.kill(-child.pid, 'SIGTERM'); } catch (error) { if (error.code !== 'ESRCH') throw error; } };
   const deadline = Date.now() + 90000;
   while (child.exitCode === null && Date.now() < deadline) {
-    if (await fetch(origin + '/favicon.ico', { signal: AbortSignal.timeout(2000) }).then(r => r.ok).catch(() => false)) {
+    if (await fetch(origin + '/index.html', { signal: AbortSignal.timeout(2000) }).then(r => r.ok).catch(() => false)) {
       return { origin, stop };
     }
     await delay(400);
@@ -146,5 +155,10 @@ try {
   sites.ops?.stop();
   sites.merchant?.stop();
   await Promise.all([browser.close(), phoneBrowser.close()]);
-  writeFileSync(join(output, 'dashboard-evidence.json'), JSON.stringify({ checked, responseTimes, timingScope: 'Disposable loopback Supabase and Next.js development servers' }, null, 2));
+  writeFileSync(join(output, 'dashboard-evidence.json'), JSON.stringify({ checked, responseTimes, timingScope: {
+    build: 'Next.js production static export using npm run build:export',
+    serving: 'Directory indexes on loopback HTTP with trailing-slash routes',
+    backend: 'Disposable loopback Supabase', samplesPerLocaleAndViewport: 1,
+    browser: 'Fresh authenticated Chromium context per dashboard, locale and viewport, with HTTP cache disabled by Playwright routing',
+  } }, null, 2));
 }
