@@ -6182,6 +6182,14 @@ export type Database = {
       }
       ops_alert: { Args: { p_text: string }; Returns: undefined }
       ops_daily_digest: { Args: never; Returns: undefined }
+      get_ops_delivery_photo_review: {
+        Args: { p_order_id: string }
+        Returns: Json
+      }
+      review_delivery_photo_exception: {
+        Args: { p_order_id: string; p_episode: number; p_source: string; p_evidence_reference: string | null }
+        Returns: Json
+      }
       ops_deliveries_missing_proof: {
         Args: { p_since?: string }
         Returns: {

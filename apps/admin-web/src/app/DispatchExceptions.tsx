@@ -6,6 +6,7 @@ import { groupDispatchExceptions, type DispatchExceptionRow, type DispatchOffer 
 import { hasErrorMarker } from '@/lib/displayError';
 import { useToast } from './Toast';
 import { ItemRefund } from './ItemRefund';
+import { DeliveryPhotoReview } from './DeliveryPhotoReview';
 import type { OpsOrder } from '@/lib/types';
 
 interface OpsIssue {
@@ -22,13 +23,14 @@ interface OpsIssue {
   status: string;
 }
 interface OpsEvent {
-  source: 'exception' | 'order' | 'handoff';
+  source: 'exception' | 'order' | 'handoff' | 'delivery_photo';
   event: string;
   happened_at: string;
   actor: string | null;
 }
 
 const reasons: Record<string, [string, string]> = {
+  delivery_photo_missing: ['Required delivery photo missing', 'صورة إثبات التسليم المطلوبة غير موجودة'],
   restaurant_closed: ['Driver reported the kitchen closed', 'أبلغ السائق أن المطبخ مغلق'],
   customer_unreachable: ['Driver could not reach the customer', 'تعذّر على السائق التواصل مع العميل'],
   item_recovery_expired: ['Customer decision overdue', 'انتهت مهلة قرار العميل'],
@@ -40,6 +42,9 @@ const reasons: Record<string, [string, string]> = {
   stale_offer: ['Offer unanswered past its deadline', 'انتهت مهلة الرد على العرض'],
 };
 const states: Record<string, [string, string]> = {
+  uploaded_photo_verified: ['Uploaded delivery photo verified', 'تم التحقق من صورة التسليم المرفوعة'],
+  customer_confirmation: ['Independent customer confirmation recorded', 'سُجّل تأكيد مستقل من العميل'],
+  reception_confirmation: ['Independent reception confirmation recorded', 'سُجّل تأكيد مستقل من موظف الاستقبال'],
   restaurant_closed: reasons.restaurant_closed,
   customer_unreachable: reasons.customer_unreachable,
   handoff_available: ['Recipient confirmed availability', 'أكد الطرف المعني إمكانية المقابلة'],
@@ -270,7 +275,8 @@ export function DispatchExceptions({
             {issue && (
               <div>
                 <p>
-                  {causes.includes('restaurant_closed') ? text('Contact the kitchen and driver. Pickup stays on hold until the assigned driver confirms contact.', 'تواصل مع المطبخ والسائق. يظل الاستلام معلقًا حتى يؤكد السائق المعيّن استعادة التواصل.') :
+                  {causes.includes('delivery_photo_missing') ? text('The delivery was recorded. Ask the assigned driver to reconnect and open the driver app to upload the saved photo.', 'تم تسجيل التسليم. اطلب من السائق المعيّن الاتصال بالإنترنت وفتح تطبيق السائق لرفع الصورة المحفوظة.') :
+                   causes.includes('restaurant_closed') ? text('Contact the kitchen and driver. Pickup stays on hold until the assigned driver confirms contact.', 'تواصل مع المطبخ والسائق. يظل الاستلام معلقًا حتى يؤكد السائق المعيّن استعادة التواصل.') :
                    causes.includes('customer_unreachable') ? text('Help the customer and assigned driver reconnect. The driver must then complete the usual delivery proof.', 'ساعد العميل والسائق المعيّن على التواصل. بعد ذلك يُتمّ السائق إثبات التسليم المعتاد.') :
                    causes.includes('item_refund_review') ? text('An admin can review the full card refund for this cancelled order.', 'يمكن لمسؤول النظام مراجعة رد دفعة البطاقة بالكامل لهذا الطلب الملغى.') :
                    causes.includes('item_recovery_expired') ? text('Contact the customer and kitchen. The order stays on hold until a decision is recorded.', 'تواصل مع العميل والمطعم. يظل الطلب معلقًا حتى تسجيل القرار.') :
@@ -284,6 +290,12 @@ export function DispatchExceptions({
                         'راجع العروض ورتّب الاستلام مع سائق متاح.',
                       )}
                 </p>
+                {causes.includes('delivery_photo_missing') && (issue.ownership === 'mine' || issue.admin_override) &&
+                  <DeliveryPhotoReview key={orderId + issue.episode} orderId={orderId} episode={issue.episode} arabic={arabic}
+                    onVerified={alternative => {
+                      toast(alternative ? text('Independent confirmation recorded.', 'سُجّل التأكيد المستقل.') : text('Uploaded photo verified.', 'تم التحقق من الصورة المرفوعة.'), 'success');
+                      setRetry(value => value + 1);
+                    }}/>}
                 {causes.includes('item_refund_review') && issue.admin_override && <ItemRefund key={orderId} orderId={orderId} arabic={arabic} />}
                 <p>
                   {text('Owner', 'المسؤول')} ·{' '}
@@ -318,7 +330,7 @@ export function DispatchExceptions({
                         {text('Release review', 'إعادة المتابعة للفريق')}
                       </button>
                     )}
-                    {(issue.ownership === 'mine' || issue.admin_override) && (
+                    {!causes.includes('delivery_photo_missing') && (issue.ownership === 'mine' || issue.admin_override) && (
                       <button
                         className="underline py-2"
                         disabled={busy}
@@ -394,7 +406,7 @@ export function DispatchExceptions({
                       order &&
                       payable &&
                       order.fulfillment_type === 'platform' &&
-                      !causes.some(reason => ['restaurant_confirmation', 'item_recovery_expired', 'item_refund_review', 'restaurant_closed', 'customer_unreachable'].includes(reason)) &&
+                      !causes.some(reason => ['restaurant_confirmation', 'item_recovery_expired', 'item_refund_review', 'restaurant_closed', 'customer_unreachable', 'delivery_photo_missing'].includes(reason)) &&
                       ['placed', 'accepted', 'preparing', 'ready'].includes(order.status) &&
                       (!order.assigned_driver_id || pending) && (
                         <button
