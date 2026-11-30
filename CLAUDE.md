@@ -70,7 +70,7 @@ All money, order-status, and dispatch logic is in **SECURITY DEFINER Postgres RP
 
 ## Migration house rules (each of these caused a real production incident)
 
-Migrations are `supabase/migrations/NNN_name.sql`, applied in order. Three legacy `YYYYMMDDHHMMSS_name.sql` files also exist and sort after them.
+Migrations are `supabase/migrations/NNN_name.sql`, applied in order. Ten `YYYYMMDDHHMMSS_name.sql` files also exist. Under plain lexical order they sort **between `201_` and `202_`**, not after the `NNN_` series, and at least one (`20260815044226_enforce_admin_mfa_authority`) has never been applied to prod. Application order is the prod ledger (`supabase_migrations.schema_migrations`), not filename order; see `scripts/staging-local-up.sh`.
 
 **Read the highest number off disk before naming a new one** — never trust a count written in a doc, including this one. It previously said "currently through 109" while the real answer was 201, and a stale count is exactly how two migrations end up claiming the same number:
 
