@@ -394,6 +394,7 @@
   "address.pinned": "Posizione fissata",
   "address.locateMe": "Usa la mia posizione attuale",
   "address.locating": "Rilevamento posizione…",
+  "address.browserLocationDenied": "La posizione è disattivata. Tocca la mappa per mettere il segnaposto oppure consenti la posizione nelle impostazioni del sito nel browser.",
   "address.locationDenied": "Permesso di localizzazione disattivato. Trascina il punto sulla mappa o tocca qui per attivare la posizione nelle Impostazioni.",
   "address.locationFailed": "Impossibile ottenere il GPS. Tocca la mappa o trascina il punto per impostare il luogo manualmente.",
   "address.pinRecommended": "Indica il punto esatto così il corriere ti trova.",

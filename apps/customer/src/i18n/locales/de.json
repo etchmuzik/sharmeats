@@ -394,6 +394,7 @@
   "address.pinned": "Standort festgelegt",
   "address.locateMe": "Meinen aktuellen Standort verwenden",
   "address.locating": "Standort wird ermittelt…",
+  "address.browserLocationDenied": "Der Standortzugriff ist deaktiviert. Tippe auf die Karte oder erlaube den Zugriff in den Website-Einstellungen deines Browsers.",
   "address.locationDenied": "Standortberechtigung ist aus. Ziehe den Pin auf der Karte oder tippe hier, um den Standort in den Einstellungen zu aktivieren.",
   "address.locationFailed": "GPS konnte nicht ermittelt werden. Tippe auf die Karte oder ziehe den Pin, um den Ort manuell festzulegen.",
   "address.pinRecommended": "Lege deinen genauen Standort fest, damit dich der Fahrer findet.",

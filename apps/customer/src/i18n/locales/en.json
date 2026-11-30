@@ -394,6 +394,7 @@
   "address.pinned": "Location pinned",
   "address.locateMe": "Use my current location",
   "address.locating": "Getting your location…",
+  "address.browserLocationDenied": "Location access is off. Tap the map to set a pin, or allow location in your browser’s site settings.",
   "address.locationDenied": "Location permission is off. Drag the pin on the map, or tap here to enable location in Settings.",
   "address.locationFailed": "Couldn't get a GPS fix. Tap the map or drag the pin to set your spot manually.",
   "address.pinRecommended": "Pin your exact spot so your driver finds you.",
