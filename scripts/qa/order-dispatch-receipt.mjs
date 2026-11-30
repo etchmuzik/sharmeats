@@ -4,8 +4,8 @@ import { randomUUID } from 'node:crypto';
 export async function checkDispatchReceipts({ rpc, rows, fixture }) {
   // A newly placed ticket can be assigned manually and is still outside the
   // automatic dispatch sweep, so this test is independent of the driver timer.
-  const [receipt] = await rpc('customer_en','place_order',{
-    p_restaurant_id:fixture(1),p_address_id:fixture(7),p_cart:[{item_id:fixture(21),quantity:1}],
+  const [receipt] = await rpc('offer_customer','place_order',{
+    p_restaurant_id:fixture(1),p_address_id:fixture(433),p_cart:[{item_id:fixture(21),quantity:1}],
     p_customer_phone:'+201000000000',p_payment_method:'cash_on_delivery',p_idempotency_key:randomUUID(),
   });
   const id = receipt.id;
@@ -23,7 +23,7 @@ export async function checkDispatchReceipts({ rpc, rows, fixture }) {
     assert.equal(recorded.driver_id,request.p_driver_id);
     assert.equal(recorded.request_id,key);
     assert.deepEqual(await read('support_admin'),[]);
-    assert.deepEqual(await read('customer_en'),[]);
+    assert.deepEqual(await read('offer_customer'),[]);
     await rpc('driver_a','driver_respond',{p_assignment_id:recorded.assignment_id,p_accept:false});
     const [declined] = await write(request);
     assert.equal(declined.assignment_id,recorded.assignment_id);

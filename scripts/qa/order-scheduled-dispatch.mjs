@@ -17,7 +17,7 @@ export async function checkScheduledDispatch({ rpc, one, rows, fixture, dbUrl })
   const assign = id => rpc('ops','dispatch_offer_driver',{p_order_id:id,p_driver_id:fixture(8),p_previous_offer_id:null});
   const advance = (who,id,step) => rpc(who,'advance_order_status',{p_order_id:id,p_new_status:step,p_note:null});
   const offers = id => rows('ops','order_assignments',{order_id:'eq.'+id,select:'id,driver_id,status'});
-  const ticket = id => one('customer_en','orders',{id:'eq.'+id,select:'id,status,placed_at,eta_at,scheduled_for,sla_minutes,assigned_driver_id,rider,kitchen_prep_minutes,kitchen_start_at,kitchen_ready_by'});
+  const ticket = id => one('schedule_customer','orders',{id:'eq.'+id,select:'id,status,placed_at,eta_at,scheduled_for,sla_minutes,assigned_driver_id,rider,kitchen_prep_minutes,kitchen_start_at,kitchen_ready_by'});
   const evidence=[];
   const busy = extra => rpc('cook','set_busy_mode',{p_restaurant_id:fixture(1),p_extra_minutes:extra,p_duration_minutes:30});
   const kitchen = await one('cook','restaurants',{id:'eq.'+fixture(1),select:'prep_time_high,busy_until,busy_extra_minutes'});
@@ -27,8 +27,8 @@ export async function checkScheduledDispatch({ rpc, one, rows, fixture, dbUrl })
     for (const minutes of [240,1]) {
       if(minutes===240) await busy(10);
       const promise=new Date(Date.now()+minutes*60_000).toISOString();
-      const [receipt]=await rpc('customer_en','place_order',{
-        p_restaurant_id:fixture(1),p_address_id:fixture(7),p_cart:[{item_id:fixture(21),quantity:1}],
+      const [receipt]=await rpc('schedule_customer','place_order',{
+        p_restaurant_id:fixture(1),p_address_id:fixture(432),p_cart:[{item_id:fixture(21),quantity:1}],
         p_customer_phone:'+201000000000',p_payment_method:'cash_on_delivery',p_idempotency_key:randomUUID(),p_scheduled_for:promise,
       });
       const id=receipt.id;

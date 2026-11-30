@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { checkHandoffContact } from './order-handoff-interruptions.mjs';
 import { checkItemRecovery } from './order-item-recovery.mjs';
+import { checkNewBuyerLimit } from './order-new-buyer-limit.mjs';
 import { checkDispatchReceipts } from './order-dispatch-receipt.mjs';
 import { checkScheduledDispatch } from './order-scheduled-dispatch.mjs';
 import { checkKitchenProgress } from './order-kitchen-progress.mjs';
@@ -88,7 +89,7 @@ async function setup() {
     "select not exists(select from public.platform_settings where key='functions_base_url' and coalesce(value #>> '{}','') <> '')"],
     { cwd: root, encoding: 'utf8' }).trim();
   assert.equal(isolated, 't', 'The push-off acceptance stack requires an empty Functions transport URL');
-  for (const who of ['customer_ar', 'customer_en', 'cook', 'driver_a', 'driver_b', 'ops', 'support_admin', 'refund_admin']) {
+  for (const who of ['customer_ar', 'customer_en', 'cook', 'driver_a', 'driver_b', 'ops', 'support_admin', 'refund_admin', 'kitchen_customer', 'schedule_customer', 'offer_customer', 'queue_customer', 'cap_customer']) {
     const email = who + '.' + attemptRun + '@order-handoff.example.test';
     const password = 'Qa1!' + randomBytes(20).toString('hex');
     const account = await request(adminKey, '/auth/v1/admin/users', {
@@ -267,7 +268,7 @@ async function verifyHandoff() {
     // Optional, ephemeral local browser handoff. It contains only synthetic
     // credentials and a public anon key. Never upload this file as evidence.
     writeFileSync(process.env.E2E_BROWSER_ACCOUNTS_PATH, JSON.stringify({
-      url: api.href, anonKey, users: Object.fromEntries(Object.entries(users).filter(([role]) => role !== 'refund_admin').map(([role, u]) =>
+      url: api.href, anonKey, users: Object.fromEntries(Object.entries(users).filter(([role]) => !['refund_admin','kitchen_customer','schedule_customer','offer_customer','cap_customer'].includes(role)).map(([role, u]) =>
         [role, { id: u.id, email: u.email, password: u.password }])),
     }), { mode: 0o600, flag: 'wx' });
   }
@@ -293,7 +294,7 @@ async function verifyHandoff() {
   evidence.cardRefund = JSON.parse(cardEvidence);
   console.log('PASS signed legacy card cancellation and one provider-simulated full refund');
   const failureMessages = [];
-  for (const [key,check] of [['kitchenProgress',checkKitchenProgress],['scheduledDispatch',checkScheduledDispatch],['dispatchReceipts',checkDispatchReceipts]]) {
+  for (const [key,check] of [['kitchenProgress',checkKitchenProgress],['scheduledDispatch',checkScheduledDispatch],['dispatchReceipts',checkDispatchReceipts],['newBuyerLimit',checkNewBuyerLimit]]) {
     try {
       evidence[key] = await check({ rpc, one, rows, fixture, dbUrl, cookId:users.cook.id });
     } catch (error) {

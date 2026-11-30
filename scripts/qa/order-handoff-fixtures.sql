@@ -21,6 +21,9 @@ update public.platform_settings set value='true'::jsonb where key='scheduled_ord
 
 insert into public.support_messages(user_id,author_id,body) select id,id,'General fixture ' || display_name
   from public.users where id in (:'customer_ar',:'customer_en');
+-- The two returning app customers exercise the full multi-day account journey.
+-- A separate freshly registered buyer exercises the unchanged first-day COD cap.
+update public.users set created_at=now()-interval '7 days' where id in (:'customer_ar',:'customer_en');
 update public.users set locale='ar' where id=:'customer_ar';
 update public.users set locale='en' where id=:'customer_en';
 insert into public.restaurants(id,slug,name,cover_image,zone,vertical_id,fulfillment_type,accepts_cash,min_order_egp,is_open,is_open_24h,is_active,geo)
@@ -61,6 +64,17 @@ insert into public.addresses(id,user_id,kind,label,street_text,building,geo) val
   ('e2e10000-0000-4000-8000-000000000006',:'customer_ar','street','البيت','شارع السلام','12',st_setsrid(st_makepoint(34.3310,27.9105),4326)::geography);
 insert into public.addresses(id,user_id,kind,label,hotel_id,hotel_name,room_number,handoff,geo) values
   ('e2e10000-0000-4000-8000-000000000007',:'customer_en','hotel','Hotel reception','e2e00000-0000-4000-8000-000000000002','Fixture Hotel','101','reception',st_setsrid(st_makepoint(34.3310,27.9105),4326)::geography);
+-- Each additional signed scenario has its own real buyer and owned address.
+-- Their orders count against the normal new-customer limits independently.
+insert into public.addresses(id,user_id,kind,label,street_text,building,geo)
+ select x.id,x.owner_id,'street','QA scenario address','Fixture Street','1',a.geo
+ from public.addresses a cross join (values
+  ('e2e10000-0000-4000-8000-000000000431'::uuid,:'kitchen_customer'::uuid),
+  ('e2e10000-0000-4000-8000-000000000432'::uuid,:'schedule_customer'::uuid),
+  ('e2e10000-0000-4000-8000-000000000433'::uuid,:'offer_customer'::uuid),
+  ('e2e10000-0000-4000-8000-000000000434'::uuid,:'queue_customer'::uuid),
+  ('e2e10000-0000-4000-8000-000000000435'::uuid,:'cap_customer'::uuid)
+ ) x(id,owner_id) where a.id='e2e10000-0000-4000-8000-000000000007';
 insert into public.drivers(id,profile_id,name,status,is_verified,is_active,home_zone,current_geo,last_ping_at) values
   ('e2e10000-0000-4000-8000-000000000008',:'driver_a','First test rider','online',true,true,'naama',st_setsrid(st_makepoint(34.3305,27.9107),4326)::geography,now()),
   -- Closer to pickup than the two online demo riders in seed.sql.
