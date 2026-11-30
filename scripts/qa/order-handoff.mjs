@@ -271,6 +271,14 @@ try {
   const evidence = { scope: 'role-authenticated loopback Supabase HTTP; no device or hosted provider', results };
   if (process.env.E2E_EVIDENCE_PATH) writeFileSync(process.env.E2E_EVIDENCE_PATH, JSON.stringify(evidence, null, 2) + '\n');
   evidence.itemRecovery = await checkItemRecovery({ rpc, one, fixture });
+  const chatOutput = execFileSync('deno', ['run','--allow-net=127.0.0.1:54321','--allow-env','--allow-run=psql','scripts/qa/order-chat-push.ts'], {
+    cwd: root, encoding: 'utf8', stdio: ['pipe','pipe','inherit'],
+    input: JSON.stringify({ url: api.origin, anon: anonKey, service: adminKey, orderId: results.find(r => r.locale === 'en').orderId,
+      sessions: Object.fromEntries(['customer_en','cook','driver_b'].map(role => [role, users[role].token])),
+      ids: Object.fromEntries(['customer_en','cook','driver_b'].map(role => [role, users[role].id])) }),
+  });
+  evidence.orderChat = JSON.parse(chatOutput.trim().split('\n').at(-1));
+  console.log('PASS two signed chat messages, four deliveries to the edge, two distinct simulated Expo sends');
   const cardEvidence = execFileSync('deno', ['run','--allow-net=127.0.0.1:54321','--allow-env','--allow-run=psql','scripts/qa/order-card-refund.ts'], {
     cwd: root, encoding: 'utf8', stdio: ['pipe','pipe','inherit'],
     input: JSON.stringify({url: api.origin, anon: anonKey, service: adminKey, accounts: Object.fromEntries(
