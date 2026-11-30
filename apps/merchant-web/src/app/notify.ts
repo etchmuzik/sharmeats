@@ -65,32 +65,29 @@ export async function requestNotificationPermission(): Promise<
  * (clickable, shows reliably when the tab is backgrounded); falls back to the
  * plain Notification constructor. No-ops unless permission is granted.
  */
-export async function notifyNewOrder(shortCode: string | null, totalEgp: number | null): Promise<void> {
+export async function notifyNewOrder(orderId: string, shortCode: string | null, language: 'en' | 'ar'): Promise<void> {
   if (!notificationsSupported() || Notification.permission !== 'granted') return;
-  const title = 'New order';
-  const body = [shortCode ? `#${shortCode}` : null, totalEgp != null ? `EGP ${totalEgp}` : null]
-    .filter(Boolean)
-    .join(' · ') || 'A new order just came in.';
+  const arabic = language === 'ar';
+  const title = arabic ? 'طلب جديد' : 'New order';
+  const body = shortCode ? `#${shortCode}` : (arabic ? 'افتح الطلب لعرض التفاصيل.' : 'Open the ticket to view details.');
   const options: NotificationOptions = {
-    body,
-    icon: '/icon-192.png',
-    badge: '/icon-192.png',
-    tag: 'sharmeats-new-order', // collapse rapid-fire into one, but renotify:
-    // @ts-expect-error renotify is valid at runtime but missing from the lib DOM types
-    renotify: true,
-    requireInteraction: false,
+    body, lang: language, dir: arabic ? 'rtl' : 'ltr',
+    icon: '/icon-192.png', badge: '/icon-192.png',
+    tag: `sharmeats-order-${orderId}`, data: { orderId },
   };
-  try {
-    if ('serviceWorker' in navigator) {
-      const reg = await navigator.serviceWorker.getRegistration();
-      if (reg) {
-        await reg.showNotification(title, options);
-        return;
-      }
-    }
-    // Fallback: plain notification (not guaranteed clickable-to-focus).
-    new Notification(title, options);
-  } catch {
-    // Best-effort — the in-tab chime + visual pulse still fire regardless.
+  if ('serviceWorker' in navigator) {
+    try {
+      const registration = await navigator.serviceWorker.getRegistration();
+      if (registration) { await registration.showNotification(title, options); return; }
+    } catch { /* Some browsers permit page notifications without a usable worker. */ }
   }
+  try {
+    const notification = new Notification(title, options);
+    notification.onclick = () => {
+      notification.close();
+      window.focus();
+      window.location.hash = `order-${orderId}`;
+      document.getElementById(`order-${orderId}`)?.focus();
+    };
+  } catch { /* The in-tab chime and ticket remain available. */ }
 }

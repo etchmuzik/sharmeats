@@ -49,6 +49,7 @@ body {
 .merchant-mast .merchant-signout:hover { background: #49372c; }
 .merchant-mast :focus-visible { outline-color: #f7ba8e !important; }
 .merchant-skip { position: fixed; top: 4px; left: 4px; z-index: 20; background: var(--cream); color: var(--ink); border-radius: 5px; padding: 8px; transform: translateY(-160%); }
+.merchant-skip:not(:focus) { clip-path: inset(50%); }
 .merchant-skip:focus { transform: translateY(0); }
 .merchant-identity { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-block: 19px; border-bottom: 1px solid var(--rule); }
 .merchant-account { min-width: 0; display: flex; align-items: center; gap: 11px; }

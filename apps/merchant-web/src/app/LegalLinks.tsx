@@ -1,3 +1,7 @@
+'use client';
+
+import { useMerchantLanguage } from './MerchantLanguage';
+
 /**
  * Footer legal links to the live Terms of Service and (restaurant-variant)
  * Privacy Policy on the marketing site. Opens in a new tab with
@@ -6,11 +10,12 @@
 const LEGAL_BASE = 'https://sharmeats.online';
 
 const LINKS = [
-  { label: 'Terms of Service', href: `${LEGAL_BASE}/terms` },
-  { label: 'Privacy Policy', href: `${LEGAL_BASE}/privacy-restaurant` },
+  { label: 'Terms of Service', ar: 'شروط الخدمة', href: `${LEGAL_BASE}/terms` },
+  { label: 'Privacy Policy', ar: 'سياسة الخصوصية', href: `${LEGAL_BASE}/privacy-restaurant` },
 ] as const;
 
 export function LegalLinks({ className = '' }: { className?: string }) {
+  const { text } = useMerchantLanguage();
   return (
     <div className={`flex items-center justify-center gap-3 text-xs text-ink3 ${className}`}>
       {LINKS.map((link, i) => (
@@ -22,7 +27,7 @@ export function LegalLinks({ className = '' }: { className?: string }) {
             rel="noopener noreferrer"
             className="font-medium hover:text-accent hover:underline"
           >
-            {link.label}
+            {text(link.label, link.ar)}
           </a>
         </span>
       ))}

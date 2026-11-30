@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,6 +7,10 @@ import { Icon } from '../../src/components/Icon';
 import { AllergenBanner } from '../../src/components/AllergenBanner';
 import { ContactButtons } from '../../src/components/ContactButtons';
 import {
+  advanceStatus,
+  isVisible,
+  kitchenAddress,
+  kitchenChoices,
   getMyKitchen,
   getOrder,
   subscribeOrders,
@@ -15,27 +19,8 @@ import {
 import { font, radius, spacing } from '../../src/theme';
 import { makeStyles, useThemeColors } from '../../src/themeProvider';
 import { useLocale } from '../../src/locale';
-import type { TranslationKey, TranslationParams } from '../../src/i18n';
 import { captureError } from '../../src/lib/crash';
 import { operationalErrorKey } from '../../src/operationalErrors';
-
-/** Format the delivery address for the kitchen from its snapshot. */
-type Translate = (key: TranslationKey, params?: TranslationParams) => string;
-
-function addressLine(order: RestaurantOrder, t: Translate): string {
-  const addr = order.address_snapshot;
-  if (!addr) return t('order.address');
-  if (addr.kind === 'hotel') {
-    return `${addr.hotelName ?? t('order.hotel')} · ${t('order.room')} ${
-      addr.roomNumber ?? '—'
-    }`;
-  }
-  if (addr.kind === 'street') {
-    return `${addr.streetText ?? ''} ${addr.building ?? ''}`.trim() || t('order.address');
-  }
-  if (addr.kind === 'beach_pin') return `${t('order.beach')} · ${addr.beachName ?? ''}`;
-  return addr.label ?? t('order.address');
-}
 
 /**
  * Full order detail for the kitchen: the authoritative allergen briefing, every
@@ -67,28 +52,48 @@ export default function OrderDetail() {
       .catch(() => {});
   }, [order?.restaurant_id]);
   const [loading, setLoading] = useState(true);
-  const [notFound, setNotFound] = useState(false);
-
-  const load = useCallback(async () => {
-    if (!id) return;
-    try {
-      const row = await getOrder(id);
-      if (!row) {
-        setNotFound(true);
-      } else {
-        setOrder(row);
-      }
-    } catch (e) {
-      captureError(e, { where: 'restaurant.order.load', orderId: id });
-      toast(t(operationalErrorKey('orderLoad')), 'error');
-    } finally {
-      setLoading(false);
-    }
-  }, [id, toast, t]);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [accepting, setAccepting] = useState(false);
+  const acceptLock = useRef(false);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    let current = true;
+    setOrder(null);
+    setLoadFailed(false);
+    setLoading(true);
+    async function load() {
+      try {
+        const row = id ? await getOrder(id) : null;
+        if (current) setOrder(row);
+      } catch (error) {
+        captureError(error, { where: 'restaurant.order.load', orderId: id });
+        if (current) setLoadFailed(true);
+      } finally {
+        if (current) setLoading(false);
+      }
+    }
+    void load();
+    return () => { current = false; };
+  }, [id, retry]);
+
+  async function accept(orderId: string) {
+    if (acceptLock.current) return;
+    acceptLock.current = true;
+    setAccepting(true);
+    try {
+      await advanceStatus(orderId, 'accepted');
+      setOrder(previous => previous?.id === orderId && previous.status === 'placed'
+        ? { ...previous, status: 'accepted' } : previous);
+    } catch (error) {
+      captureError(error, { where: 'restaurant.order.accept', orderId });
+      toast(t(operationalErrorKey('orderUpdate')), 'error');
+      setRetry(value => value + 1);
+    } finally {
+      acceptLock.current = false;
+      setAccepting(false);
+    }
+  }
 
   // Keep the detail live: if the order changes (status, etc.) reflect it here.
   useEffect(() => {
@@ -118,10 +123,13 @@ export default function OrderDetail() {
     );
   }
 
-  if (notFound || !order) {
+  if (!order) {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xxl, backgroundColor: colors.bg, gap: spacing.md, direction }}>
-        <Text style={{ fontSize: font.sizes.lg, fontWeight: '700', color: colors.ink }}>{t('detail.notFound')}</Text>
+        <Text style={{ fontSize: font.sizes.lg, fontWeight: '700', color: colors.ink }}>{loadFailed ? t(operationalErrorKey('orderLoad')) : t('detail.notFound')}</Text>
+        {loadFailed && <Pressable accessibilityRole="button" onPress={() => setRetry(value => value + 1)} style={{ padding: spacing.md }}>
+          <Text style={{ color: colors.accentText, fontWeight: '700' }}>{t('home.retry')}</Text>
+        </Pressable>}
         <Pressable onPress={() => router.back()} style={{ padding: spacing.md }}>
           <Text style={{ color: colors.accentText, fontWeight: '700' }}>{t('detail.goBack')}</Text>
         </Pressable>
@@ -169,7 +177,7 @@ export default function OrderDetail() {
               </Text>
               {it.modifierChoices && it.modifierChoices.length > 0 ? (
                 <Text style={{ fontSize: font.sizes.sm, color: colors.ink3, marginStart: spacing.md }}>
-                  {it.modifierChoices.map((m) => m.optionName).filter(Boolean).join(', ')}
+                  {kitchenChoices(it).join(direction === 'rtl' ? '، ' : ', ')}
                 </Text>
               ) : null}
               {it.allergens && it.allergens.length > 0 ? (
@@ -207,6 +215,14 @@ export default function OrderDetail() {
           </View>
         ) : null}
 
+        {order.status === 'placed' && isVisible(order) && (
+          <Pressable accessibilityRole="button" disabled={accepting}
+            accessibilityLabel={t('order.acceptA11y', { code: order.short_code })} onPress={() => accept(order.id)}
+            style={{ alignItems: 'center', backgroundColor: colors.accentDark, borderRadius: radius.md, padding: spacing.md }}>
+            <Text style={{ color: colors.onInk, fontWeight: '800' }}>{t('order.acceptNow')}</Text>
+          </Pressable>
+        )}
+
         {/* Delivery */}
         <View style={{ borderWidth: 1, borderColor: colors.line, borderRadius: radius.xl, backgroundColor: colors.surface, padding: spacing.lg, gap: spacing.sm }}>
           <Text accessibilityRole="header" style={[styles.sectionTitle, { writingDirection: direction }]}>
@@ -214,7 +230,7 @@ export default function OrderDetail() {
           </Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <Icon name="location" size={14} color={colors.ink3} />
-            <Text style={{ flex: 1, fontSize: font.sizes.base, color: colors.ink }}>{addressLine(order, t)}</Text>
+            <Text style={{ flex: 1, fontSize: font.sizes.base, color: colors.ink }}>{kitchenAddress(order.address_snapshot, t)}</Text>
           </View>
           <Text style={{ fontSize: font.sizes.xs, color: colors.ink3 }}>
             {order.fulfillment_type === 'self_delivery'

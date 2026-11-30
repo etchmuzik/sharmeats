@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
+  Platform,
   RefreshControl,
   SectionList,
   Text,
@@ -21,6 +23,9 @@ import { configureNotificationHandler, registerForPush, unregisterPush } from '.
 import { initChime, playNewOrderChime, releaseChime, setChimeMuted } from '../src/chime';
 import {
   advanceStatus,
+  confirmSelfDeliveryCash,
+  needsCashConfirmation,
+  nextKitchenStep,
   getActiveOrders,
   getMyKitchen,
   isActive,
@@ -46,6 +51,7 @@ import { notifyError, notifySuccess } from '../src/lib/haptics';
 import { useLocale } from '../src/locale';
 import { captureError } from '../src/lib/crash';
 import { operationalErrorKey } from '../src/operationalErrors';
+import { merchantAlertOrderId } from '../src/orderAlert';
 import { runRestaurantSignOut } from '../src/signOutFlow';
 
 // [H-REST3] Live data shows merchants miss ~2/3 of orders into the 180s
@@ -177,7 +183,7 @@ export default function Home() {
       'home',
       (row) => {
         setOrders((prev) => {
-          const visible = isVisible(row) && isActive(row.status);
+          const visible = (isVisible(row) && isActive(row.status)) || needsCashConfirmation(row);
           if (!visible) return prev.filter((o) => o.id !== row.id);
           const exists = prev.some((o) => o.id === row.id);
           if (exists) return prev.map((o) => (o.id === row.id ? { ...o, ...row } : o));
@@ -226,19 +232,25 @@ export default function Home() {
     return () => clearInterval(id);
   }, [hasUnacked, muted]);
 
-  // Push: register the tablet for new-order notifications; a tapped notification
-  // refreshes the queue.
+  const lastAlert = useRef<string | null>(null);
   useEffect(() => {
     configureNotificationHandler();
-    registerForPush();
-    const sub = Notifications.addNotificationResponseReceivedListener(
-      (response: Notifications.NotificationResponse) => {
-        const event = response.notification.request.content.data?.event;
-        if (event === 'order_placed_merchant') load();
-      },
-    );
+    void registerForPush();
+    if (Platform.OS === 'web') return;
+    const openTicket = (response: Notifications.NotificationResponse | null) => {
+      if (!response) return;
+      const { identifier, content } = response.notification.request;
+      if (lastAlert.current === identifier || content.data?.event !== 'order_placed_merchant') return;
+      lastAlert.current = identifier;
+      const orderId = merchantAlertOrderId(content.data);
+      void load();
+      if (orderId) router.navigate({ pathname: '/order/[id]', params: { id: orderId } });
+      Notifications.clearLastNotificationResponse();
+    };
+    const sub = Notifications.addNotificationResponseReceivedListener(openTicket);
+    openTicket(Notifications.getLastNotificationResponse());
     return () => sub.remove();
-  }, [load]);
+  }, [load, router]);
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
@@ -264,7 +276,7 @@ export default function Home() {
         setOrders((prev) =>
           prev
             .map((o) => (o.id === order.id ? { ...o, status: next } : o))
-            .filter((o) => isActive(o.status)),
+            .filter((o) => isActive(o.status) || needsCashConfirmation(o)),
         );
       } catch (e) {
         captureError(e, {
@@ -281,6 +293,25 @@ export default function Home() {
     [toast, t],
   );
 
+  function askCash(order: RestaurantOrder) {
+    Alert.alert(t('queue.recordCash'), t('queue.cashQuestion', { amount: order.total_egp, code: order.short_code }), [
+      { text: t('order.cancel'), style: 'cancel' },
+      { text: t('queue.cashReceived'), onPress: async () => {
+        setBusy(order.id, true);
+        try {
+          await confirmSelfDeliveryCash(order);
+          setOrders(rows => rows.filter(row => row.id !== order.id));
+          notifySuccess();
+        } catch (error) {
+          captureError(error, { where: 'restaurant.home.cash', orderId: order.id });
+          toast(t(operationalErrorKey('orderUpdate')), 'error');
+          await load();
+        } finally {
+          setBusy(order.id, false);
+        }
+      } },
+    ]);
+  }
   // Any brand open = the kitchen is taking orders. The toggle drives ALL
   // brands at once: when the fryer dies, five storefronts must close in one
   // tap, not five. (For a single-brand merchant this is identical to before.)
@@ -395,15 +426,17 @@ export default function Home() {
     () => visibleOrders.filter((o) => ['ready', 'picked_up', 'out_for_delivery'].includes(o.status)),
     [visibleOrders],
   );
+  const cashDue = useMemo(() => visibleOrders.filter(needsCashConfirmation), [visibleOrders]);
   const scrollHeader = height < 600 || fontScale >= 1.5;
   const queueSections = useMemo(
     () =>
       [
         { key: 'new' as const, title: t('queue.new'), accent: true, data: incoming },
         { key: 'kitchen' as const, title: t('queue.inKitchen'), accent: false, data: inKitchen },
+        { key: 'cash' as const, title: t('queue.cashDue'), accent: true, data: cashDue },
         { key: 'ready' as const, title: t('queue.ready'), accent: false, data: ready },
       ].filter((section) => section.data.length > 0),
-    [incoming, inKitchen, ready, t],
+    [incoming, inKitchen, ready, cashDue, t],
   );
 
   if (loading) {
@@ -519,44 +552,17 @@ export default function Home() {
           const brandTag = kitchen?.isMultiBrand
             ? brandById.get(item.restaurant_id)?.shortName
             : undefined;
+          const next = nextKitchenStep(item);
+          const primary = next ? { label: t(next.label), run: () => doAdvance(item, next.next) }
+            : needsCashConfirmation(item) ? { label: t('queue.recordCash'), run: () => askCash(item) } : undefined;
           return (
             <View style={homeStyles.orderItem}>
-              {section.key === 'new' ? (
-                <OrderRow
-                  order={item}
-                  busy={busyIds.has(item.id)}
-                  brandTag={brandTag}
-                  muted={muted}
-                  warnedIds={warnedIds.current}
-                  onOpenDetail={() => router.push(`/order/${item.id}`)}
-                  onAccept={() => doAdvance(item, 'accepted')}
-                  onReject={(reason) => doAdvance(item, 'rejected', reason)}
-                />
-              ) : section.key === 'kitchen' ? (
-                <OrderRow
-                  order={item}
-                  busy={busyIds.has(item.id)}
-                  brandTag={brandTag}
-                  muted={muted}
-                  warnedIds={warnedIds.current}
-                  onOpenDetail={() => router.push(`/order/${item.id}`)}
-                  primary={
-                    item.status === 'accepted'
-                      ? { label: t('queue.startPreparing'), next: 'preparing' }
-                      : { label: t('queue.markReady'), next: 'ready' }
-                  }
-                  onPrimary={(next) => doAdvance(item, next)}
-                />
-              ) : (
-                <OrderRow
-                  order={item}
-                  busy={busyIds.has(item.id)}
-                  brandTag={brandTag}
-                  muted={muted}
-                  warnedIds={warnedIds.current}
-                  onOpenDetail={() => router.push(`/order/${item.id}`)}
-                />
-              )}
+              <OrderRow order={item} busy={busyIds.has(item.id)} brandTag={brandTag} muted={muted}
+                warnedIds={warnedIds.current} onOpenDetail={() => router.push(`/order/${item.id}`)}
+                primary={primary}
+                onAccept={section.key === 'new' ? () => doAdvance(item, 'accepted') : undefined}
+                onReject={section.key === 'new' ? reason => doAdvance(item, 'rejected', reason) : undefined}
+              />
             </View>
           );
         }}

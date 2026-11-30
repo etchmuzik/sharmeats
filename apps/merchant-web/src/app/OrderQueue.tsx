@@ -5,6 +5,8 @@ import { safeDisplayError } from '@/lib/displayError';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import type { MerchantContext, MerchantOrder, OrderStatus } from '@/lib/types';
+import { useMerchantLanguage } from './MerchantLanguage';
+import { reconcileTickets, needsCashConfirmation, MERCHANT_QUEUE_FILTER } from '@/lib/merchantQueue';
 import { OrderCard } from './OrderCard';
 import { Icon } from './Icon';
 import { useToast } from './Toast';
@@ -33,7 +35,12 @@ export function OrderQueue({
 }) {
   const supabase = createSupabaseBrowserClient();
   const { toast } = useToast();
+  const { text, language, direction } = useMerchantLanguage();
+  const latestLanguage = useRef(language);
+  latestLanguage.current = language;
   const [orders, setOrders] = useState<MerchantOrder[]>(initialOrders);
+  const latest = useRef(initialOrders);
+  const refreshQueue = useRef<() => Promise<void>>(async () => {});
   const [newIds, setNewIds] = useState<Set<string>>(new Set());
   const [realtimeState, setRealtimeState] = useState<
     'connecting' | 'connected' | 'reconnecting' | 'error'
@@ -55,110 +62,99 @@ export function OrderQueue({
     return () => clearInterval(timer);
   }, []);
 
-  const isVisibleToMerchant = useCallback((o: MerchantOrder) => {
-    // COD shows immediately; card orders only once paid.
-    return o.payment_method === 'cash_on_delivery' || o.payment_status === 'paid';
-  }, []);
-
-  const isActive = useCallback(
-    (s: OrderStatus) => !['delivered', 'cancelled', 'rejected'].includes(s),
-    [],
-  );
-
   useEffect(() => {
     let active = true;
+    let subscribed = false;
+    let inFlight: Promise<void> | undefined;
+    let queued: Promise<void> | undefined;
+    const changes = new Map<string, MerchantOrder>();
+    const timers = new Set<ReturnType<typeof setTimeout>>();
     setRealtimeState('connecting');
-    // Cleanup is asynchronous in supabase-js. A fresh physical topic per mount
-    // makes StrictMode and fast route remounts race-free without waiting inside
-    // the effect (which React cannot do during cleanup).
-    const name = uniqueRealtimeChannelName(`merchant:${context.restaurantId}:orders`);
-    const channel = supabase
-      .channel(name)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'orders',
-          filter: `restaurant_id=eq.${context.restaurantId}`,
-        },
-        (payload) => {
-          if (!active) return;
-          const row = payload.new as MerchantOrder;
-          if (!row?.id) return;
 
-          setOrders((prev) => {
-            const exists = prev.some((o) => o.id === row.id);
-            const visible = isVisibleToMerchant(row) && isActive(row.status);
-
-            if (!visible) {
-              return prev.filter((o) => o.id !== row.id);
-            }
-            if (exists) {
-              return prev.map((o) => (o.id === row.id ? { ...o, ...row } : o));
-            }
-            // New visible order — alert in-tab (chime + pulse) AND out-of-app
-            // (system notification, so a backgrounded tab still alerts the kitchen).
-            playChime();
-            void notifyNewOrder(row.short_code, row.total_egp);
-            setNewIds((s) => new Set(s).add(row.id));
-            setTimeout(() => {
-              setNewIds((s) => {
-                const next = new Set(s);
-                next.delete(row.id);
-                return next;
-              });
-            }, 8000);
-            return [...prev, row].sort((a, b) => a.placed_at.localeCompare(b.placed_at));
+    function publish(rows: MerchantOrder[]) {
+      const previousIds = new Set(latest.current.map(row => row.id));
+      latest.current = rows;
+      setOrders(rows);
+      for (const row of rows) {
+        if (row.status !== 'placed' || previousIds.has(row.id)) continue;
+        playChime();
+        void notifyNewOrder(row.id, row.short_code, latestLanguage.current);
+        setNewIds(prev => new Set(prev).add(row.id));
+        const timer = setTimeout(() => {
+          timers.delete(timer);
+          setNewIds(prev => {
+            const copy = new Set(prev);
+            copy.delete(row.id);
+            return copy;
           });
-        },
-      )
-      .subscribe((status) => {
-        if (!active) return;
-        const action = realtimeStatusAction(status);
-        if (action === 'reconnecting') {
-          setRealtimeState('reconnecting');
-          return;
-        }
-        // Terminal: supabase-js will not rejoin a closed channel. Surface the
-        // error state so the Retry control (which builds a fresh channel) is
-        // reachable, instead of a "Reconnecting…" banner that never resolves.
-        if (action === 'closed') {
-          setRealtimeState('error');
-          return;
-        }
-        // [H-CUST2] On (re)connect, refetch the active queue. supabase-js rejoins
-        // the channel after a network drop but never replays events emitted during
-        // the outage — an order placed while offline would otherwise never appear
-        // or chime. Also covers the join-window gap after the initial SSR load.
-        if (action === 'resync') {
-          supabase
-            .from('orders')
-            .select('*')
-            .eq('restaurant_id', context.restaurantId)
-            .not('status', 'in', '(delivered,cancelled,rejected)')
-            .or('payment_method.eq.cash_on_delivery,payment_status.eq.paid')
-            .order('placed_at', { ascending: true })
-            .then(({ data, error }) => {
-              if (!active) return;
-              if (error) {
-                setRealtimeState('error');
-                return;
-              }
-              setOrders((data as MerchantOrder[] | null) ?? []);
-              setRealtimeState('connected');
-            });
-        }
-      });
+        }, 8_000);
+        timers.add(timer);
+      }
+    }
 
+    function refresh(): Promise<void> {
+      if (inFlight) {
+        queued ??= inFlight.then(() => {
+          queued = undefined;
+          if (active) return refresh();
+        });
+        return queued;
+      }
+      inFlight = fetchSnapshot().finally(() => { inFlight = undefined; });
+      return inFlight;
+    }
+
+    async function fetchSnapshot() {
+      changes.clear();
+      try {
+        const { data, error } = await supabase.from('orders').select('*')
+          .eq('restaurant_id', context.restaurantId)
+          .or(MERCHANT_QUEUE_FILTER)
+          .order('placed_at', { ascending: true });
+        if (error) throw error;
+        if (!active) return;
+        publish(reconcileTickets((data as MerchantOrder[]) ?? [], changes.values()));
+        if (subscribed) setRealtimeState('connected');
+      } catch {
+        if (active) setRealtimeState('error');
+      }
+    }
+
+    refreshQueue.current = refresh;
+    const name = uniqueRealtimeChannelName(`merchant:${context.restaurantId}:orders`);
+    const channel = supabase.channel(name).on('postgres_changes', {
+      event: '*', schema: 'public', table: 'orders', filter: `restaurant_id=eq.${context.restaurantId}`,
+    }, payload => {
+      const row = payload.new as MerchantOrder;
+      if (!active || !row?.id) return;
+      if (inFlight) changes.set(row.id, row);
+      publish(reconcileTickets(latest.current, [row]));
+    }).subscribe(status => {
+      if (!active) return;
+      const action = realtimeStatusAction(status);
+      if (action === 'resync') { subscribed = true; void refresh(); }
+      if (action === 'reconnecting' || action === 'closed') {
+        subscribed = false;
+        setRealtimeState(action === 'closed' ? 'error' : 'reconnecting');
+        void refresh();
+      }
+    });
+    // An open kitchen keeps receiving tickets even if the socket never rejoins.
+    const poll = setInterval(() => void refresh(), 30_000);
+    const onFocus = () => { if (document.visibilityState === 'visible') void refresh(); };
+    document.addEventListener('visibilitychange', onFocus);
+    window.addEventListener('online', refresh);
     return () => {
       active = false;
+      refreshQueue.current = async () => {};
+      clearInterval(poll);
+      timers.forEach(clearTimeout);
+      document.removeEventListener('visibilitychange', onFocus);
+      window.removeEventListener('online', refresh);
       void supabase.removeChannel(channel);
     };
-  }, [context.restaurantId, supabase, isVisibleToMerchant, isActive, realtimeRetryKey]);
+  }, [context.restaurantId, supabase, realtimeRetryKey]);
 
-  // Register the notification service worker + read current permission on mount
-  // so out-of-app new-order alerts can fire (B2). Registration is best-effort.
   useEffect(() => {
     void registerNotificationWorker();
     setNotifyPerm(notificationPermission());
@@ -170,11 +166,11 @@ export function OrderQueue({
     const result = await requestNotificationPermission();
     setNotifyPerm(result);
     if (result === 'granted') {
-      toast('Order alerts enabled', 'success');
+      toast(text('Order alerts enabled', 'تم تفعيل تنبيهات الطلبات'), 'success');
     } else if (result === 'denied') {
-      toast('Alerts blocked — enable notifications for this site in your browser', 'error');
+      toast(text('Alerts blocked — enable notifications for this site in your browser', 'التنبيهات محظورة. فعّل إشعارات الموقع في المتصفح.'), 'error');
     }
-  }, [toast]);
+  }, [toast, text]);
 
   // Audible new-order chime via the Web Audio API — a real two-note beep, not the
   // old silent 44-byte WAV (which had no sample data, so it was inaudible). A
@@ -213,38 +209,65 @@ export function OrderQueue({
     }
   }
 
-  const advance = useCallback(
-    async (orderId: string, next: OrderStatus, note?: string) => {
-      const { error } = await supabase.rpc('advance_order_status', {
-        p_order_id: orderId,
-        p_new_status: next,
-        p_note: note ?? null,
-      });
-      if (error) {
-        // The RPC failed → the DB did NOT change, so no Realtime event will
-        // arrive to reconcile. Applying the optimistic update here would
-        // silently drop the order from the queue (or jump it backward) while
-        // it's still live in the DB. Surface the error and leave state alone.
-      toast(safeDisplayError(error, { fallback: 'Could not update this order. Please try again.' }), 'error');
-        return;
-      }
-      // Optimistic (success path only): the Realtime event will also arrive and
-      // reconcile.
-      setOrders((prev) =>
-        prev
-          .map((o) => (o.id === orderId ? { ...o, status: next } : o))
-          .filter((o) => isActive(o.status)),
-      );
-    },
-    [supabase, isActive, toast],
-  );
+  const pending = useRef(new Set<string>());
+  const [busyIds, setBusyIds] = useState(new Set<string>());
+  async function runOrderAction(orderId: string, request: () => PromiseLike<{ error: unknown }>) {
+    if (pending.current.has(orderId)) return;
+    pending.current.add(orderId);
+    setBusyIds(new Set(pending.current));
+    try {
+      const { error } = await request();
+      if (error) throw error;
+    } catch (error) {
+      toast(safeDisplayError(error, { fallback: text('Could not confirm this change. Refreshing the ticket.', 'تعذّر تأكيد التغيير. جارٍ تحديث الطلب.') }), 'error');
+    } finally {
+      // Re-read even on a lost response: the server may already have advanced it.
+      await refreshQueue.current();
+      pending.current.delete(orderId);
+      setBusyIds(new Set(pending.current));
+    }
+  }
 
+  function advance(orderId: string, next: OrderStatus, note?: string) {
+    return runOrderAction(orderId, () => supabase.rpc('advance_order_status', {
+      p_order_id: orderId, p_new_status: next, p_note: note ?? null,
+    }));
+  }
+
+  const [target, setTarget] = useState('');
+  useEffect(() => {
+    const followHash = () => setTarget(window.location.hash.startsWith('#order-') ? window.location.hash.slice(1) : '');
+    const fromWorker = (event: MessageEvent) => {
+      if (event.data?.type !== 'open-order-ticket' || typeof event.data.hash !== 'string') return;
+      window.location.hash = event.data.hash;
+      followHash();
+      document.getElementById(event.data.hash.slice(1))?.focus();
+    };
+    followHash();
+    window.addEventListener('hashchange', followHash);
+    navigator.serviceWorker?.addEventListener('message', fromWorker);
+    return () => {
+      window.removeEventListener('hashchange', followHash);
+      navigator.serviceWorker?.removeEventListener('message', fromWorker);
+    };
+  }, []);
+  const targetAvailable = orders.some(row => `order-${row.id}` === target);
+  useEffect(() => {
+    if (targetAvailable) document.getElementById(target)?.focus();
+  }, [target, targetAvailable]);
+
+  const outstandingCash = orders.filter(needsCashConfirmation);
   const incoming = orders.filter((o) => o.status === 'placed');
   const inKitchen = orders.filter((o) => ['accepted', 'preparing'].includes(o.status));
   const ready = orders.filter((o) => ['ready', 'picked_up', 'out_for_delivery'].includes(o.status));
 
   return (
-    <section aria-label="Active order queue" className="merchant-queue">
+    <section dir={direction} lang={language} aria-label={text('Active order queue', 'قائمة الطلبات الجارية')} className="merchant-queue">
+      {target && !targetAvailable && realtimeState === 'connected' && (
+        <p role="status" className="mb-3 rounded-lg border border-line p-3">
+          {text('This ticket is no longer in the active queue.', 'لم يعد هذا الطلب في قائمة الطلبات الجارية.')}
+        </p>
+      )}
       {realtimeState !== 'connected' && (
         <div
           role="status"
@@ -256,8 +279,8 @@ export function OrderQueue({
         >
           <span>
             {realtimeState === 'error'
-              ? 'The live queue could not refresh. Existing orders are still shown, but new changes are not verified.'
-              : 'Reconnecting live order updates…'}
+              ? text('The live queue could not refresh. Existing orders are still shown, but new changes are not verified.', 'تعذّر تحديث القائمة المباشرة. تظهر آخر طلبات معروفة. جارٍ إعادة المحاولة تلقائياً.')
+              : text('Reconnecting live order updates…', 'جارٍ إعادة الاتصال بتحديثات الطلبات…')}
           </span>
           {realtimeState === 'error' && (
             <button
@@ -265,7 +288,7 @@ export function OrderQueue({
               onClick={() => setRealtimeRetryKey((key) => key + 1)}
               className="shrink-0 rounded-lg border border-red px-3 py-1.5 font-semibold"
             >
-              Retry
+              {text('Retry', 'إعادة المحاولة')}
             </button>
           )}
         </div>
@@ -273,22 +296,22 @@ export function OrderQueue({
       {notifyPerm === 'default' && (
         <div className="merchant-alerts">
           <Icon name="bell" size={19} />
-          <span>Get notified when new orders arrive, even in another tab.</span>
-          <button type="button" onClick={enableAlerts}>Enable alerts</button>
+          <span>{text('Get notified when new orders arrive, even in another tab.', 'تلقَّ تنبيهاً بالطلبات الجديدة حتى أثناء عرض تبويب آخر.')}</span>
+          <button type="button" onClick={enableAlerts}>{text('Enable alerts', 'تفعيل التنبيهات')}</button>
         </div>
       )}
       {notifyPerm === 'denied' && (
         <div className="mb-4 rounded-xl border border-line bg-redsoft px-4 py-3 text-sm text-red">
-          Order alerts are blocked. To hear about new orders when this tab isn&apos;t focused,
-          allow notifications for this site in your browser settings.
+          {text('Order alerts are blocked. Allow notifications for this site in your browser settings.', 'التنبيهات محظورة. اسمح بإشعارات هذا الموقع في إعدادات المتصفح.')}
         </div>
       )}
       <div className="merchant-lanes">
-        <Column title="New orders" count={incoming.length} kind="new">
+        <Column title={text("New orders", "طلبات جديدة")} count={incoming.length} kind="new">
           {incoming.map((o) => (
             <OrderCard
               key={o.id}
               order={o}
+              busy={busyIds.has(o.id)}
               isNew={newIds.has(o.id)}
               nowMs={nowMs}
               onAccept={() => advance(o.id, 'accepted')}
@@ -297,50 +320,57 @@ export function OrderQueue({
           ))}
         </Column>
 
-        <Column title="In kitchen" count={inKitchen.length} kind="kitchen">
+        <Column title={text("In kitchen", "في المطبخ")} count={inKitchen.length} kind="kitchen">
           {inKitchen.map((o) => (
             <OrderCard
               key={o.id}
               order={o}
+              busy={busyIds.has(o.id)}
               onPrimary={
                 o.status === 'accepted'
-                  ? { label: 'Start preparing', run: () => advance(o.id, 'preparing') }
-                  : { label: 'Mark ready', run: () => advance(o.id, 'ready') }
+                  ? { label: text('Start preparing', 'بدء التحضير'), run: () => advance(o.id, 'preparing') }
+                  : { label: text('Mark ready', 'الطلب جاهز'), run: () => advance(o.id, 'ready') }
               }
             />
           ))}
         </Column>
 
-        <Column title="Ready / out" count={ready.length} kind="ready">
+        <Column title={text("Ready / out", "جاهزة أو خرجت للتوصيل")} count={ready.length} kind="ready">
           {ready.map((o) => (
             <OrderCard
               key={o.id}
               order={o}
+              busy={busyIds.has(o.id)}
               onPrimary={
                 // Self-delivery follows the same state machine as driver dispatch:
                 // ready -> picked_up -> out_for_delivery -> delivered. Skipping
                 // straight to out_for_delivery is an ILLEGAL_TRANSITION in
                 // advance_order_status, so the order would stall at 'ready' forever.
                 o.fulfillment_type === 'self_delivery' && o.status === 'ready'
-                  ? { label: 'Picked up', run: () => advance(o.id, 'picked_up') }
+                  ? { label: text('Picked up', 'تم الاستلام'), run: () => advance(o.id, 'picked_up') }
                   : o.fulfillment_type === 'self_delivery' && o.status === 'picked_up'
-                    ? { label: 'Out for delivery', run: () => advance(o.id, 'out_for_delivery') }
+                    ? { label: text('Out for delivery', 'خرج للتوصيل'), run: () => advance(o.id, 'out_for_delivery') }
                     : o.fulfillment_type === 'self_delivery' && o.status === 'out_for_delivery'
-                      ? { label: 'Mark delivered', run: () => advance(o.id, 'delivered') }
+                      ? { label: text('Mark delivered', 'تأكيد التسليم'), run: () => advance(o.id, 'delivered') }
                       : undefined
               }
             />
           ))}
         </Column>
       </div>
+      {outstandingCash.length > 0 && <section className="mt-4 space-y-2">
+        <h2 className="font-bold">{text('Delivered · cash to confirm', 'تم التسليم · تحصيل بانتظار التأكيد')}</h2>
+        {outstandingCash.map(order => <OrderCard key={order.id} order={order} busy={busyIds.has(order.id)}
+          onCollect={() => runOrderAction(order.id, () => supabase.rpc('mark_cod_collected', { p_order_id: order.id, p_amount: order.total_egp }))} />)}
+      </section>}
     </section>
   );
 }
 
 const laneDetails = {
-  new: { icon: 'tray', empty: 'No new orders' },
-  kitchen: { icon: 'pot', empty: 'No orders in preparation' },
-  ready: { icon: 'scooter', empty: 'No orders ready or out' },
+  new: { icon: 'tray', empty: ['No new orders', 'لا توجد طلبات جديدة'] },
+  kitchen: { icon: 'pot', empty: ['No orders in preparation', 'لا توجد طلبات قيد التحضير'] },
+  ready: { icon: 'scooter', empty: ['No orders ready or out', 'لا توجد طلبات جاهزة أو خرجت للتوصيل'] },
 } as const;
 
 function Column({ title, count, kind, children }: {
@@ -349,6 +379,7 @@ function Column({ title, count, kind, children }: {
   kind: keyof typeof laneDetails;
   children: React.ReactNode;
 }) {
+  const { text } = useMerchantLanguage();
   const { icon, empty } = laneDetails[kind];
   return (
     <section className={`merchant-lane lane-${kind}`}>
@@ -358,7 +389,7 @@ function Column({ title, count, kind, children }: {
         <span className="lane-count">{count}</span>
       </div>
       {count ? <div className="space-y-3">{children}</div> :
-        <p className="lane-empty">{empty}</p>}
+        <p className="lane-empty">{text(empty[0], empty[1])}</p>}
     </section>
   );
 }

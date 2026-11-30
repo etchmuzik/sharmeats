@@ -3,10 +3,12 @@
 import { safeDisplayError } from '@/lib/displayError';
 
 import { useEffect, useState } from 'react';
+import { useMerchantLanguage } from './MerchantLanguage';
 import { MerchantShell } from './MerchantShell';
 import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import type { MerchantContext, MerchantOrder } from '@/lib/types';
+import { MERCHANT_QUEUE_FILTER } from '@/lib/merchantQueue';
 import { OrderQueue } from './OrderQueue';
 import { SignOutButton } from './SignOutButton';
 import { OrderQueueSkeleton } from './Skeleton';
@@ -43,6 +45,7 @@ type Phase =
  * server component reading the session from cookies + a middleware guard.)
  */
 export default function DashboardPage() {
+  const { text, direction, language } = useMerchantLanguage();
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>({ state: 'loading' });
   // Open/closed is toggleable by manager+ from the header (migration 136 gates
@@ -133,8 +136,7 @@ export default function DashboardPage() {
         .from('orders')
         .select('*')
         .eq('restaurant_id', ctx.restaurantId)
-        .not('status', 'in', '(delivered,cancelled,rejected)')
-        .or('payment_method.eq.cash_on_delivery,payment_status.eq.paid')
+        .or(MERCHANT_QUEUE_FILTER)
         .order('placed_at', { ascending: true });
 
       if (cancelled) return;
@@ -239,22 +241,23 @@ export default function DashboardPage() {
           onClick={toggleOpen}
           disabled={togglingOpen}
           aria-pressed={isOpen}
-          title={isOpen ? 'Tap to stop accepting new orders' : 'Tap to start accepting orders'}
+          title={isOpen ? text('Tap to stop accepting new orders', 'اضغط لإيقاف استقبال الطلبات') : text('Tap to start accepting orders', 'اضغط لبدء استقبال الطلبات')}
           className={`intake-control ${isOpen ? 'intake-open' : 'intake-closed'}`}
         >
-          {togglingOpen ? '…' : isOpen ? 'Open · tap to pause' : 'Closed · tap to open'}
+          {togglingOpen ? '…' : isOpen ? text('Open · tap to pause', 'مفتوح · اضغط للإيقاف') : text('Closed · tap to open', 'مغلق · اضغط للفتح')}
         </button>
       ) : (
         <span
-          title="Only an owner or manager can pause or reopen the storefront"
+          title={text('Only an owner or manager can pause or reopen the storefront', 'المالك أو المدير فقط يمكنه إيقاف طلبات المتجر أو إعادة فتحه')}
           className={`intake-control ${isOpen ? 'intake-open' : 'intake-closed'}`}
         >
-          {isOpen ? 'Open' : 'Closed'}
+          {isOpen ? text('Open', 'مفتوح') : text('Closed', 'مغلق')}
         </span>
       )}
     >
-      <div className="merchant-title-row">
-        <h1>Order board</h1>
+      <div dir={direction} className="merchant-title-row">
+        {/* The high-frequency order workflow follows the operator’s language. */}
+        <h1 lang={language}>{text('Order board', 'لوحة الطلبات')}</h1>
         <TodayStrip restaurantId={ctx.restaurantId} />
       </div>
       <OrderQueue context={ctx} initialOrders={initialOrders} />

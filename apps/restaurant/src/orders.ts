@@ -1,5 +1,6 @@
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { getSupabase } from './supabase';
+import type { TranslationKey } from './i18n';
 
 export type OrderStatus =
   | 'placed'
@@ -28,7 +29,7 @@ export interface AddressSnapshot {
 export interface OrderItem {
   name: string;
   quantity: number;
-  modifierChoices?: { optionName?: string }[];
+  modifierChoices?: { modifierName?: string; optionName?: string }[];
   notes?: string;
   allergens?: AllergenKey[];
   /**
@@ -41,6 +42,32 @@ export interface OrderItem {
    * must render as an ordinary line rather than as a false warning.
    */
   requiresPrescription?: boolean;
+}
+
+/** A choice needs its group: "Remove: onion" is a different instruction from "Add: onion". */
+export function kitchenChoices(item: OrderItem): string[] {
+  return (item.modifierChoices ?? []).flatMap(({ modifierName, optionName }) =>
+    optionName ? [modifierName ? `${modifierName}: ${optionName}` : optionName] : [],
+  );
+}
+
+export function kitchenAddress(addr: AddressSnapshot | null, t: (key: TranslationKey) => string): string {
+  if (!addr) return t('order.address');
+  const parts: (string | undefined)[] = [];
+  if (addr.kind === 'hotel') {
+    parts.push(addr.hotelName || addr.label || t('order.hotel'));
+    if (addr.roomNumber) parts.push(`${t('order.room')} ${addr.roomNumber}`);
+    switch (addr.handoff) {
+      case 'lobby': case 'reception': case 'poolside': parts.push(t(`order.handoff.${addr.handoff}`)); break;
+    }
+  } else if (addr.kind === 'street') {
+    parts.push(addr.streetText || addr.label, addr.building);
+    if (addr.apartment) parts.push(`${t('order.apartment')} ${addr.apartment}`);
+  } else {
+    parts.push(addr.beachName || addr.label);
+  }
+  parts.push(addr.landmark);
+  return parts.filter(Boolean).join(' · ') || t('order.address');
 }
 
 /** Structured allergen keys (mirrors the DB allergy_key_type enum, migration 003). */
@@ -257,8 +284,7 @@ export async function getActiveOrders(
     .from('orders')
     .select(ORDER_SELECT)
     .in('restaurant_id', ids)
-    .not('status', 'in', '(delivered,cancelled,rejected)')
-    .or('payment_method.eq.cash_on_delivery,payment_status.eq.paid')
+    .or('and(status.not.in.(delivered,cancelled,rejected),or(payment_method.eq.cash_on_delivery,payment_status.eq.paid)),and(status.eq.delivered,fulfillment_type.eq.self_delivery,payment_method.eq.cash_on_delivery,payment_status.eq.pending)')
     .order('placed_at', { ascending: true });
   if (error) throw error;
   return (data ?? []).map((row) =>
@@ -364,6 +390,27 @@ export async function advanceStatus(
     p_new_status: next,
     p_note: note ?? null,
   });
+  if (error) throw error;
+}
+
+export function needsCashConfirmation(row: RestaurantOrder): boolean {
+  return row.status === 'delivered' && row.fulfillment_type === 'self_delivery' &&
+    row.payment_method === 'cash_on_delivery' && row.payment_status === 'pending';
+}
+
+export function nextKitchenStep(order: RestaurantOrder): { next: OrderStatus; label: TranslationKey } | undefined {
+  if (order.status === 'accepted') return { next: 'preparing', label: 'queue.startPreparing' };
+  if (order.status === 'preparing') return { next: 'ready', label: 'queue.markReady' };
+  if (order.fulfillment_type !== 'self_delivery') return;
+  if (order.status === 'ready') return { next: 'picked_up', label: 'queue.confirmPickup' };
+  if (order.status === 'picked_up') return { next: 'out_for_delivery', label: 'queue.startDelivery' };
+  if (order.status === 'out_for_delivery') return { next: 'delivered', label: 'queue.confirmDelivery' };
+}
+
+/** Only called after a staff member confirms receipt of the full amount. */
+export async function confirmSelfDeliveryCash(order: RestaurantOrder): Promise<void> {
+  if (!needsCashConfirmation(order)) throw new Error('No outstanding self-delivery cash');
+  const { error } = await getSupabase().rpc('mark_cod_collected', { p_order_id: order.id, p_amount: order.total_egp });
   if (error) throw error;
 }
 

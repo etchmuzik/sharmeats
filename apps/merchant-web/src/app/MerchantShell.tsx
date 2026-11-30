@@ -1,13 +1,17 @@
+'use client';
+
 import Image from 'next/image';
 import Link from 'next/link';
 import { Icon } from './Icon';
+import { LanguageSwitch, useMerchantLanguage } from './MerchantLanguage';
 import { SignOutButton } from './SignOutButton';
 
 export function MerchantBrand() {
+  const { text } = useMerchantLanguage();
   return (
     <div className="merchant-brand">
       <Image src="/merchant/wordmark.svg" alt="Sharm Eats" width={138} height={31} unoptimized />
-      <span>Merchant</span>
+      <span>{text('Merchant', 'المطعم')}</span>
     </div>
   );
 }
@@ -19,20 +23,22 @@ export function MerchantShell({ name, role, page, children, action }: {
   children: React.ReactNode;
   action?: React.ReactNode;
 }) {
+  const { text, language, direction } = useMerchantLanguage();
   return (
-    <div className="merchant-workspace">
-      <a className="merchant-skip" href="#workspace">Skip to workspace</a>
+    <div className="merchant-workspace" dir={direction} lang={language}>
+      <a className="merchant-skip" href="#workspace">{text('Skip to workspace', 'انتقل إلى مساحة العمل')}</a>
       <header className="merchant-mast">
         <div className="merchant-wrap merchant-mast-inner">
           <MerchantBrand />
-          <nav aria-label="Merchant navigation" className="merchant-nav">
+          <nav lang={language} dir={direction} aria-label={text("Merchant navigation", "تنقل المطعم")} className="merchant-nav">
             <Link href="/" aria-current={page === 'orders' ? 'page' : undefined}>
-              <Icon name="board" /> Order board
+              <Icon name="board" /> {text("Order board", "لوحة الطلبات")}
             </Link>
             <Link href="/menu" aria-current={page === 'menu' ? 'page' : undefined}>
-              <Icon name="menu" /> Menu
+              <Icon name="menu" /> {text("Menu", "القائمة")}
             </Link>
           </nav>
+          <LanguageSwitch />
           <SignOutButton />
         </div>
       </header>
@@ -40,7 +46,7 @@ export function MerchantShell({ name, role, page, children, action }: {
         <div className="merchant-identity">
           <div className="merchant-account">
             <span className="merchant-store"><Icon name="store" size={20} /></span>
-            <span><strong>{name}</strong><small>{role}</small></span>
+            <span><strong>{name}</strong><small>{role === 'Owner' ? text('Owner', 'مالك') : role === 'Manager' ? text('Manager', 'مدير') : text(role, 'فريق العمل')}</small></span>
           </div>
           {action}
         </div>

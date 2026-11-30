@@ -1,5 +1,6 @@
 'use client';
 
+import { useMerchantLanguage } from './MerchantLanguage';
 import { useEffect, useState } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 
@@ -17,7 +18,6 @@ interface Statement {
 
 type Phase = { state: 'loading' } | { state: 'ready'; statements: Statement[] } | { state: 'error' };
 
-const money = (egp: number) => `${egp.toLocaleString('en-US')} EGP`;
 
 const STATUS_STYLE: Record<Statement['status'], string> = {
   paid: 'bg-green-100 text-green-700',
@@ -37,6 +37,8 @@ const STATUS_LABEL: Record<Statement['status'], string> = {
  * they are owed each week (net payable = card food sales minus commission).
  */
 export function StatementsCard() {
+  const { text, language } = useMerchantLanguage();
+  const money = (egp: number) => `${egp.toLocaleString(language)} ${text('EGP', 'ج.م.')}`;
   const [phase, setPhase] = useState<Phase>({ state: 'loading' });
 
   useEffect(() => {
@@ -68,12 +70,12 @@ export function StatementsCard() {
   return (
     <div className="rounded-2xl border border-line bg-white p-5">
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-sm font-bold text-ink2">Weekly payouts</h2>
-        <span className="text-xs text-ink3">Net of commission</span>
+        <h2 className="text-sm font-bold text-ink2">{text('Weekly payouts', 'المستحقات الأسبوعية')}</h2>
+        <span className="text-xs text-ink3">{text('Net of commission', 'بعد خصم العمولة')}</span>
       </div>
       {statements.length === 0 ? (
         <p className="text-sm text-ink3">
-          No statements yet. Your first weekly payout appears here after your orders are delivered.
+          {text('No statements yet. Your first weekly payout appears here after your orders are delivered.', 'لا توجد كشوف بعد. تظهر مستحقاتك الأسبوعية الأولى هنا بعد تسليم طلباتك.')}
         </p>
       ) : (
         <div className="space-y-2">
@@ -84,7 +86,7 @@ export function StatementsCard() {
                   {s.period_start} → {s.period_end}
                 </div>
                 <div className="text-xs text-ink3">
-                  {s.order_count} orders · {money(s.gross_sales_egp)} sales · {money(s.commission_egp)} commission
+                  {s.order_count} {text('orders', 'طلبات')} · {money(s.gross_sales_egp)} {text('sales', 'مبيعات')} · {money(s.commission_egp)} {text('commission', 'عمولة')}
                 </div>
               </div>
               <div className="flex items-center gap-3">
@@ -93,7 +95,7 @@ export function StatementsCard() {
                   {s.paid_reference && <div className="break-all text-xs text-ink3">{s.paid_reference}</div>}
                 </div>
                 <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${STATUS_STYLE[s.status]}`}>
-                  {STATUS_LABEL[s.status]}
+                  {text(STATUS_LABEL[s.status], { paid: 'مدفوع', finalized: 'معتمد', draft: 'قيد الانتظار' }[s.status])}
                 </span>
               </div>
             </div>

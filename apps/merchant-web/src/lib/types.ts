@@ -10,7 +10,8 @@ export interface MerchantOrder {
   subtotal_egp: number;
   delivery_fee_egp: number;
   total_egp: number;
-  address_snapshot: AddressSnapshot;
+  address_snapshot: AddressSnapshot | null;
+  aggregate_allergens?: string[] | null;
   items: OrderItemSnapshot[];
   kitchen_notes: string | null;
   scheduled_for: string | null;
@@ -32,6 +33,10 @@ export type OrderStatus =
 export interface AddressSnapshot {
   kind: 'hotel' | 'street' | 'beach_pin';
   label?: string;
+  hotel_name?: string | null;
+  room_number?: string | null;
+  street_text?: string | null;
+  beach_name?: string | null;
   hotelName?: string;
   roomNumber?: string;
   handoff?: string;

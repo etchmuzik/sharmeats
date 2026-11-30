@@ -1,5 +1,6 @@
 'use client';
 
+import { useMerchantLanguage } from './MerchantLanguage';
 import { useEffect, useState } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 
@@ -29,6 +30,7 @@ function cairoDayStartIso(): string {
  * initial load; RLS scopes staff to their own restaurant.
  */
 export function TodayStrip({ restaurantId }: { restaurantId: string }) {
+  const { text, language, direction } = useMerchantLanguage();
   const [today, setToday] = useState<{ count: number; foodEgp: number } | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -74,10 +76,10 @@ export function TodayStrip({ restaurantId }: { restaurantId: string }) {
   }
 
   return (
-    <div className="merchant-today" aria-label="Today's delivered orders and food sales">
-      <span className="today-label">Today</span>
-      <span><strong>{today.count}</strong> delivered</span>
-      <span><strong>EGP {today.foodEgp.toLocaleString('en-US')}</strong> food sales</span>
+    <div className="merchant-today" dir={direction} lang={language} aria-label={text("Today's delivered orders and food sales", 'الطلبات المسلّمة ومبيعات الطعام اليوم')}>
+      <span className="today-label">{text('Today', 'اليوم')}</span>
+      <span><strong>{today.count}</strong> {text('delivered', 'تم تسليمها')}</span>
+      <span><strong>{text('EGP', 'ج.م.')} {today.foodEgp.toLocaleString(language)}</strong> {text('food sales', 'مبيعات الطعام')}</span>
     </div>
   );
 }
