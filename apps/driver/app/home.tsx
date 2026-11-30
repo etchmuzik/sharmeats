@@ -13,11 +13,12 @@ import {
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useAuth } from '../src/auth';
 import {
-  DriverFetchError,
   getActiveJob,
   getEarnings,
   getMyDriver,
   getOffers,
+  getUnsettledDeliveries,
+  type UnsettledDelivery,
   respondToOffer,
   setOnline,
   subscribeOffers,
@@ -27,7 +28,6 @@ import {
 } from '../src/jobs';
 import * as Notifications from 'expo-notifications';
 import {
-  isStreaming,
   pingOnce,
   refreshLocationOnResume,
   startIdleHeartbeat,
@@ -72,6 +72,7 @@ export default function Home() {
   // The assignment whose accept/decline RPC is in flight — locks that card's
   // buttons so a double-tap cannot fire a second driver_respond.
   const [respondingId, setRespondingId] = useState<string | null>(null);
+  const [unsettled, setUnsettled] = useState<UnsettledDelivery[]>([]);
   const [earnings, setEarnings] = useState<EarningsSummary | null>(null);
   const [unreadMsgs, setUnreadMsgs] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -80,36 +81,62 @@ export default function Home() {
   const [loadError, setLoadError] = useState(false);
   const onlineRef = useRef(false);
 
+  const workRequest = useRef(0);
+  const profileRequest = useRef(0);
+  const refreshWork = useCallback(async (driverId: string) => {
+    const request = ++workRequest.current;
+    try {
+      const [job, pending] = await Promise.all([getActiveJob(driverId), getOffers(driverId)]);
+      if (request !== workRequest.current) return;
+      setActiveJob(job);
+      setOffers(pending);
+      setLoadError(false);
+    } catch (error) {
+      if (request === workRequest.current) setLoadError(true);
+      throw error;
+    }
+  }, []);
+
   const load = useCallback(async () => {
+    const request = ++profileRequest.current;
     try {
       const d = await getMyDriver();
+      if (request !== profileRequest.current) return;
       setDriver(d);
-      setLoadError(false);
       if (!d) {
-        setLoading(false);
+        ++workRequest.current;
+        setOffers([]);
+        setActiveJob(null);
+        setUnsettled([]);
+        setLoadError(false);
         return;
       }
       setOnlineState(d.status !== 'offline');
       onlineRef.current = d.status !== 'offline';
-      const [job, offs, earn, unread] = await Promise.all([
-        getActiveJob(d.id),
-        getOffers(d.id),
-        getEarnings(d.id),
-        // Badge is advisory — a count failure must not fail the whole load.
-        unreadCount().catch(() => 0),
+      await Promise.all([
+        refreshWork(d.id),
+        getUnsettledDeliveries(d.id).then((deliveries) => {
+          if (request === profileRequest.current) setUnsettled(deliveries);
+        }),
+        getEarnings(d.id).then((summary) => {
+          if (request === profileRequest.current) setEarnings(summary);
+        }).catch((error) => captureError(error, { where: 'driver.home.earnings' })),
+        unreadCount().then((count) => {
+          if (request === profileRequest.current) setUnreadMsgs(count);
+        }).catch(() => undefined),
       ]);
-      setActiveJob(job);
-      setOffers(offs);
-      setEarnings(earn);
-      setUnreadMsgs(unread);
-    } catch (e) {
-      // [H-BIZ1] A transient fetch failure must NOT masquerade as "not a
-      // registered driver". Flag an error state (retry) and keep prior data.
-      captureError(e, { where: 'driver.home.load' });
-      if (e instanceof DriverFetchError || e instanceof Error) setLoadError(true);
+    } catch (error) {
+      if (request !== profileRequest.current) return;
+      captureError(error, { where: 'driver.home.load' });
+      setLoadError(true);
     } finally {
-      setLoading(false);
+      if (request === profileRequest.current) setLoading(false);
     }
+  }, [refreshWork]);
+
+  useEffect(() => () => {
+    ++profileRequest.current;
+    ++workRequest.current;
   }, []);
 
   useFocusEffect(
@@ -130,7 +157,7 @@ export default function Home() {
         refreshLocationOnResume().catch(() => {});
         // If a delivery stream is active, refresh the active-job view so any
         // status change (or reassignment) while backgrounded is reflected.
-        if (isStreaming()) load();
+        void load();
       }
     });
     return () => sub.remove();
@@ -168,9 +195,9 @@ export default function Home() {
   // subscription self-resyncs on (re)connect so nothing is missed across drops.
   useEffect(() => {
     if (!driver) return;
-    const unsub = subscribeOffers(driver.id, (offs) => setOffers(offs));
-    return unsub;
-  }, [driver?.id]);
+    const stop = subscribeOffers(driver.id, () => refreshWork(driver.id));
+    return () => { ++workRequest.current; stop(); };
+  }, [driver?.id, refreshWork]);
 
   // Push notifications: register this device for delivery-offer pushes (H1) and
   // refresh the offer list when the driver taps a `new_offer` notification. Runs
@@ -419,8 +446,23 @@ export default function Home() {
           </View>
         </View>
       </View>
+      {loadError && (
+        <Pressable onPress={load} accessibilityRole="button" style={{ padding: spacing.md }}>
+          <Text accessibilityLiveRegion="polite" style={{ color: colors.amberText, textAlign: 'center' }}>
+            {t('home.workStale')} · {t('common.retry')}
+          </Text>
+        </Pressable>
+      )}
       <OnlineToggle online={online} verified={driver.is_verified} onToggle={toggleOnline} />
 
+      {unsettled.map((order) => (
+        <Pressable key={order.id} onPress={() => router.push(`/job/${order.id}`)} accessibilityRole="button"
+          style={{ minHeight: 48, padding: spacing.md, justifyContent: 'center', borderRadius: radius.lg, backgroundColor: colors.surface }}>
+          <Text style={{ color: colors.accentText, fontWeight: '700', textAlign: direction.textAlign }}>
+            {t('home.unsettled')} · {order.short_code} · {order.total_egp} {t('common.egp')}
+          </Text>
+        </Pressable>
+      ))}
       {activeJob && (
         <ActiveJobCard
           job={activeJob}

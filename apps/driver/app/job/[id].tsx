@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   Linking,
   Pressable,
   ScrollView,
@@ -13,7 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { advance, collectCod, completeCodDelivery, fetchJob, subscribeJob, type Job } from '../../src/jobs';
 import { isProofRequired, recordProof } from '../../src/proofOfDelivery';
-import { startStreaming, stopStreaming } from '../../src/location';
+import { isStreaming, startStreaming, stopStreaming } from '../../src/location';
 import { parseWkbPoint } from '../../src/geo';
 import { openDirections } from '../../src/navigation';
 import { dialablePhone } from '../../src/dialablePhone';
@@ -26,11 +27,13 @@ import { deliveryStatusKey } from '../../src/i18n';
 import { DeliveryAction } from '../../src/components/DeliveryAction';
 import { DeliveryOverview, beforePickup } from '../../src/components/DeliveryOverview';
 import { captureError } from '../../src/lib/crash';
+import { useAuth } from '../../src/auth';
 
 export default function JobScreen() {
   const colors = useThemeColors();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const profileId = useAuth().session?.user.id;
   const insets = useSafeAreaInsets();
   const { toast } = useToast();
   const { direction, errorMessage, t } = useI18n();
@@ -47,42 +50,46 @@ export default function JobScreen() {
   const [capturing, setCapturing] = useState(false);
   const trackingErrorShown = useRef(false);
 
-  const load = useCallback(async () => {
-    if (!id) return;
+  const readRequest = useRef(0);
+  const refresh = useCallback(async () => {
+    if (!id || !profileId) return;
+    const request = ++readRequest.current;
     try {
-      const j = await fetchJob(id);
-      setJob(j);
+      const current = await fetchJob(id, profileId);
+      if (request !== readRequest.current) return;
+      setJob(current);
       setLoadError(null);
+      if (isStreaming(id) && current?.status !== 'picked_up' && current?.status !== 'out_for_delivery') {
+        await stopStreaming();
+      }
     } catch (error) {
-      captureError(error, {
-        where: 'driver.job.load',
-        orderId: id,
-      });
-      const message = errorMessage('jobUpdate', error);
-      setLoadError(message);
-      toast(message, 'error');
+      if (request !== readRequest.current) return;
+      captureError(error, { where: 'driver.job.load', orderId: id });
+      setLoadError(errorMessage('jobUpdate', error));
+      throw error;
     } finally {
-      setLoading(false);
+      if (request === readRequest.current) setLoading(false);
     }
-  }, [errorMessage, id, toast]);
+  }, [errorMessage, id, profileId]);
+  const load = useCallback(() => refresh().catch(() => undefined), [refresh]);
 
   useEffect(() => {
-    load();
-  }, [load]);
-
-  // Live job updates: without this the screen fetched once and went stale, so a
-  // kitchen marking the order ready — or a dispatcher reassigning/cancelling —
-  // stayed invisible until the driver left and re-entered. Mirrors the customer
-  // order subscription; refetches on any orders UPDATE and on reconnect.
-  useEffect(() => {
-    if (!id) return;
-    const unsubscribe = subscribeJob(id, (j) => {
-      setJob(j);
-      setLoadError(null);
-      setLoading(false);
+    setJob(null);
+    setProof(null);
+    setLoadError(null);
+    setLoading(true);
+    if (!id || !profileId) return;
+    void load();
+    const unsubscribe = subscribeJob(id, refresh);
+    const foreground = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void load();
     });
-    return unsubscribe;
-  }, [id]);
+    return () => {
+      ++readRequest.current;
+      unsubscribe();
+      foreground.remove();
+    };
+  }, [id, profileId, load, refresh]);
 
   // Ensure streaming matches the job state when the screen mounts/updates:
   // stream between picked_up and out_for_delivery; stop once delivered/terminal.
@@ -140,11 +147,15 @@ export default function JobScreen() {
           nextStatus: next,
         });
         toast(errorMessage('jobUpdate', e), 'error');
+        if (next === 'picked_up' && isStreaming(id)) {
+          await stopStreaming().catch((error) => captureError(error, { where: 'driver.job.stopUnconfirmedPickup' }));
+        }
+        await load();
       } finally {
         setBusy(false);
       }
     },
-    [errorMessage, id, load, t],
+    [errorMessage, id, load, t, toast],
   );
 
   const capturePhoto = useCallback(async () => {
@@ -224,6 +235,7 @@ export default function JobScreen() {
                   orderId: id,
                 });
                 toast(errorMessage('jobComplete', e), 'error');
+                await load();
               } finally {
                 setBusy(false);
               }
@@ -249,7 +261,7 @@ export default function JobScreen() {
     } finally {
       setBusy(false);
     }
-  }, [errorMessage, id, job, router, t, toast, uploadProofBestEffort]);
+  }, [errorMessage, id, job, load, router, t, toast, uploadProofBestEffort]);
 
   // Recovery: the order is already delivered but the cash was never settled
   // (collectCod threw after the advance succeeded). Retry only the settlement —
@@ -308,7 +320,7 @@ export default function JobScreen() {
       </View>
     );
   }
-  if (loadError && !job) {
+  if (loadError) {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, padding: spacing.xxl, backgroundColor: colors.bg }}>
         <Text style={{ color: colors.ink2, textAlign: 'center', writingDirection: direction.writingDirection }}>
@@ -331,7 +343,12 @@ export default function JobScreen() {
   if (!job) {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg }}>
-        <Text style={{ color: colors.ink2 }}>{t('job.notFound')}</Text>
+        <Text style={{ color: colors.ink2, textAlign: 'center', paddingHorizontal: spacing.xl }}>
+          {t('job.assignmentChanged')}
+        </Text>
+        <Pressable onPress={() => router.replace('/home')} accessibilityRole="button" style={{ padding: spacing.lg }}>
+          <Text style={{ color: colors.accentText, fontWeight: '700' }}>{t('nav.deliveries')}</Text>
+        </Pressable>
       </View>
     );
   }

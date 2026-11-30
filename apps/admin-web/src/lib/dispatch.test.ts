@@ -114,3 +114,17 @@ describe('isDispatchable', () => {
     expect(isDispatchable({ ...fresh, last_ping_at: null }, NOW)).toBe(false);
   });
 });
+
+describe('groupDispatchExceptions', () => {
+  it('keeps one card per order, shows all causes, and puts the oldest first', async () => {
+    const { groupDispatchExceptions } = await import('./dispatch');
+    expect(groupDispatchExceptions([
+      { order_id:'later', shape:'undispatched', age_minutes:11 },
+      { order_id:'old', shape:'offer_churn', age_minutes:19 },
+      { order_id:'old', shape:'undispatched', age_minutes:20 },
+    ])).toEqual([
+      { orderId:'old', reasons:['offer_churn','undispatched'], age:20 },
+      { orderId:'later', reasons:['undispatched'], age:11 },
+    ]);
+  });
+});

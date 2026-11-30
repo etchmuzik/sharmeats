@@ -12,6 +12,7 @@ import {
 } from '@/lib/dispatch';
 import { Icon, type IconName } from './Icon';
 import { useToast } from './Toast';
+import { DispatchExceptions } from './DispatchExceptions';
 import { realtimeStatusAction, uniqueRealtimeChannelName } from '@/lib/webState';
 
 /**
@@ -59,10 +60,16 @@ export function DispatchBoard({
   const [orders, setOrders] = useState<OpsOrder[]>(initialOrders);
   const [drivers, setDrivers] = useState<OpsDriver[]>(initialDrivers);
   const [realtimeState, setRealtimeState] = useState<
-    'connecting' | 'connected' | 'reconnecting' | 'error'
+    'connecting' | 'connected' | 'reconnecting' | 'polling' | 'error'
   >('connecting');
   const [realtimeRetryKey, setRealtimeRetryKey] = useState(0);
   const [selectedOrder, setSelectedOrder] = useState<string | null>(null);
+  const [previousOffer, setPreviousOffer] = useState<string|null>(null);
+  const [arabic, setArabic] = useState(false);
+  useEffect(() => {
+    setArabic(localStorage.getItem('dispatch-language') === 'ar');
+  }, []);
+  const label = useCallback((en: string, ar: string) => arabic ? ar : en, [arabic]);
   const [busy, setBusy] = useState(false);
   // Order pending cancellation confirmation (id), and whether the RPC is in flight.
   const [cancelling, setCancelling] = useState<OpsOrder | null>(null);
@@ -80,81 +87,81 @@ export function DispatchBoard({
   useEffect(() => {
     let active = true;
     setRealtimeState('connecting');
-    const channelName = uniqueRealtimeChannelName('ops:board');
-    const ch = supabase
-      .channel(channelName)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, (p) => {
+    let connected = false;
+    let verified = false;
+    let reading = false;
+    const orderUpdates = new Map<string, OpsOrder | null>();
+    const driverUpdates = new Map<string, OpsDriver | null>();
+    function applyUpdates<T extends {id: string}>(rows: T[], changes: Map<string,T|null>): T[] {
+      const merged = new Map(rows.map((row) => [row.id,row]));
+      for (const [id,row] of changes) {
+        if (row) merged.set(id,row);
+        else merged.delete(id);
+      }
+      return [...merged.values()];
+    }
+    async function refresh() {
+      if (reading || !active || document.visibilityState === 'hidden') return;
+      reading = true;
+      orderUpdates.clear();
+      driverUpdates.clear();
+      try {
+        const [snapshot, roster] = await Promise.all([
+          supabase.from('orders').select(
+            'id, short_code, restaurant_id, restaurant_name, status, payment_method, payment_status, fulfillment_type, total_egp, delivery_fee_egp, assigned_driver_id, rider, zone, address_snapshot, placed_at, eta_at',
+          ).not('status','in','(delivered,cancelled,rejected)').order('placed_at',{ascending:true}),
+          supabase.from('drivers').select('id, name, phone, vehicle, status, is_verified, is_active, rating, home_zone, last_ping_at')
+            .eq('is_active',true).order('status',{ascending:true}),
+        ]);
         if (!active) return;
-        const row = p.new as OpsOrder;
-        if (!row?.id) return;
-        const terminal = ['delivered', 'cancelled', 'rejected'].includes(row.status);
-        setOrders((prev) => {
-          const rest = prev.filter((o) => o.id !== row.id);
-          return terminal ? rest : [...rest, row].sort((a, b) => a.placed_at.localeCompare(b.placed_at));
-        });
+        if (snapshot.error || roster.error) throw snapshot.error ?? roster.error;
+        setOrders(applyUpdates((snapshot.data ?? []) as OpsOrder[],orderUpdates)
+          .sort((a,b) => a.placed_at.localeCompare(b.placed_at)));
+        setDrivers(applyUpdates((roster.data ?? []) as OpsDriver[],driverUpdates));
+        verified = true;
+        setRealtimeState(connected ? 'connected' : 'polling');
+      } catch {
+        if (!active) return;
+        verified = false;
+        setRealtimeState('error');
+      } finally { reading = false; }
+    }
+    const ch = supabase.channel(uniqueRealtimeChannelName('ops:board'))
+      .on('postgres_changes', {event:'*',schema:'public',table:'orders'}, (event) => {
+        if (!active) return;
+        const row = event.new as OpsOrder;
+        const id = row.id ?? (event.old as { id?: string }).id;
+        if (!id) return;
+        const next = event.eventType === 'DELETE' || ['delivered','cancelled','rejected'].includes(row.status) ? null : row;
+        if (reading) orderUpdates.set(id,next);
+        setOrders((prev) => applyUpdates(prev,new Map([[id,next]])).sort((a,b) => a.placed_at.localeCompare(b.placed_at)));
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'drivers' }, (p) => {
+      .on('postgres_changes', {event:'*',schema:'public',table:'drivers'}, (event) => {
         if (!active) return;
-        const row = p.new as OpsDriver;
-        if (!row?.id) return;
-        setDrivers((prev) => {
-          const rest = prev.filter((d) => d.id !== row.id);
-          return row.is_active ? [...rest, row] : rest;
-        });
+        const row = event.new as OpsDriver;
+        const id = row.id ?? (event.old as { id?: string }).id;
+        if (!id) return;
+        const next = event.eventType !== 'DELETE' && row.is_active ? row : null;
+        if (reading) driverUpdates.set(id,next);
+        setDrivers((prev) => applyUpdates(prev,new Map([[id,next]])));
       })
       .subscribe((status) => {
         if (!active) return;
         const action = realtimeStatusAction(status);
-        if (action === 'reconnecting') {
-          setRealtimeState('reconnecting');
-          return;
-        }
-        // Terminal: supabase-js will not rejoin a closed channel. Surface the
-        // error state so the Retry control (which builds a fresh channel) is
-        // reachable, instead of a "Reconnecting…" banner that never resolves.
-        if (action === 'closed') {
-          setRealtimeState('error');
-          return;
-        }
-        // [202 F-16] On (re)connect, refetch the board. supabase-js rejoins the
-        // channel after a network drop but never replays events emitted during
-        // the outage — every other realtime consumer in the repo carries this
-        // fix ([H-CUST2]); the dispatch board, the one surface where a missed
-        // event means an order sits undispatched, was the only one without it.
-        // Also closes the join-window gap after the initial SSR load.
-        //
-        // Both selects mirror the server-rendered queries in page.tsx exactly;
-        // a narrower projection here would blank fields the cards render.
-        if (action !== 'resync') return;
-
-        void Promise.all([
-          supabase
-            .from('orders')
-            .select(
-              'id, short_code, restaurant_id, restaurant_name, status, payment_method, payment_status, fulfillment_type, total_egp, delivery_fee_egp, assigned_driver_id, zone, address_snapshot, placed_at, eta_at',
-            )
-            .not('status', 'in', '(delivered,cancelled,rejected)')
-            .order('placed_at', { ascending: true }),
-          supabase
-            .from('drivers')
-            .select(
-              'id, name, phone, vehicle, status, is_verified, is_active, rating, home_zone, last_ping_at',
-            )
-            .eq('is_active', true)
-            .order('status', { ascending: true }),
-        ]).then(([ordersResult, driversResult]) => {
-          if (!active) return;
-          if (ordersResult.error || driversResult.error) {
-            setRealtimeState('error');
-            return;
-          }
-          setOrders((ordersResult.data as OpsOrder[] | null) ?? []);
-          setDrivers((driversResult.data as OpsDriver[] | null) ?? []);
-          setRealtimeState('connected');
-        });
+        if (action === 'none') return;
+        connected = action === 'resync';
+        if (!connected) setRealtimeState('reconnecting');
+        void refresh();
       });
+    void refresh();
+    const retry = setInterval(() => { if (!connected || !verified) void refresh(); },15_000);
+    window.addEventListener('online',refresh);
+    document.addEventListener('visibilitychange',refresh);
     return () => {
       active = false;
+      clearInterval(retry);
+      window.removeEventListener('online',refresh);
+      document.removeEventListener('visibilitychange',refresh);
       void supabase.removeChannel(ch);
     };
   }, [supabase, realtimeRetryKey]);
@@ -191,23 +198,21 @@ export function DispatchBoard({
   const assign = useCallback(
     async (orderId: string, driverId: string) => {
       setBusy(true);
-      const { error } = await supabase.rpc('assign_driver', {
-        p_order_id: orderId,
-        p_driver_id: driverId,
-      });
-      setBusy(false);
-      if (error) {
-        toast(safeDisplayError(error, { fallback: 'Could not assign this driver. Please try again.' }), 'error');
-        return;
+      try {
+        const { error } = await supabase.rpc('dispatch_offer_driver', {
+          p_order_id: orderId, p_driver_id: driverId, p_previous_offer_id: previousOffer,
+        });
+        if (error) throw error;
+        toast(label('Offer sent to driver', 'أُرسل العرض للسائق'), 'success');
+        setSelectedOrder(null);
+      } catch (error) {
+        toast(safeDisplayError(error, { fallback: label('Review the current offer and try again.', 'راجع العرض الحالي ثم حاول مرة أخرى.') }), 'error');
+      } finally {
+        setBusy(false);
+        setRealtimeRetryKey((key) => key + 1);
       }
-      toast('Driver assigned', 'success');
-      setSelectedOrder(null);
-      // Optimistic — Realtime will reconcile.
-      setOrders((prev) =>
-        prev.map((o) => (o.id === orderId ? { ...o, assigned_driver_id: driverId } : o)),
-      );
     },
-    [supabase, toast],
+    [supabase, toast, previousOffer, label],
   );
 
   const cancelOrder = useCallback(
@@ -223,30 +228,34 @@ export function DispatchBoard({
       });
       setCancelBusy(false);
       if (error) {
-        toast(safeDisplayError(error, { fallback: 'Could not cancel this order. Please try again.' }), 'error');
+        toast(safeDisplayError(error, { fallback: label('Could not cancel this order. Please try again.','تعذّر إلغاء الطلب. حاول مرة أخرى.') }), 'error');
         return;
       }
-      toast('Order cancelled', 'success');
+      toast(label('Order cancelled','تم إلغاء الطلب'), 'success');
       setCancelling(null);
       if (selectedOrder === orderId) setSelectedOrder(null);
       // Optimistic — Realtime will reconcile (terminal orders drop off the board).
       setOrders((prev) => prev.filter((o) => o.id !== orderId));
     },
-    [supabase, toast, selectedOrder],
+    [supabase, toast, selectedOrder, label],
   );
 
   const driverName = (id: string | null) => drivers.find((d) => d.id === id)?.name ?? '—';
 
-  const selected = needsDispatch.find((order) => order.id === selectedOrder);
+  const selected = orders.find((order) => order.id === selectedOrder &&
+    (previousOffer ? order.assigned_driver_id !== null && !order.rider : !order.assigned_driver_id) &&
+    (order.payment_method === 'cash_on_delivery' || order.payment_status === 'paid') &&
+    ['placed','accepted','preparing','ready'].includes(order.status));
   const roster = [...drivers].sort((a, b) =>
     Number(isDispatchable(b, nowMs, maxPingAgeSeconds)) - Number(isDispatchable(a, nowMs, maxPingAgeSeconds))
     || a.status.localeCompare(b.status) || a.name.localeCompare(b.name)
   );
-  const date = new Intl.DateTimeFormat('en-GB', {
+  const date = new Intl.DateTimeFormat(arabic ? 'ar-EG' : 'en-GB', {
     timeZone: 'Africa/Cairo', weekday: 'short', day: 'numeric', month: 'short',
   }).format(nowMs);
 
-  function chooseOrder(orderId: string) {
+  function chooseOrder(orderId: string, expected: string|null = null) {
+    setPreviousOffer(expected);
     if (selected?.id === orderId) {
       setSelectedOrder(null);
       return;
@@ -256,15 +265,18 @@ export function DispatchBoard({
   }
 
   return (
-    <div className="dispatch-board">
+    <div className="dispatch-board" dir={arabic ? 'rtl' : 'ltr'} lang={arabic ? 'ar' : 'en'}>
       <header className="dispatch-head">
         <div>
-          <div className="dispatch-location"><Icon name="location" size={14} />Sharm el-Sheikh</div>
-          <h1>Dispatch board</h1>
+          <div className="dispatch-location"><Icon name="location" size={14} />{label('Sharm el-Sheikh','شرم الشيخ')}</div>
+          <h1>{label('Dispatch board','لوحة التوزيع')}</h1>
         </div>
         <div className="dispatch-session">
+          <button type="button" className="underline" lang={arabic ? 'en' : 'ar'} onClick={() => {
+            const next = !arabic; setArabic(next); localStorage.setItem('dispatch-language', next ? 'ar' : 'en');
+          }}>{arabic ? 'English' : 'العربية'}</button>
           <span>{date}</span>
-          {realtimeState === 'connected' && <span className="live-label"><i aria-hidden />Live updates</span>}
+          {realtimeState === 'connected' && <span className="live-label"><i aria-hidden />{label('Live updates','تحديث مباشر')}</span>}
         </div>
       </header>
 
@@ -272,47 +284,49 @@ export function DispatchBoard({
         <div role="status" className={`dispatch-notice ${realtimeState === 'error' ? 'is-error' : ''}`}>
           <Icon name="signal" size={17} />
           <span>{realtimeState === 'error'
-            ? 'Dispatch could not resync. Existing rows remain visible, but current orders and drivers are not verified.'
-            : realtimeState === 'connecting' ? 'Connecting to live dispatch…' : 'Reconnecting live dispatch updates…'}</span>
-          {realtimeState === 'error' && (
-            <button type="button" onClick={() => setRealtimeRetryKey((key) => key + 1)}>Retry</button>
+            ? label('Could not refresh orders and drivers.', 'تعذّر تحديث الطلبات والسائقين.')
+            : realtimeState === 'polling' ? label('Live connection unavailable. Checking every 15 seconds.','الاتصال المباشر غير متاح. تُحدّث البيانات كل ١٥ ثانية.')
+            : realtimeState === 'connecting' ? label('Connecting to live dispatch…','جارٍ الاتصال بالتوزيع المباشر…') : label('Reconnecting live dispatch updates…','جارٍ استعادة الاتصال…')}</span>
+          {(realtimeState === 'error' || realtimeState === 'polling') && (
+            <button type="button" onClick={() => setRealtimeRetryKey((key) => key + 1)}>{label('Retry','إعادة المحاولة')}</button>
           )}
         </div>
       )}
 
-      <dl aria-label="Dispatch totals" className="dispatch-totals">
-        <Stat label="Needs dispatch" value={needsDispatch.length} icon="clock" emphasis={needsDispatch.length > 0} />
-        <Stat label="Assigned / en route" value={assigned.length} icon="scooter" />
-        <Stat label="Drivers online" value={onlineDrivers.length} icon="users" />
-        <Stat label="Active orders" value={orders.length} icon="layers" />
+      <dl aria-label={label('Dispatch totals','إجمالي التوزيع')} className="dispatch-totals">
+        <Stat label={label('Needs dispatch','بانتظار التوزيع')} value={needsDispatch.length} icon="clock" emphasis={needsDispatch.length > 0} />
+        <Stat label={label('Assigned / en route','عرض مرسل أو قيد التوصيل')} value={assigned.length} icon="scooter" />
+        <Stat label={label('Drivers online','السائقون المتاحون')} value={onlineDrivers.length} icon="users" />
+        <Stat label={label('Active orders','الطلبات النشطة')} value={orders.length} icon="layers" />
       </dl>
 
       <div className="dispatch-columns">
         <div className="dispatch-orders">
+          <DispatchExceptions orders={orders} driverName={driverName} select={chooseOrder} arabic={arabic} refreshKey={realtimeRetryKey} />
           <section className="board-panel">
             <div className="panel-heading">
-              <h2>Needs a driver</h2><span className="section-count">{needsDispatch.length}</span>
+              <h2>{label('Needs a driver','تحتاج إلى سائق')}</h2><span className="section-count">{needsDispatch.length}</span>
             </div>
             {needsDispatch.length === 0 ? (
-              <EmptyHint icon="check">No orders waiting for a driver.</EmptyHint>
+              <EmptyHint icon="check">{label('No orders waiting for a driver.','لا توجد طلبات بانتظار سائق.')}</EmptyHint>
             ) : needsDispatch.map((order) => (
               <article key={order.id} className={`order-ticket ${selected?.id === order.id ? 'is-selected' : ''}`}>
                 <div className="ticket-top">
                   <span className="ticket-code">{order.short_code}</span>
-                  <div className="ticket-state"><ElapsedChip placedAt={order.placed_at} nowMs={nowMs} /><span className="stage-tag">{readable(order.status)}</span></div>
+                  <div className="ticket-state"><ElapsedChip arabic={arabic} placedAt={order.placed_at} nowMs={nowMs} /><span className="stage-tag">{readable(order.status, arabic)}</span></div>
                 </div>
                 <h3>{order.restaurant_name}</h3>
                 <div className="ticket-meta">
-                  {order.zone && <span><Icon name="location" size={14} />{readable(order.zone)}</span>}
-                  <span>{order.payment_method === 'cash_on_delivery' ? 'Cash on delivery' : 'Card'}</span>
-                  <strong>{order.total_egp} EGP</strong>
+                  {order.zone && <span><Icon name="location" size={14} />{readable(order.zone, arabic)}</span>}
+                  <span>{order.payment_method === 'cash_on_delivery' ? label('Cash on delivery','الدفع عند الاستلام') : label('Card','بطاقة')}</span>
+                  <strong>{order.total_egp} {label('EGP','ج.م.')}</strong>
                 </div>
                 <div className="ticket-actions">
                   <button type="button" className="assign-button" onClick={() => chooseOrder(order.id)}
-                    aria-pressed={selected?.id === order.id} aria-controls="driver-roster">
-                    {selected?.id === order.id ? 'Choose a driver' : 'Assign driver'} <Icon name="chevronRight" size={15} />
+                    disabled={order.payment_method === 'card' && order.payment_status !== 'paid'} aria-pressed={selected?.id === order.id} aria-controls="driver-roster">
+                    {order.payment_method === 'card' && order.payment_status !== 'paid' ? label('Awaiting payment','بانتظار الدفع') : selected?.id === order.id ? label('Choose a driver','اختر سائقًا') : label('Offer to driver','أرسل عرضًا لسائق')} <Icon name="chevronRight" size={15} />
                   </button>
-                  <button className="cancel-link" onClick={() => setCancelling(order)} aria-label={`Cancel order ${order.short_code}`}>Cancel</button>
+                  <button className="cancel-link" onClick={() => setCancelling(order)} aria-label={label(`Cancel order ${order.short_code}`,`إلغاء الطلب ${order.short_code}`)}>{label('Cancel','إلغاء')}</button>
                 </div>
               </article>
             ))}
@@ -320,13 +334,13 @@ export function DispatchBoard({
 
           {assigned.length > 0 && (
             <section className="board-panel">
-              <div className="panel-heading"><h2>In progress</h2><span className="section-count">{assigned.length}</span></div>
+              <div className="panel-heading"><h2>{label('In progress','جارٍ التنفيذ')}</h2><span className="section-count">{assigned.length}</span></div>
               {assigned.map((order) => (
                 <article className="assigned-ticket" key={order.id}>
                   <div className="assigned-main"><span className="ticket-code">{order.short_code}</span><h3>{order.restaurant_name}</h3></div>
-                  <div className="assigned-progress"><span className="stage-tag">{readable(order.status)}</span>
-                    <span className="assigned-rider"><Icon name="scooter" size={15} />{driverName(order.assigned_driver_id)}</span></div>
-                  <button className="cancel-link" onClick={() => setCancelling(order)} aria-label={`Cancel order ${order.short_code}`}>Cancel</button>
+                  <div className="assigned-progress"><span className="stage-tag">{readable(order.status, arabic)}</span>
+                    <span className="assigned-rider"><Icon name="scooter" size={15} />{order.rider ? label('Accepted','قَبِل السائق') : label('Awaiting driver','بانتظار قبول السائق')} · {driverName(order.assigned_driver_id)}</span></div>
+                  <button className="cancel-link" onClick={() => setCancelling(order)} aria-label={label(`Cancel order ${order.short_code}`,`إلغاء الطلب ${order.short_code}`)}>{label('Cancel','إلغاء')}</button>
                 </article>
               ))}
             </section>
@@ -334,26 +348,26 @@ export function DispatchBoard({
         </div>
 
         <section className="board-panel roster" id="driver-roster">
-          <div className="panel-heading"><h2 ref={rosterHeading} tabIndex={-1}>Driver roster</h2><span className="section-count">{roster.length}</span></div>
-          {selected && <p role="status" className="roster-prompt">Choose an available driver for <strong>{selected.short_code}</strong>.</p>}
-          {!roster.length && <EmptyHint icon="users">No active drivers on the roster.</EmptyHint>}
+          <div className="panel-heading"><h2 ref={rosterHeading} tabIndex={-1}>{label('Driver roster','قائمة السائقين')}</h2><span className="section-count">{roster.length}</span></div>
+          {selected && <p role="status" className="roster-prompt">{label('Choose an available driver for','اختر سائقًا متاحًا للطلب')} <strong>{selected.short_code}</strong>.</p>}
+          {!roster.length && <EmptyHint icon="users">{label('No active drivers on the roster.','لا يوجد سائقون نشطون في القائمة.')}</EmptyHint>}
           {roster.map((driver) => {
             const stale = driver.status === 'online' && isPingStale(driver.last_ping_at, nowMs, maxPingAgeSeconds);
-            const assignable = Boolean(selected) && isDispatchable(driver, nowMs, maxPingAgeSeconds);
+            const assignable = Boolean(selected) && selected?.assigned_driver_id !== driver.id && isDispatchable(driver, nowMs, maxPingAgeSeconds);
             return (
               <button type="button" key={driver.id} disabled={!assignable || busy}
                 onClick={() => selected && assign(selected.id, driver.id)}
-                title={stale ? `Last seen ${lastSeenLabel(driver.last_ping_at, nowMs)}` : undefined}
+                title={stale ? label('Last seen','آخر اتصال') + ' ' + lastSeenLabel(driver.last_ping_at, nowMs, arabic) : undefined}
                 className={`driver-row ${assignable ? 'is-available' : ''}`}>
                 <span className="driver-avatar" aria-hidden>{driver.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('')}</span>
                 <span className="driver-content">
                   <strong>{driver.name}</strong>
-                  <span className="driver-details">{readable(driver.vehicle)}{driver.home_zone && ' · ' + readable(driver.home_zone)}</span>
+                  <span className="driver-details">{readable(driver.vehicle, arabic)}{driver.home_zone && ' · ' + readable(driver.home_zone, arabic)}</span>
                   <span className="driver-rating"><Icon name="star" size={12} /> {driver.rating}</span>
                 </span>
                 <span className={`driver-state ${stale ? 'stale' : driver.status}`}>
-                  <i aria-hidden />{stale ? 'No signal' : driver.status === 'on_job' ? 'On job' : readable(driver.status)}
-                  {stale && <small>{lastSeenLabel(driver.last_ping_at, nowMs)}</small>}
+                  <i aria-hidden />{stale ? label('No signal','لا توجد إشارة') : readable(driver.status, arabic)}
+                  {stale && <small>{lastSeenLabel(driver.last_ping_at, nowMs, arabic)}</small>}
                 </span>
               </button>
             );
@@ -363,6 +377,7 @@ export function DispatchBoard({
 
       {cancelling && (
         <CancelDialog
+          arabic={arabic}
           order={cancelling}
           busy={cancelBusy}
           onConfirm={(reason) => cancelOrder(cancelling.id, reason)}
@@ -380,16 +395,19 @@ export function DispatchBoard({
  * before the action is enabled. Replaces the old founder-in-the-SQL-editor path.
  */
 function CancelDialog({
+  arabic,
   order,
   busy,
   onConfirm,
   onClose,
 }: {
+  arabic: boolean;
   order: OpsOrder;
   busy: boolean;
   onConfirm: (reason: CancelReason) => void;
   onClose: () => void;
 }) {
+  const label = (en: string, ar: string) => arabic ? ar : en;
   const [reason, setReason] = useState<CancelReason | ''>('');
 
   const dialog = useRef<HTMLDialogElement>(null);
@@ -416,15 +434,15 @@ function CancelDialog({
       }}
     >
       <h3 id="cancel-order-title" className="text-base font-bold text-ink">
-        Cancel {order.short_code}?
+        {label(`Cancel ${order.short_code}?`,`هل تريد إلغاء الطلب ${order.short_code}؟`)}
       </h3>
       <p className="mt-1 text-sm text-ink2">
-        {order.restaurant_name} · {order.total_egp} EGP. This cannot be undone.
-        {order.assigned_driver_id && ' Any assigned driver is freed automatically.'}
+        {order.restaurant_name} · {order.total_egp} {label('EGP. This cannot be undone.', 'ج.م. لا يمكن التراجع عن الإلغاء.')}
+        {order.assigned_driver_id && label(' Any assigned driver is freed automatically.', ' سيصبح السائق المعيّن متاحًا تلقائيًا.')}
       </p>
 
       <label className="mt-4 block">
-        <span className="mb-1 block text-sm font-semibold text-ink2">Reason</span>
+        <span className="mb-1 block text-sm font-semibold text-ink2">{label('Reason','سبب الإلغاء')}</span>
         <select
           value={reason}
           onChange={(e) => setReason(e.target.value as CancelReason)}
@@ -432,11 +450,11 @@ function CancelDialog({
           className="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm outline-none focus:border-accent"
         >
           <option value="" disabled>
-            Select a reason…
+            {label('Select a reason…','اختر سببًا…')}
           </option>
           {CANCEL_REASONS.map((r) => (
             <option key={r} value={r}>
-              {r}
+              {readable(r,arabic)}
             </option>
           ))}
         </select>
@@ -448,14 +466,14 @@ function CancelDialog({
           disabled={busy}
           className="flex-1 rounded-xl border border-line py-2 text-sm font-semibold text-ink2 hover:bg-sand disabled:opacity-50"
         >
-          Keep order
+          {label('Keep order','الاحتفاظ بالطلب')}
         </button>
         <button
           onClick={() => reason && onConfirm(reason)}
           disabled={!reason || busy}
           className="flex-1 rounded-xl bg-red py-2 text-sm font-semibold text-white disabled:opacity-50"
         >
-          {busy ? 'Cancelling…' : 'Cancel order'}
+          {busy ? label('Cancelling…','جارٍ الإلغاء…') : label('Cancel order','إلغاء الطلب')}
         </button>
       </div>
     </dialog>
@@ -466,14 +484,24 @@ function CancelDialog({
  * Minutes since the order was placed, color-stepped so a stale unassigned
  * order screams: neutral under 5m, amber 5-10m, red past 10m.
  */
-function ElapsedChip({ placedAt, nowMs }: { placedAt: string; nowMs: number }) {
+function ElapsedChip({ placedAt, nowMs, arabic }: { placedAt: string; nowMs: number; arabic: boolean }) {
   const mins = Math.max(0, Math.floor((nowMs - new Date(placedAt).getTime()) / 60_000));
   const style =
     mins > 10 ? 'bg-redsoft text-red' : mins >= 5 ? 'bg-amber/10 text-amber' : 'bg-sand text-ink2';
-  return <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${style}`}>{mins}m</span>;
+  return <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${style}`}>{new Intl.NumberFormat(arabic ? 'ar-EG' : 'en-GB').format(mins)}{arabic ? ' د' : 'm'}</span>;
 }
 
-function readable(value: string) {
+const arabicLabels: Record<string,string> = {
+  placed:'طلب جديد', accepted:'مقبول', preparing:'قيد التجهيز', ready:'جاهز', picked_up:'تم الاستلام',
+  out_for_delivery:'في الطريق', online:'متاح', offline:'غير متصل', on_job:'في توصيل', car:'سيارة', bicycle:'دراجة',
+  scooter:'سكوتر', motorbike:'دراجة نارية', naama:'خليج نعمة', hadaba:'الهضبة', nabq:'نبق', old_market:'السوق القديم',
+  soho:'سوهو', sharks_bay:'خليج القرش', el_salam:'السلام', mubarak_7:'مبارك ٧', el_rowaisat:'الرويسات',
+  hay_el_nour:'حي النور', el_hadaba_residential:'هضبة أم السيد',
+  'Restaurant closed':'المطعم مغلق', 'Out of stock':'نفد المخزون', 'Customer request':'طلب العميل',
+  'No driver available':'لا يوجد سائق متاح', 'Duplicate order':'طلب مكرر', Other:'سبب آخر',
+};
+function readable(value: string, arabic = false) {
+  if (arabic && arabicLabels[value]) return arabicLabels[value];
   const words = value.replaceAll('_', ' ');
   return words.charAt(0).toUpperCase() + words.slice(1);
 }

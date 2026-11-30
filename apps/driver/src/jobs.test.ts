@@ -43,11 +43,19 @@ describe('driver job normalization', () => {
     // normalizer must default it to FALSE — never undefined, which would read
     // as "unknown" at a handover, and never true.
     expect(job?.items).toEqual([
-      { name: 'Koshari', quantity: 2, notes: null, requiresPrescription: false },
+      { name: 'Koshari', quantity: 2, notes: null, choices: [], requiresPrescription: false },
     ]);
   });
 
   it('returns null for an absent order row', () => {
     expect(normalizeJob(null)).toBeNull();
   });
+});
+
+
+it('preserves selected size, extras, removals and special instructions on the driver bag check', () => {
+  const order = normalizeJob({ items: [{ name:'Wrap', quantity:2, notes:'Pack separately',
+    modifierChoices:[{modifierName:'Size',optionName:'Large'},{optionName:'Extra cheese'},{optionName:'No onion'}],
+  }] });
+  expect(order?.items[0]).toMatchObject({ quantity:2, notes:'Pack separately', choices:['Size · Large','Extra cheese','No onion'] });
 });

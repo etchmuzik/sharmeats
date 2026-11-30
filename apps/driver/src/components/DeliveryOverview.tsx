@@ -133,6 +133,9 @@ export function DeliveryOverview({ job, navigation, contact }: Props) {
                 </Text>
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: colors.ink, fontSize: font.sizes.base }}>{it.name}</Text>
+                  {it.choices?.map((choice, index) => (
+                    <Text key={index} style={{ color: colors.ink2, fontSize: font.sizes.sm, textAlign: direction.textAlign }}>{choice}</Text>
+                  ))}
                   {it.notes ? (
                     <Text style={{ color: colors.ink3, fontSize: font.sizes.sm }}>{it.notes}</Text>
                   ) : null}

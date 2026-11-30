@@ -3,6 +3,7 @@
  * COD settlement through mark_cod_collected; offers via order_assignments.
  */
 import { getSupabase } from './supabase';
+import { watchDriverRows } from './watchDriverRows';
 
 export type OrderStatus =
   | 'placed'
@@ -19,6 +20,7 @@ export interface JobItem {
   name: string;
   quantity?: number;
   notes?: string | null;
+  choices?: string[];
   /**
    * This line needs a valid prescription at handover.
    *
@@ -116,6 +118,11 @@ export function normalizeJob(row: Record<string, unknown> | null): Job | null {
     name: String(it.name ?? 'Item'),
     quantity: typeof it.quantity === 'number' ? it.quantity : (it.qty as number | undefined),
     notes: (it.notes as string | null) ?? null,
+    choices: Array.isArray(it.modifierChoices) ? it.modifierChoices.flatMap((choice) => {
+      if (!choice || typeof choice.optionName !== 'string') return [];
+      const prefix = typeof choice.modifierName === 'string' ? choice.modifierName + ' · ' : '';
+      return [prefix + choice.optionName];
+    }) : [],
     // `=== true` rather than a truthy cast: a missing key on a pre-mig-160
     // order must read as false, never as "maybe".
     requiresPrescription: it.requiresPrescription === true,
@@ -188,8 +195,9 @@ export class DriverFetchError extends Error {
 export async function getMyDriver() {
   const sb = getSupabase();
   const {
-    data: { user },
+    data: { user }, error: authError,
   } = await sb.auth.getUser();
+  if (authError) throw new DriverFetchError(authError.message);
   if (!user) return null;
   const { data, error } = await sb
     .from('drivers')
@@ -253,86 +261,18 @@ function toAssignment(row: Record<string, unknown>): Assignment {
   };
 }
 
-/**
- * Live subscription to this driver's offers via Realtime postgres_changes on
- * order_assignments. Previously the offer list refreshed only on screen-focus,
- * app-foreground, or a `new_offer` push tap — so a driver sitting on the home
- * screen with push disabled would not see a fresh offer until they manually
- * refocused. This makes an offer appear the instant dispatch creates the row,
- * independent of push.
- *
- * Fires `onChange` on every assignment change for this driver (INSERT of a new
- * offer, or an UPDATE that expires/reassigns one), and once on (re)connect —
- * supabase-js rejoins after a network drop but never replays missed events, so
- * a resync closes both the outage gap and the initial join-window gap. `onChange`
- * receives the current pending-offer list (refetched, so it's always consistent
- * with the DB rather than patched from a single row).
- *
- * Tears down any stale same-named channel first (supabase-js reuses a channel by
- * name; calling .on() on an already-subscribed one throws). Returns unsubscribe.
- */
-export function subscribeOffers(
-  driverId: string,
-  onChange: (offers: Assignment[]) => void,
-): () => void {
-  const sb = getSupabase();
-  const name = `driver:${driverId}:offers`;
-  for (const existing of sb.getChannels()) {
-    if (existing.topic === `realtime:${name}`) sb.removeChannel(existing);
-  }
-  const refresh = () => {
-    getOffers(driverId).then(onChange).catch(() => {});
-  };
-  const channel = sb
-    .channel(name)
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'order_assignments', filter: `driver_id=eq.${driverId}` },
-      () => refresh(),
-    )
-    .subscribe((status) => {
-      if (status === 'SUBSCRIBED') refresh();
-    });
-  return () => {
-    sb.removeChannel(channel);
-  };
+/** Refresh both offers and accepted work after an assignment changes. */
+export function subscribeOffers(driverId: string, refresh: () => Promise<void>): () => void {
+  return watchDriverRows(getSupabase(), [{ table: 'order_assignments', filter: `driver_id=eq.${driverId}` }], refresh);
 }
 
-/**
- * Live updates for one job the driver is working. Mirrors the customer app's
- * order subscription (orders.ts subscribe, the [H-CUST2] pattern): before this,
- * the job screen fetched once on mount and never refreshed, so a kitchen marking
- * the order ready — or a dispatcher reassigning/cancelling it — was invisible
- * until the driver backed out and re-entered. Refetches the whole job on any
- * orders UPDATE and once on (re)connect, since supabase-js does not replay
- * events missed during a socket drop. Returns an unsubscribe.
- */
-export function subscribeJob(orderId: string, onChange: (job: Job) => void): () => void {
-  const sb = getSupabase();
-  const name = `driver:job:${orderId}`;
-  for (const existing of sb.getChannels()) {
-    if (existing.topic === `realtime:${name}`) sb.removeChannel(existing);
-  }
-  const refresh = () => {
-    fetchJob(orderId)
-      .then((job) => {
-        if (job) onChange(job);
-      })
-      .catch(() => {});
-  };
-  const channel = sb
-    .channel(name)
-    .on(
-      'postgres_changes',
-      { event: 'UPDATE', schema: 'public', table: 'orders', filter: `id=eq.${orderId}` },
-      () => refresh(),
-    )
-    .subscribe((status) => {
-      if (status === 'SUBSCRIBED') refresh();
-    });
-  return () => {
-    sb.removeChannel(channel);
-  };
+export function subscribeJob(orderId: string, refresh: () => Promise<void>): () => void {
+  return watchDriverRows(getSupabase(), [
+    { table: 'orders', filter: `id=eq.${orderId}` },
+    // After reassignment the previous driver can no longer see the order UPDATE.
+    // Their own withdrawn assignment still signals that the detail must be cleared.
+    { table: 'order_assignments', filter: `order_id=eq.${orderId}` },
+  ], refresh);
 }
 
 /**
@@ -366,6 +306,7 @@ export async function getActiveJob(driverId: string): Promise<Job | null> {
     .from('orders')
     .select(JOB_SELECT)
     .in('id', acceptedIds)
+    .eq('assigned_driver_id', driverId)
     .not('status', 'in', '(delivered,cancelled,rejected)')
     .order('placed_at', { ascending: false })
     .limit(1)
@@ -374,14 +315,38 @@ export async function getActiveJob(driverId: string): Promise<Job | null> {
   return normalizeJob(data as Record<string, unknown> | null);
 }
 
-export async function fetchJob(orderId: string): Promise<Job | null> {
+export interface UnsettledDelivery {
+  id: string;
+  short_code: string;
+  total_egp: number;
+}
+
+/** A lost connection after handoff can leave confirmed cash pending across restarts. */
+export async function getUnsettledDeliveries(driverId: string): Promise<UnsettledDelivery[]> {
+  const { data, error } = await getSupabase().from('orders')
+    .select('id,short_code,total_egp').eq('assigned_driver_id',driverId)
+    .eq('status','delivered').eq('payment_method','cash_on_delivery').eq('payment_status','pending')
+    .order('delivered_at',{ascending:true});
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function fetchJob(orderId: string, profileId: string): Promise<Job | null> {
+  // Offered drivers may read the offer preview. Open the full job only for
+  // the current driver's accepted assignment, including delivered COD retries.
   const { data, error } = await getSupabase()
-    .from('orders')
-    .select(JOB_SELECT)
-    .eq('id', orderId)
+    .from('order_assignments')
+    .select(`driver_id, drivers!inner(profile_id), orders!inner(${JOB_SELECT})`)
+    .eq('order_id', orderId)
+    .eq('drivers.profile_id', profileId)
+    .in('status', ['accepted', 'completed'])
+    .order('assigned_at', { ascending: false })
+    .limit(1)
     .maybeSingle();
   if (error) throw error;
-  return normalizeJob(data as Record<string, unknown> | null);
+  const embedded = Array.isArray(data?.orders) ? data.orders[0] : data?.orders;
+  const job = normalizeJob(embedded ?? null);
+  return job && job.assigned_driver_id === data?.driver_id ? job : null;
 }
 
 export async function respondToOffer(assignmentId: string, accept: boolean): Promise<void> {
@@ -434,7 +399,7 @@ export interface EarningsSummary {
   todayTotal: number;
   todayCount: number;
   todayTips: number;
-  codOwed: number;
+  codOwed: number | null;
 }
 
 export async function getEarnings(driverId: string): Promise<EarningsSummary> {
@@ -443,23 +408,16 @@ export async function getEarnings(driverId: string): Promise<EarningsSummary> {
   const sb = getSupabase();
   const { data, error } = await sb
     .from('driver_earnings')
-    .select('total, tip, cod_collected, created_at')
+    .select('total, tip, created_at')
     .eq('driver_id', driverId)
     .gte('created_at', since.toISOString());
   if (error) throw error;
   const rows = data ?? [];
 
-  // codOwed comes from my_cash_balance() (mig 105) — the SAME ledger number
-  // the admin /cash console reads. The old sum of today's cod_collected
-  // ignored hand-ins and yesterday's carry-over, so driver and admin saw
-  // different figures for the same debt, which made every cash dispute
-  // unwinnable. Fall back to the old today-only sum if the RPC errors —
-  // a wrong-but-visible number beats a crash on the earnings screen.
-  let codOwed = rows.reduce((s, r) => s + (r.cod_collected ?? 0), 0);
+  // Today's collections omit past balances and cash hand-ins. Only the
+  // same ledger used by the cashier can verify what the driver owes.
   const { data: balance, error: balanceError } = await sb.rpc('my_cash_balance');
-  if (!balanceError && typeof balance === 'number') {
-    codOwed = balance;
-  }
+  const codOwed = !balanceError && typeof balance === 'number' ? balance : null;
 
   return {
     todayTotal: rows.reduce((s, r) => s + (r.total ?? 0), 0),
