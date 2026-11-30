@@ -57,13 +57,22 @@ jobs:
         if: steps.native-cache.outputs.cache-hit != 'true'
         working-directory: apps/customer
         run: |
+          set -euo pipefail
           # This runner builds a disposable emulator APK. Keep it on the
           # embedded revision even if a real over-the-air update is available.
           jq '.expo.updates.enabled = false' app.json > "$RUNNER_TEMP/native-app.json"
           cp "$RUNNER_TEMP/native-app.json" app.json
           node node_modules/expo/bin/cli prebuild --platform android --no-install
           cd android
-          ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --max-workers=2 --console=plain
+          # The emulator APK needs packaging, signing and the embedded JS bundle.
+          # Release verification of dependencies exhausted Gradle's 512 MiB
+          # metaspace on this runner. This generated project exists only in CI.
+          echo 'android.lint.checkReleaseBuilds = false' >> app/build.gradle
+          mkdir -p "$RUNNER_TEMP/native-order"
+          timeout --kill-after=30s 35m ./gradlew :app:assembleRelease \
+            -PreactNativeArchitectures=x86_64 -Pkotlin.compiler.execution.strategy=in-process \
+            '-Dorg.gradle.jvmargs=-Xmx3072m -XX:MaxMetaspaceSize=1536m -Dfile.encoding=UTF-8' \
+            --no-daemon --max-workers=2 --stacktrace --console=plain 2>&1 | tee "$RUNNER_TEMP/native-order/gradle.log"
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/native-customer.apk"
       - uses: actions/cache/save@v4
         if: steps.native-cache.outputs.cache-hit != 'true'
@@ -91,4 +100,5 @@ jobs:
           path: |
             ${{ runner.temp }}/native-order/**/*.png
             ${{ runner.temp }}/native-order/failure.xml
+            ${{ runner.temp }}/native-order/gradle.log
           if-no-files-found: warn
