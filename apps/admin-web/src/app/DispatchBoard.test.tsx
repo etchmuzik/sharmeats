@@ -9,6 +9,44 @@ const client = vi.hoisted(() => ({ channel: vi.fn(), removeChannel: vi.fn(), fro
 vi.mock('@/lib/supabase/client', () => ({ createSupabaseBrowserClient: () => client }));
 vi.mock('./DispatchExceptions', () => ({ DispatchExceptions: () => null }));
 
+it('keeps a deep-linked ticket focused as its offer moves between queues and respects subsequent keyboard focus', async () => {
+  const id = 'd0ef99d0-aee1-4a5e-96eb-ab10416d24c9';
+  const order = { id, short_code: 'FOCUS', status: 'ready', restaurant_name: 'Focus kitchen',
+    fulfillment_type: 'platform', assigned_driver_id: null, payment_method: 'cash_on_delivery', total_egp: 90,
+    placed_at: '2026-11-29T13:00:00Z' } as OpsOrder;
+  type Update = (event: { eventType: 'UPDATE'; new: OpsOrder }) => void;
+  let updateOrder: Update | undefined;
+  const channel = { on(_event: string, filter: { table: string }, update: Update) {
+    if (filter.table === 'orders') updateOrder = update;
+    return channel;
+  }, subscribe: () => channel };
+  client.channel.mockReturnValue(channel);
+  client.from.mockImplementation((table: string) => {
+    const query = { select: () => query, not: () => query, eq: () => query,
+      order: async () => ({ data: table === 'orders' ? [order] : [], error: null }) };
+    return query;
+  });
+  history.replaceState(null, '', '#order-' + id);
+  const view = render(<ToastProvider><DispatchBoard initialOrders={[order]} initialDrivers={[]} /></ToastProvider>);
+  try {
+    await act(async () => {});
+    const ticket = () => document.getElementById('order-' + id);
+    expect(document.activeElement).toBe(ticket());
+    expect(updateOrder).toBeTypeOf('function');
+    const assigned = { ...order, assigned_driver_id: 'another-driver' };
+    await act(async () => updateOrder?.({ eventType: 'UPDATE', new: assigned }));
+    expect(ticket()?.className).toContain('assigned-ticket');
+    expect(document.activeElement).toBe(ticket());
+    const language = screen.getByRole('button', { name: 'العربية' });
+    language.focus();
+    await act(async () => updateOrder?.({ eventType: 'UPDATE', new: order }));
+    expect(document.activeElement).toBe(language);
+  } finally {
+    view.unmount();
+    history.replaceState(null, '', '/');
+  }
+});
+
 it('reads again after a subscription joins mid-snapshot and recovers a closed channel automatically', async () => {
   const order = { id: 'dispatch-7', short_code: 'DISP7', status: 'ready', restaurant_name: 'Test kitchen',
     fulfillment_type: 'platform', assigned_driver_id: null, payment_method: 'cash_on_delivery', total_egp: 90,

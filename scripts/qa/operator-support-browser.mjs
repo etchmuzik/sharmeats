@@ -10,9 +10,8 @@ export async function verifyOperatorSupport({ page, origin, apiOrigin, locale, o
   const t = (en, arabic) => ar ? arabic : en;
   const button = (en, arabic) => page.getByRole('button', { name: t(en,arabic), exact: true });
   await page.goto(origin + '/support');
-  const main = page.locator('main');
-  await main.locator('nav').waitFor();
-  assert.equal(await main.getAttribute('dir'), ar ? 'rtl' : 'ltr');
+  const main = page.locator('main[lang="' + locale + '"][dir="' + (ar ? 'rtl' : 'ltr') + '"]');
+  await main.getByRole('navigation', { name: t('Inbox views','نوع المحادثة'), exact: true }).waitFor();
   const pick = () => page.getByRole('button').filter({ hasText: t('Food safety','سلامة الطعام') }).filter({ hasText: '#' + orderCode });
   await pick().click();
   await page.getByText(t('First response due (Cairo)','موعد أول رد (القاهرة)'),{exact:true}).waitFor();

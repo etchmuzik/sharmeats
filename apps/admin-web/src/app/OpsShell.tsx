@@ -109,8 +109,6 @@ export function OpsShell({ children }: { children: React.ReactNode }) {
   const items = visibleNavItems(role);
   const showNav = !chromeless && role !== undefined && items.length > 0;
 
-  if (!showNav) return <>{children}</>;
-
   const active = activeNavHref(pathname ?? '');
 
   const signOut = async () => {
@@ -150,26 +148,32 @@ export function OpsShell({ children }: { children: React.ReactNode }) {
 
   return (
     <>
-      <a className="skip-ops" href="#ops-content">Skip to workspace</a>
-      <nav aria-label="Ops sections" className="ops-rail">
-        <OpsBrand />
-        <div className="rail-sections">{sections}</div>
-        {account}
-      </nav>
-      <div className="ops-mobile">
-        <div className="ops-mobile-bar">
-          <OpsBrand />
-          <button type="button" aria-expanded={menuOpen} aria-controls="ops-mobile-links"
-            onClick={() => setMenuPath(menuOpen ? null : pathname)}>
-            <Icon name={menuOpen ? 'x' : 'menu'} size={18} /> Sections
-          </button>
-        </div>
-        <nav id="ops-mobile-links" aria-label="Ops sections" hidden={!menuOpen}>
-          {sections}
-          {account}
-        </nav>
+      {showNav && (
+        <>
+          <a className="skip-ops" href="#ops-content">Skip to workspace</a>
+          <nav aria-label="Ops sections" className="ops-rail">
+            <OpsBrand />
+            <div className="rail-sections">{sections}</div>
+            {account}
+          </nav>
+          <div className="ops-mobile">
+            <div className="ops-mobile-bar">
+              <OpsBrand />
+              <button type="button" aria-expanded={menuOpen} aria-controls="ops-mobile-links"
+                onClick={() => setMenuPath(menuOpen ? null : pathname)}>
+                <Icon name={menuOpen ? 'x' : 'menu'} size={18} /> Sections
+              </button>
+            </div>
+            <nav id="ops-mobile-links" aria-label="Ops sections" hidden={!menuOpen}>
+              {sections}
+              {account}
+            </nav>
+          </div>
+        </>
+      )}
+      <div id="ops-content" className={showNav ? 'ops-workspace' : undefined} tabIndex={showNav ? -1 : undefined}>
+        {children}
       </div>
-      <div id="ops-content" className="ops-workspace" tabIndex={-1}>{children}</div>
     </>
   );
 }

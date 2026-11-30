@@ -234,11 +234,21 @@ export function DispatchBoard({
     window.addEventListener('hashchange', readFragment);
     return () => window.removeEventListener('hashchange', readFragment);
   }, []);
-  const linkedTicketAvailable = needsDispatch.some(order => 'order-' + order.id === linkedTicket)
-    || assigned.some(order => 'order-' + order.id === linkedTicket);
+  const linkedQueue = assigned.some(order => 'order-' + order.id === linkedTicket) ? 'assigned'
+    : needsDispatch.some(order => 'order-' + order.id === linkedTicket) ? 'unassigned' : null;
+  const lastFocusedTicket = useRef('');
   useEffect(() => {
-    if (linkedTicketAvailable) document.getElementById(linkedTicket)?.focus();
-  }, [linkedTicket, linkedTicketAvailable]);
+    if (!linkedQueue) {
+      lastFocusedTicket.current = '';
+      return;
+    }
+    // A new offer moves the ticket to another queue and removes its old DOM
+    // node. Restore focus there if it was lost, respecting a user's new focus.
+    if (lastFocusedTicket.current !== linkedTicket || document.activeElement === document.body) {
+      document.getElementById(linkedTicket)?.focus();
+    }
+    lastFocusedTicket.current = linkedTicket;
+  }, [linkedTicket, linkedQueue]);
 
   // "Online" here means REACHABLE, not merely flagged online — same rule
   // nearest_drivers applies since migration 201. A driver whose app stopped
@@ -356,7 +366,7 @@ export function DispatchBoard({
         </div>
       )}
 
-      {linkedTicket && !linkedTicketAvailable && (realtimeState === 'polling' || realtimeState === 'connected') && (
+      {linkedTicket && !linkedQueue && (realtimeState === 'polling' || realtimeState === 'connected') && (
         <p role="status" className="mb-3 rounded-lg border border-line p-3">
           {label('This order is no longer on the dispatch board.', 'هذا الطلب لم يعد موجودًا في لوحة التوزيع.')}
         </p>
