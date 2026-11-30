@@ -42,6 +42,8 @@ export function OrderQueue({
   const [orders, setOrders] = useState<MerchantOrder[]>(initialOrders);
   const latest = useRef(initialOrders);
   const refreshQueue = useRef<() => Promise<void>>(async () => {});
+  const needsReadback = useRef(new Set<string>());
+  const [unverified, setUnverified] = useState(new Set<string>());
   const [newIds, setNewIds] = useState<Set<string>>(new Set());
   const [realtimeState, setRealtimeState] = useState<
     'connecting' | 'connected' | 'reconnecting' | 'polling' | 'offline' | 'error'
@@ -110,14 +112,20 @@ export function OrderQueue({
     async function fetchSnapshot() {
       const startedAt = document.visibilityState === 'visible' ? performance.now() : null;
       changes.clear();
+      // An older in-flight read cannot confirm an action that finished after it started.
+      const checking = [...needsReadback.current];
       try {
         const { data, error } = await supabase.from('orders').select('*')
           .eq('restaurant_id', context.restaurantId)
           .or(MERCHANT_QUEUE_FILTER)
           .order('placed_at', { ascending: true });
-        if (error) throw error;
+        if (error || !Array.isArray(data)) throw error ?? new Error('Queue snapshot unavailable');
         if (!active) return;
-        publish(reconcileTickets((data as MerchantOrder[]) ?? [], changes.values()));
+        publish(reconcileTickets(data as MerchantOrder[], changes.values()));
+        if (checking.length) {
+          for (const orderId of checking) needsReadback.current.delete(orderId);
+          setUnverified(new Set(needsReadback.current));
+        }
         setRealtimeState(navigator.onLine ? (subscribed ? 'connected' : 'polling') : 'offline');
         recordQueueSnapshot(startedAt, 'success');
       } catch {
@@ -237,7 +245,7 @@ export function OrderQueue({
   const pending = useRef(new Set<string>());
   const [busyIds, setBusyIds] = useState(new Set<string>());
   async function runOrderAction(orderId: string, request: () => PromiseLike<{ error: unknown }>) {
-    if (pending.current.has(orderId)) return;
+    if (!navigator.onLine || pending.current.has(orderId) || needsReadback.current.has(orderId)) return;
     pending.current.add(orderId);
     setBusyIds(new Set(pending.current));
     try {
@@ -246,11 +254,20 @@ export function OrderQueue({
     } catch (error) {
       toast(safeDisplayError(error, { fallback: text('Could not confirm this change. Refreshing the ticket.', 'تعذّر تأكيد التغيير. جارٍ تحديث الطلب.') }), 'error');
     } finally {
-      // Re-read even on a lost response: the server may already have advanced it.
+      // Require a successful later snapshot even if the write response was lost.
+      needsReadback.current.add(orderId);
+      setUnverified(new Set(needsReadback.current));
       await refreshQueue.current();
       pending.current.delete(orderId);
       setBusyIds(new Set(pending.current));
     }
+  }
+
+  function controlsFor(orderId: string) {
+    return {
+      busy: busyIds.has(orderId) || realtimeState === 'offline',
+      checkTicket: unverified.has(orderId) ? () => { void refreshQueue.current(); } : undefined,
+    };
   }
 
   function advance(orderId: string, next: OrderStatus, note?: string) {
@@ -350,7 +367,7 @@ export function OrderQueue({
             <OrderCard
               key={o.id}
               order={o}
-              busy={busyIds.has(o.id)}
+              {...controlsFor(o.id)}
               isNew={newIds.has(o.id)}
               nowMs={nowMs}
               onAccept={() => advance(o.id, 'accepted')}
@@ -364,7 +381,7 @@ export function OrderQueue({
             <OrderCard
               key={o.id}
               order={o}
-              busy={busyIds.has(o.id)}
+              {...controlsFor(o.id)}
               onPrimary={
                 o.status === 'accepted'
                   ? { label: text('Start preparing', 'بدء التحضير'), run: () => advance(o.id, 'preparing') }
@@ -379,7 +396,7 @@ export function OrderQueue({
             <OrderCard
               key={o.id}
               order={o}
-              busy={busyIds.has(o.id)}
+              {...controlsFor(o.id)}
               onPrimary={
                 // Self-delivery follows the same state machine as driver dispatch:
                 // ready -> picked_up -> out_for_delivery -> delivered. Skipping
@@ -399,7 +416,7 @@ export function OrderQueue({
       </div>
       {outstandingCash.length > 0 && <section className="mt-4 space-y-2">
         <h2 className="font-bold">{text('Delivered · cash to confirm', 'تم التسليم · تحصيل بانتظار التأكيد')}</h2>
-        {outstandingCash.map(order => <OrderCard key={order.id} order={order} busy={busyIds.has(order.id)}
+        {outstandingCash.map(order => <OrderCard key={order.id} order={order} {...controlsFor(order.id)}
           onCollect={() => runOrderAction(order.id, () => supabase.rpc('mark_cod_collected', { p_order_id: order.id, p_amount: order.total_egp }))} />)}
       </section>}
     </section>

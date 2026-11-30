@@ -145,21 +145,33 @@ export default function DashboardPage() {
       }
       setIsOpen(ctx.isOpen);
       setPhase({ state: 'ready', ctx, initialOrders: orderState.orders });
-    })();
+    })().catch(() => {
+      if (!cancelled) setPhase({ state: 'error' });
+    });
 
     return () => {
       cancelled = true;
     };
   }, [router, reloadKey]);
 
+  useEffect(() => {
+    if (phase.state !== 'error') return;
+    const retry = () => {
+      setPhase({ state: 'loading' });
+      setReloadKey(key => key + 1);
+    };
+    window.addEventListener('online', retry);
+    return () => window.removeEventListener('online', retry);
+  }, [phase.state]);
+
   if (phase.state === 'loading') return <OrderQueueSkeleton />;
 
   if (phase.state === 'error') {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-bg px-4 text-center">
+      <main dir={direction} lang={language} className="flex min-h-screen items-center justify-center bg-bg px-4 text-center">
         <div className="max-w-md">
-          <h1 className="text-xl font-bold">Couldn&apos;t load the dashboard</h1>
-          <p className="mt-2 text-ink2">Check your connection and try again.</p>
+          <h1 className="text-xl font-bold">{text('Could not load the order board', 'تعذّر تحميل لوحة الطلبات')}</h1>
+          <p className="mt-2 text-ink2">{text('Check your connection and try again.', 'تحقق من اتصالك وحاول مجددًا.')}</p>
           <div className="mt-6 flex flex-col items-center gap-3">
             <button
               onClick={() => {
@@ -168,7 +180,7 @@ export default function DashboardPage() {
               }}
               className="rounded-lg bg-accent px-6 py-2 font-semibold text-white"
             >
-              Retry
+              {text('Retry', 'إعادة المحاولة')}
             </button>
             <SignOutButton />
           </div>

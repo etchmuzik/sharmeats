@@ -85,3 +85,36 @@ it('keeps verified orders available while polling, then restores live updates wi
     vi.useRealTimers();
   }
 });
+
+it('locks cash confirmation across a lost reply and a failed read, then settles the ticket with one payment request', async () => {
+  const order = { id: 'cash-recover', short_code: 'CASH8', restaurant_id: 'm1', status: 'delivered',
+    fulfillment_type: 'self_delivery', payment_method: 'cash_on_delivery', payment_status: 'pending',
+    total_egp: 90, items: [], placed_at: '2026-11-29T13:00:00Z' } as unknown as MerchantOrder;
+  client.rpc.mockReset().mockRejectedValue(new Error('Response lost after receipt'));
+  const channel = { on: () => channel, subscribe: () => channel };
+  client.channel.mockReturnValue(channel);
+  let finishOld!: (value: { data: MerchantOrder[]; error: null }) => void;
+  const query = { select: () => query, eq: () => query, or: () => query,
+    order: vi.fn().mockImplementationOnce(() => new Promise(resolve => { finishOld = resolve; }))
+      .mockResolvedValueOnce({ data: null, error: { message: 'Offline' } })
+      .mockResolvedValue({ data: [], error: null }) };
+  client.from.mockReturnValue(query);
+  render(<ToastProvider><OrderQueue context={{ restaurantId: 'm1', restaurantName: 'Cafe', staffRole: 'manager', isOpen: true }} initialOrders={[order]} /></ToastProvider>);
+  fireEvent(window, new Event('online'));
+  await waitFor(() => expect(query.order).toHaveBeenCalledTimes(1));
+  fireEvent.click(screen.getByRole('button', { name: 'Record cash collection' }));
+  const confirm = screen.getByRole('button', { name: 'Yes, cash received' });
+  fireEvent.click(confirm);
+  fireEvent.click(confirm);
+  await screen.findByText('Checking the last change before another action.');
+  await act(async () => finishOld({ data: [order], error: null }));
+  const status = await screen.findByRole('button', { name: 'Check ticket status' });
+  await waitFor(() => expect(status).toBeEnabled());
+  expect(confirm).toBeDisabled();
+  fireEvent.click(confirm);
+  expect(client.rpc).toHaveBeenCalledExactlyOnceWith('mark_cod_collected', { p_order_id: 'cash-recover', p_amount: 90 });
+  fireEvent.click(status);
+  await waitFor(() => expect(screen.queryByRole('article', { name: 'Order CASH8' })).toBeNull());
+  expect(query.order).toHaveBeenCalledTimes(3);
+  expect(client.rpc).toHaveBeenCalledTimes(1);
+});

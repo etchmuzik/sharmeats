@@ -17,6 +17,7 @@ export function OrderCard({
   order,
   isNew,
   busy = false,
+  checkTicket,
   nowMs,
   onAccept,
   onReject,
@@ -26,6 +27,7 @@ export function OrderCard({
   order: MerchantOrder;
   isNew?: boolean;
   busy?: boolean;
+  checkTicket?: () => void;
   /** When set (incoming column), shows the elapsed-since-placed urgency chip. */
   nowMs?: number;
   onAccept?: () => void;
@@ -41,6 +43,7 @@ export function OrderCard({
   const [reason, setReason] = useState('');
   const reasonId = useId();
   const { language, direction, text } = useMerchantLanguage();
+  const disableAction = busy || !!checkTicket;
   const addr = order.address_snapshot;
   const parts: (string | null | undefined)[] = [];
   if (addr?.kind === 'hotel') {
@@ -115,9 +118,15 @@ export function OrderCard({
         ))}
       </div>
 
-      {order.handoff_issue_id && ['accepted','preparing','ready'].includes(order.status) &&
+      {checkTicket && <div className="mt-3 rounded-lg border border-line p-3">
+        <p role="status">{text('Checking the last change before another action.', 'جارٍ التحقق من آخر تغيير قبل تنفيذ إجراء جديد.')}</p>
+        <button type="button" className="ticket-action secondary" disabled={busy} onClick={checkTicket}>
+          {text('Check ticket status', 'تحقق من حالة الطلب')}
+        </button>
+      </div>}
+      {!checkTicket && order.handoff_issue_id && ['accepted','preparing','ready'].includes(order.status) &&
         <HandoffRequest key={order.handoff_issue_id} issueId={order.handoff_issue_id} orderId={order.id} />}
-      {['accepted','preparing'].includes(order.status) && <ItemRecovery order={order} onHold={setLocalHold} />}
+      {!checkTicket && ['accepted','preparing'].includes(order.status) && <ItemRecovery order={order} onHold={setLocalHold} />}
       {order.kitchen_notes && (
         <div className="mt-2 rounded-lg bg-amber/10 px-3 py-2 text-xs text-amber">
           {text('Kitchen note', 'ملاحظة للمطبخ')} · <bdi className="whitespace-pre-line">{order.kitchen_notes}</bdi>
@@ -136,10 +145,10 @@ export function OrderCard({
         {confirmingCash ? <div>
           <p>{text(`Have you received EGP ${order.total_egp} for this delivery?`, `هل استلمت ${order.total_egp} ج.م. لهذا الطلب؟`)}</p>
           <div className="mt-2 flex gap-2">
-            <button className="ticket-action secondary" disabled={busy} onClick={() => setConfirmingCash(false)}>{text('Cancel', 'إلغاء')}</button>
-            <button className="ticket-action primary" disabled={busy} onClick={onCollect}>{text('Yes, cash received', 'نعم، استلمت المبلغ')}</button>
+            <button className="ticket-action secondary" disabled={disableAction} onClick={() => setConfirmingCash(false)}>{text('Cancel', 'إلغاء')}</button>
+            <button className="ticket-action primary" disabled={disableAction} onClick={onCollect}>{text('Yes, cash received', 'نعم، استلمت المبلغ')}</button>
           </div>
-        </div> : <button className="ticket-action primary" disabled={busy} onClick={() => setConfirmingCash(true)}>{text('Record cash collection', 'تسجيل تحصيل المبلغ')}</button>}
+        </div> : <button className="ticket-action primary" disabled={disableAction} onClick={() => setConfirmingCash(true)}>{text('Record cash collection', 'تسجيل تحصيل المبلغ')}</button>}
       </div>}
 
       {/* Inline reject reason — progressive disclosure, no blocking prompt. */}
@@ -151,13 +160,13 @@ export function OrderCard({
             autoFocus
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && !busy && onReject(reason.trim() || undefined)}
+            onKeyDown={(e) => e.key === 'Enter' && !disableAction && onReject(reason.trim() || undefined)}
             placeholder={text('e.g. out of stock, kitchen closing', 'مثلاً نفد الصنف أو المطبخ مغلق')}
             className="mt-2 w-full rounded-lg border border-line px-3 py-2 text-sm outline-none focus:border-red"
           />
           <div className="mt-2 flex gap-2">
             <button
-              disabled={busy}
+              disabled={disableAction}
               onClick={() => {
                 setRejecting(false);
                 setReason('');
@@ -167,7 +176,7 @@ export function OrderCard({
               {text("Cancel", "إلغاء")}
             </button>
             <button
-              disabled={busy}
+              disabled={disableAction}
               onClick={() => onReject(reason.trim() || undefined)}
               className="flex-1 rounded-lg bg-red py-2 text-sm font-semibold text-white"
             >
@@ -180,7 +189,7 @@ export function OrderCard({
           <div className="mt-3 flex gap-2">
             {onReject && (
               <button
-                disabled={busy}
+                disabled={disableAction}
               onClick={() => setRejecting(true)}
                 className="ticket-action secondary"
               >
@@ -189,7 +198,7 @@ export function OrderCard({
             )}
             {onAccept && (
               <button
-                disabled={busy}
+                disabled={disableAction}
               onClick={onAccept}
                 className="ticket-action accept"
               >
@@ -198,7 +207,7 @@ export function OrderCard({
             )}
             {onPrimary && !localHold && !order.item_recovery_id && (
               <button
-                disabled={busy}
+                disabled={disableAction}
               onClick={onPrimary.run}
                 className="ticket-action primary"
               >
