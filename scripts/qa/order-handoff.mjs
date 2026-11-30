@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { checkHandoffContact } from './order-handoff-interruptions.mjs';
 import { checkItemRecovery } from './order-item-recovery.mjs';
+import { checkTimedStock } from './order-timed-stock.mjs';
 import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
@@ -271,6 +272,7 @@ try {
   const evidence = { scope: 'role-authenticated loopback Supabase HTTP; no device or hosted provider', results };
   if (process.env.E2E_EVIDENCE_PATH) writeFileSync(process.env.E2E_EVIDENCE_PATH, JSON.stringify(evidence, null, 2) + '\n');
   evidence.itemRecovery = await checkItemRecovery({ rpc, one, fixture });
+  evidence.timedStock = await checkTimedStock({ rpc, rows, one, fixture, dbUrl });
   const chatOutput = execFileSync('deno', ['run','--allow-net=127.0.0.1:54321','--allow-env','--allow-run=psql','scripts/qa/order-chat-push.ts'], {
     cwd: root, encoding: 'utf8', stdio: ['pipe','pipe','inherit'],
     input: JSON.stringify({ url: api.origin, anon: anonKey, service: adminKey, orderId: results.find(r => r.locale === 'en').orderId,
