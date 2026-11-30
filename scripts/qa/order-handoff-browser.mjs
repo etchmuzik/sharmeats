@@ -139,7 +139,7 @@ async function customer(page, metro, result) {
   await page.goto(metro.url + '/cart', { waitUntil: 'domcontentloaded' });
   const agree = page.getByRole('button', { name: ar ? 'أوافق' : 'I agree', exact: true });
   await page.addLocatorHandler(agree, async () => { await agree.click(); });
-  const dish = page.getByRole('button', { name: 'Handoff meal', exact: true });
+  const dish = page.getByRole('button', { name: /^Handoff meal(?:,|$)/ });
   await dish.waitFor();
   const label = page.getByText(new RegExp(removal + '[\\s\\S]*' + note)).first();
   await label.waitFor();
@@ -203,8 +203,29 @@ async function readDelivery(page, metro, role, result) {
     // A cold deep link should reload this rider's own completed assignment.
     await page.getByText(/Handoff Kitchen/).first().waitFor();
     await page.getByText(result.address === 'hotel' ? /Fixture Hotel|Hotel reception/ : /شارع السلام|البيت/).first().waitFor();
-    await page.reload({ waitUntil: 'domcontentloaded' });
+    // Drop the network as the reopened route reads its assignment. The app
+    // shell remains on screen, as it does on the installed driver's phone.
+    const connection = page.context();
+    const assignment = url => url.origin === api.origin && url.pathname === '/rest/v1/order_assignments'
+      && url.searchParams.get('order_id') === 'eq.' + id;
+    const disconnect = async route => {
+      await connection.setOffline(true);
+      await route.abort('internetdisconnected');
+    };
+    await page.route(assignment, disconnect);
+    try {
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.getByRole('button', { name: /^(Retry|إعادة المحاولة)$/ }).waitFor();
+      assert.equal(await page.evaluate(() => navigator.onLine), false);
+    } finally {
+      await page.unroute(assignment, disconnect);
+      await connection.setOffline(false);
+    }
+    // No tap or additional navigation: the realtime/poll fallback must restore
+    // the same authorized order automatically once connectivity returns.
     await page.getByText(/Handoff Kitchen/).first().waitFor();
+    await page.getByText(result.address === 'hotel' ? /Fixture Hotel|Hotel reception/ : /شارع السلام|البيت/).first().waitFor();
+    assert.equal(new URL(page.url()).pathname, '/job/' + id);
   }
 }
 
