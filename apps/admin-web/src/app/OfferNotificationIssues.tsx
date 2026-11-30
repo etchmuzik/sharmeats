@@ -31,6 +31,7 @@ export function OfferNotificationIssues() {
   const [notices, setNotices] = useState<Notice[]>([]);
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [authorized, setAuthorized] = useState(false);
   useEffect(() => {
     const db = createSupabaseBrowserClient();
     let active = true;
@@ -39,17 +40,25 @@ export function OfferNotificationIssues() {
       if (pending || document.visibilityState === 'hidden') return;
       pending = true;
       try {
+        const grant = await db.rpc('ops_can', { p_capability: 'dispatch_orders' });
+        if (!active) return;
+        setAuthorized(grant.data === true && !grant.error);
+        if (grant.error || grant.data !== true) {
+          setIssues([]);
+          setNotices([]);
+          return;
+        }
         const [offers, statuses] = await Promise.all([
           db.rpc('dispatch_offer_notification_issues'), db.rpc('dispatch_delivery_notice_status'),
         ]);
         if (active) {
           setLoaded(true);
           setFailed(Boolean(offers.error || statuses.error));
-          if (!offers.error) setIssues((offers.data ?? []) as OfferIssue[]);
-          if (!statuses.error) setNotices((statuses.data ?? []) as Notice[]);
+          setIssues(offers.error ? [] : (offers.data ?? []) as OfferIssue[]);
+          setNotices(statuses.error ? [] : (statuses.data ?? []) as Notice[]);
         }
       } catch {
-        if (active) setFailed(true);
+        if (active) { setFailed(true); setAuthorized(false); }
       } finally {
         pending = false;
       }
@@ -63,6 +72,7 @@ export function OfferNotificationIssues() {
       document.removeEventListener('visibilitychange', refresh);
     };
   }, []);
+  if (!authorized) return null;
   const unresolved = notices.filter((item) => ['failed','no_token','no_recipient','unconfirmed','retry_pending'].includes(item.transport));
   return (
     <section id="delivery-notifications" className="board-panel" aria-label="Delivery notifications">

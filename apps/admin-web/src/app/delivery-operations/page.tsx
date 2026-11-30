@@ -20,11 +20,11 @@ import { CompletedDeliveries, ReportTables } from './ReportTables';
 import './delivery.css';
 
 const pageSize = 25;
-type Role = 'admin' | 'dispatcher';
+type Access = { canManage: boolean; canDispatch: boolean } | 'pending' | 'denied';
 type Result = { key: string; report: DeliveryReport; deliveries: Delivery[]; updated: Date };
 export default function DeliveryOperationsPage() {
   const router = useRouter();
-  const [role, setRole] = useState<Role | 'pending' | 'denied'>('pending');
+  const [access, setAccess] = useState<Access>('pending');
   const [dates, setDates] = useState(() => {
     const today = cairoDay(new Date());
     return { from: shiftDay(today, -6), through: today };
@@ -54,20 +54,30 @@ export default function DeliveryOperationsPage() {
       setResult(null);
       setError(null);
       if (!session) {
-        setRole('denied');
+        setAccess('denied');
         router.replace('/login');
         return;
       }
-      setRole('pending');
+      setAccess('pending');
       // Let Supabase release its auth lock before the policy-backed role lookup.
       setTimeout(async () => {
         if (!active || current !== version) return;
         try {
-          const { data, error } = await db.rpc('auth_role');
-          if (active && current === version)
-            setRole(!error && (data === 'admin' || data === 'dispatcher') ? data : 'denied');
+          const { data, error } = await db.rpc('my_ops_access');
+          if (!active || current !== version) return;
+          const caps = data?.capabilities;
+          if (error || data?.mfa_satisfied !== true || !Array.isArray(caps) ||
+              (data.role !== 'admin' && data.role !== 'dispatcher') ||
+              (!caps.includes('dispatch_orders') && !caps.includes('view_analytics'))) {
+            setAccess('denied');
+            return;
+          }
+          setAccess({
+            canManage: data.role === 'admin' && caps.includes('manage_operations'),
+            canDispatch: caps.includes('dispatch_orders'),
+          });
         } catch {
-          if (active && current === version) setRole('denied');
+          if (active && current === version) setAccess('denied');
         }
       }, 0);
     });
@@ -75,10 +85,10 @@ export default function DeliveryOperationsPage() {
       active = false;
       subscription.unsubscribe();
     };
-  }, [router]);
+  }, [router, revision]);
 
   useEffect(() => {
-    if (!period || (role !== 'admin' && role !== 'dispatcher')) return;
+    if (!period || typeof access !== 'object') return;
     const controller = new AbortController();
     const { signal } = controller;
     const args = {
@@ -115,7 +125,7 @@ export default function DeliveryOperationsPage() {
     }
     void load();
     return () => controller.abort();
-  }, [role, period, grain, company, driver, page, key, revision]);
+  }, [access, period, grain, company, driver, page, key, revision]);
 
   useEffect(() => {
     const visibleRefresh = () => {
@@ -129,13 +139,13 @@ export default function DeliveryOperationsPage() {
     };
   }, [refresh]);
 
-  if (role === 'pending')
+  if (access === 'pending')
     return (
       <main className="delivery-page" aria-busy="true">
         Loading delivery operations…
       </main>
     );
-  if (role === 'denied')
+  if (access === 'denied')
     return (
       <main className="delivery-page">
         <h1>Staff access required</h1>
@@ -159,7 +169,7 @@ export default function DeliveryOperationsPage() {
           <p>Reporting timezone · Africa/Cairo</p>
         </div>
         <div className="delivery-actions">
-          <Link href="/#delivery-notifications">Delivery notifications</Link>
+          {access.canDispatch && <Link href="/#delivery-notifications">Delivery notifications</Link>}
           <button type="button" onClick={refresh}>
             Refresh
           </button>
@@ -269,7 +279,7 @@ export default function DeliveryOperationsPage() {
               time and cannot be assigned to a completion or cancellation period.
             </p>
           )}
-          <ReportTables report={visible.report} admin={role === 'admin'} grain={grain} />
+          <ReportTables report={visible.report} admin={access.canManage} grain={grain} />
           <CompletedDeliveries rows={visible.deliveries.slice(0, pageSize)} />
           {(page > 0 || visible.deliveries.length > pageSize) && (
             <nav aria-label="Completed delivery pages">
@@ -282,7 +292,7 @@ export default function DeliveryOperationsPage() {
               </button>
             </nav>
           )}
-          {role === 'admin' && (
+          {access.canManage && (
             <>
               <DeliveryCashFlow
                 start={period.start}

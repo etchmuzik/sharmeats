@@ -14,10 +14,10 @@ function browserSession(id, role, now) {
   const expiry = Math.floor(Date.parse(now) / 1000) + 3600;
   const user = {
     id, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {},
-    factors: role === 'admin' ? [{ id, factor_type: 'totp', status: 'verified' }] : [],
+    factors: [{ id, factor_type: 'totp', status: 'verified' }],
   };
   // The fabricated signature is accepted only by our intercepted transport.
-  const claims = { sub: id, role: user.role, aal: role === 'admin' ? 'aal2' : 'aal1', exp: expiry };
+  const claims = { sub: id, role: user.role, aal: 'aal2', exp: expiry };
   const jwt = [encode({ alg: 'HS256', typ: 'JWT' }), encode(claims), encode('local fixture')].join('.');
   return { user, access_token: jwt, refresh_token: 'synthetic-refresh', expires_at: expiry, expires_in: 3600, token_type: 'bearer' };
 }
@@ -68,7 +68,8 @@ async function checkCash(page, view, orderId) {
   }
 }
 
-async function checkRole(browser, fixture, role) {
+async function checkRole(browser, fixture, role, mode = 'standard') {
+  const views = mode === 'analytics' ? [fixture.analytics] : fixture.views.filter(v => v.role === role);
   const context = await browser.newContext({ serviceWorkers:'block', viewport:{width:1440,height:1000} });
   try {
     const page = await context.newPage();
@@ -93,8 +94,9 @@ async function checkRole(browser, fixture, role) {
       if (request.method()==='GET' && url.pathname==='/rest/v1/users') return send({role,display_name:'Journey '+role});
       if (request.method()!=='POST' || !url.pathname.startsWith('/rest/v1/rpc/')) return reject();
       const rpc = url.pathname.split('/').pop();
-      const views = fixture.views.filter(v => v.role===role);
       if (rpc==='auth_role') return send(views[0].role);
+      if (rpc==='my_ops_access') return send(mode === 'denied' ? fixture.denied : views[0].access);
+      if (mode === 'denied') return reject();
       const args = request.postDataJSON() || {};
       const candidates = views.filter(v => v.company===args.p_company_id && v.driver===args.p_driver_id &&
         Date.parse(v.start)===Date.parse(args.p_start) && Date.parse(v.end)===Date.parse(args.p_end));
@@ -116,7 +118,16 @@ async function checkRole(browser, fixture, role) {
       else ws.close();
     });
     await page.goto(new URL('/delivery-operations',app).href,{waitUntil:'domcontentloaded',timeout:180_000});
-    const views=fixture.views.filter(v => v.role===role);
+    if (mode === 'denied') {
+      await page.getByRole('heading', {name:'Staff access required'}).waitFor();
+      assert.equal(await page.getByText('Manage delivery companies', {exact:true}).count(),0);
+      assert.deepEqual(failures,[]);
+      return;
+    }
+    if (mode === 'analytics') {
+      await page.getByRole('heading',{name:'Delivery operations'}).waitFor();
+      assert.equal(await page.getByRole('link',{name:'Delivery notifications'}).count(),0);
+    }
     await checkCounts(page,views[0]);
     if (role==='admin') {
       const select = async (label,value,view) => {
@@ -137,6 +148,7 @@ async function checkRole(browser, fixture, role) {
       assert.equal(await page.getByRole('region',{name:'Delivery cash flow'}).count(),0);
       assert.equal(await page.getByRole('columnheader',{name:'Current contract commission'}).count(),0);
       assert.equal(cashRequests.length,0,'Dispatcher requested the finance report');
+      assert.equal(await page.getByText('Manage delivery companies',{exact:true}).count(),0);
     }
     assert.deepEqual(failures,[], 'Unexpected browser requests');
   } finally { await context.close(); }
@@ -153,6 +165,8 @@ async function checkRole(browser, fixture, role) {
   try {
     await checkRole(browser,fixture,'admin');
     await checkRole(browser,fixture,'dispatcher');
+    await checkRole(browser,fixture,'dispatcher','analytics');
+    await checkRole(browser,fixture,'dispatcher','denied');
     console.log('Browser passed: order and roster counts, delivery details, company/driver/week filters, cash totals and source records, and dispatcher restrictions.');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode=1; });
