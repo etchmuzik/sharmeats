@@ -36,7 +36,8 @@ it('sends the reviewed recipe and recovers a lost reply with a read while keepin
   });
   render(<MerchantLanguageProvider><LanguageSwitch/><OrderCard order={order} onPrimary={{label:'Ready',run:vi.fn()}}/></MerchantLanguageProvider>);
   fireEvent.click(screen.getByRole('button',{name:'Item unavailable'}));
-  fireEvent.change(await screen.findByLabelText('Suggested replacement'),{target:{ value:'orange' }});
+  await screen.findByRole('option', {name: /Orange/});
+  fireEvent.change(screen.getByLabelText('Suggested replacement'),{target:{ value:'orange' }});
   await waitFor(() => expect(send()).toBeEnabled());
   fireEvent.click(send());
   expect(client.rpc).toHaveBeenCalledWith('propose_reviewed_order_item_recovery',{p_order_id:'ticket',p_line_index:0,p_expected_line:line,p_replacement_id:'orange',p_previous_id:null,p_expected_preview:preview});
@@ -78,7 +79,8 @@ it('an ineligible or stale replacement never sends a cancellation or a supersede
   });
   render(<OrderCard order={order}/>);
   fireEvent.click(screen.getByRole('button',{name:'Item unavailable'}));
-  const select = await screen.findByLabelText('Suggested replacement');
+  await screen.findByRole('option', {name: /Orange/});
+  const select = screen.getByLabelText('Suggested replacement');
   fireEvent.change(select,{target:{value:'orange'}});
   await waitFor(() => expect(client.rpc).toHaveBeenCalledWith('preview_order_item_recovery',expect.objectContaining({p_replacement_id:'orange'})));
   fireEvent.change(select,{target:{value:'mango'}});
@@ -94,7 +96,8 @@ it('a catalogue change at send asks for a fresh decision without setting a hold'
     name==='preview_order_item_recovery' ? {data:preview,error:null} : {data:null,error:{message:'RECOVERY_PREVIEW_CHANGED'}}));
   render(<OrderCard order={order} onPrimary={{label:'Ready',run:vi.fn()}}/>);
   fireEvent.click(screen.getByRole('button',{name:'Item unavailable'}));
-  fireEvent.change(await screen.findByLabelText('Suggested replacement'),{target:{value:'orange'}});
+  await screen.findByRole('option', {name: /Orange/});
+  fireEvent.change(screen.getByLabelText('Suggested replacement'),{target:{value:'orange'}});
   await waitFor(() => expect(send()).toBeEnabled()); fireEvent.click(send());
   await screen.findByText(/order or menu changed/);
   expect(send()).toBeDisabled();
@@ -123,7 +126,8 @@ it('suspends physical preparation during send and rechecks the same request afte
   const ui = <OrderCard order={order} onPrimary={{label:'Ready',run:vi.fn()}}/>;
   const first=render(ui);
   fireEvent.click(screen.getByRole('button',{name:'Item unavailable'}));
-  fireEvent.change(await screen.findByLabelText('Suggested replacement'),{target:{value:'orange'}});
+  await screen.findByRole('option', {name: /Orange/});
+  fireEvent.change(screen.getByLabelText('Suggested replacement'),{target:{value:'orange'}});
   await waitFor(() => expect(send()).toBeEnabled());
   fireEvent.click(send());
   expect(screen.queryByRole('button',{name:'Ready'})).toBeNull();

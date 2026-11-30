@@ -20,7 +20,7 @@ export function ItemRecovery({ order, onHold }: { order: MerchantOrder; onHold: 
   const { language, text } = useMerchantLanguage();
   const [open, setOpen] = useState(() => needsItemRequestReadback(order.id));
   const [previous, setPrevious] = useState<Recovery | null>(null);
-  const [options, setOptions] = useState<Candidate[]>([]);
+  const [options, setOptions] = useState<Candidate[] | null>(null);
   const [menuFailed, setMenuFailed] = useState(false);
   const [line, setLine] = useState(0);
   const [choice, setChoice] = useState('');
@@ -64,6 +64,8 @@ export function ItemRecovery({ order, onHold }: { order: MerchantOrder; onHold: 
   useEffect(() => {
     if (!visible || !editable || loading || failed || previous?.status === 'cancelled') return;
     let active = true;
+    setOptions(null);
+    setMenuFailed(false);
     const sb = createSupabaseBrowserClient();
     Promise.resolve(sb.from('menu_items').select('id,name,price_egp,is_available,restock_at')
       .eq('restaurant_id', order.restaurant_id).order('name')).then(({data, error}) => {
@@ -142,10 +144,11 @@ export function ItemRecovery({ order, onHold }: { order: MerchantOrder; onHold: 
         {previous?.status !== 'cancelled' && editable && <>
           <label className="block">{text('Unavailable line', 'الصنف غير المتوفر')}<select className="mt-1 block w-full p-2" disabled={held || saving} value={line} onChange={e => { setLine(Number(e.target.value)); setChoice(''); setChanged(false); }}>
             {order.items.map((row, i) => <option key={i} value={i}>{i + 1}. {row.quantity}× {row.name} {[...(row.modifierChoices ?? []).map(c => [c.modifierName, c.optionName].filter(Boolean).join(' · ')), row.notes].filter(Boolean).join(' · ')}</option>)}</select></label>
+          {options === null && <p role="status">{text('Loading replacement dishes…', 'جارٍ تحميل الأطباق البديلة…')}</p>}
           {menuFailed && <p role="status">{text('The replacement menu is unavailable. You can still ask the customer to cancel.', 'قائمة البدائل غير متاحة. لا يزال بإمكانك طلب الإلغاء من العميل.')} <button className={button} disabled={saving} onClick={retry}>{text('Retry menu', 'أعد تحميل القائمة')}</button></p>}
           <label className="block">{text('Suggested replacement', 'البديل المقترح')}<select className="mt-1 block w-full p-2" disabled={saving} value={choice} onChange={e => { setChoice(e.target.value); setPreview(null); setChanged(false); }}>
             <option value="">{text('Choose a dish or request cancellation', 'اختر طبقًا أو اطلب الإلغاء')}</option>
-            {options.filter(o => o.id !== item?.itemId).map(o => <option key={o.id} value={o.id}>{o.name} · {o.price_egp} {text('EGP', 'ج.م.')}</option>)}
+            {options?.filter(o => o.id !== item?.itemId).map(o => <option key={o.id} value={o.id}>{o.name} · {o.price_egp} {text('EGP', 'ج.م.')}</option>)}
             <option value="cancel">{text('Ask the customer to cancel the whole order', 'اطلب من العميل إلغاء الطلب بالكامل')}</option>
           </select></label>
           {choice && <div aria-live="polite">
