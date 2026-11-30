@@ -662,4 +662,8 @@ do $$ begin
   raise notice 'PASS admin MFA authority: aal1 admin denied; aal2 admin, dispatcher, customer and merchant paths preserved';
 end $$;
 
+\if :{?keep_mfa_authority_fixture}
+commit;
+\else
 rollback;
+\endif
