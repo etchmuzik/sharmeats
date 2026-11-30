@@ -167,6 +167,7 @@
   "address.floor": "Floor",
   "address.apt": "Apt",
   "checkout.title": "Checkout",
+  "checkout.addressUnverified": "We couldn’t check your delivery address.",
   "checkout.estimatedDelivery": "Estimated delivery in {minutes} min",
   "checkout.selectedDeliveryTime": "Selected delivery time · {time}",
   "checkout.confirmDeliveryTime": "We’ll confirm the delivery time when you place your order.",

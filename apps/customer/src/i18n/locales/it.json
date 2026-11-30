@@ -167,6 +167,7 @@
   "address.floor": "Piano",
   "address.apt": "Int.",
   "checkout.title": "Pagamento",
+  "checkout.addressUnverified": "Non siamo riusciti a verificare l’indirizzo di consegna.",
   "checkout.estimatedDelivery": "Consegna prevista tra {minutes} min",
   "checkout.selectedDeliveryTime": "Orario di consegna scelto · {time}",
   "checkout.confirmDeliveryTime": "Confermeremo l’orario di consegna quando invii l’ordine.",

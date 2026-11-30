@@ -167,6 +167,7 @@
   "address.floor": "Etage",
   "address.apt": "Whg.",
   "checkout.title": "Zur Kasse",
+  "checkout.addressUnverified": "Wir konnten deine Lieferadresse nicht prüfen.",
   "checkout.estimatedDelivery": "Voraussichtliche Lieferung in {minutes} Min.",
   "checkout.selectedDeliveryTime": "Gewählte Lieferzeit · {time}",
   "checkout.confirmDeliveryTime": "Wir bestätigen die Lieferzeit, sobald du bestellst.",

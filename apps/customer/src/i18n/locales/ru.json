@@ -167,6 +167,7 @@
   "address.floor": "Этаж",
   "address.apt": "Кв.",
   "checkout.title": "Оформление заказа",
+  "checkout.addressUnverified": "Не удалось проверить адрес доставки.",
   "checkout.estimatedDelivery": "Ожидаемая доставка через {minutes} мин",
   "checkout.selectedDeliveryTime": "Выбранное время доставки · {time}",
   "checkout.confirmDeliveryTime": "Мы подтвердим время доставки при оформлении заказа.",

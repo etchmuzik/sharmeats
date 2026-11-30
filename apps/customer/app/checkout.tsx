@@ -82,7 +82,10 @@ export default function Checkout() {
   const showCurrencyPicker = !(locale === 'ar' && currency === 'EGP');
   const canSchedule = scheduledOrdersEnabled();
 
-  const [address, setAddress] = useState<Address | null>(null);
+  const [addressRead, setAddressRead] = useState<{ id: string; value: Address | null; failed: boolean } | null>(null);
+  const [addressRevision, setAddressRevision] = useState(0);
+  const currentAddress = addressRead?.id === selectedAddressId ? addressRead : null;
+  const address = currentAddress?.value ?? null;
   const [payment, setPayment] = useState<PaymentMethod | null>(null);
   const availability = useCheckoutAvailability(restaurantId, canSchedule);
   const restaurant = availability.restaurant;
@@ -183,12 +186,18 @@ export default function Checkout() {
     return Array.from(set);
   }, [lines]);
 
-  useEffect(() => {
-    if (!selectedAddressId) return;
-    db.user.listAddresses().then((all) => {
-      setAddress(all.find((a) => a.id === selectedAddressId) ?? all[0] ?? null);
-    });
-  }, [selectedAddressId]);
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    setAddressRead(null);
+    if (selectedAddressId) {
+      db.user.listAddresses().then(all => {
+        if (active) setAddressRead({ id: selectedAddressId, value: all.find(a => a.id === selectedAddressId) ?? null, failed: false });
+      }).catch(() => {
+        if (active) setAddressRead({ id: selectedAddressId, value: null, failed: true });
+      });
+    }
+    return () => { active = false; };
+  }, [selectedAddressId, addressRevision]));
 
   // On FOCUS, not mount: the payment picker is pushed on top of this screen
   // and pops back with router.back(), so checkout stays mounted the whole
@@ -265,7 +274,7 @@ export default function Checkout() {
   const selectedTime = effectiveScheduledFor === null ? undefined : slotLabels.get(effectiveScheduledFor);
   const etaMinutes = currentQuote?.etaMinutes;
   let deliveryTitle: string | null = null;
-  if (timingConfirmed && selectedTime) {
+  if (timingConfirmed && address && selectedTime) {
     deliveryTitle = t('checkout.selectedDeliveryTime', { time: selectedTime });
   } else if (timingConfirmed && effectiveScheduledFor === null && typeof etaMinutes === 'number' && etaMinutes > 0) {
     deliveryTitle = t('checkout.estimatedDelivery', { minutes: formatNumber(etaMinutes, locale) });
@@ -495,7 +504,7 @@ export default function Checkout() {
         {deliveryTitle && <CheckoutPromiseCard title={deliveryTitle} />}
 
         {/* Address card */}
-        <View style={styles.card}>
+        <View testID="checkout-delivery-address" style={styles.card}>
           <View style={[styles.cardHead, dir.row]}>
             <Text style={styles.cardTitle}>{t('checkout.deliverTo')}</Text>
             <Pressable
@@ -516,6 +525,15 @@ export default function Checkout() {
                 <Text style={styles.hotelName}>{addrText}</Text>
                 {!!handoffText && <Text style={styles.handoff}>{handoffText}</Text>}
               </View>
+            </View>
+          ) : selectedAddressId ? (
+            !currentAddress ? <Text style={dir.text}>{t('common.loading')}</Text> :
+            <View accessibilityRole="alert">
+              <Text style={dir.text}>{t(currentAddress.failed ? 'checkout.addressUnverified' : 'error.addressNotFound')}</Text>
+              <Pressable accessibilityRole="button" style={styles.compactAction}
+                onPress={currentAddress.failed ? () => setAddressRevision(n => n + 1) : () => router.push('/address/picker')}>
+                <Text style={[styles.edit, dir.text]}>{t(currentAddress.failed ? 'common.retry' : 'address.chooseAddress')}</Text>
+              </Pressable>
             </View>
           ) : (
             // No saved address yet (typical for a brand-new tourist): give an

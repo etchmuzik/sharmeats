@@ -167,6 +167,7 @@
   "address.floor": "الدور",
   "address.apt": "شقة",
   "checkout.title": "إتمام الطلب",
+  "checkout.addressUnverified": "مقدرناش نتحقق من عنوان التوصيل.",
   "checkout.estimatedDelivery": "التوصيل المتوقع خلال {minutes} دقيقة",
   "checkout.selectedDeliveryTime": "موعد التوصيل المختار · {time}",
   "checkout.confirmDeliveryTime": "هنأكد لك موعد التوصيل لما تبعت الطلب.",

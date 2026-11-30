@@ -100,3 +100,40 @@ export async function verifyCheckoutAvailability({ page, metro, fixture, locale,
     assert.equal(restored.paused_until, original.paused_until);
   }
 }
+
+export async function verifySavedAddressRecovery({ page, metro, locale, output, basket }) {
+  const labels = JSON.parse(readFileSync(new URL('../../apps/customer/src/i18n/locales/' + locale + '.json', import.meta.url)));
+  const sessionKey = '@sharmeats:session:v1';
+  const selectedAddressId = await page.evaluate(({ sessionKey, basket }) => {
+    const saved = JSON.parse(localStorage.getItem(sessionKey));
+    localStorage.setItem('@sharmeats:cart:v1', JSON.stringify(basket));
+    localStorage.setItem(sessionKey, JSON.stringify({ ...saved, selectedAddressId: '34db2a15-bb44-43ab-9158-c8a50aeb8440' }));
+    return saved.selectedAddressId;
+  }, { sessionKey, basket });
+  assert.ok(selectedAddressId);
+  // Block only the signed customer's address list, then let a genuine response
+  // establish that their previous selection is absent even though another address exists.
+  const addressList = url => url.pathname === '/rest/v1/addresses' && url.searchParams.get('select') === '*';
+  await page.route(addressList, route => route.abort('internetdisconnected'));
+  await page.goto(metro.url + '/checkout', { waitUntil: 'domcontentloaded' });
+  const summary = page.getByTestId('checkout-delivery-address');
+  await summary.getByText(labels['checkout.addressUnverified'], { exact: true }).waitFor();
+  const submit = page.getByTestId('checkout-place-order');
+  assert.ok(await submit.isDisabled());
+  await page.unroute(addressList);
+  await summary.getByRole('button', { name: labels['common.retry'], exact: true }).click();
+  await summary.getByText(labels['error.addressNotFound'], { exact: true }).waitFor();
+  assert.ok(await submit.isDisabled());
+  assert.equal(await page.getByTestId('checkout-delivery-preview').count(), 0);
+  await page.screenshot({ path: join(output, 'unavailable-saved-address-' + locale + '.png') });
+  await summary.getByRole('button', { name: labels['address.chooseAddress'], exact: true }).click();
+  await page.getByTestId('address-kind-' + (locale === 'ar' ? 'street' : 'hotel')).click();
+  await page.getByTestId('address-option-' + selectedAddressId).click();
+  await page.getByTestId('address-picker-use-this').click();
+  await page.waitForURL(url => url.pathname === '/checkout');
+  await page.getByTestId('checkout-delivery-preview').waitFor();
+  await page.waitForFunction(() => {
+    const button = document.querySelector('[data-testid="checkout-place-order"]');
+    return button && !button.hasAttribute('disabled') && button.getAttribute('aria-disabled') !== 'true';
+  });
+}
