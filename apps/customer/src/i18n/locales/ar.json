@@ -477,7 +477,7 @@
   "orders.reorderNeedsRebuild": "يحتوي هذا الطلب على إضافات لا يمكننا إعادة إضافتها تلقائيًا. افتح القائمة لإضافتها مرة أخرى.",
   "orders.reorderOpenMenu": "افتح القائمة",
   "orders.reorderChangesTitle": "تغيّرت بعض الأشياء",
-  "orders.reorderPriceChanged": "{name} أصبح الآن {price}",
+  "orders.reorderPriceChanged": "{name}: من {previous} إلى {price}",
   "orders.reorderUnavailable": "{name} نفد",
   "orders.reorderRemoved": "{name} لم يعد ضمن القائمة",
   "orders.reorderModifierGone": "{name}: إضافة اخترتها لم تعد متاحة",
@@ -717,5 +717,13 @@
   "quantity.decrease": "تقليل الكمية",
   "quantity.increase": "زيادة الكمية",
   "quantity.value": "الكمية: {value}",
-  "allergy.conflictHint": "هذا الطبق يحتوي على هذا المسبب للحساسية."
+  "allergy.conflictHint": "هذا الطبق يحتوي على هذا المسبب للحساسية.",
+  "modifier.minimum": "على الأقل {count}",
+  "orders.reorderCheckFailed": "ماقدرناش نراجع المنيو دلوقتي. سلتك محفوظة. جرّب تاني لما النت يرجع.",
+  "error.orderPriceChanged": "الأسعار اتغيّرت. راجع طلبك بالسعر الجديد قبل ما تأكده.",
+  "checkout.smallOrderFee": "رسوم الطلب الصغير",
+  "checkout.reviewChanges": "مراجعة الطلب بعد التعديل",
+  "order.paymentFailed": "الدفع ما تمّش",
+  "order.refunded": "تم رد المبلغ",
+  "order.awaitingPayment": "في انتظار الدفع"
 }

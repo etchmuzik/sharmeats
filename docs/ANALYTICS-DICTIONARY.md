@@ -54,7 +54,9 @@ different JS; only `app_update_id` distinguishes them.
 | `restaurant_viewed` | restaurant screen opens | `restaurantId` | Growth | browse → cart |
 | `add_to_cart` | item added | `restaurantId`, item id | Growth | cart conversion |
 | `checkout_opened` | checkout screen opens | `restaurantId` | Growth | checkout conversion |
-| `order_placed` | `place_order` succeeds | `restaurantId`, totals | Ops | orders/day |
+| `checkout_attempted` | A customer passes the checkout guards and submits | `attempt_id` | Ops | Distinct submitted checkout attempts. Retries within the same screen share one anonymous measurement ID. |
+| `customization_failed` | The server refuses the submitted choices | `attempt_id`, bounded `reason` | Ops | Distinct affected attempts divided by submitted attempts. Repeated refusals with the same reason count once. |
+| `order_placed` | The app reads the confirmed order | `attempt_id`, `restaurantId`, totals | Ops | Distinct successful attempt IDs divided by distinct submitted attempt IDs. Earlier builds did not emit the ID. |
 | `order_delivered` | order screen observes `delivered`; **idempotent per order per mount** | `order_id`, `restaurantId` | Ops | funnel close; delivery rate |
 | `reorder_tapped` | "Order again" / saved preset tapped | `restaurantId` | Growth | repeat intent |
 | `featured_tapped` | Featured-carousel card tapped | `restaurantId` | Growth | merchandising CTR — prices future placement |

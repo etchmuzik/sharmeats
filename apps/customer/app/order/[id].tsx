@@ -1,3 +1,4 @@
+import { receiptAmounts, receiptLineTotal, receiptPaymentKey } from '../../src/lib/orderReceipt';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Image, Linking, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -759,17 +760,25 @@ export default function OrderTracking() {
           {order.items.map((it) => (
             <View key={it.lineId} style={[styles.summaryLine, dir.row]}>
               <Text style={styles.summaryQ}>{formatNumber(it.quantity, locale)}×</Text>
-              <Text style={[{ flex: 1, fontSize: font.sizes.lg, color: colors.ink }, dir.text]}>{it.name}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.summaryItem, dir.text]}>{it.name}</Text>
+                {(it.modifierChoices ?? []).map((c, index) => (
+                  <Text key={c.optionId || index} style={[styles.summarySub, dir.text]}>
+                    {c.modifierName && `${c.modifierName} · `}{c.optionName}
+                    {c.priceDeltaEgp !== 0 && ` (${c.priceDeltaEgp > 0 ? '+' : ''}${formatEgp(c.priceDeltaEgp, locale)})`}
+                  </Text>
+                ))}
+                {!!it.notes && <Text style={[styles.summarySub, dir.text]}>{it.notes}</Text>}
+              </View>
+              <Text style={styles.summaryFeeVal}>{formatEgp(receiptLineTotal(it), locale)}</Text>
             </View>
           ))}
-          {/* Service fee — reads the REAL per-order value from the DB (mig 096),
-              so it is truthful for this order regardless of the current config. */}
-          {order.serviceFeeEgp > 0 && (
-            <View style={[styles.summaryFeeRow, dir.row]}>
-              <Text style={[styles.summaryFeeLabel, dir.text]}>{t('checkout.serviceFee')}</Text>
-              <Text style={styles.summaryFeeVal}>{formatEgp(order.serviceFeeEgp, locale)}</Text>
+          {receiptAmounts(order).map(row => (
+            <View key={row.key} style={[styles.summaryFeeRow, dir.row]}>
+              <Text style={[styles.summaryFeeLabel, dir.text]}>{t(row.key, { code: order.promoCode ?? '' })}</Text>
+              <Text style={styles.summaryFeeVal}>{formatEgp(row.amount, locale)}</Text>
             </View>
-          )}
+          ))}
           <View style={[styles.summaryTotal, dir.row]}>
             <Text style={{ fontSize: font.sizes['2xl'], fontWeight: font.weights.bold, color: colors.ink }}>
               {t('checkout.total')}
@@ -779,7 +788,7 @@ export default function OrderTracking() {
             </Text>
           </View>
           <Text style={[styles.summarySub, dir.text]}>
-            {(order.paymentStatus === 'paid' ? t('order.paid') : t('order.payOnDelivery'))} ·{' '}
+            {t(receiptPaymentKey(order))} ·{' '}
             {order.paymentLabel}
           </Text>
         </View>
@@ -1143,6 +1152,7 @@ const useStyles = makeStyles((colors) => ({
   },
   summaryTitle: { fontSize: font.sizes['2xl'], fontWeight: font.weights.bold, color: colors.ink, marginBottom: 8 },
   summaryLine: { flexDirection: 'row', gap: 10, paddingVertical: 4 },
+  summaryItem: { fontSize: font.sizes.lg, color: colors.ink },
   summaryQ: { fontSize: font.sizes.lg, fontWeight: font.weights.bold, color: colors.ink2, width: 26 },
   summaryTotal: {
     marginTop: 8,

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 // expo-crypto is imported lazily inside makeIdempotencyKey so a native-module
@@ -14,19 +14,22 @@ import { DropoffPreferenceCard } from '../src/components/DropoffPreferenceCard';
 import { Icon, type IconName } from '../src/components/Icon';
 import { font, radius, shadow } from '../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../src/themeProvider';
-import { useT } from '../src/i18n';
+import { kitchenNoteTranslations, useT } from '../src/i18n';
+import { lineAllergens } from '../src/lib/itemCustomization';
 import { useDirection } from '../src/lib/direction';
 import { useCart } from '../src/store/cart';
 import { useSession, type Currency } from '../src/store/session';
 import { db } from '../src/data';
-import type { Address, AllergyKey, DropoffPreference, PaymentMethod, Restaurant } from '../src/data/types';
+import type { Address, AllergyKey, CheckoutQuote, DropoffPreference, PaymentMethod, Restaurant } from '../src/data/types';
 import { formatEgp, formatNumber, formatTime } from '../src/lib/format';
-import { serviceFeeEgp } from '../src/lib/serviceFee';
+import { prepareReorder } from '../src/lib/prepareCart';
+import { describeReorderChanges } from '../src/lib/reorderCheck';
 import { formatCurrencyAtRate, fxRateLineAtRate, ALL_CURRENCIES } from '../src/currency/fx';
 import { resolveRate } from '../src/currency/rates';
 import { success, selection } from '../src/haptics';
 import { isTrustedPaymobCheckoutUrl, localizedPayment } from '../src/lib/payments';
 import { captureError, track } from '../src/lib/analytics';
+import { createCheckoutMetrics } from '../src/lib/checkoutMetrics';
 import { customerErrorKey } from '../src/lib/customerError';
 import { radioAccessibilityState } from '../src/lib/accessibility';
 import { LEGAL_URLS, openLegal } from '../src/legal';
@@ -112,6 +115,8 @@ export default function Checkout() {
   const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
   const [tipEgp, setTipEgp] = useState(0);
   const [placing, setPlacing] = useState(false);
+  const placementInFlight = useRef(false);
+  const [checkoutMetrics] = useState(() => createCheckoutMetrics(makeIdempotencyKey));
   const [currencyOpen, setCurrencyOpen] = useState(false);
   const [kitchenNotes, setKitchenNotes] = useState('');
   const [dropoffPreference, setDropoffPreference] = useState<DropoffPreference | null>(null);
@@ -127,7 +132,10 @@ export default function Checkout() {
   const isGuest = !isSignedIn || sessionPhone === 'guest';
   const [guestConsent, setGuestConsent] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
-  const [quotedFee, setQuotedFee] = useState<number | null>(null);
+  const [quote, setQuote] = useState<(CheckoutQuote & { key: string }) | null>(null);
+  const [quoteRevision, setQuoteRevision] = useState(0);
+  const [reviewRequired, setReviewRequired] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
   // Track the delivery-fee quote lifecycle so we never show — or let the user
   // commit to — a total the server won't honor. place_order recomputes the fee
   // from zone rules server-side (client p_delivery_fee is ignored), so only a
@@ -141,6 +149,9 @@ export default function Checkout() {
   const [promoApplied, setPromoApplied] = useState<{ code: string; discount: number } | null>(null);
   const [promoError, setPromoError] = useState(false);
   const [promoChecking, setPromoChecking] = useState(false);
+  const promoCode = promoApplied?.code;
+  const quoteKey = JSON.stringify([restaurantId, address?.id, subtotal, tipEgp, promoCode, quoteRevision]);
+  const currentQuote = quote?.key === quoteKey ? quote : null;
   // The backend input and analytics use this fail-closed value, not only the
   // visibility of the timing controls. A hidden control must never leave a
   // stale scheduled timestamp capable of reaching place_order.
@@ -176,7 +187,7 @@ export default function Checkout() {
   const aggregateAllergens = useMemo<AllergyKey[]>(() => {
     const set = new Set<AllergyKey>();
     for (const l of lines) {
-      for (const a of l.allergens ?? []) set.add(a);
+      for (const a of lineAllergens(l, kitchenNoteTranslations)) set.add(a);
     }
     return Array.from(set);
   }, [lines]);
@@ -211,27 +222,23 @@ export default function Checkout() {
     db.restaurants.get(restaurantId).then(setRestaurant);
   }, [restaurantId]);
 
-  // Ask the backend what it will actually charge (zone rule + free-over
-  // threshold) so the button total always matches place_order's math. Falls
-  // back to the restaurant's flat fee while loading or on error.
+  // Re-quote every input that contributes to the amount the customer accepts.
   useEffect(() => {
     if (!restaurantId || !address) return;
     let cancelled = false;
     setQuoteState('loading');
-    // Two questions, two RPCs. `quote_delivery_fee` answers "what will this
-    // cost", `delivery_feasibility` answers "will you deliver here at all".
-    // Checkout used to ask only the first and treat a price as permission,
-    // but quote_delivery_fee resolves a zone and returns a flat rule — it
-    // never reads distance or max_delivery_radius_m, and falls back to a flat
-    // 30 when nothing matches. So an out-of-range address priced fine, this
-    // button unlocked, and place_order raised OUT_OF_RANGE only after the tap.
+    // A priced basket and a deliverable address are independent checks.
     Promise.all([
-      db.orders.quoteDeliveryFee(restaurantId, address.id, subtotal),
+      db.orders.quoteCheckout(restaurantId, address.id, subtotal, tipEgp, promoCode),
       db.orders.checkDeliveryFeasibility(restaurantId, address.id),
     ])
-      .then(([fee, feasibility]) => {
+      .then(([fresh, feasibility]) => {
         if (cancelled) return;
-        setQuotedFee(fee);
+        setQuote({ ...fresh, key: quoteKey });
+        if (promoCode && fresh.discountEgp === 0) {
+          setPromoApplied(null);
+          setPromoError(true);
+        }
         setQuoteState('ok');
         setOutOfRange(!feasibility.inRange);
         track('service_area_checked', {
@@ -240,7 +247,7 @@ export default function Checkout() {
       })
       .catch(() => {
         if (cancelled) return;
-        setQuotedFee(null);
+        setQuote(null);
         setQuoteState('failed');
         // Do NOT set outOfRange here. 'failed', not 'out_of_area': a network
         // error is indistinguishable from a radius rejection at this layer,
@@ -253,22 +260,13 @@ export default function Checkout() {
     return () => {
       cancelled = true;
     };
-  }, [restaurantId, address, subtotal]);
+  }, [restaurantId, address, subtotal, tipEgp, promoCode, quoteKey]);
 
-  // Only the server-quoted fee is trustworthy. While loading / on failure we fall
-  // back to the restaurant's flat fee for a rough preview, but the Place button is
-  // gated on quoteState === 'ok' below so the user can never COMMIT to a total the
-  // server won't charge.
-  const deliveryFee = quotedFee ?? restaurant?.deliveryFeeEgp ?? 30;
-  // Tax-inclusive at launch — mirrors place_order (v_tax := 0). The VAT row
-  // stays hidden until the platform setting flips on.
-  const tax: number = 0;
-  // Service fee mirrors place_order (mig 096). Dark now: SERVICE_FEE_PCT=0 => 0,
-  // so this adds nothing to the preview until the config + constant are flipped
-  // together, keeping the previewed total equal to what place_order charges.
-  const serviceFee = serviceFeeEgp(subtotal);
-  const discount = promoApplied?.discount ?? 0;
-  const total = Math.max(0, subtotal + deliveryFee + tax + serviceFee + tipEgp - discount);
+  const deliveryFee = currentQuote?.deliveryFeeEgp ?? restaurant?.deliveryFeeEgp ?? 0;
+  const serviceFee = currentQuote?.serviceFeeEgp ?? 0;
+  const smallOrderFee = currentQuote?.smallOrderFeeEgp ?? 0;
+  const discount = currentQuote?.discountEgp ?? 0;
+  const total = currentQuote?.totalEgp ?? subtotal + tipEgp + deliveryFee;
   const cashTender: CashTender =
     payment?.kind === 'cash'
       ? cashTenderForTotal(cashTenderInput, total)
@@ -314,11 +312,48 @@ export default function Checkout() {
 
   const isCard = payment?.kind === 'card' || payment?.kind === 'apple_pay';
 
+  const reviewUpdatedOrder = async () => {
+    if (!restaurant || reviewing) return;
+    setReviewing(true);
+    try {
+      const prepared = await prepareReorder(restaurant.id, lines, async () => (await db.menus.forRestaurant(restaurant.id)).items);
+      if (useCart.getState().lines !== lines) return;
+      if (prepared.allGone) {
+        Alert.alert(t('orders.reorderChangesTitle'), t('orders.reorderAllGone'), [
+          { text: t('common.cancel'), style: 'cancel' },
+          { text: t('orders.reorderOpenMenu'), onPress: () => router.push(`/restaurant/${restaurant.id}`) },
+        ]);
+        return;
+      }
+      const accept = () => {
+        if (useCart.getState().lines !== lines) return;
+        useCart.getState().loadFromOrder({ restaurantId: restaurant.id, restaurantName: restaurant.name, lines: prepared.lines });
+        setQuoteRevision(n => n + 1);
+        setReviewRequired(false);
+        setPaymentError(null);
+      };
+      if (prepared.changes.length) {
+        Alert.alert(t('orders.reorderChangesTitle'),
+          describeReorderChanges(prepared.changes, t, amount => formatEgp(amount, locale)), [
+            { text: t('common.cancel'), style: 'cancel' },
+            { text: t('checkout.reviewChanges'), onPress: accept },
+          ]);
+      } else {
+        accept();
+      }
+    } catch {
+      setPaymentError(t('orders.reorderCheckFailed'));
+    } finally {
+      setReviewing(false);
+    }
+  };
+
   const place = async () => {
     if (
       !restaurant ||
       !address ||
-      !payment ||
+      !payment || !currentQuote || currentQuote.belowMinimum || outOfRange ||
+      quoteState !== 'ok' || reviewRequired || placing || promoChecking ||
       lines.length === 0 ||
       !phoneValid ||
       cashTenderInvalid
@@ -326,7 +361,9 @@ export default function Checkout() {
       return;
     }
     // A guest must explicitly accept the Terms/Privacy before ordering.
-    if (isGuest && !guestConsent) return;
+    if ((isGuest && !guestConsent) || placementInFlight.current) return;
+    placementInFlight.current = true;
+    const attemptId = checkoutMetrics.begin();
     setPlacing(true);
     // Remember the order once place_order commits: if anything AFTER that throws
     // (card-intent open, a read-back hiccup), the order already exists on the
@@ -344,6 +381,7 @@ export default function Checkout() {
         payment: { kind: payment.kind, label: payment.label },
         tipEgp,
         deliveryFeeEgp: deliveryFee,
+        expectedTotalEgp: total,
         taxRate: 0,
         kitchenNotes: kitchenNotes.trim() || undefined,
         dropoffPreference: dropoffPreference ?? undefined,
@@ -356,6 +394,7 @@ export default function Checkout() {
       });
       placedOrderId = order.id;
       track('order_placed', {
+        attempt_id: attemptId,
         orderId: order.id,
         total: order.totalEgp,
         payment: payment.kind,
@@ -414,9 +453,14 @@ export default function Checkout() {
         void clearEverywhere();
         router.replace(`/order/${placedOrderId}`);
       } else {
-        setPaymentError(t(customerErrorKey(e, 'placeOrder')));
+        checkoutMetrics.rejected(e);
+        const key = customerErrorKey(e, 'placeOrder');
+        setPaymentError(t(key));
+        if (['error.orderPriceChanged', 'error.modifierInvalid', 'error.modifierSelection',
+          'error.itemNotFound', 'error.itemUnavailable', 'error.belowMinOrder'].includes(key)) setReviewRequired(true);
       }
     } finally {
+      placementInFlight.current = false;
       setPlacing(false);
     }
   };
@@ -551,17 +595,18 @@ export default function Checkout() {
           <Text style={styles.cardTitle}>{t('cart.from', { name: restaurantName ?? '' })}</Text>
           <View style={{ marginTop: 10, gap: 12 }}>
             {lines.map((l) => (
-              <View key={l.lineId} style={styles.cartLine}>
+              <View key={l.lineId} style={[styles.cartLine, dir.row]}>
                 <View style={styles.cartQty}>
                   <Text style={styles.cartQtyText}>{formatNumber(l.quantity, locale)}×</Text>
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.cartName}>{l.name}</Text>
+                  <Text style={[styles.cartName, dir.text]}>{l.name}</Text>
                   {l.modifierChoices.length > 0 && (
-                    <Text style={styles.cartMods}>
+                    <Text style={[styles.cartMods, dir.text]}>
                       {l.modifierChoices.map((c) => c.optionName).join(' · ')}
                     </Text>
                   )}
+                  {!!l.notes && <Text style={[styles.cartMods, dir.text]}>{l.notes}</Text>}
                 </View>
                 <Text style={styles.cartPrice}>
                   {formatEgp(
@@ -745,7 +790,7 @@ export default function Checkout() {
           {promoApplied ? (
             <View style={[styles.promoApplied, dir.row]}>
               <Text style={styles.promoAppliedText}>
-                ✓ {promoApplied.code} · −{formatEgp(promoApplied.discount, locale)}
+                ✓ {promoApplied.code} · −{formatEgp(currentQuote?.discountEgp ?? promoApplied.discount, locale)}
               </Text>
               <Pressable
                 onPress={() => {
@@ -805,13 +850,13 @@ export default function Checkout() {
           <View style={[styles.totRow, dir.row]}>
             <Text style={styles.totLabel}>{t('checkout.delivery')}</Text>
             <Text style={[styles.totVal, deliveryFee === 0 && { color: colors.green }]}>
-              {deliveryFee === 0 ? t('checkout.deliveryFree') : formatEgp(deliveryFee, locale)}
+              {!currentQuote ? '—' : deliveryFee === 0 ? t('checkout.deliveryFree') : formatEgp(deliveryFee, locale)}
             </Text>
           </View>
-          {tax > 0 && (
+          {smallOrderFee > 0 && (
             <View style={[styles.totRow, dir.row]}>
-              <Text style={styles.totLabel}>{t('checkout.tax')}</Text>
-              <Text style={styles.totVal}>{formatEgp(tax, locale)}</Text>
+              <Text style={styles.totLabel}>{t('checkout.smallOrderFee')}</Text>
+              <Text style={styles.totVal}>{formatEgp(smallOrderFee, locale)}</Text>
             </View>
           )}
           {serviceFee > 0 && (
@@ -836,9 +881,9 @@ export default function Checkout() {
           )}
           <View style={[styles.totRow, styles.totTotal, dir.row]}>
             <Text style={styles.totTotalLabel}>{t('checkout.total')}</Text>
-            <Text style={styles.totTotalVal}>{formatEgp(total, locale)}</Text>
+            <Text style={styles.totTotalVal}>{currentQuote ? formatEgp(total, locale) : '—'}</Text>
           </View>
-          {currency !== 'EGP' &&
+          {currentQuote && currency !== 'EGP' &&
             (() => {
               // [P05-B] The rate now comes from the server resolver (mig 182),
               // not the static table. A stale or static-fallback rate switches
@@ -879,7 +924,7 @@ export default function Checkout() {
             always equals what the server charges at the door. */}
         {address && quoteState === 'failed' && (
           <Pressable
-            onPress={() => setAddress((a) => (a ? { ...a } : a))}
+            onPress={() => setQuoteRevision(n => n + 1)}
             accessibilityRole="button"
             accessibilityLabel={t('checkout.feeRetry')}>
             <Text style={styles.cardHint}>{t('checkout.feeRetry')}</Text>
@@ -893,6 +938,16 @@ export default function Checkout() {
           <View accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.payErr}>
             <Text style={styles.payErrText}>{t('error.outOfRange')}</Text>
           </View>
+        )}
+        {currentQuote?.belowMinimum && (
+          <Pressable accessibilityRole="button" onPress={() => router.push('/(tabs)/cart')}>
+            <Text style={styles.cardHint}>{t('checkout.minOrderShort', { amount: formatEgp(currentQuote.minimumOrderEgp - subtotal, locale) })} · {t('tabs.cart')}</Text>
+          </Pressable>
+        )}
+        {reviewRequired && (
+          <Pressable accessibilityRole="button" disabled={reviewing} onPress={reviewUpdatedOrder}>
+            <Text style={styles.edit}>{reviewing ? t('common.loading') : t('checkout.reviewChanges')}</Text>
+          </Pressable>
         )}
         {isCard && (
           <Text style={styles.cardHint}>{t('checkout.cardHint')}</Text>
@@ -939,7 +994,7 @@ export default function Checkout() {
           label={
             placing
               ? t('checkout.placing')
-              : isCard
+              : !currentQuote ? t('checkout.title') : isCard
               ? t('checkout.payCard', { amount: formatEgp(total, locale) })
               : t('checkout.place', { amount: formatEgp(total, locale) })
           }
@@ -952,7 +1007,7 @@ export default function Checkout() {
             lines.length === 0 ||
             !phoneValid ||
             cashTenderInvalid ||
-            quoteState !== 'ok' ||
+            quoteState !== 'ok' || !currentQuote || currentQuote.belowMinimum || reviewRequired || promoChecking ||
             outOfRange ||
             (isGuest && !guestConsent)
           }

@@ -177,10 +177,6 @@ export default function CartTab() {
     })();
   };
 
-  const minOrder = restaurant?.minOrderEgp ?? 0;
-  const shortBy = Math.max(0, minOrder - subtotal);
-  const belowMin = shortBy > 0;
-
   // Cross-sell rail: cheap, one-tap-addable items from the same restaurant.
   // Eligibility (no required modifiers, in stock, NOT prescription-only) lives
   // in `isCrossSellEligible` — see src/lib/crossSell.ts for why Rx is excluded.
@@ -378,18 +374,10 @@ export default function CartTab() {
       </ScrollView>
 
       <View style={[styles.bottom, { paddingBottom: 24 + insets.bottom }]}>
-        {belowMin && (
-          <View style={styles.minBanner}>
-            <Text style={[styles.minText, dir.text]}>
-              ⚠ {t('checkout.minOrderShort', { amount: formatEgp(shortBy, locale) })}
-            </Text>
-          </View>
-        )}
         <PrimaryButton
           testID="cart-checkout"
           label={t('cart.checkout', { amount: formatEgp(subtotal, locale) })}
           onPress={() => router.push('/checkout')}
-          disabled={belowMin}
         />
       </View>
     </View>
@@ -619,19 +607,6 @@ const useStyles = makeStyles((colors) => ({
     justifyContent: 'center',
   },
   suggestPlusText: { fontSize: 16, color: colors.sea, lineHeight: 18, fontWeight: '800' as const },
-  minBanner: {
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: radius.md,
-    backgroundColor: colors.amberSoft,
-    marginBottom: 10,
-  },
-  minText: {
-    fontSize: font.sizes.md,
-    color: colors.amber,
-    fontWeight: font.weights.bold,
-    textAlign: 'center',
-  },
   bottom: {
     position: 'absolute',
     left: 0,

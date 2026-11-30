@@ -152,3 +152,25 @@ describe('checkReorder — mixed and empty', () => {
     expect(menu[0].priceEgp).toBe(130);
   });
 });
+
+it('omits sold-out extras and drops the line if a required or partially selected group becomes invalid', () => {
+  const menu = withExtra(10);
+  menu.modifiers[0].options[0].isAvailable = false;
+  const result = checkReorder([choseExtra(10)], [menu]);
+  expect(result.lines[0].modifierChoices).toEqual([]);
+  expect(result.changes.map(c => c.kind)).toContain('modifier_gone');
+  menu.modifiers[0].required = true;
+  expect(checkReorder([choseExtra(10)], [menu]).allGone).toBe(true);
+  menu.modifiers[0].required = false;
+  menu.modifiers[0].minSelect = 2;
+  menu.modifiers[0].maxSelect = 3;
+  menu.modifiers[0].options[0].isAvailable = true;
+  expect(checkReorder([choseExtra(10)], [menu]).allGone).toBe(true);
+  expect(checkReorder([line()], [menu]).allGone).toBe(false);
+});
+
+it('discloses a paid extra rising when a base price reduction hides it in the item total', () => {
+  const r = checkReorder([choseExtra(10)], [{ ...withExtra(20), priceEgp: 90 }]);
+  expect(r.changes).toMatchObject([{ oldPriceEgp: 100, newPriceEgp: 90 },
+    { name: 'Koshary · Extra sauce', oldPriceEgp: 10, newPriceEgp: 20 }]);
+});

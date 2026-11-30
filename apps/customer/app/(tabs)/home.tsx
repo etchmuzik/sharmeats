@@ -213,11 +213,10 @@ export default function HomeTab() {
    */
   const openSavedWithCheck = async (s: SavedOrder) => {
     try {
-      const menu = await db.menus.forRestaurant(s.restaurantId);
       const { lines, changes, allGone, source } = await prepareReorder(
         s.restaurantId,
         s.items,
-        menu.items,
+        async () => (await db.menus.forRestaurant(s.restaurantId)).items,
       );
 
       // Same bounded shape as the Orders tab, distinguished by `source` so the
@@ -261,17 +260,14 @@ export default function HomeTab() {
         ],
       );
     } catch (e) {
-      // A VERTICAL DENIAL IS NOT AN OUTAGE. Swallowing it would load the hidden
-      // merchant's basket from the SAVED PRESET, reintroducing the leak the
-      // server gate closes -- from data already on the device.
       if (isVerticalDenial(e)) {
         Alert.alert(t('orders.reorderTitle'), t('orders.reorderUnavailableNow'));
         return;
       }
-      // Offline: fall back to the previous behaviour rather than blocking the
-      // preset. The server still validates every price.
-      loadFromOrder({ restaurantId: s.restaurantId, restaurantName: s.restaurantName, lines: s.items });
-      router.push('/(tabs)/cart');
+      Alert.alert(t('orders.reorderTitle'), t('orders.reorderCheckFailed'), [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('common.retry'), onPress: () => void openSavedWithCheck(s) },
+      ]);
     }
   };
 

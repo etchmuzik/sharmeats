@@ -477,7 +477,7 @@
   "orders.reorderNeedsRebuild": "Diese Bestellung enthält Anpassungen, die wir nicht automatisch hinzufügen können. Öffne das Menü, um sie erneut hinzuzufügen.",
   "orders.reorderOpenMenu": "Menü öffnen",
   "orders.reorderChangesTitle": "Einiges hat sich geändert",
-  "orders.reorderPriceChanged": "{name} kostet jetzt {price}",
+  "orders.reorderPriceChanged": "{name}: von {previous} auf {price}",
   "orders.reorderUnavailable": "{name} ist ausverkauft",
   "orders.reorderRemoved": "{name} steht nicht mehr auf der Karte",
   "orders.reorderModifierGone": "{name}: ein gewähltes Extra wird nicht mehr angeboten",
@@ -717,5 +717,13 @@
   "quantity.decrease": "Menge verringern",
   "quantity.increase": "Menge erhöhen",
   "quantity.value": "Menge: {value}",
-  "allergy.conflictHint": "Dieses Gericht enthält dieses Allergen."
+  "allergy.conflictHint": "Dieses Gericht enthält dieses Allergen.",
+  "modifier.minimum": "mindestens {count}",
+  "orders.reorderCheckFailed": "Die aktuelle Karte konnte nicht geprüft werden. Dein Warenkorb bleibt gespeichert. Versuche es erneut, sobald du online bist.",
+  "error.orderPriceChanged": "Die Preise haben sich geändert. Prüfe die Bestellung, bevor du sie aufgibst.",
+  "checkout.smallOrderFee": "Kleinbestellgebühr",
+  "checkout.reviewChanges": "Aktualisierte Bestellung prüfen",
+  "order.paymentFailed": "Zahlung fehlgeschlagen",
+  "order.refunded": "Erstattet",
+  "order.awaitingPayment": "Zahlung ausstehend"
 }

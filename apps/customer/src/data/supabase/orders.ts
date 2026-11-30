@@ -18,10 +18,10 @@
  */
 import { getSupabase } from './client';
 import { rowToOrder } from './mappers';
-import { t } from '../../i18n';
 import { isTrustedPaymobCheckoutUrl, toOrderPaymentMethod } from '../../lib/payments';
 import type {
   CartItem,
+  CheckoutQuote,
   Order,
   PreparedCart,
   PreparedCartIssue,
@@ -34,6 +34,8 @@ function toCartPayload(items: CreateOrderInput['items']) {
   return items.map((ci) => ({
     item_id: ci.itemId,
     quantity: ci.quantity,
+    expected_base_price_egp: ci.basePriceEgp,
+    expected_modifier_prices: Object.fromEntries(ci.modifierChoices.map(c => [c.optionId, c.priceDeltaEgp])),
     modifier_option_ids: ci.modifierChoices.map((c) => c.optionId),
     notes: ci.notes ?? null,
   }));
@@ -59,6 +61,7 @@ export const ordersRepoSupabase = {
       p_restaurant_id: input.restaurantId,
       p_address_id: input.address.id,
       p_cart: toCartPayload(input.items),
+      p_expected_total_egp: input.expectedTotalEgp ?? null,
       p_payment_method: toOrderPaymentMethod(input.payment.kind),
       p_tip: input.tipEgp ?? 0,
       p_kitchen_notes: input.kitchenNotes ?? null,
@@ -76,7 +79,7 @@ export const ordersRepoSupabase = {
       // a binary with this line before 214 is prod-applied.
       p_aggregate_allergens: input.aggregateAllergens?.length ? input.aggregateAllergens : null,
     });
-    if (error) throw mapPlaceOrderError(error);
+    if (error) throw error;
 
     // place_order returns [{ id, short_code, total_egp }]. Re-read the full order.
     const row = Array.isArray(data) ? data[0] : data;
@@ -108,6 +111,23 @@ export const ordersRepoSupabase = {
       throw new Error('Payment checkout URL was not trusted');
     }
     return { checkoutUrl: data.checkoutUrl };
+  },
+
+  async quoteCheckout(restaurantId: string, addressId: string, subtotal: number, tip: number, promo?: string): Promise<CheckoutQuote> {
+    const { data, error } = await getSupabase().rpc('quote_checkout', {
+      p_restaurant_id: restaurantId, p_address_id: addressId,
+      p_subtotal_egp: subtotal, p_tip_egp: tip, p_promo_code: promo ?? null,
+    });
+    if (error) throw error;
+    const quote = Array.isArray(data) ? data[0] : data;
+    if (!quote || ![quote.delivery_fee_egp, quote.service_fee_egp, quote.small_order_fee_egp,
+      quote.discount_egp, quote.total_egp, quote.minimum_order_egp].every(Number.isFinite)
+      || typeof quote.below_minimum !== 'boolean') throw new Error('CHECKOUT_QUOTE_UNAVAILABLE');
+    return {
+      deliveryFeeEgp: quote.delivery_fee_egp, serviceFeeEgp: quote.service_fee_egp,
+      smallOrderFeeEgp: quote.small_order_fee_egp, discountEgp: quote.discount_egp,
+      totalEgp: quote.total_egp, minimumOrderEgp: quote.minimum_order_egp, belowMinimum: quote.below_minimum,
+    };
   },
 
   /**
@@ -418,33 +438,3 @@ export const ordersRepoSupabase = {
     return data ? rowToOrder(data) : null;
   },
 };
-
-/** Turn RPC check_violation codes into friendly, localized user-facing errors. */
-function mapPlaceOrderError(error: { message?: string }): Error {
-  const msg = error.message ?? '';
-  const map: Record<string, string> = {
-    EMPTY_CART: 'error.emptyCart',
-    MERCHANT_CLOSED: 'error.merchantClosed',
-    MERCHANT_NOT_FOUND: 'error.merchantNotFound',
-    CASH_NOT_ACCEPTED: 'error.cashNotAccepted',
-    CARD_NOT_ACCEPTED: 'error.cardNotAccepted',
-    ADDRESS_NOT_FOUND: 'error.addressNotFound',
-    ITEM_NOT_FOUND: 'error.itemNotFound',
-    ITEM_UNAVAILABLE: 'error.itemUnavailable',
-    BELOW_MIN_ORDER: 'error.belowMinOrder',
-    INVALID_QTY: 'error.invalidQty',
-    AUTH_REQUIRED: 'error.authRequired',
-    OUT_OF_RANGE: 'error.outOfRange',
-    USER_BLOCKED: 'error.userBlocked',
-    TOO_MANY_ACTIVE_ORDERS: 'error.tooManyActiveOrders',
-    NEW_USER_ORDER_LIMIT: 'error.newUserOrderLimit',
-    INVALID_MODIFIER_OPTION: 'error.modifierInvalid',
-    DUPLICATE_MODIFIER_OPTION: 'error.modifierInvalid',
-    MODIFIER_MIN_SELECTION: 'error.modifierSelection',
-    MODIFIER_MAX_SELECTION: 'error.modifierSelection',
-  };
-  for (const key of Object.keys(map)) {
-    if (msg.includes(key)) return new Error(t(map[key]));
-  }
-  return new Error(msg || t('error.placeOrderFailed'));
-}

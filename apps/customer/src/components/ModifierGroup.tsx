@@ -22,7 +22,9 @@ interface Props {
  *  - 'addons'      visual cards with icon + price
  *  - 'list'/'builder'  classic radio/checkbox rows
  */
-export function ModifierGroup({ modifier: m, selected, onToggle }: Props) {
+export function ModifierGroup({ modifier, selected, onToggle }: Props) {
+  const unavailable = modifier.options.filter(o => o.isAvailable === false);
+  const m = { ...modifier, options: modifier.options.filter(o => o.isAvailable !== false) };
   const s = useSStyles();
   const t = useT();
   const dir = useDirection();
@@ -33,6 +35,7 @@ export function ModifierGroup({ modifier: m, selected, onToggle }: Props) {
         <Text style={[s.title, dir.text]}>{m.name}</Text>
         <Text style={[s.req, dir.text]}>
           {m.required ? t('modifier.required') : t('modifier.optional')}
+          {m.minSelect > 1 ? ` · ${t('modifier.minimum', { count: m.minSelect })}` : ''}
           {m.maxSelect > 1 && style !== 'ingredients' ? ` · ${t('modifier.upTo', { count: m.maxSelect })}` : ''}
         </Text>
       </View>
@@ -44,6 +47,7 @@ export function ModifierGroup({ modifier: m, selected, onToggle }: Props) {
       {(style === 'list' || style === 'builder') && (
         <ListRows m={m} selected={selected} onToggle={onToggle} />
       )}
+      {unavailable.map(o => <Text key={o.id} style={[s.sub, dir.text]}>{o.name} · {t('saved.unavailable')}</Text>)}
     </View>
   );
 }

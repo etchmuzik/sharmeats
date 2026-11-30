@@ -19,6 +19,7 @@
  * lines, ask, or proceed.
  */
 import type { CartItem, MenuItem } from '../data/types';
+import { validModifierCount } from './itemCustomization';
 
 export type LineChangeKind = 'removed' | 'unavailable' | 'price_up' | 'price_down' | 'modifier_gone';
 
@@ -30,6 +31,7 @@ export interface LineChange {
   oldPriceEgp?: number;
   /** Price now, per unit including the still-valid modifiers. */
   newPriceEgp?: number;
+  details?: string;
 }
 
 export interface ReorderCheck {
@@ -41,9 +43,25 @@ export interface ReorderCheck {
   allGone: boolean;
 }
 
-/** Per-unit price of a line: base + the sum of its modifier deltas. */
-function unitPrice(basePriceEgp: number, deltas: number[]): number {
-  return deltas.reduce((acc, d) => acc + d, basePriceEgp);
+/** Compare each line to its own snapshot. If two changes cancel each other
+ * out, show the changed components even though the meal total is unchanged. */
+export function linePriceChanges(before: CartItem, name: string, base: number, choices: CartItem['modifierChoices']): LineChange[] {
+  const priceChange = (label: string, previous: number, current: number): LineChange => ({
+    kind: current > previous ? 'price_up' : 'price_down', itemId: before.itemId, name: label,
+    oldPriceEgp: previous, newPriceEgp: current,
+  });
+  const oldUnit = before.modifierChoices.reduce((sum, c) => sum + c.priceDeltaEgp, before.basePriceEgp);
+  const newUnit = choices.reduce((sum, c) => sum + c.priceDeltaEgp, base);
+  if (oldUnit !== newUnit) return [priceChange(name, oldUnit, newUnit)];
+
+  const changes = before.basePriceEgp === base ? [] : [priceChange(name, before.basePriceEgp, base)];
+  for (const choice of choices) {
+    const previous = before.modifierChoices.find(c => c.optionId === choice.optionId);
+    if (previous && previous.priceDeltaEgp !== choice.priceDeltaEgp) {
+      changes.push(priceChange(`${name} · ${choice.optionName}`, previous.priceDeltaEgp, choice.priceDeltaEgp));
+    }
+  }
+  return changes;
 }
 
 /**
@@ -86,11 +104,11 @@ export function checkReorder(pastLines: CartItem[], currentMenu: MenuItem[]): Re
       current.modifiers.flatMap((m) => m.options.map((o) => [o.id, { option: o, modifier: m }])),
     );
     const keptChoices: CartItem['modifierChoices'] = [];
-    let lostModifier = false;
+    const lostOptions: string[] = [];
     for (const choice of line.modifierChoices) {
       const live = liveOptions.get(choice.optionId);
-      if (!live) {
-        lostModifier = true;
+      if (!live || live.option.isAvailable === false) {
+        lostOptions.push(choice.optionName);
         continue;
       }
       keptChoices.push({
@@ -101,27 +119,16 @@ export function checkReorder(pastLines: CartItem[], currentMenu: MenuItem[]): Re
         priceDeltaEgp: live.option.priceDeltaEgp,
       });
     }
-    if (lostModifier) {
-      changes.push({ kind: 'modifier_gone', itemId: line.itemId, name: current.name });
+    const invalidSelection = current.modifiers.some(group =>
+      !validModifierCount(group, keptChoices.filter(choice => choice.modifierId === group.id).length),
+    );
+    if (lostOptions.length || invalidSelection) {
+      changes.push({ kind: 'modifier_gone', itemId: line.itemId, name: current.name, details: lostOptions.join(', ') });
     }
 
-    const oldUnit = unitPrice(
-      line.basePriceEgp,
-      line.modifierChoices.map((c) => c.priceDeltaEgp),
-    );
-    const newUnit = unitPrice(
-      current.priceEgp,
-      keptChoices.map((c) => c.priceDeltaEgp),
-    );
-    if (newUnit !== oldUnit) {
-      changes.push({
-        kind: newUnit > oldUnit ? 'price_up' : 'price_down',
-        itemId: line.itemId,
-        name: current.name,
-        oldPriceEgp: oldUnit,
-        newPriceEgp: newUnit,
-      });
-    }
+    if (invalidSelection) continue;
+
+    changes.push(...linePriceChanges(line, current.name, current.priceEgp, keptChoices));
 
     lines.push({
       ...line,
@@ -156,13 +163,14 @@ export function describeReorderChanges(
           return t('orders.reorderPriceChanged', {
             name: c.name,
             price: formatMoney(c.newPriceEgp ?? 0),
+            previous: formatMoney(c.oldPriceEgp ?? 0),
           });
         case 'unavailable':
           return t('orders.reorderUnavailable', { name: c.name });
         case 'removed':
           return t('orders.reorderRemoved', { name: c.name });
         case 'modifier_gone':
-          return t('orders.reorderModifierGone', { name: c.name });
+          return [t('orders.reorderModifierGone', { name: c.name }), c.details].filter(Boolean).join(' · ');
       }
     })
     .join('\n');

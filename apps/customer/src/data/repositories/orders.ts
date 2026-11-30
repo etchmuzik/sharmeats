@@ -9,6 +9,7 @@ import type {
   Address,
   AllergyKey,
   CartItem,
+  CheckoutQuote,
   DropoffPreference,
   Order,
   OrderStatus,
@@ -94,6 +95,7 @@ export interface CreateOrderInput {
   payment: { kind: PaymentMethodKind; label: string };
   tipEgp?: number;
   deliveryFeeEgp: number;
+  expectedTotalEgp?: number;
   taxRate?: number;
   kitchenNotes?: string;
   /** Driver-facing handoff instruction, distinct from kitchenNotes. */
@@ -136,6 +138,7 @@ export const ordersRepo = {
     // Mock mirrors mig 096: service fee is dark (SERVICE_FEE_PCT=0 => 0).
     const serviceFee = serviceFeeEgp(subtotal);
     const total = Math.max(0, subtotal + input.deliveryFeeEgp + tax + serviceFee + tip - discount);
+    if (input.expectedTotalEgp !== undefined && total !== input.expectedTotalEgp) throw new Error('ORDER_PRICE_CHANGED');
     const id = makeId();
     const placedAt = Date.now();
     const slaMinutes = 30;
@@ -152,7 +155,9 @@ export const ordersRepo = {
       restaurantName: input.restaurantName,
       addressId: input.address.id,
       addressSnapshot: input.address,
-      items: input.items,
+      items: input.items.map(line => ({ ...line, lineTotalEgp:
+        (line.basePriceEgp + line.modifierChoices.reduce((sum, choice) => sum + choice.priceDeltaEgp, 0)) * line.quantity,
+      })),
       subtotalEgp: subtotal,
       deliveryFeeEgp: input.deliveryFeeEgp,
       taxEgp: tax,
@@ -188,6 +193,19 @@ export const ordersRepo = {
    */
   async startCardPayment(_orderId: string): Promise<{ checkoutUrl: string } | null> {
     return delay(null);
+  },
+
+  async quoteCheckout(restaurantId: string, _addressId: string, subtotal: number, tip: number, promo?: string): Promise<CheckoutQuote> {
+    const merchant = await restaurantsRepo.get(restaurantId);
+    if (!merchant) throw new Error('MERCHANT_NOT_FOUND');
+    const deliveryFeeEgp = merchant.deliveryFeeEgp;
+    const serviceFee = serviceFeeEgp(subtotal);
+    const discountEgp = mockPromoDiscount(promo, subtotal);
+    return {
+      deliveryFeeEgp, serviceFeeEgp: serviceFee, smallOrderFeeEgp: 0, discountEgp,
+      minimumOrderEgp: merchant.minOrderEgp, belowMinimum: subtotal < merchant.minOrderEgp,
+      totalEgp: Math.max(0, subtotal + deliveryFeeEgp + serviceFee + tip - discountEgp),
+    };
   },
 
   /** Mock fee quote — the restaurant's flat fee (live mode asks quote_delivery_fee). */

@@ -44,6 +44,7 @@ async function attachModifiers(items: MenuItem[]): Promise<MenuItem[]> {
       name: o.name,
       priceDeltaEgp: o.price_delta_egp,
       isDefault: o.is_default ?? undefined,
+      isAvailable: o.is_available !== false,
       // Presentation extras (mig 016) — drive add-on cards / popular badge.
       icon: o.icon ?? undefined,
       subtitle: o.subtitle ?? undefined,

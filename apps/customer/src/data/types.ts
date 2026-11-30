@@ -150,6 +150,7 @@ export interface ModifierOption {
   name: string;
   priceDeltaEgp: number;
   isDefault?: boolean;
+  isAvailable?: boolean;
   /** Optional emoji/icon for visual add-on cards (e.g. '🧀', '🥓'). */
   icon?: string;
   /** Optional thumbnail image URL for premium add-on cards. */
@@ -286,6 +287,8 @@ export interface CartItemModifierChoice {
 
 export interface CartItem {
   lineId: string;
+  /** Authoritative extended total on a historical order snapshot. */
+  lineTotalEgp?: number;
   itemId: string;
   restaurantId: string;
   name: string;
@@ -294,6 +297,8 @@ export interface CartItem {
   quantity: number;
   modifierChoices: CartItemModifierChoice[];
   notes?: string;
+  /** Free text only; older and server-saved lines may only carry the complete notes. */
+  customerNote?: string;
   allergens?: AllergyKey[];
 }
 
@@ -314,6 +319,16 @@ export type PreparedCartIssueCode =
   | 'MODIFIER_GONE'
   | 'REQUIRED_MODIFIER_MISSING'
   | 'INVALID_QTY';
+
+export interface CheckoutQuote {
+  deliveryFeeEgp: number;
+  serviceFeeEgp: number;
+  smallOrderFeeEgp: number;
+  discountEgp: number;
+  totalEgp: number;
+  minimumOrderEgp: number;
+  belowMinimum: boolean;
+}
 
 export interface PreparedCartIssue {
   code: PreparedCartIssueCode;

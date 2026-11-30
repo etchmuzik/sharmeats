@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -32,7 +32,8 @@ import {
   type Restaurant,
 } from '../../src/data/types';
 import { useCart } from '../../src/store/cart';
-import { useT } from '../../src/i18n';
+import { kitchenNoteTranslations, useT } from '../../src/i18n';
+import { editableLineNote, kitchenLineNote, lineAllergens, removedIngredients, validModifierCount } from '../../src/lib/itemCustomization';
 import { formatEgp } from '../../src/lib/format';
 import { success, tap } from '../../src/haptics';
 import { useGoBack } from '../../src/lib/navigation';
@@ -125,25 +126,27 @@ export default function ItemModal() {
       if (i) {
         db.restaurants
           .get(i.restaurantId)
-          .then(setRestaurant)
+          .then((r) => { setRestaurant(r); if (!r) setLoadError(true); })
           .catch(() => setLoadError(true));
         if (editingLine) {
           // Edit mode: rebuild selection state from saved line.
           const initial: SelectionMap = {};
           for (const m of i.modifiers) initial[m.id] = new Set();
           for (const c of editingLine.modifierChoices) {
-            if (!initial[c.modifierId]) initial[c.modifierId] = new Set();
-            initial[c.modifierId].add(c.optionId);
+            const group = i.modifiers.find(m => m.id === c.modifierId);
+            if (group?.options.some(o => o.id === c.optionId && o.isAvailable !== false)) {
+              initial[group.id].add(c.optionId);
+            }
           }
           setSel(initial);
           setQty(editingLine.quantity);
-          setNotes(editingLine.notes ?? '');
-          setAllergies(editingLine.allergens ?? []);
+          setNotes(editableLineNote(editingLine, i.modifiers, kitchenNoteTranslations));
+          setAllergies(lineAllergens(editingLine, kitchenNoteTranslations));
         } else {
           // Fresh add: seed defaults.
           const initial: SelectionMap = {};
           for (const m of i.modifiers) {
-            initial[m.id] = new Set(m.options.filter((o) => o.isDefault).map((o) => o.id));
+            initial[m.id] = new Set(m.options.filter((o) => o.isDefault && o.isAvailable !== false).map((o) => o.id));
           }
           setSel(initial);
         }
@@ -219,7 +222,7 @@ export default function ItemModal() {
   for (const m of item.modifiers) {
     const selectedOpts = sel[m.id] ?? new Set();
     for (const o of m.options) {
-      if (selectedOpts.has(o.id)) {
+      if (o.isAvailable !== false && selectedOpts.has(o.id)) {
         choices.push({
           modifierId: m.id,
           modifierName: m.name,
@@ -233,7 +236,7 @@ export default function ItemModal() {
   }
   const linePrice = (item.priceEgp + extras) * qty;
   const requiredOk = item.modifiers.every(
-    (m) => !m.required || (sel[m.id]?.size ?? 0) >= m.minSelect,
+    (m) => validModifierCount(m, choices.filter(c => c.modifierId === m.id).length),
   );
 
   // Conflict = the selected allergens whose flag intersects this item's flags.
@@ -244,47 +247,19 @@ export default function ItemModal() {
   const hasConflict = conflicts.length > 0;
   const blocked = hasConflict && !bypassConflict;
 
-  // Default ingredients (style 'ingredients') the user removed -> "No X" lines
-  // for the kitchen. A removed ingredient is an isDefault option that's no
-  // longer selected; these aren't priced choices, so they live in the note.
-  const removedIngredients: string[] = [];
-  for (const m of item.modifiers) {
-    if (m.style !== 'ingredients') continue;
-    const selectedOpts = sel[m.id] ?? new Set();
-    for (const o of m.options) {
-      if (o.isDefault && !selectedOpts.has(o.id)) removedIngredients.push(o.name);
-    }
-  }
-
-  // Compose the notes sent to the kitchen: removed ingredients, then an allergen
-  // line, then the user's free-text note.
-  const composeNotes = (): string | undefined => {
-    const lines: string[] = [];
-    if (removedIngredients.length > 0) {
-      lines.push(`No: ${removedIngredients.join(', ')}`);
-    }
-    if (allergies.length > 0) {
-      lines.push(
-        `⚠ ${t('cart.allergensPrefix')}: ${allergies.map((a) => t(`allergy.${a}`)).join(', ')}`,
-      );
-    }
-    const userNote = notes.trim();
-    if (userNote) lines.push(userNote);
-    return lines.length > 0 ? lines.join('\n') : undefined;
-  };
-
   const onSubmit = () => {
-    if (submitLock.current) return;
+    if (submitLock.current || !item.isAvailable || !requiredOk || blocked) return;
     submitLock.current = true;
 
     const payload = {
       quantity: qty,
       modifierChoices: choices,
-      notes: composeNotes(),
+      notes: kitchenLineNote(removedIngredients(item.modifiers, choices), allergies, notes, t),
+      customerNote: notes.trim(),
       allergens: allergies.length > 0 ? allergies : undefined,
     };
     if (isEditing && lineId) {
-      updateLine(lineId, payload);
+      updateLine(lineId, { ...payload, basePriceEgp: item.priceEgp });
     } else {
       addToCart({
         itemId: item.id,
@@ -474,14 +449,14 @@ export default function ItemModal() {
         <PrimaryButton
           testID={isEditing ? 'item-update-cart' : 'item-add-to-cart'}
           label={
-            isConfirmingAdd
+            !item.isAvailable ? t('saved.unavailable') : isConfirmingAdd
               ? `✓ ${t('item.added')}`
               : isEditing
               ? t('item.updateLine', { amount: formatEgp(linePrice, locale) })
               : t('item.addToCart', { amount: formatEgp(linePrice, locale) })
           }
           onPress={onSubmit}
-          disabled={!requiredOk || blocked || isConfirmingAdd}
+          disabled={!item.isAvailable || !requiredOk || blocked || isConfirmingAdd}
           style={isConfirmingAdd ? styles.addConfirmation : undefined}
         />
       </View>

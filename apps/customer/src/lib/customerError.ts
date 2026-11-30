@@ -22,6 +22,7 @@ export type CustomerErrorKey =
   | 'error.newUserOrderLimit'
   | 'error.otpInvalid'
   | 'error.otpResendFailed'
+  | 'error.orderPriceChanged'
   | 'error.modifierInvalid'
   | 'error.modifierSelection'
   | 'error.otpSendFailed'
@@ -31,6 +32,8 @@ export type CustomerErrorKey =
   | 'error.userBlocked';
 
 const checkoutErrorKeys: Record<string, CustomerErrorKey> = {
+  ORDER_PRICE_CHANGED: 'error.orderPriceChanged',
+  MODIFIER_UNAVAILABLE: 'error.modifierInvalid',
   EMPTY_CART: 'error.emptyCart',
   MERCHANT_CLOSED: 'error.merchantClosed',
   MERCHANT_NOT_FOUND: 'error.merchantNotFound',
@@ -69,13 +72,35 @@ function errorFields(error: unknown): string[] {
   }
 }
 
+/** Only emit these bounded reasons. Neither backend details nor order contents
+ * belong in customization analytics. */
+const customizationReasons = {
+  MODIFIER_UNAVAILABLE: 'option_unavailable',
+  INVALID_MODIFIER_OPTION: 'invalid_option',
+  DUPLICATE_MODIFIER_OPTION: 'duplicate_option',
+  MODIFIER_MIN_SELECTION: 'below_minimum',
+  MODIFIER_MAX_SELECTION: 'above_maximum',
+} as const;
+
+export function customizationFailureReason(error: unknown) {
+  const fields = errorFields(error);
+  for (const [code, reason] of Object.entries(customizationReasons)) {
+    if (hasErrorCode(fields, code)) return reason;
+  }
+  return null;
+}
+
+function hasErrorCode(fields: string[], code: string): boolean {
+  const pattern = new RegExp(`(?:^|[^A-Z0-9_])${code}(?:$|[^A-Z0-9_])`);
+  return fields.some(field => pattern.test(field.toUpperCase()));
+}
+
 function checkoutErrorKey(error: unknown): CustomerErrorKey {
   const fields = errorFields(error);
   if (fields.includes('401')) return 'error.authRequired';
 
   for (const [code, key] of Object.entries(checkoutErrorKeys)) {
-    const codePattern = new RegExp(`(?:^|[^A-Z0-9_])${code}(?:$|[^A-Z0-9_])`);
-    if (fields.some((field) => codePattern.test(field.toUpperCase()))) return key;
+    if (hasErrorCode(fields, code)) return key;
   }
 
   return 'error.placeOrderFailed';

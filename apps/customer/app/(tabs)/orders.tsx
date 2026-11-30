@@ -95,11 +95,10 @@ export default function OrdersTab() {
   const reorderWithCheck = async (o: Order) => {
     setReordering(o.id);
     try {
-      const menu = await db.menus.forRestaurant(o.restaurantId);
       const { lines, changes, allGone, source } = await prepareReorder(
         o.restaurantId,
         o.items,
-        menu.items,
+        async () => (await db.menus.forRestaurant(o.restaurantId)).items,
       );
 
       // Bounded issue COUNTS, never the item names or the customer's notes.
@@ -150,24 +149,14 @@ export default function OrdersTab() {
         ],
       );
     } catch (e) {
-      // A VERTICAL DENIAL IS NOT AN OUTAGE. prepareReorder re-throws
-      // VERTICAL_NOT_AVAILABLE, and swallowing it here would load the hidden
-      // merchant's basket from the SAVED order anyway -- reintroducing exactly
-      // the leak the server gate closes, from the customer's own history.
       if (isVerticalDenial(e)) {
         Alert.alert(t('orders.reorderTitle'), t('orders.reorderUnavailableNow'));
         return;
       }
-      // Menu fetch failed (offline). Fall back to the old behaviour rather than
-      // blocking the reorder: the server still validates everything, so the
-      // worst case is the pre-existing one, not a new failure.
-      success();
-      loadFromOrder({
-        restaurantId: o.restaurantId,
-        restaurantName: o.restaurantName,
-        lines: o.items,
-      });
-      router.push('/(tabs)/cart');
+      Alert.alert(t('orders.reorderTitle'), t('orders.reorderCheckFailed'), [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('common.retry'), onPress: () => void reorderWithCheck(o) },
+      ]);
     } finally {
       setReordering(null);
     }

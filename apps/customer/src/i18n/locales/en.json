@@ -477,7 +477,7 @@
   "orders.reorderNeedsRebuild": "This order has customisations we can't re-add automatically. Open the menu to add them again.",
   "orders.reorderOpenMenu": "Open menu",
   "orders.reorderChangesTitle": "Some things changed",
-  "orders.reorderPriceChanged": "{name} is now {price}",
+  "orders.reorderPriceChanged": "{name}: {previous} → {price}",
   "orders.reorderUnavailable": "{name} is sold out",
   "orders.reorderRemoved": "{name} is no longer on the menu",
   "orders.reorderModifierGone": "{name}: an extra you chose is no longer offered",
@@ -717,5 +717,13 @@
   "quantity.decrease": "Decrease quantity",
   "quantity.increase": "Increase quantity",
   "quantity.value": "Quantity: {value}",
-  "allergy.conflictHint": "This dish contains this allergen."
+  "allergy.conflictHint": "This dish contains this allergen.",
+  "modifier.minimum": "at least {count}",
+  "orders.reorderCheckFailed": "We couldn’t check the current menu. Your cart is saved. Try again when you’re connected.",
+  "error.orderPriceChanged": "Prices changed. Review the updated order before placing it.",
+  "checkout.smallOrderFee": "Small order fee",
+  "checkout.reviewChanges": "Review updated order",
+  "order.paymentFailed": "Payment failed",
+  "order.refunded": "Refunded",
+  "order.awaitingPayment": "Awaiting payment"
 }

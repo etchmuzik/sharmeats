@@ -477,7 +477,7 @@
   "orders.reorderNeedsRebuild": "Questo ordine ha personalizzazioni che non possiamo riaggiungere automaticamente. Apri il menu per aggiungerle di nuovo.",
   "orders.reorderOpenMenu": "Apri il menu",
   "orders.reorderChangesTitle": "Qualcosa è cambiato",
-  "orders.reorderPriceChanged": "{name} ora costa {price}",
+  "orders.reorderPriceChanged": "{name}: da {previous} a {price}",
   "orders.reorderUnavailable": "{name} è esaurito",
   "orders.reorderRemoved": "{name} non è più nel menu",
   "orders.reorderModifierGone": "{name}: un extra che avevi scelto non è più disponibile",
@@ -717,5 +717,13 @@
   "quantity.decrease": "Diminuisci quantità",
   "quantity.increase": "Aumenta quantità",
   "quantity.value": "Quantità: {value}",
-  "allergy.conflictHint": "Questo piatto contiene questo allergene."
+  "allergy.conflictHint": "Questo piatto contiene questo allergene.",
+  "modifier.minimum": "almeno {count}",
+  "orders.reorderCheckFailed": "Non siamo riusciti a verificare il menù. Il carrello è salvo. Riprova quando hai una connessione.",
+  "error.orderPriceChanged": "I prezzi sono cambiati. Controlla il tuo ordine prima di confermarlo.",
+  "checkout.smallOrderFee": "Supplemento per piccoli ordini",
+  "checkout.reviewChanges": "Controlla l’ordine aggiornato",
+  "order.paymentFailed": "Pagamento non riuscito",
+  "order.refunded": "Rimborsato",
+  "order.awaitingPayment": "In attesa del pagamento"
 }
