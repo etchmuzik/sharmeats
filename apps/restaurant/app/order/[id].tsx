@@ -67,6 +67,15 @@ export default function OrderDetail() {
   const trackReceipt = useCallback((row: RestaurantOrder) => { if (row.id === id) setOrder(row); }, [id]);
   const phase = useTicketActions(trackReceipt, id).get(id);
   const [now, setNow] = useState(Date.now);
+  const confirmItemHold = useCallback((proposalId: string) => {
+    setOrder(current => current?.id === id ? { ...current, item_recovery_id: proposalId } : current);
+  }, [id]);
+  const refreshAfterDecision = useCallback(async (proposalId: string) => {
+    if (!id) return;
+    const latest = await getOrder(id);
+    if (!latest || latest.id !== id) throw new Error('Ticket unavailable');
+    setOrder(current => current?.id === id && current.item_recovery_id === proposalId ? latest : current);
+  }, [id]);
   const starts = order?.status === 'accepted' ? kitchenStartAt(order) : null;
   useFocusEffect(useCallback(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -238,7 +247,7 @@ export default function OrderDetail() {
 
         {order.handoff_issue_id && ['accepted','preparing','ready'].includes(order.status) &&
           <HandoffRequest key={order.handoff_issue_id} orderId={order.id} issueId={order.handoff_issue_id} />}
-        {['accepted', 'preparing'].includes(order.status) && <ItemRecovery order={order} />}
+        {order.status !== 'placed' && <ItemRecovery key={order.id} order={order} onHold={confirmItemHold} onResolution={refreshAfterDecision} />}
 
         {verifying && <TicketStatusRecovery id={order.id} checking={phase === 'checking'} />}
         {!verifying && action && (

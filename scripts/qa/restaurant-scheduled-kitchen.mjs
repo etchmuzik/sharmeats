@@ -4,6 +4,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { prepareAfterLostReply } from './restaurant-ticket-action-recovery.mjs';
+import { verifyKitchenReviewedRequest } from './restaurant-reviewed-recovery.mjs';
 import { signedApi } from './order-decision-browser.mjs';
 
 const fixtureId = n => 'e2e10000-0000-4000-8000-' + String(n).padStart(12, '0');
@@ -14,13 +15,14 @@ export async function verifyScheduledKitchen({ page, metro, locale, fixture, out
   const [buyer, ops] = await Promise.all([signedApi(fixture, fixture.users.queue_customer), signedApi(fixture, fixture.users.ops)]);
   const [dropoff] = await buyer('addresses?select=geo&id=eq.' + address);
   const [[quote], [estimate]] = await Promise.all([
-    buyer('rpc/quote_checkout', { p_restaurant_id: venue, p_address_id: address, p_subtotal_egp: 100 }),
+    buyer('rpc/quote_checkout', { p_restaurant_id: venue, p_address_id: address, p_subtotal_egp: 200 }),
     buyer('rpc/delivery_feasibility', { p_restaurant_id: venue, p_dropoff: dropoff.geo }),
   ]);
   assert.ok(estimate.in_range && Number.isInteger(estimate.eta_minutes));
   const scheduled = new Date(Date.now() + estimate.eta_minutes * 60_000 + 45_000).toISOString();
+  const meal = { item_id: fixtureId(21), quantity: 1, modifier_option_ids: [], expected_item_name: 'Plain falafel', expected_base_price_egp: 100 };
   const [receipt] = await buyer('rpc/place_order', { p_restaurant_id: venue, p_address_id: address,
-    p_cart: [{ item_id: fixtureId(21), quantity: 1, modifier_option_ids: [], expected_item_name: 'Plain falafel', expected_base_price_egp: 100 }],
+    p_cart: [meal, { ...meal, notes: 'Sauce separately' }],
     p_payment_method: 'cash_on_delivery', p_idempotency_key: randomUUID(), p_customer_phone: '+201000000000',
     p_expected_total_egp: quote.total_egp, p_scheduled_for: scheduled });
   const id = receipt.id;
@@ -94,13 +96,8 @@ export async function verifyScheduledKitchen({ page, metro, locale, fixture, out
     report.actionRecovery = await prepareAfterLostReply({ page, metro, api: new URL(fixture.url), order, locale, prepare, read });
     report.stage = 'hold for a customer decision';
     await row('kitchen').getByRole('button', { name: ar ? /^فتح الطلب / : /^Open order / }).click();
-    await page.getByRole('button', { name: ar ? 'صنف غير متوفر' : 'Item unavailable', exact: true }).click();
-    const [hold] = await Promise.all([page.waitForResponse(response =>
-      response.url() === fixture.url.replace(/\/$/, '') + '/rest/v1/rpc/propose_order_item_recovery' && response.request().method() === 'POST'),
-      page.getByRole('button', { name: ar ? 'إرسال للعميل' : 'Send to customer', exact: true }).click()]);
-    assert.ok(hold.ok());
-    const proposal = await hold.json();
-    assert.equal(proposal.status, 'pending');
+    const { proposal, report: reviewed } = await verifyKitchenReviewedRequest({ page, fixture, locale, id, buyer, output });
+    report.reviewedRequest = reviewed;
     await page.goBack();
     await row('held').waitFor();
     assert.equal(await action('held', ar ? 'تحديد كجاهز' : 'Mark ready').count(), 0);
@@ -139,9 +136,29 @@ export async function verifyScheduledKitchen({ page, metro, locale, fixture, out
       assert.ok(rejected > 0);
       report.legacySchemaReadback = { id: ticket.id, preparationStart: new Date(historicalStart).toISOString(), readinessEstimateShown: false };
     } finally { await legacy.close(); }
+    report.stage = 'follow the customer decision on the same tablet';
+    await row('held').getByRole('button', { name: ar ? /^فتح الطلب / : /^Open order / }).click();
+    const recovery = page.getByTestId('kitchen-item-recovery-' + id);
+    await recovery.getByText(ar ? /ننتظر قرار العميل/ : /Waiting for the customer/).waitFor();
+    const decision = await buyer('rpc/decide_order_item_recovery', {
+      p_proposal_id: proposal.id, p_decision: ar ? 'approve' : 'cancel_order',
+    });
+    assert.equal(decision.status, ar ? 'approved' : 'cancelled');
+    await recovery.getByText(ar ? 'وافق العميل على البديل' : 'The customer cancelled the order.', { exact: true }).waitFor({ timeout: 35000 });
+    if (ar) {
+      const [updated] = await buyer('orders?select=items,status,total_egp,item_recovery_id&id=eq.' + id);
+      assert.equal(updated.status, 'preparing'); assert.equal(updated.item_recovery_id, null); assert.equal(updated.total_egp, quote.total_egp);
+      assert.equal(updated.items[0].name, 'Plain foul'); assert.equal(updated.items[1].notes, 'Sauce separately');
+      await page.getByRole('button', { name: 'تحديد كجاهز للطلب ' + order.short_code, exact: true }).waitFor();
+    } else {
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await recovery.getByText('The customer cancelled the order.', { exact: true }).waitFor();
+      assert.equal(await recovery.getByTestId('kitchen-send-item-decision').count(), 0);
+    }
+    report.customerDecision = decision.status;
     report.stage = 'passed';
   } finally {
     writeFileSync(join(output, 'restaurant-schedule-' + locale + '.json'), JSON.stringify(report, null, 2));
-    await ops('rpc/advance_order_status', { p_order_id: id, p_new_status: 'cancelled', p_note: null });
+    if ((await read()).status !== 'cancelled') await ops('rpc/advance_order_status', { p_order_id: id, p_new_status: 'cancelled', p_note: null });
   }
 }
