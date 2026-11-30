@@ -97,7 +97,7 @@ async function customer(page, metro, result) {
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('@sharmeats:cart:v1') ?? '{}').lines?.length === 2);
   await page.goto(metro.url + '/cart', { waitUntil: 'domcontentloaded' });
   const doubleExtra = page.getByRole('button', { name: /^Handoff meal,.*2 × Cheese/ });
-  const singleExtra = page.getByRole('button', { name: /^Handoff meal,.*Large · Cheese,/ });
+  const singleExtra = page.getByRole('button', { name: /^Handoff meal,.*Large · Cheese · Onion,/ });
   await Promise.all([doubleExtra.waitFor(), singleExtra.waitFor()]);
   const doubleLabel = await doubleExtra.getAttribute('aria-label');
   const singleLabel = await singleExtra.getAttribute('aria-label');
@@ -110,7 +110,7 @@ async function customer(page, metro, result) {
   await summary.scrollIntoViewIfNeeded();
   await summary.getByText('Handoff meal', { exact: true }).first().waitFor();
   await verifyPortionRows(summary.getByTestId(/^checkout-line-/), note, true);
-  await summary.getByText('Large · Cheese', { exact: true }).waitFor();
+  await summary.getByText('Large · Cheese · Onion', { exact: true }).waitFor();
   await summary.getByText(/2 × Cheese/).waitFor();
   await summary.getByText(new RegExp(removal + '[\\s\\S]*' + note)).waitFor();
   await page.screenshot({ path: resolve(output, 'customer-' + result.locale + '-checkout.png') });

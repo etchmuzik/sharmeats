@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 
 const large = 'e2e10000-0000-4000-8000-000000000003';
 const cheese = 'e2e10000-0000-4000-8000-000000000004';
+const onion = 'e2e10000-0000-4000-8000-000000000005';
 
 export function verifyPortionRequest(lines, specialInstructions) {
   assert.equal(lines.length, 2, 'Different customizations of one dish need separate cart lines');
@@ -11,9 +12,15 @@ export function verifyPortionRequest(lines, specialInstructions) {
     const portions = mealCount === 1 ? 2 : 1;
     assert.equal(line.expected_item_name, 'Handoff meal');
     assert.equal(line.expected_base_price_egp, 100);
-    assert.deepEqual(line.modifier_option_ids.toSorted(), [large, cheese]);
-    assert.deepEqual(line.expected_modifier_labels, { [large]: ['Size', 'Large'], [cheese]: ['Extras', 'Cheese'] });
-    assert.deepEqual(line.expected_modifier_prices, { [large]: 20, [cheese]: 15 * portions });
+    const labels = { [large]: ['Size', 'Large'], [cheese]: ['Extras', 'Cheese'] };
+    const prices = { [large]: 20, [cheese]: 15 * portions };
+    if (mealCount === 2) {
+      labels[onion] = ['Ingredients', 'Onion'];
+      prices[onion] = 0;
+    }
+    assert.deepEqual(line.modifier_option_ids.toSorted(), Object.keys(labels).toSorted());
+    assert.deepEqual(line.expected_modifier_labels, labels);
+    assert.deepEqual(line.expected_modifier_prices, prices);
     assert.deepEqual(line.modifier_quantities ?? {}, portions === 1 ? {} : { [cheese]: 2 });
     assert.equal(line.notes ?? '', mealCount === 1 ? specialInstructions : '');
   }
@@ -26,6 +33,7 @@ export function verifyPortionReceipt(receipt, specialInstructions) {
     assert.ok(line, 'Missing meal quantity ' + mealCount + ' on the receipt');
     const portions = mealCount === 1 ? 2 : 1;
     const extra = line.modifierChoices.find(choice => choice.optionId === cheese);
+    assert.deepEqual(line.modifierChoices.map(choice => choice.optionId).toSorted(), mealCount === 1 ? [large, cheese] : [large, cheese, onion]);
     assert.equal(extra?.quantity ?? 1, portions);
     assert.equal(extra?.optionName, portions === 1 ? 'Cheese' : '2 × Cheese');
     assert.equal(extra?.unitPriceDeltaEgp ?? extra?.priceDeltaEgp, 15);
