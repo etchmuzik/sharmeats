@@ -124,7 +124,7 @@ describe('inboxCopyKeys', () => {
     // The point of labels: the inbox does NOT re-author the push sentence, so all
     // order-status events share a category. Duplicating copy.ts in the bundle would
     // give two sources of truth for one sentence.
-    for (const e of ['order_paid', 'order_ready', 'order_cancelled', 'driver_assigned']) {
+    for (const e of ['order_paid', 'order_ready', 'order_cancelled', 'driver_assigned', 'customer_handoff_request']) {
       expect(inboxCopyKeys(msg({ event: e })).titleKey).toBe('inbox.labelOrder');
     }
   });

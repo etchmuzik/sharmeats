@@ -68,6 +68,7 @@ const EVENT_LABELS: Record<string, string> = {
   order_rejected: 'inbox.labelOrder',
   order_cancelled: 'inbox.labelOrder',
   driver_assigned: 'inbox.labelOrder',
+  customer_handoff_request: 'inbox.labelOrder',
   payment_failed: 'inbox.labelPayment',
   credit_issued: 'inbox.labelReward',
   referral_rewarded: 'inbox.labelReward',

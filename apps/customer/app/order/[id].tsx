@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 import MapView, { Marker } from '../../src/components/DeliveryMap';
 import { BackButton } from '../../src/components/BackButton';
+import { HandoffContactCard } from '../../src/components/HandoffContactCard';
 import { KitchenRequestCard } from '../../src/components/KitchenRequestCard';
 import { GlassSurface } from '../../src/components/GlassSurface';
 import { Icon } from '../../src/components/Icon';
@@ -509,6 +510,9 @@ export default function OrderTracking() {
       <ScrollView
         style={styles.sheet}
         contentContainerStyle={{ padding: 20, paddingBottom: 60 + insets.bottom }}>
+        {['accepted','preparing','ready','picked_up','out_for_delivery'].includes(order.status) && (
+          <HandoffContactCard key={order.id} orderId={order.id} address={order.addressSnapshot} />
+        )}
         {['placed','accepted','preparing','ready','cancelled','rejected'].includes(order.status) && (
           <KitchenRequestCard key={order.id} orderId={order.id} restaurantId={order.restaurantId}
             status={order.status} now={now} onChanged={() => setReloadKey(value => value + 1)} />
@@ -719,8 +723,6 @@ export default function OrderTracking() {
           </View>
         )}
 
-        {/* Hotel handoff reassurance — for tourists, confirm the order is going
-            to their room with no phone call needed (the core trust promise). */}
         {!isCancelled && order.addressSnapshot?.kind === 'hotel' && (
           <View style={styles.handoffCard}>
             <View style={[styles.handoffHead, dir.row]}>
@@ -735,9 +737,6 @@ export default function OrderTracking() {
             <Text style={[styles.handoffLine, dir.text]}>
               {handoffLabel(order.addressSnapshot.handoff, t)}
             </Text>
-            <View style={[styles.handoffBadge, { alignSelf: dir.alignStart }]}>
-              <Text style={styles.handoffBadgeText}>{t('order.noCallNeeded')}</Text>
-            </View>
           </View>
         )}
 
@@ -1150,15 +1149,6 @@ const useStyles = makeStyles((colors) => ({
   handoffHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   handoffTitle: { flex: 1, fontSize: font.sizes.xl, fontWeight: font.weights.bold, color: colors.ink },
   handoffLine: { marginTop: 6, fontSize: font.sizes.lg, color: colors.ink2 },
-  handoffBadge: {
-    marginTop: 10,
-    alignSelf: 'flex-start',
-    backgroundColor: colors.seaSoft,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: radius.pill,
-  },
-  handoffBadgeText: { color: colors.sea, fontSize: font.sizes.sm, fontWeight: font.weights.bold },
   shareCard: {
     flexDirection: 'row',
     alignItems: 'center',
