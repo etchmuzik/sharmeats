@@ -8,26 +8,34 @@ __CUSTOMER_IMPORTS__
 export default function NativeNotificationFixture() {
   const [status, setStatus] = useState('Choose a fixture notification');
   async function post(mode: 'cold' | 'background') {
+    let stage = 'context';
     try {
-      setStatus('Signing in to the local fixture');
+      setStatus('Loading the local fixture');
       const response = await fetch('http://127.0.0.1:8765/context.json');
       if (!response.ok) throw new Error();
       const fixture = await response.json();
       const client = getSupabase();
-      const { data, error } = await client.auth.signInWithPassword(fixture.login);
-      if (error || data.user?.id !== fixture.actor) throw new Error();
+      stage = 'identity';
+      const current = await client.auth.getSession();
+      if (current.data.session?.user.id !== fixture.actor) {
+        const { data, error } = await client.auth.signInWithPassword(fixture.login);
+        if (error || data.user?.id !== fixture.actor) throw new Error();
+      }
+      stage = 'account setup';
       __CUSTOMER_SETUP__
+      stage = 'channel';
       const channelId = 'native-acceptance';
       await Notifications.setNotificationChannelAsync(channelId, {
         name: 'Delivery notifications', importance: Notifications.AndroidImportance.HIGH,
       });
+      stage = 'notification';
       await Notifications.scheduleNotificationAsync({
         content: { title: 'Sharm Eats ' + mode, body: 'Open your delivery update.', data: fixture[mode] },
         trigger: { channelId },
       });
       setStatus('Posted ' + mode);
     } catch {
-      setStatus('Local fixture failed');
+      setStatus('Local fixture failed at ' + stage);
     }
   }
   return <View style={{ flex: 1, padding: 32, justifyContent: 'center', gap: 24, backgroundColor: 'white' }}>

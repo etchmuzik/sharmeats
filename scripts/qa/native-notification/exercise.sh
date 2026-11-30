@@ -20,13 +20,19 @@ finish() {
   fi
 }
 trap finish EXIT
-adb reverse tcp:54321 tcp:54321
-adb reverse tcp:8765 tcp:8765
+restore_fixture_connections() {
+  # Maestro may reconnect the emulator transport between flows; adb reverse is connection-scoped.
+  timeout 30 adb wait-for-device
+  adb reverse tcp:54321 tcp:54321
+  adb reverse tcp:8765 tcp:8765
+}
+restore_fixture_connections
 adb install -r "apps/$role/android/app/build/outputs/apk/release/app-release.apk"
 adb shell pm grant "$app_id" android.permission.POST_NOTIFICATIONS
 export MAESTRO_CLI_NO_ANALYTICS=1
 cd "$out"
 for mode in cold background; do
+  restore_fixture_connections
   maestro test --test-output-dir="$RUNNER_TEMP/maestro-post-$mode" -e APP_ID="$app_id" -e FIXTURE_URL="$scheme://native-notification-fixture" \
     -e POST="Post $mode" -e POSTED="Posted $mode" "$root/.maestro/native/post-notification.yaml"
   app_pid=$(adb shell pidof -s "$app_id" | tr -d '\r')
@@ -45,6 +51,7 @@ for mode in cold background; do
     if adb shell dumpsys window | grep -E "mCurrentFocus=.*(launcher|Launcher)" >/dev/null; then break; fi
     sleep 1
   done
+  restore_fixture_connections
   adb shell cmd statusbar expand-notifications
   expected=$(python3 -c 'import json,re,sys; print(".*"+re.escape(json.load(open(sys.argv[1]))[sys.argv[2]])+".*")' "$RUNNER_TEMP/native-notification-expected.json" "$mode")
   maestro test --test-output-dir="$out/$mode" -e APP_ID="$app_id" -e TITLE="Sharm Eats $mode" -e MODE="$mode" \
