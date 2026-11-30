@@ -3,6 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createOrderRoleBrowser } from './order-role-browser.mjs';
+import { verifyReorder } from './order-reorder-browser.mjs';
 import { verifyPortionRows } from './order-portion-distribution.mjs';
 
 const gps = { latitude: 27.9107, longitude: 34.3305, accuracy: 8 };
@@ -227,6 +228,16 @@ export async function verifyBrowserDeliveries({ browser, fixture, orders, output
         Object.assign(record, { stage: 'passed', subtotalEgp: final.subtotal_egp, totalEgp: final.total_egp,
           lines: row.lines, payment: final.payment_status, finalStatus: final.status, cashEntries: 1, earningsEntries: 1, privatePhotoReceipts: 1 });
         console.log('PASS browser checkout to paid receipt', locale, row.shortCode);
+        try {
+          const checkout = one(await buyer('orders', { id: 'eq.' + id, select: 'idempotency_key' }), 'owned checkout receipt');
+          await verifyReorder({ page: current.page, metro: customerMetro, row, output, api, receiptKey: checkout.idempotency_key });
+          record.reorder = 'passed';
+        } catch (error) {
+          record.reorder = 'failed';
+          failures.push(error);
+          console.error('FAIL customer reorder', locale, error.message);
+          await current.page.screenshot({ path: join(output, 'reorder-cart-failed-' + locale + '.png'), timeout: 3000 }).catch(() => {});
+        }
       } catch (error) {
         console.error('FAIL browser delivery', locale, record.stage, error.message, current?.errors ?? []);
         await current?.page.screenshot({ path: join(output, 'browser-delivery-failed-' + locale + '.png'), timeout: 3000 }).catch(() => {});

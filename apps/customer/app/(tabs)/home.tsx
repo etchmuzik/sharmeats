@@ -30,10 +30,8 @@ import type { Cuisine, Restaurant, Address, Hotel, Order, SavedOrder } from '../
 import { useT } from '../../src/i18n';
 import { useDirection } from '../../src/lib/direction';
 import { useSession } from '../../src/store/session';
-import { useCart } from '../../src/store/cart';
-import { describeReorderChanges } from '../../src/lib/reorderCheck';
-import { prepareReorder, isVerticalDenial } from '../../src/lib/prepareCart';
-import { formatEgp, formatNumber, formatPrepTime } from '../../src/lib/format';
+import { useReorder } from '../../src/hooks/useReorder';
+import { formatNumber, formatPrepTime } from '../../src/lib/format';
 import { tap } from '../../src/haptics';
 import { track } from '../../src/lib/analytics';
 
@@ -112,7 +110,7 @@ export default function HomeTab() {
   const [nearbyLoading, setNearbyLoading] = useState(true);
   const [nearbyError, setNearbyError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
-  const loadFromOrder = useCart((s) => s.loadFromOrder);
+  const { review, checking: reordering } = useReorder('saved_preset');
 
   useEffect(() => {
     db.savedOrders.list().then(setSavedOrders).catch(() => setSavedOrders([]));
@@ -185,73 +183,7 @@ export default function HomeTab() {
       router.push(`/restaurant/${s.restaurantId}` as never);
       return;
     }
-    void openSavedWithCheck(s);
-  };
-
-  /**
-   * A saved preset stores the prices from when it was created, so it goes stale
-   * exactly like a past order does. Revalidate against the live menu before
-   * filling the cart — otherwise the customer carries a wrong total to checkout
-   * and place_order rejects them at the final tap. Same rule as the Orders tab.
-   */
-  const openSavedWithCheck = async (s: SavedOrder) => {
-    try {
-      const { lines, changes, allGone, source } = await prepareReorder(
-        s.restaurantId,
-        s.items,
-        async () => (await db.menus.forRestaurant(s.restaurantId)).items,
-      );
-
-      // Same bounded shape as the Orders tab, distinguished by `source` so the
-      // two repeat-order entry points can be compared, and by `prepared_by` so
-      // a rise in offline fallbacks is visible.
-      track('reorder_prepared', {
-        source: 'saved_preset',
-        prepared_by: source,
-        outcome: allGone ? 'all_unavailable' : changes.length > 0 ? 'changed' : 'exact',
-        change_count: changes.length,
-        line_count: lines.length,
-      });
-
-      if (allGone) {
-        showAlert(t('orders.reorderTitle'), t('orders.reorderAllGone'), [
-          { text: t('common.cancel'), style: 'cancel' },
-          {
-            text: t('orders.reorderOpenMenu'),
-            onPress: () => router.push(`/restaurant/${s.restaurantId}` as never),
-          },
-        ]);
-        return;
-      }
-
-      const proceed = () => {
-        loadFromOrder({ restaurantId: s.restaurantId, restaurantName: s.restaurantName, lines });
-        router.push('/(tabs)/cart');
-      };
-
-      if (changes.length === 0) {
-        proceed();
-        return;
-      }
-
-      showAlert(
-        t('orders.reorderChangesTitle'),
-        describeReorderChanges(changes, t, (amount) => formatEgp(amount, locale)),
-        [
-        { text: t('common.cancel'), style: 'cancel' },
-        { text: t('orders.reorderContinue'), onPress: proceed },
-        ],
-      );
-    } catch (e) {
-      if (isVerticalDenial(e)) {
-        showAlert(t('orders.reorderTitle'), t('orders.reorderUnavailableNow'));
-        return;
-      }
-      showAlert(t('orders.reorderTitle'), t('orders.reorderCheckFailed'), [
-        { text: t('common.cancel'), style: 'cancel' },
-        { text: t('common.retry'), onPress: () => void openSavedWithCheck(s) },
-      ]);
-    }
+    void review(s);
   };
 
   const retryLoad = () => {
@@ -410,6 +342,8 @@ export default function HomeTab() {
                   <Pressable
                     key={s.id}
                     onPress={() => openSaved(s)}
+                    disabled={reordering !== null}
+                    testID={`saved-reorder-${s.id}`}
                     onLongPress={() => removeSaved(s)}
                     accessibilityRole="button"
                     accessibilityLabel={s.name}

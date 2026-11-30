@@ -479,6 +479,7 @@ function CartLineRow({
           hitSlop={10}
           style={[styles.trashBtn, dir.isRtl ? styles.trashBtnRtl : styles.trashBtnLtr]}
           accessibilityRole="button"
+          testID={`cart-remove-${line.lineId}`}
           accessibilityLabel={removeLineLabel}>
           <Icon name="trash" size={19} color={colors.red} />
         </Pressable>
