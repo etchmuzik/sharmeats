@@ -43,9 +43,9 @@ function saveProgress() {
 }
 
 async function serve(role, port) {
-  const child = spawn(process.execPath, ['node_modules/expo/bin/cli', 'start', '--offline', '--localhost', '--port', String(port), '--max-workers', '2'], {
+  const child = spawn(process.execPath, ['node_modules/expo/bin/cli', 'start', '--localhost', '--port', String(port), '--max-workers', '2'], {
     cwd: resolve(root, 'apps', role), detached: true, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, CI: '1', EXPO_NO_DOTENV: '1', EXPO_NO_TELEMETRY: '1', EXPO_PUBLIC_USE_SUPABASE: 'true',
+    env: { ...process.env, CI: '1', EXPO_OFFLINE: '1', EXPO_NO_DOTENV: '1', EXPO_NO_TELEMETRY: '1', EXPO_PUBLIC_USE_SUPABASE: 'true',
       EXPO_PUBLIC_SUPABASE_URL: api.origin, EXPO_PUBLIC_SUPABASE_ANON_KEY: fixture.anonKey, EXPO_PUBLIC_POSTHOG_API_KEY: '',
       EXPO_PUBLIC_SENTRY_DSN: '', SENTRY_DISABLE_AUTO_UPLOAD: 'true' },
   });
