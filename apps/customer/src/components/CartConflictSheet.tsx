@@ -1,3 +1,4 @@
+import { IconLabel } from './IconLabel';
 /**
  * "Two carts found" — cross-device cart conflict (Package 02 Slice D).
  *
@@ -88,7 +89,7 @@ export function CartConflictSheet({
             accessibilityRole="button"
             accessibilityState={{ disabled: resolving }}
             accessibilityLabel={t('cart.conflictUseSaved')}>
-            <Text style={styles.primaryText}>{t('cart.conflictUseSaved')}</Text>
+            <IconLabel icon="saved" style={styles.primaryText}>{t('cart.conflictUseSaved')}</IconLabel>
           </Pressable>
 
           <Pressable
@@ -98,7 +99,7 @@ export function CartConflictSheet({
             accessibilityRole="button"
             accessibilityState={{ disabled: resolving }}
             accessibilityLabel={t('cart.conflictKeepThis')}>
-            <Text style={styles.secondaryText}>{t('cart.conflictKeepThis')}</Text>
+            <IconLabel icon="cart" style={styles.secondaryText}>{t('cart.conflictKeepThis')}</IconLabel>
           </Pressable>
         </View>
       </View>

@@ -1,3 +1,4 @@
+import { IconLabel } from '../src/components/IconLabel';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, findNodeHandle, Image, Pressable, ScrollView, Switch, Text, useWindowDimensions, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -77,12 +78,12 @@ export default function Onboarding() {
         <Icon name="globe" size={17} color={colors.ink} /><Text style={styles.toolText}>{LOCALE_LABELS[session.locale]}</Text>
       </Pressable>
       <Pressable testID="onboarding-skip" accessibilityRole="button" style={styles.tool} onPress={leave}>
-        <Text style={styles.link}>{t('common.skip')}</Text>
+        <IconLabel icon={dir.isRtl ? 'chevronBack' : 'chevronForward'} style={styles.link}>{t('common.skip')}</IconLabel>
       </Pressable>
     </View></View>
     {pickerOpen && <View style={[styles.languages, dir.row]}>{ALL_LOCALES.map(locale =>
       <Pressable key={locale} accessibilityRole="radio" accessibilityState={{ checked: locale === session.locale }}
-        onPress={() => changeLanguage(locale)} style={styles.tool}><Text style={styles.toolText}>{LOCALE_LABELS[locale]}</Text></Pressable>)}</View>}
+        onPress={() => changeLanguage(locale)} style={styles.tool}><IconLabel icon={locale === session.locale ? 'radioOn' : 'radioOff'} style={styles.toolText}>{LOCALE_LABELS[locale]}</IconLabel></Pressable>)}</View>}
     {!mood ? <>
       <View style={[styles.cover, { minHeight: Math.max(180, Math.min(365, onboardingHeroHeight(height) - 50)) }]}>
         <Image accessible={false} source={require('../assets/coastal/welcome.webp')} resizeMode="cover" style={styles.coverImage} />
@@ -107,12 +108,12 @@ export default function Onboarding() {
       <View style={[styles.budget, dir.row]}><Text style={[styles.choiceTitle, dir.text]}>{t('mood.budget')}</Text>
         <Switch testID="onboarding-mood-budget" accessibilityLabel={t('mood.budget')} value={under100} onValueChange={setUnder100}
           trackColor={{ true: colors.sea, false: colors.line }} /></View>
-      <PrimaryButton testID="onboarding-get-started" label={t('mood.finish')} onPress={finish} />
+      <PrimaryButton icon="home" testID="onboarding-get-started" label={t('mood.finish')} onPress={finish} />
     </View>}
     {editing && session.moodPreference && <Pressable accessibilityRole="button" style={styles.footerLink}
-      testID="onboarding-standard" onPress={() => { session.setMoodPreference(null); leave(); }}><Text style={styles.link}>{t('mood.standard')}</Text></Pressable>}
+      testID="onboarding-standard" onPress={() => { session.setMoodPreference(null); leave(); }}><IconLabel icon="home" style={styles.link}>{t('mood.standard')}</IconLabel></Pressable>}
     {!session.isSignedIn && <Pressable accessibilityRole="button" style={styles.footerLink}
-      testID="onboarding-signin" onPress={() => router.replace('/signin')}><Text style={styles.link}>{t('onboarding.haveAccount')}</Text></Pressable>}
+      testID="onboarding-signin" onPress={() => router.replace('/signin')}><IconLabel icon="signIn" style={styles.link}>{t('onboarding.haveAccount')}</IconLabel></Pressable>}
   </ScrollView>;
 }
 

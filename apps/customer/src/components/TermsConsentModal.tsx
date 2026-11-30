@@ -1,3 +1,4 @@
+import { IconLabel } from './IconLabel';
 import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { font, radius, shadow } from '../theme';
@@ -42,7 +43,7 @@ export function TermsConsentModal({ visible, busy, saveFailed, onAgree }: Props)
           <Text style={[styles.title, dir.text]}>{t('consent.title')}</Text>
           <Text style={[styles.body, dir.text]}>{t('consent.body')}</Text>
 
-          <View style={styles.links}>
+          <View style={[styles.links, dir.row]}>
             <Pressable
               onPress={() => {
                 tap();
@@ -51,7 +52,7 @@ export function TermsConsentModal({ visible, busy, saveFailed, onAgree }: Props)
               accessibilityRole="link"
               accessibilityLabel={t('legal.terms')}
               hitSlop={8}>
-              <Text style={styles.link}>{t('legal.terms')}</Text>
+              <IconLabel icon="doc" style={styles.link}>{t('legal.terms')}</IconLabel>
             </Pressable>
             <Text style={styles.linkDot}>·</Text>
             <Pressable
@@ -62,12 +63,13 @@ export function TermsConsentModal({ visible, busy, saveFailed, onAgree }: Props)
               accessibilityRole="link"
               accessibilityLabel={t('legal.privacy')}
               hitSlop={8}>
-              <Text style={styles.link}>{t('legal.privacy')}</Text>
+              <IconLabel icon="privacy" style={styles.link}>{t('legal.privacy')}</IconLabel>
             </Pressable>
           </View>
 
           {saveFailed && <Text accessibilityRole="alert" style={[styles.body, dir.text]}>{t('consent.saveError')}</Text>}
           <PrimaryButton
+            icon="check"
             label={busy ? t('common.loading') : t('consent.agree')}
             onPress={onAgree}
             disabled={busy}
@@ -104,7 +106,7 @@ const useStyles = makeStyles((colors) => ({
   },
   title: { fontSize: font.sizes['7xl'], fontWeight: font.weights.extrabold, color: colors.ink, letterSpacing: -0.4 },
   body: { fontSize: font.sizes.xl, color: colors.ink2, lineHeight: 22, marginTop: 8 },
-  links: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16 },
+  links: { flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 16 },
   link: { fontSize: font.sizes.xl, color: colors.sea, fontWeight: font.weights.semibold },
   linkDot: { fontSize: font.sizes.xl, color: colors.ink3 },
 }));

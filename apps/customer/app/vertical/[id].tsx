@@ -78,7 +78,7 @@ export default function VerticalLanding() {
         {loading ? (
           [0, 1, 2].map((i) => <SkeletonRestaurantCard key={i} />)
         ) : merchants.length === 0 ? (
-          <EmptyState title={t('empty.generic.title')} body={t('browse.empty')} />
+          <EmptyState icon={id === 'pharmacy' ? 'pill' : id === 'grocery' ? 'basket' : 'openStore'} title={t('empty.generic.title')} body={t('browse.empty')} />
         ) : (
           merchants.map((r) => <RestaurantCard key={r.id} restaurant={r} />)
         )}

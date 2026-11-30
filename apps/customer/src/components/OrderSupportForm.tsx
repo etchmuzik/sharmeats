@@ -3,6 +3,8 @@ import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-nativ
 import { useRouter } from 'expo-router';
 import { OrderSupportThreads } from './OrderSupportThreads';
 import { db } from '../data';
+import { Icon } from './Icon';
+import { IconLabel } from './IconLabel';
 import { useT } from '../i18n';
 import { useDirection } from '../lib/direction';
 import { orderSupportReasons, submitOrderReport, type OrderSupportReason } from '../lib/orderSupport';
@@ -62,7 +64,7 @@ export function OrderSupportForm({ orderId }: { orderId: string }) {
       {lookup === 'error' && <>
         <Text accessibilityRole="alert" style={[styles.label, dir.text]}>{t('orderHelp.loadError')}</Text>
         <Pressable accessibilityRole="button" style={styles.button} onPress={() => setAttempt(n => n + 1)}>
-          <Text style={styles.action}>{t('common.retry')}</Text>
+          <IconLabel icon="refresh" style={styles.action}>{t('common.retry')}</IconLabel>
         </Pressable>
       </>}
       {lookup === 'ready' && <>
@@ -71,8 +73,9 @@ export function OrderSupportForm({ orderId }: { orderId: string }) {
         <View accessibilityRole="radiogroup" accessibilityLabel={t('orderHelp.reason')} style={[styles.choices, dir.row]}>
           {orderSupportReasons.map(value => (
             <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: reason === value, disabled: sending }}
-              style={[styles.choice, reason === value && styles.selected]} disabled={sending}
+              style={[styles.choice, dir.row, reason === value && styles.selected]} disabled={sending}
               onPress={() => { setReason(value); setFailed(false); }}>
+              {reason === value && <Icon name="check" size={16} color={colors.onInk} />}
               <Text style={[styles.label, reason === value && styles.selectedText]}>{t('orderHelp.' + value)}</Text>
             </Pressable>
           ))}
@@ -83,7 +86,7 @@ export function OrderSupportForm({ orderId }: { orderId: string }) {
         {failed && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.error, dir.text]}>{t('orderHelp.sendError')}</Text>}
         <Pressable accessibilityRole="button" accessibilityState={{ disabled: !reason || sending, busy: sending }}
           style={[styles.button, (!reason || sending) && styles.disabled]} disabled={!reason || sending} onPress={send}>
-          {sending ? <ActivityIndicator color={colors.onInk} /> : <Text style={styles.action}>{t('orderHelp.send')}</Text>}
+          {sending ? <ActivityIndicator color={colors.onInk} /> : <IconLabel icon="send" style={styles.action}>{t('orderHelp.send')}</IconLabel>}
         </Pressable>
       </>}
     </View>
@@ -95,7 +98,7 @@ const useStyles = makeStyles((c) => ({
   title: { color: c.ink, fontSize: font.sizes['2xl'], fontWeight: font.weights.bold },
   label: { color: c.ink, fontSize: font.sizes.lg },
   choices: { flexWrap: 'wrap', gap: 8 },
-  choice: { minHeight: 44, paddingHorizontal: 12, paddingVertical: 8, justifyContent: 'center', borderColor: c.line2, borderWidth: 1, borderRadius: radius.lg },
+  choice: { alignItems: 'center', gap: 5, minHeight: 44, paddingHorizontal: 12, paddingVertical: 8, justifyContent: 'center', borderColor: c.line2, borderWidth: 1, borderRadius: radius.lg },
   selected: { backgroundColor: c.ink, borderColor: c.ink },
   selectedText: { color: c.onInk },
   input: { color: c.ink, backgroundColor: c.bg, minHeight: 72, padding: 12, textAlignVertical: 'top', borderWidth: 1, borderColor: c.line2, borderRadius: radius.lg },

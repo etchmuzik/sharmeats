@@ -5,6 +5,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { font, radius, shadow, type Palette } from '../../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../../src/themeProvider';
 import { KitchenBookingLink } from '../../src/components/KitchenServiceLinks';
+import { orderStatusIcon } from '../../src/lib/orderStatusIcon';
+import { IconLabel } from '../../src/components/IconLabel';
 import { EmptyState } from '../../src/components/EmptyState';
 import { db } from '../../src/data';
 import type { Order, OrderStatus } from '../../src/data/types';
@@ -156,9 +158,9 @@ export default function OrdersTab() {
                 <View style={[styles.cardTop, dir.row]}>
                   <Text style={[styles.r, dir.text]}>{o.restaurantName}</Text>
                   <View style={[styles.statusPill, { backgroundColor: STATUS_COLOR[o.status] + '22' }]}>
-                    <Text style={[styles.statusText, dir.text, { color: STATUS_COLOR[o.status] }]}>
+                    <IconLabel icon={orderStatusIcon[o.status]} size={18} style={[styles.statusText, { color: STATUS_COLOR[o.status] }]}>
                       {t(STATUS_LABEL[o.status])}
-                    </Text>
+                    </IconLabel>
                   </View>
                 </View>
                 <Text style={[styles.meta, dir.text]}>
@@ -179,9 +181,9 @@ export default function OrdersTab() {
                     testID={`reorder-${o.id}`}
                     accessibilityLabel={`${t('orders.reorder')} · #${o.shortCode}`}
                     style={[styles.reorderBtn, reordering === o.id && styles.reorderBtnBusy]}>
-                    <Text style={[styles.reorderText, dir.text]}>
-                      {reordering === o.id ? t('orders.reorderChecking') : `↻ ${t('orders.reorder')}`}
-                    </Text>
+                    <IconLabel icon="refresh" style={styles.reorderText}>
+                      {reordering === o.id ? t('orders.reorderChecking') : t('orders.reorder')}
+                    </IconLabel>
                   </Pressable>
                 </View>
               )}
@@ -190,7 +192,7 @@ export default function OrdersTab() {
         }}
         ListEmptyComponent={
           <EmptyState
-            icon="receipt"
+            icon="orderReceipt"
             title={t('empty.orders.title')}
             body={t('empty.orders.body')}
             cta={{ label: t('empty.orders.cta'), onPress: () => router.push('/(tabs)/home') }}

@@ -43,7 +43,7 @@ export default function ProfileTab() {
   }, []);
 
   const rows: Row[] = [
-    { icon: 'person', label: t('profile.editProfile'), onPress: () => router.push('/edit-profile') },
+    { icon: 'edit', label: t('profile.editProfile'), onPress: () => router.push('/edit-profile') },
     { icon: 'location', label: t('profile.addresses'), onPress: () => router.push('/address/picker') },
     { icon: 'card', label: t('profile.payment'), onPress: () => router.push('/payment/picker') },
     {
@@ -55,13 +55,13 @@ export default function ProfileTab() {
     { icon: 'currency', label: t('profile.currency'), value: currency, onPress: () => router.push('/settings') },
     { icon: 'bell', label: t('profile.notifications'), onPress: () => router.push('/settings') },
     { icon: 'appearance', label: t('profile.appearance'), onPress: () => router.push('/settings') },
-    { icon: 'star', label: t('saved.title'), onPress: () => router.push('/saved') },
+    { icon: 'favorite', label: t('saved.title'), onPress: () => router.push('/saved') },
     {
       icon: 'gift',
       label: t('rewards.title'),
       onPress: () => router.push(ACCOUNT_ROUTES.rewards),
     },
-    { icon: 'gift', label: t('profile.invite'), onPress: () => router.push('/invite') },
+    { icon: 'share', label: t('profile.invite'), onPress: () => router.push('/invite') },
     { icon: 'chat', label: t('profile.support'), badge: unread.support, onPress: () => router.push('/support') },
     { icon: 'help', label: t('profile.help'), onPress: () => router.push('/help') },
     {

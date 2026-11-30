@@ -116,6 +116,7 @@ export default function SignIn() {
       <View style={{ paddingHorizontal: 24, paddingBottom: 36 }}>
         <PrimaryButton
           testID="customer-send-otp"
+          icon="send"
           label={sending ? t('common.loading') : t('signin.cta')}
           onPress={send}
           disabled={!canSend}

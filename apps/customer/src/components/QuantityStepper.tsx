@@ -1,3 +1,4 @@
+import { Icon } from './Icon';
 import { Text, View } from 'react-native';
 import { radius, font } from '../theme';
 import { makeStyles } from '../themeProvider';
@@ -54,7 +55,7 @@ export function QuantityStepper({ value, onChange, min = 0, max = 99, label, siz
           }
         }}
         style={[styles.btn, { width: btnWidth }, !canDecrease && styles.btnDisabled]}>
-        <Text style={styles.sym}>−</Text>
+        <Icon name="remove" size={sm ? 16 : 20} />
       </PressableScale>
       <Text
         accessibilityLabel={forItem(t('quantity.value', { value: displayValue }))}
@@ -75,7 +76,7 @@ export function QuantityStepper({ value, onChange, min = 0, max = 99, label, siz
           }
         }}
         style={[styles.btn, { width: btnWidth }, !canIncrease && styles.btnDisabled]}>
-        <Text style={styles.sym}>+</Text>
+        <Icon name="add" size={sm ? 16 : 20} />
       </PressableScale>
     </View>
   );
@@ -92,6 +93,5 @@ const useStyles = makeStyles((colors) => ({
   },
   btn: { alignItems: 'center', justifyContent: 'center', height: '100%' },
   btnDisabled: { opacity: 0.35 },
-  sym: { fontSize: 18, color: colors.ink, lineHeight: 20 },
   v: { minWidth: 24, textAlign: 'center', fontWeight: font.weights.bold, color: colors.ink },
 }));

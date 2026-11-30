@@ -87,6 +87,7 @@ export default function PaymentPicker() {
 
       <View style={[styles.bottom, { paddingBottom: 24 + insets.bottom }]}>
         <PrimaryButton
+          icon="check"
           testID="payment-picker-save"
           label={t('common.save')}
           onPress={async () => {

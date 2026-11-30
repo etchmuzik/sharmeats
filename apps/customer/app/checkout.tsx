@@ -1,3 +1,4 @@
+import { IconLabel } from '../src/components/IconLabel';
 import { useOrderAlert } from '../src/components/OrderAlert';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
@@ -535,13 +536,13 @@ export default function Checkout() {
               accessibilityLabel={t('checkout.change')}
               hitSlop={10}
               style={styles.compactAction}>
-              <Text style={styles.edit}>{t('checkout.change')}</Text>
+              <IconLabel icon="edit" style={styles.edit}>{t('checkout.change')}</IconLabel>
             </Pressable>
           </View>
           {address ? (
             <View style={[styles.addr, dir.row]}>
               <View style={styles.pin}>
-                <Icon name="location" size={18} color={colors.onAccent} />
+                <Icon name="location" size={26} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.hotelName}>{addrText}</Text>
@@ -554,7 +555,7 @@ export default function Checkout() {
               <Text style={dir.text}>{t(currentAddress.failed ? 'checkout.addressUnverified' : 'error.addressNotFound')}</Text>
               <Pressable accessibilityRole="button" style={styles.compactAction}
                 onPress={currentAddress.failed ? () => setAddressRevision(n => n + 1) : () => router.push('/address/picker')}>
-                <Text style={[styles.edit, dir.text]}>{t(currentAddress.failed ? 'common.retry' : 'address.chooseAddress')}</Text>
+                <IconLabel icon={currentAddress.failed ? 'refresh' : 'location'} style={[styles.edit, dir.text]}>{t(currentAddress.failed ? 'common.retry' : 'address.chooseAddress')}</IconLabel>
               </Pressable>
             </View>
           ) : (
@@ -567,10 +568,10 @@ export default function Checkout() {
               accessibilityLabel={t('address.add')}
               style={[styles.addAddr, dir.row]}>
               <View style={styles.pin}>
-                <Icon name="location" size={18} color={colors.onAccent} />
+                <Icon name="location" size={26} />
               </View>
               <Text style={styles.addAddrText}>{t('address.add')}</Text>
-              <Icon name="chevronForward" size={20} color={colors.ink3} />
+              <Icon name={dir.isRtl ? 'chevronBack' : 'chevronForward'} size={20} color={colors.ink3} />
             </Pressable>
           )}
         </View>
@@ -583,7 +584,7 @@ export default function Checkout() {
 
         {/* Free-text note for the driver (gate code, "ring twice", etc.). */}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>{t('checkout.dropoffNote')}</Text>
+          <IconLabel icon="edit" style={styles.cardTitle}>{t('checkout.dropoffNote')}</IconLabel>
           <TextInput
             value={dropoffNote}
             onChangeText={setDropoffNote}
@@ -598,7 +599,7 @@ export default function Checkout() {
 
         {/* Contact number — the driver calls this. Required to place the order. */}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>{t('checkout.contactTitle')}</Text>
+          <IconLabel icon="phone" style={styles.cardTitle}>{t('checkout.contactTitle')}</IconLabel>
           <TextInput
             value={contactPhone}
             onChangeText={setEditedContactPhone}
@@ -615,7 +616,7 @@ export default function Checkout() {
 
         {/* Cart preview */}
         <View testID="checkout-cart-summary" style={styles.card}>
-          <Text style={styles.cardTitle}>{t('cart.from', { name: restaurantName ?? '' })}</Text>
+          <IconLabel icon="cart" size={22} style={styles.cardTitle}>{t('cart.from', { name: restaurantName ?? '' })}</IconLabel>
           <View style={{ marginTop: 10, gap: 12 }}>
             {lines.map((l) => (
               <View key={l.lineId} testID={`checkout-line-${l.lineId}`} style={[styles.cartLine, dir.row]}>
@@ -649,21 +650,21 @@ export default function Checkout() {
               time: cairoTime(restaurant.availability.nextOpenAt, locale, true),
             })}</Text>}
             <Pressable accessibilityRole="button" onPress={availability.retry}>
-              <Text style={[styles.cardTitle, dir.text]}>{t('common.retry')}</Text>
+              <IconLabel icon="refresh" style={[styles.cardTitle, dir.text]}>{t('common.retry')}</IconLabel>
             </Pressable>
           </View>
         )}
         {checkoutKey && !placing && (
           <View style={styles.card}>
             <Pressable accessibilityRole="button" disabled={findingReceipt} onPress={() => { if (!placementInFlight.current) void findReceipt(checkoutKey); }}>
-              <Text style={[styles.cardTitle, dir.text]}>{t('checkout.findReceipt')}</Text>
+              <IconLabel icon="orderReceipt" style={[styles.cardTitle, dir.text]}>{t('checkout.findReceipt')}</IconLabel>
             </Pressable>
             {receiptMessage && <Text accessibilityRole="alert" style={dir.text}>{receiptMessage}</Text>}
           </View>
         )}
         {canSchedule && (
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>{t('checkout.timing')}</Text>
+            <IconLabel icon="clock" style={styles.cardTitle}>{t('checkout.timing')}</IconLabel>
             <Text style={dir.text}>{t('checkout.sharmTime')}</Text>
             <View style={styles.timingRow}>
               <Pressable
@@ -689,9 +690,9 @@ export default function Checkout() {
                     accessibilityLabel={slotLabels.get(slot)}
                     accessibilityState={radioAccessibilityState(isSel)}
                     style={[styles.timingChip, isSel && styles.timingChipActive]}>
-                    <Text style={[styles.timingChipText, isSel && { color: colors.onInk }]}>
+                    <IconLabel icon="clock" style={[styles.timingChipText, isSel && { color: colors.onInk }]}>
                       {slotLabels.get(slot)}
-                    </Text>
+                    </IconLabel>
                   </Pressable>
                 );
               })}
@@ -701,7 +702,7 @@ export default function Checkout() {
               <View>
                 <Text style={dir.text}>{t(noSlotsLabel)}</Text>
                 {!!address && !availability.slotsComplete && timingConfirmed && <Pressable accessibilityRole="button" onPress={availability.retry}>
-                  <Text style={[styles.cardTitle, dir.text]}>{t('common.retry')}</Text>
+                  <IconLabel icon="refresh" style={[styles.cardTitle, dir.text]}>{t('common.retry')}</IconLabel>
                 </Pressable>}
               </View>
             )}
@@ -730,7 +731,7 @@ export default function Checkout() {
               <Text style={dir.text}>{t('checkout.restoreAllergiesReview')}</Text>
               <Pressable accessibilityRole="button" style={styles.compactAction}
                 onPress={() => setKitchenDraft(lines, { allergyReviewRequired: false })}>
-                <Text style={[styles.cardTitle, dir.text]}>{t('checkout.confirmAllergies')}</Text>
+                <IconLabel icon="check" style={[styles.cardTitle, dir.text]}>{t('checkout.confirmAllergies')}</IconLabel>
               </Pressable>
             </View>
           )}
@@ -768,7 +769,7 @@ export default function Checkout() {
                   accessibilityLabel={c}
                   accessibilityState={radioAccessibilityState(currency === c)}
                   style={[styles.curBtn, currency === c && styles.curBtnActive]}>
-                  <Text style={[styles.curBtnText, currency === c && { color: colors.onInk }]}>{c}</Text>
+                  <IconLabel icon={currency === c ? 'radioOn' : 'radioOff'} style={[styles.curBtnText, currency === c && { color: colors.onInk }]}>{c}</IconLabel>
                 </Pressable>
               ))}
             </View>
@@ -778,7 +779,7 @@ export default function Checkout() {
             onPress={() => router.push('/payment/picker')}
             accessibilityRole="button"
             accessibilityLabel={`${t('checkout.payWith')}: ${payment ? localizedPayment(t, payment).label : t('checkout.choosePayment')}`}
-            style={styles.payChosen}>
+            style={[styles.payChosen, dir.row]}>
             <View style={styles.payIcon}>
               <Icon name={paymentIconName(payment?.kind)} size={22} color={colors.ink} />
             </View>
@@ -788,7 +789,7 @@ export default function Checkout() {
               </Text>
               <Text style={styles.paySub}>{payment ? localizedPayment(t, payment).subline : ''}</Text>
             </View>
-            <Icon name="chevronForward" size={20} color={colors.ink3} />
+            <Icon name={dir.isRtl ? 'chevronBack' : 'chevronForward'} size={20} color={colors.ink3} />
           </Pressable>
           {payment?.kind === 'cash' && (
             <View style={styles.cashChange}>
@@ -819,8 +820,8 @@ export default function Checkout() {
 
         {/* Tip card */}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>{t('checkout.tip')}</Text>
-          <View style={styles.tipRow}>
+          <IconLabel icon="tip" style={styles.cardTitle}>{t('checkout.tip')}</IconLabel>
+          <View style={[styles.tipRow, dir.row]}>
             {[0, 10, 20, 50].map((amt) => (
               <Pressable
                 key={amt}
@@ -832,9 +833,9 @@ export default function Checkout() {
                 accessibilityLabel={amt === 0 ? t('checkout.tipNone') : formatEgp(amt, locale)}
                 accessibilityState={radioAccessibilityState(tipEgp === amt)}
                 style={[styles.tipBtn, tipEgp === amt && styles.tipBtnActive]}>
-                <Text style={[styles.tipText, tipEgp === amt && { color: colors.onInk }]}>
+                <IconLabel icon={tipEgp === amt ? 'radioOn' : 'radioOff'} style={[styles.tipText, tipEgp === amt && { color: colors.onInk }]}>
                   {amt === 0 ? t('checkout.tipNone') : formatEgp(amt, locale)}
-                </Text>
+                </IconLabel>
               </Pressable>
             ))}
           </View>
@@ -842,12 +843,12 @@ export default function Checkout() {
 
         {/* Promo code */}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>{t('checkout.promoTitle')}</Text>
+          <IconLabel icon="promo" style={styles.cardTitle}>{t('checkout.promoTitle')}</IconLabel>
           {promoApplied ? (
             <View style={[styles.promoApplied, dir.row]}>
-              <Text style={styles.promoAppliedText}>
-                ✓ {promoApplied.code} · −{formatEgp(currentQuote?.discountEgp ?? promoApplied.discount, locale)}
-              </Text>
+              <IconLabel icon="check" style={styles.promoAppliedText}>
+                {promoApplied.code} · −{formatEgp(currentQuote?.discountEgp ?? promoApplied.discount, locale)}
+              </IconLabel>
               <Pressable
                 onPress={() => {
                   selection();
@@ -857,7 +858,7 @@ export default function Checkout() {
                 hitSlop={14}
                 accessibilityRole="button"
                 accessibilityLabel={t('checkout.promoRemove')}>
-                <Text style={styles.promoRemove}>{t('checkout.promoRemove')}</Text>
+                <IconLabel icon="close" style={styles.promoRemove}>{t('checkout.promoRemove')}</IconLabel>
               </Pressable>
             </View>
           ) : (
@@ -887,9 +888,9 @@ export default function Checkout() {
                     styles.promoBtn,
                     (!promoInput.trim() || promoChecking) && { opacity: 0.4 },
                   ]}>
-                  <Text style={styles.promoBtnText}>
+                  <IconLabel icon="check" style={styles.promoBtnText}>
                     {promoChecking ? '…' : t('checkout.promoApply')}
-                  </Text>
+                  </IconLabel>
                 </Pressable>
               </View>
               {promoError && <Text style={styles.promoErr}>{t('checkout.promoInvalid')}</Text>}
@@ -983,7 +984,7 @@ export default function Checkout() {
             onPress={() => setQuoteRevision(n => n + 1)}
             accessibilityRole="button"
             accessibilityLabel={t('checkout.feeRetry')}>
-            <Text style={styles.cardHint}>{t('checkout.feeRetry')}</Text>
+            <IconLabel icon="refresh" style={styles.cardHint}>{t('checkout.feeRetry')}</IconLabel>
           </Pressable>
         )}
         {/* Out of range: say so HERE rather than letting place_order raise
@@ -997,12 +998,12 @@ export default function Checkout() {
         )}
         {currentQuote?.belowMinimum && (
           <Pressable accessibilityRole="button" onPress={() => router.push('/(tabs)/cart')}>
-            <Text style={styles.cardHint}>{t('checkout.minOrderShort', { amount: formatEgp(currentQuote.minimumOrderEgp - subtotal, locale) })} · {t('tabs.cart')}</Text>
+            <IconLabel icon="cart" style={styles.cardHint}>{t('checkout.minOrderShort', { amount: formatEgp(currentQuote.minimumOrderEgp - subtotal, locale) })} · {t('tabs.cart')}</IconLabel>
           </Pressable>
         )}
         {reviewRequired && (
           <Pressable accessibilityRole="button" disabled={reviewing} onPress={reviewUpdatedOrder}>
-            <Text style={styles.edit}>{reviewing ? t('common.loading') : t('checkout.reviewChanges')}</Text>
+            <IconLabel icon="orderReceipt" style={styles.edit}>{reviewing ? t('common.loading') : t('checkout.reviewChanges')}</IconLabel>
           </Pressable>
         )}
         {isCard && (
@@ -1046,6 +1047,7 @@ export default function Checkout() {
           </Pressable>
         )}
         <PrimaryButton
+          icon={isCard ? 'card' : 'orderReceipt'}
           testID="checkout-place-order"
           label={
             placing
@@ -1132,7 +1134,7 @@ const useStyles = makeStyles((colors) => ({
     backgroundColor: colors.bgSoft,
   },
   addAddrText: { flex: 1, fontSize: font.sizes.xl, color: colors.ink, fontWeight: font.weights.bold },
-  pin: { width: 38, height: 38, borderRadius: 11, backgroundColor: colors.sea, alignItems: 'center', justifyContent: 'center' },
+  pin: { width: 38, height: 38, borderRadius: 11, backgroundColor: colors.sand, alignItems: 'center', justifyContent: 'center' },
   hotelName: { fontSize: font.sizes.xl, fontWeight: font.weights.bold, color: colors.ink },
   handoff: { fontSize: font.sizes.md, color: colors.ink2, marginTop: 2 },
   cartLine: { flexDirection: 'row', alignItems: 'center', gap: 12 },

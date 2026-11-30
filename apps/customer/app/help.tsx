@@ -87,19 +87,19 @@ export default function Help() {
               onPress={openWhatsApp}
               accessibilityRole="button"
               accessibilityLabel={t('help.openWhatsApp')}
-              style={styles.waBtn}
+              style={[styles.waBtn, dir.row]}
             >
               <Icon name="chat" size={20} color={colors.onAccent} />
               <Text style={styles.waBtnText}>{t('help.openWhatsApp')}</Text>
               {orderCode && <Text style={styles.waBtnSub}>#{orderCode}</Text>}
             </Pressable>
           )}
-          <View style={styles.contactLine}>
-            <Icon name="send" size={18} color={colors.sea} />
+          <View style={[styles.contactLine, dir.row]}>
+            <Icon name="mail" size={18} color={colors.sea} />
             <Text style={styles.contactRow}>support@sharmeats.online</Text>
           </View>
-          <View style={styles.contactLine}>
-            <Icon name="help" size={18} color={colors.sea} />
+          <View style={[styles.contactLine, dir.row]}>
+            <Icon name="history" size={18} color={colors.sea} />
             <Text style={styles.contactRow}>{t('help.hours')}</Text>
           </View>
         </View>

@@ -4,6 +4,7 @@ import { Keyboard, Pressable, Text, View } from 'react-native';
 import { useDirection } from '../lib/direction';
 import { useSession } from '../store/session';
 import { useThemeColors } from '../themeProvider';
+import { Icon } from '../components/Icon';
 import { Field, KitchenText, useKitchenStyles } from './Controls';
 import { cairoToday, normalizedDate, shiftMonth, weeksForMonth } from './calendar';
 
@@ -50,7 +51,7 @@ export function KitchenDateField({ label, value, onChangeText, editable = true, 
     return <Pressable accessibilityRole="button" accessibilityLabel={name} disabled={disabled || !editable}
       accessibilityState={{ disabled: disabled || !editable }} onPress={() => setMonth(shiftMonth(current, delta))}
       style={{ minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center', opacity: disabled ? 0.35 : 1 }}>
-      <Text style={{ fontSize: 25, color: colors.ink }}>{(delta < 0) !== dir.isRtl ? '‹' : '›'}</Text>
+      <Icon name={(delta < 0) !== dir.isRtl ? 'chevronBack' : 'chevronForward'} size={23} color={colors.ink} />
     </Pressable>;
   }
 
@@ -59,7 +60,8 @@ export function KitchenDateField({ label, value, onChangeText, editable = true, 
       onChangeText={onChangeText} maxLength={10} editable={editable} />
     <Pressable accessibilityRole="button" accessibilityState={{ expanded: open, disabled: !editable }}
       accessibilityLabel={`${open ? t('kitchens.calendar.close') : t('kitchens.calendar.choose')} · ${label}`} disabled={!editable} onPress={toggle}
-      style={{ minHeight: 44, justifyContent: 'center', alignSelf: dir.alignStart }}>
+      style={[dir.row, { minHeight: 44, gap: 7, alignItems: 'center', alignSelf: dir.alignStart }]}>
+      <Icon name={open ? 'close' : 'calendar'} size={19} color={colors.ink} />
       <Text style={{ color: colors.ink, textDecorationLine: 'underline' }}>{open ? t('kitchens.calendar.close') : t('kitchens.calendar.choose')}</Text>
     </Pressable>
     {open && <View style={styles.card}>

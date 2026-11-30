@@ -215,6 +215,7 @@ export default function DeleteAccount() {
         )}
 
         <PrimaryButton
+          icon="trash"
           label={deleting ? t('deleteAccount.deleting') : t('deleteAccount.cta')}
           onPress={handleDelete}
           disabled={!canDelete || checkingOrders}
@@ -227,6 +228,7 @@ export default function DeleteAccount() {
         )}
 
         <PrimaryButton
+          icon="close"
           label={t('deleteAccount.cancel')}
           variant="ghost"
           onPress={() => {

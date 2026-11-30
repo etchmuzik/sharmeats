@@ -13,6 +13,7 @@ import {
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OrderSupportThreads } from '../src/components/OrderSupportThreads';
+import { IconLabel } from '../src/components/IconLabel';
 import { Icon } from '../src/components/Icon';
 import { font, radius } from '../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../src/themeProvider';
@@ -63,9 +64,9 @@ function CaseLoader({ caseId }: { caseId: string }) {
     {state === 'loading' ? <ActivityIndicator /> : <>
       <Text accessibilityRole="alert" style={styles.introText}>{t(state === 'error' ? 'orderHelp.loadError' : 'order.notFoundBody')}</Text>
       {state === 'error' && <Pressable style={styles.retry} accessibilityRole="button" onPress={() => setAttempt(n=>n+1)}>
-        <Text style={styles.retryText}>{t('common.retry')}</Text></Pressable>}
+        <IconLabel icon="refresh" style={styles.retryText}>{t('common.retry')}</IconLabel></Pressable>}
       <Pressable style={styles.retry} accessibilityRole="button" onPress={() => router.replace('/support')}>
-        <Text style={styles.retryText}>{t('support.title')}</Text></Pressable>
+        <IconLabel icon="chat" style={styles.retryText}>{t('support.title')}</IconLabel></Pressable>
     </>}
   </View>;
 }
@@ -163,13 +164,13 @@ function Conversation({ entry }: { entry: OrderSupportCase | null }) {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ThemedStatusBar />
-      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
+      <View style={[styles.header, dir.row, { paddingTop: insets.top + 8 }]}>
         <Pressable onPress={() => {
           if (router.canGoBack()) router.back();
           else if (entry) router.replace({ pathname: '/order/[id]', params: { id: entry.orderId } });
           else router.replace('/(tabs)/profile');
         }} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('common.back')}>
-          <Icon name="chevronBack" size={26} color={colors.ink} />
+          <Icon name={dir.isRtl ? 'chevronForward' : 'chevronBack'} size={26} color={colors.ink} />
         </Pressable>
         <Text style={styles.headerTitle}>{t('support.title')}</Text>
         <View style={{ width: 26 }} />
@@ -180,7 +181,7 @@ function Conversation({ entry }: { entry: OrderSupportCase | null }) {
         {historyError && <View style={styles.feedback}>
           <Text accessibilityRole="alert" style={[styles.introText, dir.text]}>{t('orderHelp.loadError')}</Text>
           <Pressable accessibilityRole="button" style={styles.retry} onPress={() => setAttempt(n => n + 1)}>
-            <Text style={styles.retryText}>{t('common.retry')}</Text>
+            <IconLabel icon="refresh" style={styles.retryText}>{t('common.retry')}</IconLabel>
           </Pressable>
         </View>}
         {loading ? (
@@ -198,10 +199,10 @@ function Conversation({ entry }: { entry: OrderSupportCase | null }) {
                 <Text style={[styles.introText, dir.text]}>{t('support.intro')}</Text>
                 {!caseId && <OrderSupportThreads />}
                 {hasOlder && <Pressable style={styles.retry} accessibilityRole="button" onPress={() => setHistoryPage(p => p + 1)}>
-                  <Text style={styles.retryText}>{t('inbox.loadMore')}</Text>
+                  <IconLabel icon="history" style={styles.retryText}>{t('inbox.loadMore')}</IconLabel>
                 </Pressable>}
                 {historyPage > 0 && <Pressable style={styles.retry} accessibilityRole="button" onPress={() => setHistoryPage(0)}>
-                  <Text style={styles.retryText}>{t('common.back')}</Text>
+                  <IconLabel icon={dir.isRtl ? 'chevronForward' : 'chevronBack'} style={styles.retryText}>{t('common.back')}</IconLabel>
                 </Pressable>}
               </View>
             }
@@ -223,7 +224,7 @@ function Conversation({ entry }: { entry: OrderSupportCase | null }) {
           <Text accessibilityRole="alert" style={[styles.introText, dir.text]}>{t('orderHelp.' + (closed ? 'caseClosed' : sendError))}</Text>
           {(closed || sendError === 'caseClosed') && entry && <Pressable accessibilityRole="button" style={styles.retry}
             onPress={() => router.replace({ pathname: '/help', params: { orderId: entry.orderId } })}>
-            <Text style={styles.retryText}>{t('orderHelp.report')}</Text>
+            <IconLabel icon="edit" style={styles.retryText}>{t('orderHelp.report')}</IconLabel>
           </Pressable>}
         </View>}
         {!closed && <View style={[styles.composer, dir.row, { paddingBottom: insets.bottom + 8 }]}>
@@ -243,6 +244,7 @@ function Conversation({ entry }: { entry: OrderSupportCase | null }) {
             disabled={!draft.trim() || sending}
             accessibilityRole="button"
             accessibilityLabel={t('chat.send')}
+            accessibilityState={{ disabled: !draft.trim() || sending, busy: sending }}
             style={[styles.sendBtn, { backgroundColor: draft.trim() ? colors.accent : colors.line }]}>
             {sending ? <ActivityIndicator color={colors.onAccent} /> : <Icon name="send" size={20} color={colors.onAccent} />}
           </Pressable>

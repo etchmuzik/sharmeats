@@ -1,3 +1,4 @@
+import { IconLabel } from '../../src/components/IconLabel';
 import { effectiveIsOpen, availabilityLabel, cairoTime } from '../../src/lib/openHours';
 import { scheduledOrdersEnabled } from '../../src/lib/scheduledOrders';
 import { useEffect, useRef, useState } from 'react';
@@ -191,7 +192,7 @@ export default function ItemModal() {
           accessibilityRole="button"
           accessibilityLabel={t('common.retry')}
           style={styles.retryBtn}>
-          <Text style={styles.retryText}>{t('common.retry')}</Text>
+          <IconLabel icon="refresh" style={styles.retryText}>{t('common.retry')}</IconLabel>
         </Pressable>
       </View>
     );
@@ -326,7 +327,7 @@ export default function ItemModal() {
             <Image source={{ uri: item.image }} style={{ width: '100%', height: '100%' }} />
           ) : (
             <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bgSoft }}>
-              <Icon name="dish" size={48} color={colors.ink3} />
+              <Icon name={restaurant.verticalId === 'pharmacy' ? 'pill' : restaurant.verticalId === 'grocery' ? 'basket' : 'mealReady'} size={48} color={colors.ink3} />
             </View>
           )}
           <LinearGradient
@@ -346,9 +347,7 @@ export default function ItemModal() {
               accessibilityLabel={t(isSaved ? 'saved.removeItem' : 'saved.saveItem')}
               accessibilityState={{ selected: isSaved }}
               style={styles.saveBtn}>
-              <Text style={[styles.saveIcon, isSaved && styles.saveIconOn]}>
-                {isSaved ? '♥' : '♡'}
-              </Text>
+              <Icon name="favorite" active={isSaved} size={22} color={colors.onAccent} />
             </Pressable>
           </View>
         </View>
@@ -406,13 +405,7 @@ export default function ItemModal() {
                     : allergies.map((a) => t(`allergy.${a}`)).join(' · ')}
                 </Text>
               </View>
-              <Text
-                style={[
-                  styles.chev,
-                  allergyOpen && { transform: [{ rotate: dir.isRtl ? '-90deg' : '90deg' }] },
-                ]}>
-                {dir.isRtl ? '‹' : '›'}
-              </Text>
+              <Icon name={allergyOpen ? 'chevronDown' : dir.isRtl ? 'chevronBack' : 'chevronForward'} size={20} color={colors.ink2} />
             </Pressable>
             {allergyOpen && (
               <View style={{ marginTop: 12 }}>
@@ -433,7 +426,7 @@ export default function ItemModal() {
                   accessibilityRole="button"
                   accessibilityLabel={t('item.editAllergiesInSettings')}
                   style={{ marginTop: 10 }}>
-                  <Text style={[styles.editLink, dir.text]}>{t('item.editAllergiesInSettings')} →</Text>
+                  <IconLabel icon="edit" style={styles.editLink}>{t('item.editAllergiesInSettings')}</IconLabel>
                 </Pressable>
               </View>
             )}
@@ -450,7 +443,7 @@ export default function ItemModal() {
                     hitSlop={6}
                     accessibilityRole="button"
                     accessibilityLabel={t('item.addAnyway')}>
-                    <Text style={[styles.bypassLink, dir.text]}>{t('item.addAnyway')} →</Text>
+                    <IconLabel icon={dir.isRtl ? 'chevronBack' : 'chevronForward'} style={styles.bypassLink}>{t('item.addAnyway')}</IconLabel>
                   </Pressable>
                 )}
               </View>
@@ -484,11 +477,11 @@ export default function ItemModal() {
             {!!restaurant.availability?.nextOpenAt && <Text style={dir.text}>{t('restaurant.reopensAt', {
               time: cairoTime(restaurant.availability.nextOpenAt, locale, true),
             })}</Text>}
-            {restaurant.availability === null && <Pressable accessibilityRole="button" onPress={() => setHoursRetry(n => n + 1)}><Text style={[styles.editLink, dir.text]}>{t('common.retry')}</Text></Pressable>}
+            {restaurant.availability === null && <Pressable accessibilityRole="button" onPress={() => setHoursRetry(n => n + 1)}><IconLabel icon="refresh" style={styles.editLink}>{t('common.retry')}</IconLabel></Pressable>}
           </View>
         )}
         {stockStale && <Pressable accessibilityRole="button" onPress={() => setReloadKey(key => key + 1)}>
-          <Text style={styles.retryText}>{t('common.error')} · {t('common.retry')}</Text>
+          <IconLabel icon="refresh" style={styles.retryText}>{t('common.error')} · {t('common.retry')}</IconLabel>
         </Pressable>}
         {stockChanged && <View>
           <Text accessibilityLiveRegion="polite" style={styles.qtyLabel}>{t('saved.unavailable')} {unavailable.map(choice => choice.name).filter(Boolean).join(', ')}</Text>
@@ -496,13 +489,14 @@ export default function ItemModal() {
             const next = Object.fromEntries(Object.entries(previous).map(([group, options]) => [group, new Map(options)]));
             for (const { groupId, optionId } of unavailable) next[groupId]?.delete(optionId);
             return next;
-          })}><Text style={styles.retryText}>{t('modifier.remove')}</Text></Pressable>
+          })}><IconLabel icon="remove" style={styles.retryText}>{t('modifier.remove')}</IconLabel></Pressable>
         </View>}
         <PrimaryButton
           testID={isEditing ? 'item-update-cart' : 'item-add-to-cart'}
+          icon={venueBlocksAdd || !item.isAvailable ? 'warning' : isConfirmingAdd ? 'check' : isEditing ? 'edit' : 'cart'}
           label={
             venueBlocksAdd ? t(availabilityLabel(restaurant)) : !item.isAvailable ? t('saved.unavailable') : isConfirmingAdd
-              ? `✓ ${t('item.added')}`
+              ? t('item.added')
               : isEditing
               ? t('item.updateLine', { amount: formatEgp(linePrice, locale) })
               : t('item.addToCart', { amount: formatEgp(linePrice, locale) })
@@ -558,8 +552,6 @@ const useStyles = makeStyles((colors) => ({
     // any food photo.
     backgroundColor: 'rgba(0,0,0,0.35)',
   },
-  saveIcon: { fontSize: 20, color: colors.onAccent, lineHeight: 24 },
-  saveIconOn: { color: colors.accent },
   body: { padding: 20 },
   name: { fontSize: 28, fontWeight: font.weights.extrabold, color: colors.ink, letterSpacing: -0.5 },
   desc: { fontSize: font.sizes.lg, color: colors.ink2, lineHeight: 22, marginTop: 8 },
@@ -640,11 +632,6 @@ const useStyles = makeStyles((colors) => ({
     fontSize: font.sizes.md,
     color: colors.ink2,
     marginTop: 3,
-  },
-  chev: {
-    fontSize: 22,
-    color: colors.ink3,
-    fontWeight: '600' as const,
   },
   allergyHead: {
     flexDirection: 'row',

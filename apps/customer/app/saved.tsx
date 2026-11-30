@@ -2,6 +2,8 @@ import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Image, Pressable, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Icon } from '../src/components/Icon';
+import { IconLabel } from '../src/components/IconLabel';
 import { BackButton } from '../src/components/BackButton';
 import { RestaurantCard } from '../src/components/RestaurantCard';
 import { font, radius, shadow } from '../src/theme';
@@ -139,9 +141,9 @@ function SavedLists() {
               accessibilityRole="tab"
               accessibilityState={{ selected: active }}
               style={[styles.tab, active && styles.tabActive]}>
-              <Text style={[styles.tabText, active && styles.tabTextActive]}>
+              <IconLabel icon={key === 'items' ? 'dish' : 'location'} size={18} style={[styles.tabText, active && styles.tabTextActive]}>
                 {t(key === 'items' ? 'saved.itemsTab' : 'saved.placesTab')}
-              </Text>
+              </IconLabel>
             </Pressable>
           );
         })}
@@ -150,7 +152,7 @@ function SavedLists() {
       {status?.failed && <View style={styles.recovery} accessibilityRole="alert" testID="saved-read-error">
         <Text style={styles.emptyHint}>{t(tab === 'items' ? 'saved.itemsReadFailed' : 'saved.placesReadFailed')}</Text>
         <Pressable accessibilityRole="button" onPress={retry} style={styles.retry}>
-          <Text style={styles.itemReason}>{t('common.retry')}</Text>
+          <IconLabel icon="refresh" style={styles.itemReason}>{t('common.retry')}</IconLabel>
         </Pressable>
       </View>}
       {!status ? (
@@ -159,7 +161,7 @@ function SavedLists() {
         </View>
       ) : empty && status.failed ? null : empty && status.missing > 0 ? (
         <View style={styles.center}><Text style={styles.emptyHint}>{t('saved.catalogUnavailable')}</Text>
-          <Pressable accessibilityRole="button" onPress={retry} style={styles.retry}><Text style={styles.itemReason}>{t('common.retry')}</Text></Pressable>
+          <Pressable accessibilityRole="button" onPress={retry} style={styles.retry}><IconLabel icon="refresh" style={styles.itemReason}>{t('common.retry')}</IconLabel></Pressable>
         </View>
       ) : empty ? (
         <View style={styles.center} testID={`saved-empty-${tab}`}>
@@ -176,7 +178,7 @@ function SavedLists() {
               router.push('/(tabs)/browse');
             }}
             style={styles.browseBtn}>
-            <Text style={styles.browseText}>{t('saved.browse')}</Text>
+            <IconLabel icon="search" style={styles.browseText}>{t('saved.browse')}</IconLabel>
           </Pressable>
         </View>
       ) : (
@@ -221,7 +223,9 @@ function SavedItemRow({ item, onRemove }: { item: SavedDish; onRemove: (id: stri
         {item.image ? (
           <Image source={{ uri: item.image }} style={[styles.thumb, !orderable && styles.thumbDim]} />
         ) : (
-          <View style={[styles.thumb, styles.thumbEmpty, !orderable && styles.thumbDim]} />
+          <View style={[styles.thumb, styles.thumbEmpty, !orderable && styles.thumbDim]}>
+            <Icon name="dish" size={26} color={styles.itemMeta.color} />
+          </View>
         )}
         <View style={{ flex: 1 }}>
           <Text style={[styles.itemName, dir.text]} numberOfLines={2}>
@@ -246,7 +250,7 @@ function SavedItemRow({ item, onRemove }: { item: SavedDish; onRemove: (id: stri
         accessibilityRole="button"
         accessibilityLabel={`${t('saved.removeItem')} · ${item.name}`}
         style={[styles.heartBtn, dir.isRtl ? { left: 2 } : { right: 2 }]}>
-        <Text style={styles.heart}>♥</Text>
+        <Icon name="favorite" active size={22} color={styles.heart.color} />
       </Pressable>
     </View>
   );
@@ -309,12 +313,12 @@ const useStyles = makeStyles((colors) => ({
   },
   thumbDim: { opacity: 0.55 },
   thumb: { width: 64, height: 64, borderRadius: radius.md, backgroundColor: colors.line2 },
-  thumbEmpty: { backgroundColor: colors.line2 },
+  thumbEmpty: { alignItems: 'center', justifyContent: 'center' },
   itemName: { fontSize: font.sizes.xl, fontWeight: font.weights.bold, color: colors.ink },
   itemMeta: { fontSize: font.sizes.md, color: colors.ink3, marginTop: 2 },
   itemReason: { fontSize: font.sizes.md, color: colors.accent, marginTop: 4, fontWeight: font.weights.bold },
   rowRight: { alignItems: 'flex-end', gap: 8 },
   itemPrice: { fontSize: font.sizes.lg, fontWeight: font.weights.extrabold, color: colors.ink },
   heartBtn: { position: 'absolute', top: 4, width: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
-  heart: { fontSize: 20, color: colors.accent },
+  heart: { color: colors.accent },
 }));

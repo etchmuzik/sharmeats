@@ -1,3 +1,4 @@
+import { IconLabel } from '../../src/components/IconLabel';
 import { effectiveIsOpen } from '../../src/lib/openHours';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, Text, View } from 'react-native';
@@ -253,7 +254,7 @@ export default function CartTab() {
         contentContainerStyle={[styles.emptyWrap, { paddingTop: insets.top + 40 }]}>
         <ThemedStatusBar />
         <View style={styles.emptyVisual} accessible={false}>
-          <Icon name="cart" size={38} color={colors.sea} />
+          <Icon name="cart" size={58} />
         </View>
         <Text style={[styles.emptyTitle, dir.text]}>{t('empty.cart.title')}</Text>
         <Text style={[styles.emptySub, dir.text]}>{t('empty.cart.body')}</Text>
@@ -276,9 +277,9 @@ export default function CartTab() {
                     <Text style={[styles.nearbyName, dir.text]} numberOfLines={1}>
                       {r.name}
                     </Text>
-                    <Text style={[styles.nearbySub, dir.text]} numberOfLines={1}>
-                      ★ {formatNumber(r.rating, locale)} · {r.cuisineLabel}
-                    </Text>
+                    <IconLabel icon="star" size={13} style={styles.nearbySub} numberOfLines={1}>
+                      {formatNumber(r.rating, locale)} · {r.cuisineLabel}
+                    </IconLabel>
                   </View>
                 </Pressable>
               ))}
@@ -286,7 +287,7 @@ export default function CartTab() {
           </View>
         )}
         <View style={{ marginTop: 24, width: '70%' }}>
-          <PrimaryButton label={t('cart.browse')} onPress={() => router.replace('/(tabs)/home')} />
+          <PrimaryButton icon="search" label={t('cart.browse')} onPress={() => router.replace('/(tabs)/home')} />
         </View>
       </ScrollView>
     );
@@ -314,7 +315,7 @@ export default function CartTab() {
           hitSlop={10}
           accessibilityRole="button"
           accessibilityLabel={t('cart.clear')}>
-          <Text style={[styles.clear, dir.text]}>{t('cart.clear')}</Text>
+          <IconLabel icon="trash" style={[styles.clear, dir.text]}>{t('cart.clear')}</IconLabel>
         </Pressable>
       </View>
 
@@ -380,6 +381,7 @@ export default function CartTab() {
 
       <View style={[styles.bottom, { paddingBottom: 24 + insets.bottom }]}>
         <PrimaryButton
+          icon="orderReceipt"
           testID="cart-checkout"
           label={t('cart.checkout', { amount: formatEgp(subtotal, locale) })}
           onPress={() => router.push('/checkout')}

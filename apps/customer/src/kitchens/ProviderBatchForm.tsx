@@ -60,6 +60,6 @@ export function ProviderBatchForm({ busy, perform }: { busy: boolean; perform: P
     <KitchenDateField label={word('ready') + ' · ' + word('date')} {...field('readyDay')} minimum={draft.cutoffDay} />
     <Field label={word('ready') + ' · ' + word('time')} {...field('readyTime')} placeholder="HH:mm" />
     {invalid && <KitchenText kind="error">{word('invalid')}</KitchenText>}
-    <PrimaryButton label={word('publish')} disabled={busy} onPress={publish} />
+    <PrimaryButton icon="mealReady" label={word('publish')} disabled={busy} onPress={publish} />
   </View>;
 }

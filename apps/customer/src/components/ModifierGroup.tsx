@@ -1,3 +1,5 @@
+import { Icon } from './Icon';
+import { IconLabel } from './IconLabel';
 import { Text, View } from 'react-native';
 import { font, radius } from '../theme';
 import { makeStyles, useThemeColors } from '../themeProvider';
@@ -76,7 +78,7 @@ function SizeRow({ m, selected, onToggle }: { m: Modifier; selected: Set<string>
             accessibilityLabel={modifierOptionLabel(m.name, o.name, o.priceDeltaEgp, locale)}
             accessibilityHint={on ? t('modifier.remove') : t('modifier.add')}
             style={[s.sizePill, on && s.sizePillOn]}>
-            <Text style={[s.sizeName, on && s.sizeNameOn, dir.text]}>{o.name}</Text>
+            <IconLabel icon={on ? 'radioOn' : 'radioOff'} size={15} style={[s.sizeName, on && s.sizeNameOn]}>{o.name}</IconLabel>
             {o.subtitle ? <Text style={[s.sizeSub, on && s.sizeSubOn, dir.text]}>{o.subtitle}</Text> : null}
             {o.priceDeltaEgp !== 0 && (
               <Text style={[s.sizeDelta, on && s.sizeSubOn, dir.text]}>
@@ -93,6 +95,7 @@ function SizeRow({ m, selected, onToggle }: { m: Modifier; selected: Set<string>
 
 function IngredientChips({ m, selected, onToggle }: { m: Modifier; selected: Set<string>; onToggle: (id: string) => void }) {
   const s = useSStyles();
+  const dir = useDirection();
   const t = useT();
   return (
     <View style={s.chipWrap}>
@@ -107,12 +110,12 @@ function IngredientChips({ m, selected, onToggle }: { m: Modifier; selected: Set
             accessibilityState={{ checked: included }}
             accessibilityLabel={`${m.name}: ${included ? o.name : `${t('modifier.no')} ${o.name}`}`}
             accessibilityHint={included ? t('modifier.remove') : t('modifier.add')}
-            style={[s.chip, included ? s.chipOn : s.chipOff]}>
+            style={[s.chip, dir.row, included ? s.chipOn : s.chipOff]}>
             <Text style={[s.chipText, !included && s.chipTextOff]}>
               {included ? '' : `${t('modifier.no')} `}
               {o.name}
             </Text>
-            <Text style={[s.chipX, included ? s.chipXOn : s.chipXOff]}>{included ? '×' : '+'}</Text>
+            <Icon name={included ? 'close' : 'add'} size={16} color={included ? s.chipXOn.color : s.chipXOff.color} />
           </PressableScale>
         );
       })}
@@ -141,7 +144,7 @@ function AddonCards({ m, quantities, onToggle, onSetQuantity }: Omit<Props, 'mod
               accessibilityLabel={modifierOptionLabel(m.name, o.name, o.priceDeltaEgp, locale)}
               accessibilityHint={on ? t('modifier.remove') : t('modifier.add')}
               style={[s.card, dir.row, on && s.cardOn]}>
-              {o.icon ? <Text style={s.cardIcon}>{o.icon}</Text> : null}
+              {o.icon ? <Text accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={s.cardIcon}>{o.icon}</Text> : null}
               <View style={{ flex: 1 }}>
                 <View style={[s.cardNameRow, dir.row]}>
                   <Text style={[s.cardName, dir.text]} numberOfLines={1}>
@@ -149,7 +152,7 @@ function AddonCards({ m, quantities, onToggle, onSetQuantity }: Omit<Props, 'mod
                   </Text>
                   {o.popular ? (
                     <View style={s.popular}>
-                      <Text style={s.popularText}>★ {t('modifier.popular')}</Text>
+                      <IconLabel icon="star" size={12} style={s.popularText}>{t('modifier.popular')}</IconLabel>
                     </View>
                   ) : null}
                 </View>
@@ -164,7 +167,7 @@ function AddonCards({ m, quantities, onToggle, onSetQuantity }: Omit<Props, 'mod
                 )}
               </View>
               <View style={[s.cardCheck, on && s.cardCheckOn]}>
-                {on ? <Text style={s.cardCheckMark}>✓</Text> : null}
+                {on ? <Icon name="check" size={16} color={s.cardCheckMark.color} /> : null}
               </View>
             </PressableScale>
             {on && maximum > 1 && (
@@ -203,7 +206,7 @@ function ListRows({ m, selected, onToggle }: { m: Modifier; selected: Set<string
             accessibilityHint={on ? t('modifier.remove') : t('modifier.add')}
             style={[s.row, dir.row]}>
             <View style={[single ? s.radio : s.check, on && { backgroundColor: colors.accent, borderColor: colors.accent }]}>
-              {on && (single ? <View style={s.radioDot} /> : <Text style={s.checkMark}>✓</Text>)}
+              {on && (single ? <View style={s.radioDot} /> : <Icon name="check" size={16} color={colors.onAccent} />)}
             </View>
             <Text style={[s.rowLabel, dir.text]}>{o.name}</Text>
             {o.priceDeltaEgp !== 0 && (
@@ -258,7 +261,6 @@ const useSStyles = makeStyles((colors) => ({
   chipOff: { backgroundColor: colors.bgSoft, borderColor: colors.line },
   chipText: { fontSize: font.sizes.base, color: colors.ink, fontWeight: font.weights.medium },
   chipTextOff: { color: colors.ink3, textDecorationLine: 'line-through' },
-  chipX: { fontSize: font.sizes.lg, fontWeight: font.weights.bold },
   chipXOn: { color: colors.green },
   chipXOff: { color: colors.ink3 },
 
@@ -294,13 +296,12 @@ const useSStyles = makeStyles((colors) => ({
     justifyContent: 'center',
   },
   cardCheckOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-  cardCheckMark: { color: colors.onAccent, fontSize: 13, fontWeight: '900' },
+  cardCheckMark: { color: colors.onAccent },
 
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, gap: 12, borderBottomWidth: 1, borderBottomColor: colors.line },
   radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: colors.line, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
   radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.onAccent },
   check: { width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, borderColor: colors.line, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
-  checkMark: { color: colors.onAccent, fontSize: 14, fontWeight: '900' },
   rowLabel: { flex: 1, fontSize: font.sizes.xl, color: colors.ink },
   rowPrice: { fontSize: font.sizes.lg, color: colors.ink2, fontWeight: font.weights.bold },
 }));

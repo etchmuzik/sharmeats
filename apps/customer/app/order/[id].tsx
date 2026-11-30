@@ -1,3 +1,5 @@
+import { orderStatusIcon } from '../../src/lib/orderStatusIcon';
+import { IconLabel } from '../../src/components/IconLabel';
 import { receiptShowsItemDecision } from '../../src/data/orderItemRecovery';
 import { useOrderAlert } from '../../src/components/OrderAlert';
 import type { OrderRecoveryStage, OrderSyncStatus } from '../../src/data/types';
@@ -403,7 +405,7 @@ export default function OrderTracking() {
               style={{ paddingVertical: 12, paddingHorizontal: 24 }}
               accessibilityRole="button"
               accessibilityLabel={t('common.retry')}>
-              <Text style={{ color: colors.accent, fontWeight: '700' }}>{t('common.retry')}</Text>
+              <IconLabel icon="refresh" style={{ color: colors.accent, fontWeight: '700' }}>{t('common.retry')}</IconLabel>
             </Pressable>
           ) : (
             <Pressable
@@ -411,7 +413,7 @@ export default function OrderTracking() {
               style={{ paddingVertical: 12, paddingHorizontal: 24 }}
               accessibilityRole="button"
               accessibilityLabel={t('order.backToOrders')}>
-              <Text style={{ color: colors.accent, fontWeight: '700' }}>{t('order.backToOrders')}</Text>
+              <IconLabel icon="orderReceipt" style={{ color: colors.accent, fontWeight: '700' }}>{t('order.backToOrders')}</IconLabel>
             </Pressable>
           )}
         </View>
@@ -496,8 +498,7 @@ export default function OrderTracking() {
             <View style={styles.destMarker}>
               <Icon
                 name="location"
-                size={20}
-                color={colors.onAccent}
+                size={24}
                 accessibilityLabel={t('order.deliveryLocation')}
               />
             </View>
@@ -548,7 +549,7 @@ export default function OrderTracking() {
               {t(recoveryMessage[recovery])}
             </Text>
             <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/help', params: { orderId: order.id, orderCode: order.shortCode } })}>
-              <Text style={[styles.helpLinkText, dir.text]}>{t('order.getHelp')}</Text>
+              <IconLabel icon="help" style={[styles.helpLinkText, dir.text]}>{t('order.getHelp')}</IconLabel>
             </Pressable>
           </View>
         )}
@@ -563,7 +564,10 @@ export default function OrderTracking() {
           <View style={{ flex: 1 }}>
             {terminal ? (
               <View testID="order-terminal-heading">
-                <Text style={[styles.etaLbl, dir.text]}>{t('order.receiptHeading')}</Text>
+                <View style={[styles.receiptHeading, dir.row]}>
+                  <Icon name="orderReceipt" size={24} />
+                  <Text style={[styles.etaLbl, dir.text]}>{t('order.receiptHeading')}</Text>
+                </View>
                 <Text accessibilityRole="header" style={[styles.etaBig, isCancelled && { color: colors.red }, dir.text]}>
                   {t(terminal.key)}
                 </Text>
@@ -595,12 +599,12 @@ export default function OrderTracking() {
               hitSlop={14}
               accessibilityRole="button"
               accessibilityLabel={`${t('order.copy')} ${order.shortCode}`}>
-              <Text style={[styles.orderRef, dir.text]}>
+              <IconLabel icon={copied ? 'check' : 'copy'} style={[styles.orderRef, dir.text]}>
                 #{order.shortCode}{' '}
                 <Text style={{ color: copied ? colors.green : colors.sea, fontWeight: '700' }}>
                   {copied ? t('order.copied') : t('order.copy')}
                 </Text>
-              </Text>
+              </IconLabel>
             </Pressable>
           </View>
         </View>
@@ -621,7 +625,7 @@ export default function OrderTracking() {
         {/* Cancelled / rejected terminal state replaces the step timeline. */}
         {isCancelled && (
           <View style={styles.cancelledCard}>
-            <Text style={[styles.cancelledTitle, dir.text]}>{t('order.cancelledTitle')}</Text>
+            <IconLabel icon={orderStatusIcon[order.status]} style={styles.cancelledTitle}>{t('order.cancelledTitle')}</IconLabel>
             <Text style={[styles.cancelledBody, dir.text]}>
               {t(order.status === 'rejected' ? 'order.rejectedBody' : 'order.cancelledBody')}
             </Text>
@@ -654,7 +658,7 @@ export default function OrderTracking() {
                     status === 'done' && { backgroundColor: colors.green, borderColor: colors.green },
                     status === 'now' && { backgroundColor: colors.accent, borderColor: colors.accent },
                   ]}>
-                  {status === 'done' && <Text style={styles.bulletCheck}>✓</Text>}
+                  {status === 'done' && <Icon name="check" size={14} color={colors.onStatus} />}
                   {status === 'now' && <View style={styles.bulletNow} />}
                 </View>
                 <View style={{ flex: 1 }}>
@@ -665,6 +669,7 @@ export default function OrderTracking() {
                   </Text>
                   {!!detail && <Text style={[styles.stTime, dir.text]}>{detail}</Text>}
                 </View>
+                {status === 'now' && <Icon name={orderStatusIcon[s.key]} size={30} />}
               </View>
             );
           })}
@@ -686,7 +691,7 @@ export default function OrderTracking() {
                   hitSlop={16}
                   accessibilityRole="button"
                   accessibilityLabel={t('common.cancel')}>
-                  <Text style={styles.saveClose}>✕</Text>
+                  <Icon name="close" size={18} color={colors.ink3} />
                 </Pressable>
               </View>
               <TextInput
@@ -725,7 +730,7 @@ export default function OrderTracking() {
                 accessibilityRole="button"
                 accessibilityLabel={t('order.saveOrderCta')}
                 accessibilityState={{ disabled: saving || saveName.trim().length === 0, busy: saving }}>
-                <Text style={styles.saveBtnText}>{t('order.saveOrderCta')}</Text>
+                <IconLabel icon="saved" style={styles.saveBtnText}>{t('order.saveOrderCta')}</IconLabel>
               </Pressable>
             </View>
           )}
@@ -807,7 +812,7 @@ export default function OrderTracking() {
             <View style={{ flex: 1 }}>
               <View style={[styles.riderNameRow, dir.row]}>
                 <Text style={[styles.riderName, dir.text]}>{order.rider.name}</Text>
-                <Text style={styles.verified}>✓</Text>
+                <Icon name="verified" size={16} color={colors.sea} />
               </View>
               <View style={[styles.riderMeta, dir.row]}>
                 <Text style={[styles.riderMetaText, dir.text]}>{order.rider.vehicle}</Text>
@@ -816,9 +821,9 @@ export default function OrderTracking() {
                   <Text style={styles.plateText}>{order.rider.plate}</Text>
                 </View>
                 <Text style={styles.riderMetaText}>·</Text>
-                <Text style={[styles.riderMetaText, dir.text]}>
-                  ★ {formatNumber(order.rider.rating ?? 5, locale)}
-                </Text>
+                <IconLabel icon="star" size={14} style={styles.riderMetaText}>
+                  {formatNumber(order.rider.rating ?? 5, locale)}
+                </IconLabel>
               </View>
             </View>
             <View style={[{ flexDirection: 'row', gap: 8 }, dir.row]}>
@@ -945,7 +950,7 @@ export default function OrderTracking() {
             accessibilityRole="button"
             accessibilityLabel={t('order.rateOrder')}
             style={styles.reviewBtn}>
-            <Text style={styles.reviewBtnText}>★ {t('order.rateOrder')}</Text>
+            <IconLabel icon="rating" style={styles.reviewBtnText}>{t('order.rateOrder')}</IconLabel>
           </Pressable>
         )}
 
@@ -956,7 +961,7 @@ export default function OrderTracking() {
             accessibilityRole="button"
             accessibilityLabel={t('order.cancelOrder')}
             style={[styles.cancelBtn, cancelling && { opacity: 0.5 }]}>
-            <Text style={styles.cancelBtnText}>{t('order.cancelOrder')}</Text>
+            <IconLabel icon="cancel" style={styles.cancelBtnText}>{t('order.cancelOrder')}</IconLabel>
           </Pressable>
         )}
 
@@ -968,7 +973,7 @@ export default function OrderTracking() {
           accessibilityRole="button"
           accessibilityLabel={t('order.getHelp')}
           style={styles.helpLink}>
-          <Text style={styles.helpLinkText}>{t('order.getHelp')}</Text>
+          <IconLabel icon="help" style={styles.helpLinkText}>{t('order.getHelp')}</IconLabel>
         </Pressable>
 
         {/* Dev-only shortcut to fast-forward an order to delivered. __DEV__ is
@@ -983,7 +988,7 @@ export default function OrderTracking() {
             style={styles.debugBtn}
             accessibilityRole="button"
             accessibilityLabel={t('order.markDelivered')}>
-            <Text style={styles.debugText}>{t('order.markDelivered')}</Text>
+            <IconLabel icon="check" style={styles.debugText}>{t('order.markDelivered')}</IconLabel>
           </Pressable>
         )}
       </ScrollView>
@@ -1073,11 +1078,11 @@ const useStyles = makeStyles((colors) => ({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: colors.accent,
+    backgroundColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 3,
-    borderColor: colors.white,
+    borderColor: colors.accent,
   },
   riderMarker: {
     width: 34,
@@ -1119,6 +1124,7 @@ const useStyles = makeStyles((colors) => ({
 
   etaRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
   etaLbl: { fontSize: font.sizes.sm, color: colors.ink2, fontWeight: font.weights.bold, letterSpacing: 0.6, textTransform: 'uppercase' },
+  receiptHeading: { alignItems: 'center', gap: 6 },
   etaBig: { fontSize: 36, fontWeight: font.weights.extrabold, color: colors.ink, marginTop: 4, letterSpacing: -1 },
   etaMin: { fontSize: font.sizes.lg, color: colors.ink2, fontWeight: font.weights.bold },
   slaChip: { backgroundColor: colors.seaSoft, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.pill },
@@ -1142,7 +1148,6 @@ const useStyles = makeStyles((colors) => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  bulletCheck: { color: colors.onStatus, fontSize: 12, lineHeight: 12, fontWeight: '900' as const },
   bulletNow: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.onStatus },
   stTitle: { fontSize: font.sizes.lg, fontWeight: font.weights.bold, color: colors.ink },
   stTime: { fontSize: font.sizes.sm, color: colors.ink2, marginTop: 2 },
@@ -1216,7 +1221,6 @@ const useStyles = makeStyles((colors) => ({
   riderPh: { width: 54, height: 54, borderRadius: 27, borderWidth: 3, borderColor: colors.white, ...shadow.soft },
   riderNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   riderName: { fontSize: font.sizes.xl, fontWeight: font.weights.extrabold, color: colors.ink },
-  verified: { color: colors.sea, fontSize: 12, fontWeight: '900' as const },
   riderMeta: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4, flexWrap: 'wrap' },
   riderMetaText: { fontSize: font.sizes.md, color: colors.ink2 },
   plate: { backgroundColor: colors.ink, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 4 },
@@ -1333,7 +1337,6 @@ const useStyles = makeStyles((colors) => ({
   },
   saveHeadRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   saveTitle: { fontSize: font.sizes.xl, fontWeight: font.weights.bold, color: colors.ink },
-  saveClose: { fontSize: 16, color: colors.ink3 },
   saveInput: {
     borderWidth: 1,
     borderColor: colors.line,

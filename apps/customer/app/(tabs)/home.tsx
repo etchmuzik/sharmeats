@@ -1,3 +1,4 @@
+import { IconLabel } from '../../src/components/IconLabel';
 import { useOrderAlert } from '../../src/components/OrderAlert';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -9,7 +10,6 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { font, radius, shadow } from '../../src/theme';
@@ -300,7 +300,7 @@ export default function HomeTab() {
               {firstName ? (
                 <Text style={styles.avatarInitial}>{firstName.charAt(0).toUpperCase()}</Text>
               ) : (
-                <Ionicons name="person" size={18} color={colors.sea} />
+                <Icon name="person" active size={18} color={colors.sea} />
               )}
             </Pressable>
           </View>
@@ -348,7 +348,7 @@ export default function HomeTab() {
                     accessibilityRole="button"
                     accessibilityLabel={s.name}
                     style={styles.savedCard}>
-                    <Text style={styles.savedName} numberOfLines={1}>{s.name}</Text>
+                    <IconLabel icon="saved" size={17} style={styles.savedName} numberOfLines={1}>{s.name}</IconLabel>
                     <Text style={styles.savedSub} numberOfLines={1}>{s.restaurantName}</Text>
                     <Text style={styles.savedMeta}>
                       {t('orders.itemsCount', { n: formatNumber(s.items.length, locale) })}
@@ -363,9 +363,7 @@ export default function HomeTab() {
                     accessibilityRole="button"
                     accessibilityLabel={`${t('savedOrder.unavailable')}. ${t('savedOrder.remove')}`}
                     style={[styles.savedCard, { opacity: 0.55 }]}>
-                    <Text style={styles.savedName} numberOfLines={1}>
-                      {t('savedOrder.unavailable')}
-                    </Text>
+                    <IconLabel icon="trash" size={16} style={styles.savedName} numberOfLines={1}>{t('savedOrder.unavailable')}</IconLabel>
                     <Text style={styles.savedSub} numberOfLines={2}>
                       {t('savedOrder.unavailableHint')}
                     </Text>
@@ -399,10 +397,11 @@ export default function HomeTab() {
                   style={styles.reorderChip}>
                   <Image source={{ uri: item.coverImage }} style={styles.reorderImg} />
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.reorderName} numberOfLines={1}>{item.name}</Text>
-                    <Text style={styles.reorderSub} numberOfLines={1}>
-                      ★ {formatNumber(item.rating, locale)} · {formatPrepTime(item.prepTimeLow, item.prepTimeHigh, locale)}
-                    </Text>
+                    <IconLabel icon="history" size={15} style={styles.reorderName} numberOfLines={1}>{item.name}</IconLabel>
+                    <View style={[styles.metricIcons, dir.row]}>
+                      <Icon name="star" size={12} color={styles.reorderSub.color} />
+                      <Text style={[styles.reorderSub, dir.text]} numberOfLines={1}>{formatNumber(item.rating, locale)} · {formatPrepTime(item.prepTimeLow, item.prepTimeHigh, locale)}</Text>
+                    </View>
                   </View>
                 </Pressable>
               )}
@@ -432,10 +431,14 @@ export default function HomeTab() {
                   style={styles.reorderChip}>
                   <Image source={{ uri: item.coverImage }} style={styles.reorderImg} />
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.reorderName} numberOfLines={1}>♥ {item.name}</Text>
-                    <Text style={styles.reorderSub} numberOfLines={1}>
-                      ★ {formatNumber(item.rating, locale)} · {formatPrepTime(item.prepTimeLow, item.prepTimeHigh, locale)}
-                    </Text>
+                    <View style={[styles.metricIcons, dir.row]}>
+                      <Icon name="favorite" active size={14} color={styles.reorderName.color} />
+                      <Text style={[styles.reorderName, dir.text]} numberOfLines={1}>{item.name}</Text>
+                    </View>
+                    <View style={[styles.metricIcons, dir.row]}>
+                      <Icon name="star" size={12} color={styles.reorderSub.color} />
+                      <Text style={[styles.reorderSub, dir.text]} numberOfLines={1}>{formatNumber(item.rating, locale)} · {formatPrepTime(item.prepTimeLow, item.prepTimeHigh, locale)}</Text>
+                    </View>
                   </View>
                 </Pressable>
               )}
@@ -466,11 +469,15 @@ export default function HomeTab() {
                   style={styles.offerChip}>
                   <Image source={{ uri: item.coverImage }} style={styles.reorderImg} />
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.offerPromo} numberOfLines={1}>🏷 {item.promo}</Text>
+                    <View style={[styles.metricIcons, dir.row]}>
+                      <Icon name="promo" size={14} color={styles.offerPromo.color} />
+                      <Text style={[styles.offerPromo, dir.text]} numberOfLines={1}>{item.promo}</Text>
+                    </View>
                     <Text style={styles.reorderName} numberOfLines={1}>{item.name}</Text>
-                    <Text style={styles.reorderSub} numberOfLines={1}>
-                      ★ {formatNumber(item.rating, locale)} · {formatPrepTime(item.prepTimeLow, item.prepTimeHigh, locale)}
-                    </Text>
+                    <View style={[styles.metricIcons, dir.row]}>
+                      <Icon name="star" size={12} color={styles.reorderSub.color} />
+                      <Text style={[styles.reorderSub, dir.text]} numberOfLines={1}>{formatNumber(item.rating, locale)} · {formatPrepTime(item.prepTimeLow, item.prepTimeHigh, locale)}</Text>
+                    </View>
                   </View>
                 </Pressable>
               )}
@@ -490,7 +497,7 @@ export default function HomeTab() {
                 hitSlop={10}
                 accessibilityRole="button"
                 accessibilityLabel={t('home.seeAll')}>
-                <Text style={styles.secMore}>{t('home.seeAll')} →</Text>
+                <IconLabel icon={dir.isRtl ? 'chevronBack' : 'chevronForward'} style={styles.secMore} size={14}>{t('home.seeAll')}</IconLabel>
               </Pressable>
             </View>
             <FlatList
@@ -512,11 +519,12 @@ export default function HomeTab() {
                   <Image source={{ uri: item.coverImage }} style={styles.featImg} />
                   <View style={styles.featOverlay} />
                   <View style={styles.featMeta}>
-                    <Text style={styles.featEyebrow}>{`★ ${t('home.featuredEyebrowLocal')}`}</Text>
+                    <IconLabel icon="star" size={12} style={styles.featEyebrow}>{t('home.featuredEyebrowLocal')}</IconLabel>
                     <Text style={styles.featName}>{item.name}</Text>
-                    <Text style={styles.featSub}>
-                      {item.cuisineLabel} · {formatPrepTime(item.prepTimeLow, item.prepTimeHigh, locale)} · ★ {formatNumber(item.rating, locale)}
-                    </Text>
+                    <View style={[styles.featureMeta, dir.row]}>
+                      <Text style={[styles.featSub, dir.text]}>{item.cuisineLabel} · {formatPrepTime(item.prepTimeLow, item.prepTimeHigh, locale)}</Text>
+                      <IconLabel icon="star" size={13} style={styles.featSub}>{formatNumber(item.rating, locale)}</IconLabel>
+                    </View>
                   </View>
                 </Pressable>
               )}
@@ -535,7 +543,7 @@ export default function HomeTab() {
               hitSlop={10}
               accessibilityRole="button"
               accessibilityLabel={t('home.seeAll')}>
-              <Text style={styles.secMore}>{t('home.seeAll')} →</Text>
+              <IconLabel icon={dir.isRtl ? 'chevronBack' : 'chevronForward'} style={styles.secMore} size={14}>{t('home.seeAll')}</IconLabel>
             </Pressable>
           </View>
           <View style={{ gap: 12, marginTop: 12 }}>
@@ -549,7 +557,7 @@ export default function HomeTab() {
                   accessibilityRole="button"
                   accessibilityLabel={t('common.retry')}
                   style={styles.retryBtn}>
-                  <Text style={styles.retryText}>{t('common.retry')}</Text>
+                  <IconLabel icon="refresh" style={styles.retryText}>{t('common.retry')}</IconLabel>
                 </Pressable>
               </View>
             ) : restaurants.length === 0 ? (
@@ -650,6 +658,7 @@ const useStyles = makeStyles((colors) => ({
     marginTop: 4,
     letterSpacing: -0.4,
   },
+  featureMeta: { columnGap: 8, alignItems: 'center', flexWrap: 'wrap' },
   featSub: { color: colors.onAccent, fontSize: font.sizes.md, opacity: 0.9, marginTop: 4 },
   reorderChip: {
     width: 240,
@@ -664,8 +673,9 @@ const useStyles = makeStyles((colors) => ({
     ...shadow.soft,
   },
   reorderImg: { width: 52, height: 52, borderRadius: radius.md, backgroundColor: colors.bgSoft },
-  reorderName: { fontSize: font.sizes.lg, color: colors.ink, fontWeight: font.weights.bold },
-  reorderSub: { fontSize: font.sizes.sm, color: colors.ink2, marginTop: 2 },
+  metricIcons: { alignItems: 'center', gap: 4 },
+  reorderName: { flexShrink: 1, fontSize: font.sizes.lg, color: colors.ink, fontWeight: font.weights.bold },
+  reorderSub: { flexShrink: 1, fontSize: font.sizes.sm, color: colors.ink2, marginTop: 2 },
   offerChip: {
     width: 260,
     flexDirection: 'row',
@@ -678,7 +688,7 @@ const useStyles = makeStyles((colors) => ({
     padding: 8,
     ...shadow.soft,
   },
-  offerPromo: {
+  offerPromo: { flexShrink: 1,
     fontSize: font.sizes.sm,
     color: colors.accent,
     fontWeight: font.weights.extrabold,

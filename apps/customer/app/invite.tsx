@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, Share, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
+import { IconLabel } from '../src/components/IconLabel';
+import { useDirection } from '../src/lib/direction';
 import { BackButton } from '../src/components/BackButton';
 import { Icon } from '../src/components/Icon';
 import { font, radius, shadow } from '../src/theme';
@@ -22,6 +24,7 @@ type ViewState =
 
 export default function Invite() {
   const colors = useThemeColors();
+  const dir = useDirection();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const t = useT();
@@ -106,7 +109,7 @@ export default function Invite() {
             accessibilityRole="button"
             accessibilityLabel={t('common.retry')}>
             <Text style={styles.errorText}>{t('invite.loadError')}</Text>
-            <Text style={styles.retry}>{t('common.retry')}</Text>
+            <IconLabel icon="refresh" style={styles.retry}>{t('common.retry')}</IconLabel>
           </Pressable>
         )}
 
@@ -119,8 +122,8 @@ export default function Invite() {
               accessibilityRole="button"
               accessibilityLabel={`${t('invite.yourCode')} ${code}`}>
               <Text style={styles.code}>{code}</Text>
-              <View style={styles.copyPill}>
-                <Icon name={copied ? 'check' : 'receipt'} size={16} color={copied ? colors.green : colors.sea} />
+              <View style={[styles.copyPill, dir.row]}>
+                <Icon name={copied ? 'check' : 'copy'} size={16} color={copied ? colors.green : colors.sea} />
                 <Text style={[styles.copyText, copied && { color: colors.green }]}>
                   {copied ? t('order.copied') : t('order.copy')}
                 </Text>
@@ -128,7 +131,7 @@ export default function Invite() {
             </Pressable>
 
             <Pressable
-              style={styles.shareBtn}
+              style={[styles.shareBtn, dir.row]}
               onPress={share}
               accessibilityRole="button"
               accessibilityLabel={t('invite.shareCta')}>

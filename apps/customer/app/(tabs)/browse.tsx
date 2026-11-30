@@ -1,3 +1,4 @@
+import { IconLabel } from '../../src/components/IconLabel';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
@@ -17,9 +18,10 @@ import { useCoastalType } from '../../src/lib/useCoastalType';
 import { parseMealBudget } from '../../src/lib/mealBudget';
 import { findPricedMeals } from '../../src/lib/findPricedMeals';
 import { CuisinePill } from '../../src/components/CuisinePill';
+import { BROWSE_CUISINES } from '../../src/components/CuisineArtwork';
 import { CuisineChip } from '../../src/components/CuisineChip';
 import { RestaurantCard } from '../../src/components/RestaurantCard';
-import { Icon } from '../../src/components/Icon';
+import { Icon, type IconName } from '../../src/components/Icon';
 import { db } from '../../src/data';
 import type { Cuisine, ItemFlag, MenuItem, Restaurant } from '../../src/data/types';
 import { useT } from '../../src/i18n';
@@ -43,24 +45,6 @@ function useDebounce<T>(value: T, delayMs: number): T {
   return debounced;
 }
 
-const CUISINES: { key: Cuisine | 'all'; tKey: string; emoji: string }[] = [
-  { key: 'all', tKey: 'cuisine.all', emoji: '' },
-  { key: 'breakfast', tKey: 'cuisine.breakfast', emoji: '🍳' },
-  { key: 'street_food', tKey: 'cuisine.street_food', emoji: '🥙' },
-  { key: 'egyptian', tKey: 'cuisine.egyptian', emoji: '🍲' },
-  { key: 'sweets', tKey: 'cuisine.sweets', emoji: '🍯' },
-  // grocery/pharmacy chips removed (Package 07 Program A): a vertical is a
-  // commerce WORKFLOW, not a cuisine. Their discovery surface arrives with the
-  // vertical navigation work; a chip filtering the food list to zero rows only
-  // taught customers the categories are broken.
-  { key: 'italian', tKey: 'cuisine.italian', emoji: '🍝' },
-  { key: 'seafood', tKey: 'cuisine.seafood', emoji: '🐟' },
-  { key: 'sushi', tKey: 'cuisine.sushi', emoji: '🍣' },
-  { key: 'healthy', tKey: 'cuisine.healthy', emoji: '🥗' },
-  { key: 'burgers', tKey: 'cuisine.burgers', emoji: '🍔' },
-  { key: 'pizza', tKey: 'cuisine.pizza', emoji: '🍕' },
-];
-
 /**
  * A dish result plus the merchant it belongs to. `search_catalog` (Package 07,
  * migration 188) returns ids and ranking; the rows are hydrated here against the
@@ -72,19 +56,19 @@ interface MenuMatch {
 }
 
 // Halal is the default in Egypt — no filter needed. Keep vegetarian + GF only.
-const FLAG_FILTERS: { key: 'vegetarian' | 'glutenfree'; tKey: string; emoji: string }[] = [
-  { key: 'vegetarian', tKey: 'flag.vegetarian', emoji: '🥬' },
-  { key: 'glutenfree', tKey: 'flag.glutenfree', emoji: '🌾' },
-];
+const FLAG_FILTERS = [
+  { key: 'vegetarian', icon: 'leaf' },
+  { key: 'glutenfree', icon: 'glutenFree' },
+] as const;
 
 type SortKey = 'recommended' | 'rating' | 'fee' | 'fastest';
 
 // 'recommended' keeps the backend's default ordering (rating-weighted).
-const SORTS: { key: SortKey; tKey: string; emoji: string }[] = [
-  { key: 'recommended', tKey: 'browse.sortRecommended', emoji: '' },
-  { key: 'rating', tKey: 'browse.sortRating', emoji: '⭐' },
-  { key: 'fee', tKey: 'browse.sortFee', emoji: '🛵' },
-  { key: 'fastest', tKey: 'browse.sortFastest', emoji: '⏱' },
+const SORTS: { key: SortKey; tKey: string; icon: IconName }[] = [
+  { key: 'recommended', tKey: 'browse.sortRecommended', icon: 'recommend' },
+  { key: 'rating', tKey: 'browse.sortRating', icon: 'star' },
+  { key: 'fee', tKey: 'browse.sortFee', icon: 'scooter' },
+  { key: 'fastest', tKey: 'browse.sortFastest', icon: 'clock' },
 ];
 
 export default function BrowseTab() {
@@ -97,8 +81,8 @@ export default function BrowseTab() {
   const [cuisine, setCuisine] = useState<Cuisine | 'all'>('all');
   const { q, category } = useLocalSearchParams<{q?: string; category?: string}>();
   useEffect(() => {
-    const filter = CUISINES.find(choice => choice.key === category);
-    if (filter) setCuisine(filter.key);
+    const filter = BROWSE_CUISINES.find(choice => choice === category);
+    if (filter) setCuisine(filter);
   }, [category]);
   const [query, setQuery] = useState(typeof q === 'string' ? q : '');
   const face = useCoastalType();
@@ -372,31 +356,31 @@ export default function BrowseTab() {
             styles.cuisineRow,
             { flexDirection: dir.isRtl ? 'row-reverse' : 'row' },
           ]}>
-          {CUISINES.map((c) => (
+          {BROWSE_CUISINES.map((c) => (
             <CuisineChip
-              key={c.key}
-              label={t(c.tKey)}
-              emoji={c.emoji}
-              active={cuisine === c.key}
-              onPress={() => setCuisine(c.key as Cuisine | 'all')}
+              key={c}
+              label={t('cuisine.' + c)}
+              cuisine={c}
+              active={cuisine === c}
+              onPress={() => setCuisine(c)}
             />
           ))}
         </ScrollView>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.flagRow}>
+          contentContainerStyle={[styles.flagRow, dir.row]}>
           <CuisinePill
             label={t('browse.openNow')}
-            emoji="🟢"
+            icon="openStore"
             active={openNow}
             onPress={() => setOpenNow((v) => !v)}
           />
           {FLAG_FILTERS.map((f) => (
             <CuisinePill
               key={f.key}
-              label={t(f.tKey)}
-              emoji={f.emoji}
+              label={t('flag.' + f.key)}
+              icon={f.icon}
               active={activeFlags.has(f.key)}
               onPress={() => {
                 setActiveFlags((prev) => {
@@ -413,7 +397,7 @@ export default function BrowseTab() {
             <CuisinePill
               key={s.key}
               label={t(s.tKey)}
-              emoji={s.emoji}
+              icon={s.icon}
               active={sort === s.key}
               onPress={() => setSort(s.key)}
             />
@@ -440,7 +424,7 @@ export default function BrowseTab() {
                     }}
                     hitSlop={8}
                     accessibilityRole="button">
-                    <Text style={[styles.recentClear, dir.text]}>{t('browse.clearAll')}</Text>
+                    <IconLabel icon="trash" style={styles.recentClear}>{t('browse.clearAll')}</IconLabel>
                   </Pressable>
                 </View>
                 {recentSearches.map((q) => (
@@ -490,7 +474,7 @@ export default function BrowseTab() {
                   accessibilityRole="button"
                   onPress={() => setCatalogRefreshGeneration((generation) => generation + 1)}
                   style={styles.retryButton}>
-                  <Text style={styles.retryText}>{t('common.retry')}</Text>
+                  <IconLabel icon="refresh" style={styles.retryText}>{t('common.retry')}</IconLabel>
                 </Pressable>
               </View>
             )}
@@ -510,8 +494,12 @@ export default function BrowseTab() {
                       commitSearch(query);
                       router.push(`/item/${m.item.id}` as never);
                     }}
-                    style={({ pressed }) => [styles.menuRow, pressed && { opacity: 0.85 }]}>
-                    <Image source={{ uri: m.item.image }} style={styles.menuImg} />
+                    accessibilityRole="button"
+                    style={({ pressed }) => [styles.menuRow, dir.row, pressed && { opacity: 0.85 }]}>
+                    {m.item.image ? <Image accessible={false} source={{ uri: m.item.image }} style={styles.menuImg} /> :
+                      <View style={[styles.menuImg, styles.noPhoto]}>
+                        <Icon name={m.restaurant.verticalId === 'pharmacy' ? 'pill' : m.restaurant.verticalId === 'grocery' ? 'basket' : 'mealReady'} size={25} />
+                      </View>}
                     <View style={{ flex: 1 }}>
                       <Text style={styles.menuName} numberOfLines={1}>
                         {m.item.name}
@@ -562,7 +550,7 @@ export default function BrowseTab() {
                     accessibilityRole="button"
                     onPress={() => setCatalogRefreshGeneration((generation) => generation + 1)}
                     style={styles.retryButton}>
-                    <Text style={styles.retryText}>{t('common.retry')}</Text>
+                    <IconLabel icon="refresh" style={styles.retryText}>{t('common.retry')}</IconLabel>
                   </Pressable>
                 </>
               ) : displayedMenuMatches.length > 0 ? (
@@ -586,7 +574,7 @@ export default function BrowseTab() {
                       onPress={clearFilters}
                       style={({ pressed }) => [styles.emptyBtn, pressed && { opacity: 0.9 }]}
                       accessibilityRole="button">
-                      <Text style={styles.emptyBtnText}>{t('browse.clearFilters')}</Text>
+                      <IconLabel icon="close" style={styles.emptyBtnText}>{t('browse.clearFilters')}</IconLabel>
                     </Pressable>
                   ) : (
                     trimmedQuery.length > 0 && (
@@ -732,6 +720,7 @@ const useStyles = makeStyles((colors) => ({
     borderWidth: 1,
     borderColor: colors.line,
   },
+  noPhoto: { alignItems: 'center', justifyContent: 'center' },
   menuImg: { width: 44, height: 44, borderRadius: radius.md, backgroundColor: colors.bgSoft },
   menuName: { fontSize: font.sizes.lg, color: colors.ink, fontWeight: font.weights.bold },
   menuSub: { fontSize: font.sizes.sm, color: colors.ink2, marginTop: 2 },

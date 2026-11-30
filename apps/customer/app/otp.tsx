@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { PrimaryButton } from '../src/components/PrimaryButton';
+import { IconLabel } from '../src/components/IconLabel';
 import { BackButton } from '../src/components/BackButton';
 import { StatusBarSpacer } from '../src/components/StatusBarSpacer';
 import { font, radius } from '../src/theme';
@@ -123,9 +124,7 @@ export default function Otp() {
               onPress={() => router.replace(signInRoute)}
               accessibilityRole="button"
               accessibilityLabel={t('otp.edit')}>
-              <Text style={styles.edit}>
-                {t('otp.edit')}
-              </Text>
+              <IconLabel icon="edit" style={styles.edit}>{t('otp.edit')}</IconLabel>
             </Pressable>
           </View>
         </View>
@@ -168,9 +167,9 @@ export default function Otp() {
           accessibilityRole="button"
           accessibilityState={{ disabled: seconds > 0 }}
           accessibilityLabel={resendLabel}>
-          <Text style={[styles.resendAction, seconds > 0 && styles.resendActionDisabled]}>
+          <IconLabel icon="refresh" style={[styles.resendAction, seconds > 0 && styles.resendActionDisabled]}>
             {resendLabel}
-          </Text>
+          </IconLabel>
         </Pressable>
       </View>
 
@@ -186,6 +185,7 @@ export default function Otp() {
         {/* Wrapped so the press event object is not passed as `submitted`. */}
         <PrimaryButton
           testID="customer-verify-otp"
+          icon="check"
           label={t('otp.cta')}
           onPress={() => verify()}
           disabled={verifying}

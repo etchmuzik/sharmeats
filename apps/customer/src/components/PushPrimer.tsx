@@ -1,3 +1,4 @@
+import { IconLabel } from './IconLabel';
 /**
  * Contextual push permission primer (Package 03 Slice B).
  *
@@ -63,7 +64,7 @@ export function PushPrimer({ visible, context, onAllow, onDismiss }: PushPrimerP
             onPress={onAllow}
             accessibilityRole="button"
             accessibilityLabel={t('push.primerAllow')}>
-            <Text style={styles.allowText}>{t('push.primerAllow')}</Text>
+            <IconLabel icon="bell" style={styles.allowText}>{t('push.primerAllow')}</IconLabel>
           </Pressable>
           <Pressable
             testID="push-primer-dismiss"
@@ -71,7 +72,7 @@ export function PushPrimer({ visible, context, onAllow, onDismiss }: PushPrimerP
             onPress={onDismiss}
             accessibilityRole="button"
             accessibilityLabel={t('push.primerNotNow')}>
-            <Text style={styles.laterText}>{t('push.primerNotNow')}</Text>
+            <IconLabel icon="clock" style={styles.laterText}>{t('push.primerNotNow')}</IconLabel>
           </Pressable>
         </View>
       </View>
