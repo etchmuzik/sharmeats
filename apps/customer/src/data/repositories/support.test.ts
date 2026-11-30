@@ -22,10 +22,10 @@ describe('supportRepo.send — appends a well-formed support message', () => {
   });
 
   it('grows the thread and list returns the sent messages', async () => {
-    const startLen = (await supportRepo.list()).length;
+    const startLen = (await supportRepo.list('u-guest')).length;
     await supportRepo.send('one');
     await supportRepo.send('two');
-    const list = await supportRepo.list();
+    const list = await supportRepo.list('u-guest');
     expect(list).toHaveLength(startLen + 2);
     // The two just-sent messages are the last two in the thread.
     expect(list.slice(-2).map((m) => m.body)).toEqual(['one', 'two']);
@@ -40,7 +40,7 @@ describe('supportRepo.send — appends a well-formed support message', () => {
 
 describe('supportRepo.list — returns the thread as an array', () => {
   it('returns an array', async () => {
-    const list = await supportRepo.list();
+    const list = await supportRepo.list('u-guest');
     expect(Array.isArray(list)).toBe(true);
   });
 });
@@ -59,7 +59,7 @@ describe('supportRepo.unreadCount — mock always reports 0', () => {
 
 describe('supportRepo.subscribe — returns a no-op unsubscribe', () => {
   it('returns a callable unsubscribe function that does not throw', () => {
-    const unsub = supportRepo.subscribe(() => {});
+    const unsub = supportRepo.subscribe('u-guest', () => {});
     expect(typeof unsub).toBe('function');
     expect(() => unsub()).not.toThrow();
   });

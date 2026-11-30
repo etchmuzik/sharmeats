@@ -1,6 +1,9 @@
+import { useState } from 'react';
 import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { OrderSupportForm } from '../src/components/OrderSupportForm';
+import { useDirection } from '../src/lib/direction';
 import { BackButton } from '../src/components/BackButton';
 import { font, radius, shadow } from '../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../src/themeProvider';
@@ -39,7 +42,10 @@ export default function Help() {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const t = useT();
-  const { orderCode } = useLocalSearchParams<{ orderCode?: string }>();
+  const { orderId, orderCode } = useLocalSearchParams<{ orderId?: string; orderCode?: string }>();
+  const router = useRouter();
+  const dir = useDirection();
+  const [linkFailed, setLinkFailed] = useState(false);
   const supportWhatsAppPhone = getSupportWhatsAppPhone();
 
   const openWhatsApp = async () => {
@@ -49,12 +55,12 @@ export default function Help() {
       ? t('help.whatsAppOrderMessage', { orderCode })
       : t('help.whatsAppMessage');
     const url = `whatsapp://send?phone=${supportWhatsAppPhone}&text=${encodeURIComponent(msg)}`;
-    const supported = await Linking.canOpenURL(url);
-    if (supported) {
-      Linking.openURL(url);
-    } else {
-      // Fallback to web WhatsApp if the app isn't installed.
-      Linking.openURL(`https://wa.me/${supportWhatsAppPhone}?text=${encodeURIComponent(msg)}`);
+    setLinkFailed(false);
+    try {
+      await Linking.openURL(url);
+    } catch {
+      try { await Linking.openURL(`https://wa.me/${supportWhatsAppPhone}?text=${encodeURIComponent(msg)}`); }
+      catch { setLinkFailed(true); }
     }
   };
 
@@ -67,9 +73,15 @@ export default function Help() {
         <View style={{ width: 38 }} />
       </View>
 
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 60 + insets.bottom, gap: 16 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingBottom: 60 + insets.bottom, gap: 16 }}>
+        {typeof orderId === 'string' && orderId && <OrderSupportForm key={orderId} orderId={orderId} />}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>{t('help.contact')}</Text>
+          <Text style={[styles.cardTitle, dir.text]}>{t('help.contact')}</Text>
+          <Pressable accessibilityRole="button" onPress={() => router.push('/support')} style={[styles.chat, dir.row]}>
+            <Icon name="chat" size={20} color={colors.sea} />
+            <Text style={[styles.contactRow, dir.text]}>{t('orderHelp.conversation')}</Text>
+          </Pressable>
+          {linkFailed && <Text style={[styles.contactRow, dir.text]} accessibilityRole="alert">{t('orderHelp.linkError')}</Text>}
           {supportWhatsAppPhone && (
             <Pressable
               onPress={openWhatsApp}
@@ -139,5 +151,6 @@ const useStyles = makeStyles((colors) => ({
   faqHead: { fontSize: font.sizes.xs, fontWeight: font.weights.bold, color: colors.ink2, letterSpacing: 1, textTransform: 'uppercase', marginTop: 6 },
   q: { fontSize: font.sizes.xl, fontWeight: font.weights.bold, color: colors.ink },
   a: { fontSize: font.sizes.lg, color: colors.ink2, marginTop: 6, lineHeight: 21 },
+  chat: { minHeight: 44, gap: 8, alignItems: 'center' },
   contactLine: { minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: 8 },
 }));

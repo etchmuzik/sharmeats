@@ -1,4 +1,5 @@
 import { getSupabase } from './client';
+import type { OrderReport, ReportReceipt } from '../../lib/orderSupport';
 import type { OrderMessage } from '../types';
 
 interface SupportRow {
@@ -23,13 +24,24 @@ const rowToMessage = (r: SupportRow): OrderMessage => ({
 });
 
 export const supportRepoSupabase = {
-  async list(): Promise<OrderMessage[]> {
+  async list(userId: string): Promise<OrderMessage[]> {
     const { data, error } = await getSupabase()
       .from('support_messages')
       .select('*')
+      .eq('user_id', userId)
       .order('created_at', { ascending: true });
     if (error) throw error;
     return (data ?? []).map((r) => rowToMessage(r as SupportRow));
+  },
+
+  async postOrderReport(report: OrderReport, requestId: string): Promise<ReportReceipt> {
+    const { data, error } = await getSupabase().rpc('post_order_support_report', {
+      p_order_id: report.orderId, p_reason_code: report.reason, p_message: report.body,
+      p_request_id: requestId, p_case_id: report.caseId ?? null,
+    }).single<SupportRow & { case_id: string | null }>();
+    if (error) throw error;
+    if (!data?.case_id || !data?.id) throw new Error('MISSING_RECEIPT');
+    return { caseId: data.case_id, message: rowToMessage(data as SupportRow) };
   },
 
   async send(body: string): Promise<OrderMessage> {
@@ -49,21 +61,22 @@ export const supportRepoSupabase = {
     return typeof data === 'number' ? data : 0;
   },
 
-  subscribe(cb: (m: OrderMessage) => void): () => void {
+  subscribe(userId: string, cb: (m: OrderMessage) => void): () => void {
     const sb = getSupabase();
-    const name = 'support:self';
+    const name = 'support:' + userId;
     for (const existing of sb.getChannels()) {
       if (existing.topic === `realtime:${name}`) sb.removeChannel(existing);
     }
     const channel = sb
       .channel(name)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'support_messages' }, (payload) => {
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'support_messages', filter: 'user_id=eq.' + userId }, (payload) => {
         cb(rowToMessage(payload.new as SupportRow));
       })
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
           sb.from('support_messages')
             .select('*')
+            .eq('user_id', userId)
             .order('created_at', { ascending: true })
             .then(({ data }) => {
               for (const r of data ?? []) cb(rowToMessage(r as SupportRow));

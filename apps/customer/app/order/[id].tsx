@@ -509,7 +509,7 @@ export default function OrderTracking() {
             <Text accessibilityLiveRegion="polite" style={[dir.text, { color: colors.ink }]}>
               {t(recovery === 'restaurant_confirmation' ? 'order.restaurantRecovery' : 'order.dispatchRecovery')}
             </Text>
-            <Pressable accessibilityRole="button" onPress={() => router.push(`/help?orderCode=${order.shortCode}`)}>
+            <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/help', params: { orderId: order.id, orderCode: order.shortCode } })}>
               <Text style={[styles.helpLinkText, dir.text]}>{t('order.getHelp')}</Text>
             </Pressable>
           </View>
@@ -928,7 +928,7 @@ export default function OrderTracking() {
         <Pressable
           onPress={() => {
             tap();
-            router.push(`/help?orderCode=${order.shortCode}`);
+            router.push({ pathname: '/help', params: { orderId: order.id, orderCode: order.shortCode } });
           }}
           accessibilityRole="button"
           accessibilityLabel={t('order.getHelp')}

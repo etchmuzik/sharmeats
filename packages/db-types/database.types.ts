@@ -4368,6 +4368,7 @@ export type Database = {
           author_id: string | null
           body: string
           case_id: string | null
+          client_request_id: string | null
           created_at: string
           from_support: boolean
           id: string
@@ -4378,6 +4379,7 @@ export type Database = {
           author_id?: string | null
           body: string
           case_id?: string | null
+          client_request_id?: string | null
           created_at?: string
           from_support?: boolean
           id?: string
@@ -4388,6 +4390,7 @@ export type Database = {
           author_id?: string | null
           body?: string
           case_id?: string | null
+          client_request_id?: string | null
           created_at?: string
           from_support?: boolean
           id?: string
@@ -6456,12 +6459,18 @@ export type Database = {
         Returns: undefined
       }
       reorder_cadence_sweep: { Args: never; Returns: number }
+      post_order_support_report: {
+        Args: { p_order_id: string; p_reason_code: string; p_message: string; p_request_id: string; p_case_id?: string | null }
+        Returns: Database["public"]["Tables"]["support_messages"]["Row"]
+        SetofOptions: { from: "*"; to: "support_messages"; isOneToOne: true; isSetofReturn: false }
+      }
       reply_support_message: {
         Args: { p_body: string; p_user_id: string }
         Returns: {
           author_id: string | null
           body: string
           case_id: string | null
+          client_request_id: string | null
           created_at: string
           from_support: boolean
           id: string
@@ -6593,6 +6602,7 @@ export type Database = {
           author_id: string | null
           body: string
           case_id: string | null
+          client_request_id: string | null
           created_at: string
           from_support: boolean
           id: string
