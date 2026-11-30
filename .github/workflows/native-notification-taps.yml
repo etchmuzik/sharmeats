@@ -11,6 +11,11 @@ on:
       - 'apps/customer/src/lib/push.ts'
       - 'apps/driver/src/orderAlert.ts'
       - 'apps/driver/app/_layout.tsx'
+# The PR path filter sees the cumulative diff. Coalesce automatic builds after
+# subsequent pushes while keeping the explicitly pinned manual fixture separate.
+concurrency:
+  group: notification-taps-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
