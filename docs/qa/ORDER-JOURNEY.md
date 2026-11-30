@@ -55,7 +55,7 @@ The isolated PostgreSQL regression uses the repository's real `place_order` writ
 
 **Customer support.** Help from the order opens the right order context and offers localized reasons. Database regressions replay the same request after a lost response and verify urgent food-safety escalation independently of an unrelated case. The next browser check exercises the order-linked discussion in both languages.
 
-Outstanding acceptance includes the combined five-surface staging journey, native Arabic/English rendering, physical handoff, provider notification receipts and client telemetry after release. Run migrations before releasing apps that use the new RPC signatures. The public feature branch is a code checkpoint; production release has its own verification.
+Native Arabic/English rendering, physical handoff, provider notification receipts and client telemetry after release have separate acceptance checks. Run migrations before releasing apps that use the new RPC signatures. The public feature branch is a code checkpoint; production release has its own verification.
 
 ## Handoff and notification checks
 
@@ -66,3 +66,17 @@ Separate kitchen proposals on the same order previously collapsed into one push 
 The acceptance workflow records merchant and dispatch time from navigation to a visible order, and from the merchant starting preparation to the status appearing on each board. Each sample includes the role and locale. Development-server measurements from disposable staging include compilation and network time. Production performance needs its own samples.
 
 Both signed staging journeys have now exercised a restaurant-closed pickup and an unreachable-customer dropoff. The Arabic resident requested help and the English-speaking hotel guest confirmed availability. Those responses held delivery until the driver confirmed contact. Each order contained two meals with two portions of cheese per meal, had an EGP 300 subtotal and EGP 330 receipt, and posted one cash entry. The native-app web routes showed both restaurant tickets and restored both driver jobs after a real browser disconnect. The customer-map and dashboard steps in this run still required follow-up. [Order evidence and per-surface results](https://github.com/etchmuzik/sharmeats/actions/runs/46337314726)
+
+
+## Five-surface staging checkpoint
+
+The 30 November staging run passed both language journeys through customer, kitchen, driver, merchant and dispatch. The signed API journeys each delivered two meals with two cheese portions per meal for EGP 330 and one cash entry. Both drivers uploaded a synthetic image to private staging storage and recovered the same proof receipt after a lost response. A separate pair of customers actually placed their orders in Chromium, checked the customizations and receipt, and opened order-specific support with push disabled. The merchant and dispatch dashboards followed those browser-placed orders into preparation. Two authenticated MFA support replies reached the correct conversations. The driver browser routes recovered from a real network interruption. [Signed staging run and artifacts](https://github.com/etchmuzik/sharmeats/actions/runs/46339539169)
+
+| Visible desktop staging update | Arabic | English |
+|---|---:|---:|
+| Merchant action to the preparation status on the merchant board | 190 ms | 76 ms |
+| Same action to the preparation status on dispatch | 396 ms | 331 ms |
+| Navigation to a visible merchant order | 12,881 ms | 1,703 ms |
+| Navigation to a visible dispatch order | 12,478 ms | 1,744 ms |
+
+Each cell contains one observation from a development server. Arabic ran first and includes cold startup. The opt-in queue timing metric in the dashboards measures the foreground database read and reconciliation. Production dashboard response times and any change in support workload require observation after release.
