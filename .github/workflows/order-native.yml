@@ -89,7 +89,7 @@ jobs:
           if [[ "${{ matrix.app }}" == restaurant ]]; then
             # Permit the emulator's forwarded loopback address only in this generated APK.
             mkdir -p android/app/src/main/res/xml
-            echo '<network-security-config><base-config cleartextTrafficPermitted="false"/><domain-config cleartextTrafficPermitted="true"><domain>127.0.0.1</domain></domain-config></network-security-config>' > android/app/src/main/res/xml/native_fixture_network.xml
+            echo '<network-security-config><base-config cleartextTrafficPermitted="false"/><domain-config cleartextTrafficPermitted="true"><domain includeSubdomains="false">127.0.0.1</domain></domain-config></network-security-config>' > android/app/src/main/res/xml/native_fixture_network.xml
             sed -i 's/<application /<application android:networkSecurityConfig="@xml\/native_fixture_network" /' android/app/src/main/AndroidManifest.xml
             grep -q 'android:networkSecurityConfig="@xml/native_fixture_network"' android/app/src/main/AndroidManifest.xml
           fi
