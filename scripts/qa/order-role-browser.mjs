@@ -33,7 +33,17 @@ export function createOrderRoleBrowser(fixture) {
     throw new Error(role + ' Metro did not start: ' + log.slice(-900));
   }
 
-  async function openContext(browser, role, metro, user, locale) {
+  async function signInCustomer(user) {
+    const response = await fetch(api.origin + '/auth/v1/token?grant_type=password', { method: 'POST', redirect: 'error',
+      headers: { apikey: fixture.anonKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: user.email, password: user.password }) });
+    assert.equal(response.status, 200);
+    const session = await response.json();
+    assert.equal(session.user.id, user.id);
+    return session;
+  }
+
+  async function openContext(browser, role, metro, user, locale, customerSession) {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
       locale: locale === 'ar' ? 'ar-EG' : 'en-US', serviceWorkers: 'block', permissions: [] });
     await ctx.route('**/*', route => {
@@ -44,11 +54,7 @@ export function createOrderRoleBrowser(fixture) {
     if (role === 'customer') {
       // The customer app uses phone OTP. Open an already authenticated fixture
       // session minted by GoTrue, exactly as a returning customer would have it.
-      const response = await fetch(api.origin + '/auth/v1/token?grant_type=password', { method: 'POST', redirect: 'error',
-        headers: { apikey: fixture.anonKey, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: user.email, password: user.password }) });
-      assert.equal(response.status, 200);
-      const session = await response.json();
+      const session = customerSession ?? await signInCustomer(user);
       assert.equal(session.user.id, user.id);
       await ctx.addInitScript(({ session, key, locale }) => {
         if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(session));
@@ -104,5 +110,5 @@ export function createOrderRoleBrowser(fixture) {
     await page.waitForURL(url => url.pathname === '/home');
   }
 
-  return { serve, openContext, signInStaff };
+  return { serve, openContext, signInStaff, signInCustomer };
 }

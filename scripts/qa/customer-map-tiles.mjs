@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 /** Exercise only the map tile transport. The real buyer, order, receipt and
  * destination remain available through the normal customer application. */
-export async function verifyCustomerMapRecovery({ page, orderId, locale, output }) {
+export async function verifyCustomerMapRecovery({ page, metro, orderId, locale, output }) {
   const ar = locale === 'ar';
   const matchTile = url => url.origin === 'https://tile.openstreetmap.org';
   const fallback = page.getByTestId('street-map-fallback');
@@ -19,7 +19,7 @@ export async function verifyCustomerMapRecovery({ page, orderId, locale, output 
   };
   await page.route(matchTile, tiles);
   try {
-    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.goto(metro.url + '/order/' + orderId, { waitUntil: 'domcontentloaded' });
     await fallback.getByRole('status').filter({ hasText: ar ? /تعذّر تحميل خريطة الشوارع/ : /Street map unavailable/ }).waitFor();
     assert.ok(rejected > 0);
     await marker.waitFor();
@@ -49,7 +49,8 @@ export async function verifyCustomerMapRecovery({ page, orderId, locale, output 
       const pinFallback = pinPage.getByTestId('street-map-fallback');
       await pinFallback.getByRole('status').filter({ hasText: ar ? /استخدم موقعك الحالي/ : /Use your current location/ }).waitFor();
       await pinPage.getByRole('button', { name: ar ? 'استخدم موقعي الحالي' : 'Use my current location' }).click();
-      await pinPage.getByText(ar ? 'تم تحديد الموقع' : 'Location pinned', { exact: true }).waitFor();
+      const coordinates = pinPage.getByText((ar ? 'تم تحديد الموقع' : 'Location pinned') + ' (27.9107, 34.3305)', { exact: true });
+      await coordinates.waitFor();
       const pin = pinPage.getByTestId('address-map-pin');
       const frame = pinPage.locator('.pigeon-tiles-box');
       await frame.scrollIntoViewIfNeeded();
@@ -57,6 +58,7 @@ export async function verifyCustomerMapRecovery({ page, orderId, locale, output 
       const mapBox = await frame.boundingBox();
       assert.ok(originalPosition && mapBox);
       await pinPage.mouse.click(mapBox.x + 90, mapBox.y + 150);
+      await coordinates.waitFor();
       const afterTap = await pin.boundingBox();
       assert.ok(afterTap && Math.abs(originalPosition.x - afterTap.x) < 1 && Math.abs(originalPosition.y - afterTap.y) < 1,
         'Tapping a failed tile must preserve the GPS pin');
@@ -64,6 +66,10 @@ export async function verifyCustomerMapRecovery({ page, orderId, locale, output 
       await pinFallback.getByRole('button').click();
       await pinFallback.waitFor({ state: 'detached' });
       await pin.waitFor();
+      await coordinates.waitFor();
+    } catch (error) {
+      await pinPage.screenshot({ path: join(output, 'customer-map-pin-' + locale + '-failure.png') }).catch(() => {});
+      throw error;
     } finally {
       await pinPage.close();
       await context.clearPermissions();

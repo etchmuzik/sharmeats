@@ -19,7 +19,7 @@ const { chromium } = loader(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
 const fixture = JSON.parse(readFileSync(process.env.E2E_BROWSER_ACCOUNTS_PATH, 'utf8'));
 const proof = JSON.parse(readFileSync(process.env.E2E_EVIDENCE_PATH, 'utf8'));
 const api = new URL(fixture.url);
-const { serve, openContext, signInStaff } = createOrderRoleBrowser(fixture);
+const { serve, openContext, signInStaff, signInCustomer } = createOrderRoleBrowser(fixture);
 assert.ok(api.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(api.hostname) && api.port === '54321');
 assert.deepEqual(proof.results.map(r => r.locale), ['ar', 'en']);
 const output = resolve(process.env.E2E_BROWSER_ARTIFACTS ?? 'browser-artifacts');
@@ -28,6 +28,7 @@ const menuId = 'e2e10000-0000-4000-8000-000000000002';
 const roles = process.env.E2E_BROWSER_ROLE ? [process.env.E2E_BROWSER_ROLE] : ['customer', 'restaurant', 'driver'];
 assert.ok(roles.every(role => ['customer', 'driver', 'restaurant'].includes(role)));
 const completed = [];
+const customerChecks = [];
 const responseTimes = [];
 function recordVisibleOrder(role, locale, start, metric = 'navigation_to_visible_order_ms') {
   responseTimes.push({ role, locale, metric, ms: Math.round(performance.now() - start) });
@@ -35,24 +36,24 @@ function recordVisibleOrder(role, locale, start, metric = 'navigation_to_visible
 const browserCheckouts = new Map();
 const failures = [];
 
-function recordFailure(role, locale, error) {
+function recordFailure(role, locale, error, check) {
   let detail = String(error.message).split('\n').slice(0, 8).join('\n');
   for (const user of Object.values(fixture.users)) {
     detail = detail.replaceAll(user.email, '[fixture login]').replaceAll(user.password, '[redacted]');
   }
-  failures.push({ role, customerLocale: locale });
-  console.error('FAIL browser', role, locale, detail);
+  failures.push({ role, customerLocale: locale, check });
+  console.error('FAIL browser', role, locale, check ?? '', detail);
 }
 
 function saveProgress() {
   writeFileSync(resolve(output, 'browser-evidence.json'), JSON.stringify({
-    scope: 'React Native Web / Chromium / loopback Supabase', completed, failures, responseTimes,
+    scope: 'React Native Web / Chromium / loopback Supabase', completed, customerChecks, failures, responseTimes,
     timingScope: { server: 'Expo Metro development', backend: 'loopback Supabase', viewport: { width: 390, height: 844 } },
     checkoutOrders: Array.from(browserCheckouts, ([customerLocale, order]) => ({ customerLocale, ...order })),
   }, null, 2) + '\n');
 }
 
-async function customer(page, metro, result) {
+async function placeBrowserOrder(page, metro, result, onPlaced) {
   const ar = result.locale === 'ar';
   const note = ar ? 'الصوص لوحده' : 'Sauce on the side';
   const removal = ar ? 'بدون: Onion' : 'No: Onion';
@@ -151,14 +152,14 @@ async function customer(page, metro, result) {
     })),
   });
   saveProgress();
+  onPlaced({ receiptId: receipt.id, key: request.p_idempotency_key, basket: savedBasket });
   await page.waitForURL(url => url.pathname === '/order/' + receipt.id);
-  const tracking = page.getByTestId('order-tracking-screen');
-  await tracking.getByText('Handoff meal', { exact: true }).first().waitFor();
-  await verifyPortionRows(tracking.getByTestId(/^receipt-line-/), note, true);
-  await verifyCustomerMapRecovery({ page, orderId: receipt.id, locale: result.locale, output });
-  await tracking.getByText(/2 × Cheese/).first().waitFor();
-  await verifyCheckoutAvailability({ page, metro, fixture, locale: result.locale, receiptId: receipt.id,
-    key: request.p_idempotency_key, basket: savedBasket, output });
+  await page.getByTestId('order-tracking-screen').getByText('Handoff meal', { exact: true }).first().waitFor();
+}
+
+async function readPaidReceipt(page, metro, result) {
+  const ar = result.locale === 'ar';
+  const note = ar ? 'الصوص لوحده' : 'Sauce on the side';
   const navigationStart = performance.now();
   await page.goto(metro.url + '/order/' + result.orderId, { waitUntil: 'domcontentloaded' });
   await page.getByTestId('order-tracking-screen').waitFor();
@@ -170,8 +171,76 @@ async function customer(page, metro, result) {
   await page.getByText(/Extras.*Cheese/).first().waitFor();
   await page.getByText(note, { exact: false }).first().scrollIntoViewIfNeeded();
   assert.ok((await page.locator('body').innerText()).includes(ar ? 'مدفوع' : 'Paid'));
-  const caseLinkMs = await verifyOrderSupport({ page, api, orderId: result.orderId, locale: result.locale });
-  responseTimes.push({ role: 'customer', locale: result.locale, metric: 'case_link_to_visible_conversation_ms', ms: caseLinkMs });
+}
+
+// Independent failures keep their own evidence and fail the workflow. A fresh
+// authenticated context also isolates tabs, persisted carts, permissions and
+// request interception between scenarios that exercise the same customer.
+async function verifyCustomer(browser, metro, user, result) {
+  const { locale, orderId } = result;
+  const previousFailures = failures.length;
+  const session = await signInCustomer(user);
+  async function check(name, run) {
+    let context;
+    try {
+      context = await openContext(browser, 'customer', metro, user, locale, session);
+      await run(context.page);
+      customerChecks.push({ locale, check: name, status: 'passed' });
+      console.log('PASS customer', locale, name);
+    } catch (error) {
+      recordFailure('customer', locale, error, name);
+      customerChecks.push({ locale, check: name, status: 'failed' });
+      if (context) {
+        if (context.errors.length) console.error('customer', locale, name, context.errors.join(', '));
+        await context.page.screenshot({ path: resolve(output, 'customer-' + locale + '-' + name + '-failure.png'),
+          mask: [context.page.locator('input[type="password"], input[type="email"]')] }).catch(() => {});
+      }
+    } finally {
+      await context?.ctx.close();
+      saveProgress();
+    }
+  }
+  let checkout;
+  await check('checkout', page => placeBrowserOrder(page, metro, result, placed => { checkout = placed; }));
+  if (checkout) {
+    await check('customized-receipt', async page => {
+      await page.goto(metro.url + '/order/' + checkout.receiptId, { waitUntil: 'domcontentloaded' });
+      const tracking = page.getByTestId('order-tracking-screen');
+      await tracking.getByText('Handoff meal', { exact: true }).first().waitFor();
+      await verifyPortionRows(tracking.getByTestId(/^receipt-line-/), locale === 'ar' ? 'الصوص لوحده' : 'Sauce on the side', true);
+      await tracking.getByText(/2 × Cheese/).first().waitFor();
+    });
+    await check('availability', async page => {
+      // Initialize the app origin before restoring the saved placement attempt.
+      await page.goto(metro.url + '/order/' + checkout.receiptId, { waitUntil: 'domcontentloaded' });
+      await page.getByTestId('order-tracking-screen').waitFor();
+      await verifyCheckoutAvailability({ page, metro, fixture, locale, output, ...checkout });
+    });
+  } else {
+    for (const name of ['customized-receipt', 'availability']) {
+      customerChecks.push({ locale, check: name, status: 'blocked', prerequisite: 'checkout' });
+    }
+  }
+  await check('map-recovery', page => verifyCustomerMapRecovery({ page, metro, locale, output, orderId: checkout?.receiptId ?? orderId }));
+  await check('paid-receipt', async page => {
+    await readPaidReceipt(page, metro, result);
+    await verifyPhoneWidth(page, 'customer');
+    await page.screenshot({ path: resolve(output, 'customer-' + locale + '.png') });
+  });
+  await check('support', async page => {
+    await page.goto(metro.url + '/order/' + orderId, { waitUntil: 'domcontentloaded' });
+    const caseLinkMs = await verifyOrderSupport({ page, api, orderId, locale });
+    responseTimes.push({ role: 'customer', locale, metric: 'case_link_to_visible_conversation_ms', ms: caseLinkMs });
+  });
+  await check('order-chat', page => verifyChatLink(page, metro, 'customer', result));
+  await check('kitchen-decision', page => verifyKitchenDecision({ page, metro, api, fixture, locale, output }));
+  await check('menu-stock', page => verifyCustomerMenuStock({ page, metro, fixture, locale, output }));
+  return previousFailures === failures.length;
+}
+
+async function verifyPhoneWidth(page, role) {
+  const dimensions = await page.evaluate(() => ({ page: document.documentElement.scrollWidth, viewport: innerWidth }));
+  assert.ok(dimensions.page <= dimensions.viewport + 1, role + ' content overflows the phone viewport');
 }
 
 async function readDelivery(page, metro, role, result) {
@@ -255,21 +324,17 @@ try {
         const user = fixture.users[role === 'customer' ? 'customer_' + result.locale : role === 'restaurant' ? 'cook' : 'driver_b'];
         let context;
         try {
-          context = await openContext(browser, role, metro, user, result.locale);
-          const { page } = context;
-          if (role === 'customer') await customer(page, metro, result);
-          else {
+          if (role === 'customer') {
+            if (!await verifyCustomer(browser, metro, user, result)) continue;
+          } else {
+            context = await openContext(browser, role, metro, user, result.locale);
+            const { page } = context;
             await signInStaff(page, metro, role, user);
             await readDelivery(page, metro, role, result);
-          }
-          const dimensions = await page.evaluate(() => ({ page: document.documentElement.scrollWidth, viewport: innerWidth }));
-          assert.ok(dimensions.page <= dimensions.viewport + 1, role + ' content overflows the phone viewport');
-          await page.screenshot({ path: resolve(output, role + '-' + result.locale + '.png') });
-          await verifyChatLink(page, metro, role, result);
-          if (role === 'restaurant') await verifyRestaurantStock({ page, metro, api, locale: result.locale, output });
-          if (role === 'customer') {
-            await verifyKitchenDecision({ page, metro, api, fixture, locale:result.locale, output });
-            await verifyCustomerMenuStock({ page, metro, fixture, locale:result.locale, output });
+            await verifyPhoneWidth(page, role);
+            await page.screenshot({ path: resolve(output, role + '-' + result.locale + '.png') });
+            await verifyChatLink(page, metro, role, result);
+            if (role === 'restaurant') await verifyRestaurantStock({ page, metro, api, locale: result.locale, output });
           }
           completed.push({ role, customerLocale: result.locale, deliveredOrderId: result.orderId,
             browserCheckoutOrderId: browserCheckouts.get(result.locale)?.browserCheckoutOrderId });
