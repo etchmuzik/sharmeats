@@ -45,6 +45,15 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: apps/${{ matrix.role }}/package-lock.json
+      - name: Start the isolated local Supabase stack
+        run: |
+          sed -i 's/^\[local_smtp\]$/[inbucket]/' supabase/config.toml
+          mkdir -p "$RUNNER_TEMP/notification-stack/supabase"
+          cp supabase/config.toml "$RUNNER_TEMP/notification-stack/supabase/"
+          sed -i '/^\[auth.mfa.totp\]$/,/^$/s/^\(enroll_enabled\|verify_enabled\) = false$/\1 = true/' "$RUNNER_TEMP/notification-stack/supabase/config.toml"
+          bash scripts/qa/native-notification/start-stack.sh
+      - name: Apply ordered migrations and staging fixtures
+        run: bash scripts/staging-local-up.sh > "$RUNNER_TEMP/notification-setup.log"
       - name: Prepare signed orders and assigned driver in local Supabase
         env:
           E2E_HANDOFF_SCOPE: native-notifications
@@ -52,12 +61,6 @@ jobs:
           E2E_EVIDENCE_PATH: ${{ runner.temp }}/fixture-receipts.json
           NATIVE_ROLE: ${{ matrix.role }}
         run: |
-          sed -i 's/^\[local_smtp\]$/[inbucket]/' supabase/config.toml
-          mkdir -p "$RUNNER_TEMP/notification-stack/supabase"
-          cp supabase/config.toml "$RUNNER_TEMP/notification-stack/supabase/"
-          sed -i '/^\[auth.mfa.totp\]$/,/^$/s/^\(enroll_enabled\|verify_enabled\) = false$/\1 = true/' "$RUNNER_TEMP/notification-stack/supabase/config.toml"
-          supabase start --workdir "$RUNNER_TEMP/notification-stack" --exclude studio,imgproxy,edge-runtime,logflare,vector,supavisor,inbucket > "$RUNNER_TEMP/start.log" 2>&1
-          bash scripts/staging-local-up.sh > "$RUNNER_TEMP/setup.log"
           node scripts/qa/order-handoff.mjs
           node scripts/qa/native-notification/prepare.mjs "$NATIVE_ROLE"
       - uses: actions/setup-java@v5
