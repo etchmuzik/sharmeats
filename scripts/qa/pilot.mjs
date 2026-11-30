@@ -234,6 +234,28 @@ async function duplicateAccept(role, orderId) {
   assert.equal(sql("select count(*) from order_status_events where order_id='"+id(orderId)+"' and status='accepted'"),'1');
   await advance('cook',orderId,'rejected');
 }
+async function newCustomerLimit() {
+  const role = 'customer_ar';
+  const customer = id(fixture.users[role].id);
+  assert.equal(sql("select created_at > now()-interval '24 hours' from public.users where id='" + customer + "'"), 't');
+  const limit = Number(sql("select (value #>> '{}')::integer from public.platform_settings where key='cod_max_orders_new_user_24h'"));
+  assert.equal(limit, 5, 'The staging fixture retains the standard five-order new-customer COD guard');
+  const count = () => Number(sql("select count(*) from public.orders where user_id='" + customer
+    + "' and payment_method='cash_on_delivery' and placed_at>now()-interval '24 hours'"));
+  const prior = count();
+  assert.ok(prior <= limit);
+  const controlOrders = [];
+  for (let remaining = limit - prior; remaining > 0; remaining--) {
+    const controlId = await checkout(role, 'normal');
+    await advance(role, controlId, 'cancelled');
+    verifyLifecycle(controlId);
+    controlOrders.push(controlId);
+  }
+  assert.equal(count(), limit);
+  await assert.rejects(checkout(role, 'normal'), /NEW_USER_ORDER_LIMIT/);
+  assert.equal(count(), limit);
+  return { limit, countBeforeBlockedAttempt: limit, countAfterBlockedAttempt: limit, additionalControlOrders: controlOrders };
+}
 async function financeChecks() {
   const first = initial.results.find(r=>r.locale==='en');
   const customer = fixture.users.customer_en.id;
@@ -287,6 +309,12 @@ async function verifyBrowserOrders() {
 async function run() {
   assert.equal(sql("select not exists(select from public.platform_settings where key='functions_base_url' and coalesce(value #>> '{}','')<>'')"),'t');
   await Promise.all(['customer_en','customer_ar','cook','driver_a','driver_b','ops','support_admin'].map(login));
+  // Two distinct QA cohorts: a week-old returning customer and a first-day
+  // customer. Only the disposable English profile's fixture clock is aged.
+  const returningCustomer = id(fixture.users.customer_en.id);
+  assert.equal(sql("update public.users set created_at=now()-interval '7 days' where id='"
+    + returningCustomer + "' returning id"), returningCustomer);
+  pilot.customerCohorts = { customer_en: 'returning, 7-day fixture', customer_ar: 'new, original fixture clock' };
   for(const row of initial.results) {
     await check('delivered API order '+row.locale,async ()=>{
       const role='customer_'+row.locale;
@@ -326,9 +354,10 @@ async function run() {
   await exercise('requote after rejected stale total','customer_en','price',(who,oid)=>advance(who,oid,'cancelled'));
   await exercise('stock changes after prepared cart','customer_ar','stock',(_,oid)=>advance('cook',oid,'rejected'));
   await exercise('expired offer and no-driver operations recovery','customer_en','normal',noDriverExpiry);
-  await exercise('kitchen rejection visible after customer signs back in','customer_ar','normal',async(who,oid)=>{
+  await exercise('kitchen rejection visible after customer signs back in','customer_en','normal',async(who,oid)=>{
     await advance('cook',oid,'rejected',true); await login(who); assert.equal((await order(who,oid)).status,'rejected');
   });
+  await check('new customer daily cash order limit still enforced', newCustomerLimit);
   await financeChecks();
   if (!signedOnly) await verifyBrowserOrders();
   await check('ten distinct staged orders verified',async ()=>{

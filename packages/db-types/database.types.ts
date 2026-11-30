@@ -1201,6 +1201,55 @@ export type Database = {
           },
         ]
       }
+      driver_cash_entry_receipts: {
+        Row: {
+          actor_id: string
+          amount_egp: number
+          balance_after: number | null
+          driver_id: string
+          reason: string
+          request_id: string
+        }
+        Insert: {
+          actor_id: string
+          amount_egp: number
+          balance_after?: number | null
+          driver_id: string
+          reason: string
+          request_id: string
+        }
+        Update: {
+          actor_id?: string
+          amount_egp?: number
+          balance_after?: number | null
+          driver_id?: string
+          reason?: string
+          request_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "driver_cash_entry_receipts_driver_id_fkey"
+            columns: ["driver_id"]
+            isOneToOne: false
+            referencedRelation: "driver_cash_balance"
+            referencedColumns: ["driver_id"]
+          },
+          {
+            foreignKeyName: "driver_cash_entry_receipts_driver_id_fkey"
+            columns: ["driver_id"]
+            isOneToOne: false
+            referencedRelation: "drivers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "driver_cash_entry_receipts_driver_id_fkey"
+            columns: ["driver_id"]
+            isOneToOne: false
+            referencedRelation: "public_drivers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       driver_cash_ledger: {
         Row: {
           actor_id: string | null
@@ -6426,6 +6475,15 @@ export type Database = {
           p_source: string
         }
         Returns: undefined
+      }
+      record_cash_entry_once: {
+        Args: {
+          p_amount_egp: number
+          p_driver_id: string
+          p_reason: string
+          p_request_id: string
+        }
+        Returns: number
       }
       record_cash_handin: {
         Args: {
