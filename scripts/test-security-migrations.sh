@@ -69,6 +69,7 @@ test_files=(
   "supabase/tests/220_restrict_restaurant_commission_read.test.sql"
   "supabase/tests/221_server_payment_gate.test.sql"
   "supabase/tests/222_featured_merchandising_and_trigger_acl.test.sql"
+  "supabase/tests/225_role_checks_fail_closed.test.sql"
   "supabase/tests/229_order_customization_and_checkout.test.sql"
   "supabase/tests/233_timed_modifier_stock.test.sql"
   "supabase/tests/235_order_item_recovery.test.sql"

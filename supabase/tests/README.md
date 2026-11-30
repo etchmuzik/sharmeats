@@ -75,6 +75,14 @@ roles and an `auth.uid()` stub.
 - `136_staff_role_fixture.sql` / `136_staff_role_assertions.sql` — a fixture and
   assertion pair the harness runs together as a special case, after the loop.
 
+## Round-one role capabilities on staging
+
+The PostgreSQL security test harness loads migrations 077, 104 and 225 and checks the cash and scorecard role guards. The order-handoff CI job runs `role_foundation_staging.sql` after it applies the full ledger. This fixture creates temporary merchant, operations and rider identities, checks the capabilities introduced by migrations 226–228, and rolls back every grant and profile. To repeat it after `bash scripts/staging-local-up.sh`:
+
+```bash
+PGPASSWORD=postgres psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f supabase/tests/role_foundation_staging.sql
+```
+
 ## Scorecards and the staged admin MFA rollout
 
 The standard disposable Supabase ledger follows the explicit exclusion in

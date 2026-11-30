@@ -36,6 +36,19 @@ jobs:
       - name: Apply the ordered migrations and staging fixtures
         id: migrate
         run: bash scripts/staging-local-up.sh
+      - name: Verify role capabilities with disposable identities
+        env:
+          PGPASSWORD: postgres
+        run: |
+          if psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f supabase/tests/role_foundation_staging.sql; then
+            exit 0
+          fi
+          db=$(docker ps -aq --filter 'name=supabase_db_' | head -1)
+          if [ -n "$db" ]; then
+            docker inspect --format 'Database running={{.State.Running}} OOMKilled={{.State.OOMKilled}}' "$db"
+            docker logs --since 2m "$db" 2>&1 | grep -Ei 'terminated by signal|out of memory|segmentation|PANIC:' | tail -5 || true
+          fi
+          exit 1
       - name: Confirm checkout and dispatch contracts
         env:
           PGHOST: 127.0.0.1
