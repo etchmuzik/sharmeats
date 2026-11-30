@@ -33,7 +33,7 @@ sim=$(xcrun simctl list -j devices available | jq -er '
 xcrun simctl bootstatus "$sim" -b
 xcrun simctl install "$sim" "${IOS_EXPO_GO_APP:?}"
 cd "$root/apps/restaurant"
-node node_modules/expo/bin/cli start --go --offline --localhost --no-dev --port 8465 --max-workers 2 >"$out/metro.log" 2>&1 &
+node node_modules/expo/bin/cli start --go --localhost --no-dev --port 8465 --max-workers 2 >"$out/metro.log" 2>&1 &
 metro_pid=$!
 for ((i=0; i<90; i++)); do
   kill -0 "$metro_pid"
