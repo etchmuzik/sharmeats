@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 };
 
 // Static "last updated" — bump by hand when the policy materially changes.
-const LAST_UPDATED = 'November 29, 2026';
+const LAST_UPDATED = 'November 30, 2026';
 
 /**
  * Privacy Policy for the Sharm Eats Driver app (eg.sharmeats.driver).
@@ -279,6 +279,8 @@ export default function PrivacyDriverPage() {
             <p className="mt-3">
               بعد استلام الطلب من المطعم، تتكرر تحديثات الموقع ليتمكن العميل من تتبع التوصيل.
               ويمكن لمن يرسل إليه العميل رابط التتبع متابعة الطلب أيضًا. ينتهي التتبع عند إتمام الطلب أو إلغائه.
+              يستخدم فريق التوصيل تحديثات الموقع من الاستلام حتى التسليم لحساب المسافة المقطوعة.
+              يحتفظ سجل المسافة بالمجموع وآخر نقطة موقع فقط. عند انتهاء التوصيل، نحذف تلك النقطة ونحتفظ بالمسافة.
               يمكنك تعديل إذن الموقع من إعدادات الهاتف، أو تجربة الوردية التجريبية من شاشة الدخول دون منح هذا الإذن.
             </p>
           </section>
