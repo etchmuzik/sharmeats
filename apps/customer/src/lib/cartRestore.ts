@@ -20,13 +20,16 @@
  * since the cart was saved. A cart saved a week ago is exactly the case where
  * those answers have changed.
  */
-import type { CartItem, MenuItem, ServerCart } from '../data/types';
+import type { AllergyKey, CartItem, MenuItem, ServerCart } from '../data/types';
 import { db } from '../data';
 import { prepareReorder, isVerticalDenial } from './prepareCart';
 
 export interface RestoredCart {
   restaurantId: string;
   restaurantName: string;
+  kitchenNotes?: string;
+  aggregateAllergens?: AllergyKey[];
+  allergyReviewRequired: boolean;
   /** Reconciled at TODAY's prices, ready for the local store. */
   lines: CartItem[];
   /** How many lines the server cart had that did not survive reconciliation. */
@@ -108,6 +111,9 @@ export async function restoreServerCart(cart: ServerCart): Promise<RestoredCart>
     restaurantId: cart.restaurantId,
     restaurantName: restaurant.name,
     lines: prepared.lines,
+    kitchenNotes: prepared.lines.length ? cart.kitchenNotes : undefined,
+    aggregateAllergens: prepared.lines.length ? cart.aggregateAllergens : undefined,
+    allergyReviewRequired: prepared.lines.length > 0 && cart.aggregateAllergens === undefined,
     droppedCount: Math.max(0, stubs.length - prepared.lines.length),
     // Only availability/modifier changes count as "changed" here. Price movement
     // is excluded deliberately: the stub price is 0, so every line would look

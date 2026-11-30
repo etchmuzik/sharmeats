@@ -8,6 +8,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackButton } from '../src/components/BackButton';
 import { PrimaryButton } from '../src/components/PrimaryButton';
+import { AllergyChipRow } from '../src/components/AllergyChipRow';
 import { KitchenBriefing } from '../src/components/KitchenBriefing';
 import { CheckoutStepper } from '../src/components/CheckoutStepper';
 import { CheckoutPromiseCard } from '../src/components/CheckoutPromiseCard';
@@ -16,12 +17,12 @@ import { Icon, type IconName } from '../src/components/Icon';
 import { font, radius, shadow } from '../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../src/themeProvider';
 import { kitchenNoteTranslations, useT } from '../src/i18n';
-import { lineAllergens } from '../src/lib/itemCustomization';
+import { checkoutAllergens } from '../src/lib/itemCustomization';
 import { useDirection } from '../src/lib/direction';
 import { priceForLine, useCart } from '../src/store/cart';
 import { useSession, type Currency } from '../src/store/session';
 import { db } from '../src/data';
-import type { Address, AllergyKey, CheckoutQuote, DropoffPreference, PaymentMethod } from '../src/data/types';
+import type { Address, CheckoutQuote, DropoffPreference, PaymentMethod } from '../src/data/types';
 import { formatEgp, formatNumber } from '../src/lib/format';
 import { prepareReorder } from '../src/lib/prepareCart';
 import { describeReorderChanges } from '../src/lib/reorderCheck';
@@ -98,7 +99,10 @@ export default function Checkout() {
   const placementInFlight = useRef(false);
   const [checkoutMetrics] = useState(() => createCheckoutMetrics(newCheckoutId));
   const [currencyOpen, setCurrencyOpen] = useState(false);
-  const [kitchenNotes, setKitchenNotes] = useState('');
+  const kitchenNotes = useCart(s => s.kitchenNotes);
+  const orderWideAllergens = useCart(s => s.aggregateAllergens);
+  const allergyReviewRequired = useCart(s => s.allergyReviewRequired);
+  const setKitchenDraft = useCart(s => s.setKitchenDraft);
   const [dropoffPreference, setDropoffPreference] = useState<DropoffPreference | null>(null);
   // Free-text driver note (gate code, "ring twice"), threaded to db.orders.create().
   const [dropoffNote, setDropoffNote] = useState('');
@@ -186,14 +190,10 @@ export default function Checkout() {
     return false;
   };
 
-  // Aggregate distinct allergens across all cart lines.
-  const aggregateAllergens = useMemo<AllergyKey[]>(() => {
-    const set = new Set<AllergyKey>();
-    for (const l of lines) {
-      for (const a of lineAllergens(l, kitchenNoteTranslations)) set.add(a);
-    }
-    return Array.from(set);
-  }, [lines]);
+  const aggregateAllergens = useMemo(
+    () => checkoutAllergens(lines, orderWideAllergens, kitchenNoteTranslations),
+    [lines, orderWideAllergens],
+  );
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -329,8 +329,13 @@ export default function Checkout() {
         return;
       }
       const accept = () => {
-        if (useCart.getState().lines !== lines) return;
-        useCart.getState().loadFromOrder({ restaurantId: restaurant.id, restaurantName: restaurant.name, lines: prepared.lines });
+        const cart = useCart.getState();
+        if (cart.lines !== lines) return;
+        cart.loadFromOrder({
+          restaurantId: restaurant.id, restaurantName: restaurant.name, lines: prepared.lines,
+          kitchenNotes: cart.kitchenNotes, aggregateAllergens: cart.aggregateAllergens,
+          allergyReviewRequired: cart.allergyReviewRequired,
+        });
         setQuoteRevision(n => n + 1);
         setReviewRequired(false);
         setPaymentError(null);
@@ -356,7 +361,7 @@ export default function Checkout() {
       !restaurant ||
       !address ||
       !payment || !currentQuote || currentQuote.belowMinimum || outOfRange ||
-      quoteState !== 'ok' || !timingConfirmed || reviewRequired || placing || receiptInFlight.current || promoChecking ||
+      quoteState !== 'ok' || !timingConfirmed || reviewRequired || allergyReviewRequired || placing || receiptInFlight.current || promoChecking ||
       lines.length === 0 ||
       !phoneValid ||
       cashTenderInvalid
@@ -378,6 +383,9 @@ export default function Checkout() {
     try {
       // place_order (server-authoritative). Returns the created order.
       idempotencyKey = await useCart.getState().reserveCheckoutKey(lines);
+      const draft = useCart.getState();
+      if (draft.lines !== lines || draft.allergyReviewRequired) throw new Error('CART_CHANGED');
+      const alerts = checkoutAllergens(lines, draft.aggregateAllergens, kitchenNoteTranslations);
       const order = await db.orders.create({
         restaurantId: restaurant.id,
         restaurantName: restaurant.name,
@@ -388,10 +396,10 @@ export default function Checkout() {
         deliveryFeeEgp: deliveryFee,
         expectedTotalEgp: total,
         taxRate: 0,
-        kitchenNotes: kitchenNotes.trim() || undefined,
+        kitchenNotes: draft.kitchenNotes.trim() || undefined,
         dropoffPreference: dropoffPreference ?? undefined,
         dropoffNote: effectiveDropoffNote || undefined,
-        aggregateAllergens: aggregateAllergens.length > 0 ? aggregateAllergens : undefined,
+        aggregateAllergens: alerts.length ? alerts : undefined,
         scheduledFor: effectiveScheduledFor ?? undefined,
         promoCode: promoApplied?.code,
         customerPhone: contactPhone.trim(),
@@ -447,7 +455,7 @@ export default function Checkout() {
       // Fire-and-forget: the order is already placed and clear_my_cart is
       // idempotent, so a failed retire must not turn a successful order into an
       // error dialog. The next sync or placement cleans up.
-      void clearEverywhere();
+      if (useCart.getState().checkoutKey === idempotencyKey) void clearEverywhere();
       router.replace(`/order/${order.id}?celebrate=1`);
     } catch (e) {
       captureError(e, { where: 'checkout.place', placedOrderId });
@@ -455,7 +463,7 @@ export default function Checkout() {
         // The order committed server-side; only a later step failed. Retire the
         // cart and route to the real order — a card order that never opened
         // checkout still shows as pending and can be paid from tracking.
-        void clearEverywhere();
+        if (useCart.getState().checkoutKey === idempotencyKey) void clearEverywhere();
         router.replace(`/order/${placedOrderId}`);
       } else {
         const key = customerErrorKey(e, 'placeOrder');
@@ -712,8 +720,21 @@ export default function Checkout() {
         <KitchenBriefing
           allergens={aggregateAllergens}
           notes={kitchenNotes}
-          onChangeNotes={setKitchenNotes}
+          onChangeNotes={value => setKitchenDraft(lines, { kitchenNotes: value })}
         />
+        <View testID="checkout-order-allergies" style={styles.card}>
+          <Text accessibilityRole="header" style={[styles.cardTitle, dir.text]}>{t('checkout.orderAllergies')}</Text>
+          <AllergyChipRow selected={orderWideAllergens} onChange={value => setKitchenDraft(lines, { aggregateAllergens: value })} />
+          {allergyReviewRequired && (
+            <View>
+              <Text style={dir.text}>{t('checkout.restoreAllergiesReview')}</Text>
+              <Pressable accessibilityRole="button" style={styles.compactAction}
+                onPress={() => setKitchenDraft(lines, { allergyReviewRequired: false })}>
+                <Text style={[styles.cardTitle, dir.text]}>{t('checkout.confirmAllergies')}</Text>
+              </Pressable>
+            </View>
+          )}
+        </View>
 
         {/* Payment card */}
         <View style={styles.card}>
@@ -1036,7 +1057,7 @@ export default function Checkout() {
           onPress={place}
           loading={placing}
           disabled={
-            placing || findingReceipt || !timingConfirmed ||
+            placing || findingReceipt || !timingConfirmed || allergyReviewRequired ||
             !address ||
             !payment ||
             lines.length === 0 ||

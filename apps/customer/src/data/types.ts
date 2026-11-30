@@ -413,6 +413,8 @@ export interface ServerCart {
   restaurantId: string | null;
   lines: ServerCartLine[];
   kitchenNotes?: string;
+  /** Undefined when a legacy cart writer could not confirm the order-wide selection. */
+  aggregateAllergens?: AllergyKey[];
   /**
    * Optimistic-concurrency token. Echo it back on the next write; a mismatch
    * means another device wrote first and the app must ask which cart to keep.

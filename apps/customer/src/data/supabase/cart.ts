@@ -8,13 +8,14 @@
  * choose its own `version`).
  */
 import { getSupabase } from './client';
-import type { ServerCart, ServerCartLine, ServerCartWrite } from '../types';
+import { ALLERGY_KEYS, type AllergyKey, type ServerCart, type ServerCartLine, type ServerCartWrite } from '../types';
 
 /** Raw row shape from customer_carts. */
 interface CartRow {
   restaurant_id: string | null;
   items: unknown;
   kitchen_notes: string | null;
+  aggregate_allergens?: unknown;
   version: number | string;
   updated_at: string;
   expires_at: string;
@@ -78,7 +79,9 @@ export const cartRepoSupabase = {
     // maybeSingle(): "no cart yet" is the normal first-run state, not an error.
     const { data, error } = await getSupabase()
       .from('customer_carts')
-      .select('restaurant_id, items, kitchen_notes, version, updated_at, expires_at')
+      // The owner-only row has a small fixed shape. A legacy database omits
+      // aggregate_allergens, which requires a review after cross-device restore.
+      .select('*')
       .maybeSingle();
     if (error) throw error;
     if (!data) return null;
@@ -87,6 +90,9 @@ export const cartRepoSupabase = {
       restaurantId: row.restaurant_id,
       lines: parseLines(row.items),
       kitchenNotes: row.kitchen_notes ?? undefined,
+      aggregateAllergens: Array.isArray(row.aggregate_allergens)
+        && row.aggregate_allergens.every(key => ALLERGY_KEYS.includes(key))
+        ? [...new Set<AllergyKey>(row.aggregate_allergens)] : undefined,
       // version is bigint; PostgREST may deliver it as a string. Number() is safe
       // here — a cart would need ~9e15 edits to lose precision.
       version: Number(row.version),
@@ -99,10 +105,19 @@ export const cartRepoSupabase = {
     restaurantId: string | null;
     lines: ServerCartLine[];
     kitchenNotes?: string;
+    aggregateAllergens?: AllergyKey[];
+    isCurrent?: () => boolean;
     expectedVersion: number;
   }): Promise<ServerCartWrite> {
     try {
-      const { data, error } = await getSupabase().rpc('upsert_my_cart', {
+      const client = getSupabase();
+      const { data: auth, error: authError } = await client.auth.getSession();
+      if (authError) throw authError;
+      if (!auth.session || (input.isCurrent && !input.isCurrent())) throw new Error('CART_CHANGED');
+      // Both supported writers must receive the same owner's credential if the
+      // app switches accounts between the schema-cache reply and fallback.
+      const authorization = 'Bearer ' + auth.session.access_token;
+      const args = {
         p_restaurant_id: input.restaurantId,
         p_items: input.lines.map((l) => ({
           item_id: l.itemId,
@@ -113,7 +128,15 @@ export const cartRepoSupabase = {
         })),
         p_kitchen_notes: input.kitchenNotes ?? null,
         p_expected_version: input.expectedVersion,
-      });
+      };
+      let result = await client.rpc('upsert_my_cart_with_allergens', {
+        ...args, p_aggregate_allergens: input.aggregateAllergens ?? null,
+      }).setHeader('Authorization', authorization);
+      if (result.error?.code === 'PGRST202' && result.error.message.includes('upsert_my_cart_with_allergens')) {
+        if (input.isCurrent && !input.isCurrent()) throw new Error('CART_CHANGED');
+        result = await client.rpc('upsert_my_cart', args).setHeader('Authorization', authorization);
+      }
+      const { data, error } = result;
       if (error) throw error;
       // RETURNS TABLE, so PostgREST delivers an array of one row.
       const row = (Array.isArray(data) ? data[0] : data) as

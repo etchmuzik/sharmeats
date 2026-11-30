@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { choiceForOption, customizationAllergyConflicts, editableLineNote, kitchenLineNote, lineAllergens, removedIngredients, validModifierCount } from './itemCustomization';
+import { checkoutAllergens, choiceForOption, customizationAllergyConflicts, editableLineNote, kitchenLineNote, lineAllergens, removedIngredients, validModifierCount } from './itemCustomization';
 import type { CartItem, MenuItem, Modifier } from '../data/types';
 import ar from '../i18n/locales/ar.json';
 import en from '../i18n/locales/en.json';
@@ -49,4 +49,10 @@ it('warns about a restaurant-declared allergen in a selected extra and clears it
   expect(customizationAllergyConflicts(meal, [choiceForOption(extra, extra.options[0], 2)], ['nuts', 'spicy']))
     .toEqual(['nuts', 'spicy']);
   expect(customizationAllergyConflicts(meal, [], ['nuts', 'spicy'])).toEqual(['spicy']);
+});
+
+it('preserves retained dish alerts when order-wide alerts are changed and deduplicates the kitchen summary', () => {
+  const remaining = { ...line, allergens: undefined, notes: kitchenLineNote([], ['eggs'], '', tAr) };
+  expect(checkoutAllergens([remaining], ['sesame', 'eggs'], [tEn, tAr])).toEqual(['sesame', 'eggs']);
+  expect(checkoutAllergens([remaining], [], [tEn, tAr])).toEqual(['eggs']);
 });

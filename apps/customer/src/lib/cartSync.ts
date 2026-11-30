@@ -99,7 +99,7 @@ export type RestoreDecision =
   | { kind: 'in_sync'; cart: ServerCart };
 
 export function decideRestore(
-  local: { restaurantId: string | null; lines: CartItem[] },
+  local: Pick<ServerCart, 'restaurantId' | 'kitchenNotes' | 'aggregateAllergens'> & { lines: CartItem[]; allergyReviewRequired?: boolean },
   server: ServerCart | null,
   now = Date.now(),
 ): RestoreDecision {
@@ -109,7 +109,11 @@ export function decideRestore(
 
   if (local.lines.length === 0) return { kind: 'adopt_server', cart: server, stale };
 
-  if (sameAsServer(local.lines, server.lines) && local.restaurantId === server.restaurantId) {
+  const alertsMatch = server.aggregateAllergens === undefined || (!local.allergyReviewRequired
+    && server.aggregateAllergens.length === (local.aggregateAllergens?.length ?? 0)
+    && server.aggregateAllergens.every(key => local.aggregateAllergens?.includes(key)));
+  if (sameAsServer(local.lines, server.lines) && local.restaurantId === server.restaurantId
+      && (local.kitchenNotes?.trim() ?? '') === (server.kitchenNotes?.trim() ?? '') && alertsMatch) {
     return { kind: 'in_sync', cart: server };
   }
 

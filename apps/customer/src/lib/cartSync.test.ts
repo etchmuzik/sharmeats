@@ -202,3 +202,12 @@ it('writes repeated servings and detects a different count on another device eve
   expect(sameAsServer(local, stored)).toBe(true);
   expect(sameAsServer(local, [{ ...stored[0], modifierQuantities: undefined }])).toBe(false);
 });
+
+it('detects a different order-wide note or verified alert selection even with identical meals', () => {
+  const saved = serverCart({ kitchenNotes: 'Separate', aggregateAllergens:['sesame'] });
+  const local = { restaurantId: saved.restaurantId, lines:[line()], kitchenNotes:'Separate', aggregateAllergens:['sesame'] as const };
+  expect(decideRestore({ ...local, aggregateAllergens:['sesame'] }, saved).kind).toBe('in_sync');
+  expect(decideRestore({ ...local, kitchenNotes:'No salt', aggregateAllergens:['sesame'] }, saved).kind).toBe('ask');
+  expect(decideRestore({ ...local, aggregateAllergens:[] }, saved).kind).toBe('ask');
+  expect(decideRestore({ ...local, aggregateAllergens:['sesame'] }, { ...saved, aggregateAllergens:undefined }).kind).toBe('in_sync');
+});

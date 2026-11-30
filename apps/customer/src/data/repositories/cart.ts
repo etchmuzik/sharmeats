@@ -10,7 +10,7 @@
  * State is module-level and per-process, which is exactly the "one cart per
  * account" shape of the real table (mig 168).
  */
-import type { ServerCart, ServerCartLine, ServerCartWrite } from '../types';
+import type { AllergyKey, ServerCart, ServerCartLine, ServerCartWrite } from '../types';
 
 const TTL_DAYS = 30;
 
@@ -33,8 +33,11 @@ export const cartRepo = {
     restaurantId: string | null;
     lines: ServerCartLine[];
     kitchenNotes?: string;
+    aggregateAllergens?: AllergyKey[];
+    isCurrent?: () => boolean;
     expectedVersion: number;
   }): Promise<ServerCartWrite> {
+    if (input.isCurrent && !input.isCurrent()) throw new Error('CART_CHANGED');
     const current = stored?.version ?? 0;
     // Same contract as upsert_my_cart: the caller states the version it believes
     // it is editing, and a mismatch writes nothing. `expectedVersion === 0`
@@ -46,6 +49,7 @@ export const cartRepo = {
       restaurantId: input.restaurantId,
       lines: input.lines.map((l) => ({ ...l })),
       kitchenNotes: input.kitchenNotes?.trim() ? input.kitchenNotes.trim() : undefined,
+      aggregateAllergens: input.aggregateAllergens?.slice(),
       version: current + 1,
       updatedAt: new Date().toISOString(),
       expiresAt: ttlFromNow(),

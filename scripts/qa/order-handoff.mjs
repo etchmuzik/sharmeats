@@ -3,6 +3,7 @@
 // ticket, offer and settlement below goes through a signed-in role's public API.
 import assert from 'node:assert/strict';
 import { checkHandoffContact } from './order-handoff-interruptions.mjs';
+import { checkCartKitchen } from './order-cart-kitchen.mjs';
 import { checkItemRecovery } from './order-item-recovery.mjs';
 import { checkNewBuyerLimit } from './order-new-buyer-limit.mjs';
 import { checkDispatchReceipts } from './order-dispatch-receipt.mjs';
@@ -294,7 +295,7 @@ async function verifyHandoff() {
   evidence.cardRefund = JSON.parse(cardEvidence);
   console.log('PASS signed legacy card cancellation and one provider-simulated full refund');
   const failureMessages = [];
-  for (const [key,check] of [['kitchenProgress',checkKitchenProgress],['scheduledDispatch',checkScheduledDispatch],['dispatchReceipts',checkDispatchReceipts],['newBuyerLimit',checkNewBuyerLimit]]) {
+  for (const [key,check] of [['kitchenProgress',checkKitchenProgress],['scheduledDispatch',checkScheduledDispatch],['dispatchReceipts',checkDispatchReceipts],['newBuyerLimit',checkNewBuyerLimit],['cartKitchen',checkCartKitchen]]) {
     try {
       evidence[key] = await check({ rpc, one, rows, fixture, dbUrl, cookId:users.cook.id });
     } catch (error) {

@@ -304,6 +304,7 @@ export type Database = {
       }
       customer_carts: {
         Row: {
+          aggregate_allergens: Database["public"]["Enums"]["allergy_key_type"][] | null
           expires_at: string
           items: Json
           kitchen_notes: string | null
@@ -313,6 +314,7 @@ export type Database = {
           version: number
         }
         Insert: {
+          aggregate_allergens?: Database["public"]["Enums"]["allergy_key_type"][] | null
           expires_at?: string
           items?: Json
           kitchen_notes?: string | null
@@ -322,6 +324,7 @@ export type Database = {
           version?: number
         }
         Update: {
+          aggregate_allergens?: Database["public"]["Enums"]["allergy_key_type"][] | null
           expires_at?: string
           items?: Json
           kitchen_notes?: string | null
@@ -7483,6 +7486,20 @@ export type Database = {
       }
       upsert_my_cart: {
         Args: {
+          p_expected_version: number
+          p_items: Json
+          p_kitchen_notes: string
+          p_restaurant_id: string
+        }
+        Returns: {
+          expires_at: string
+          updated_at: string
+          version: number
+        }[]
+      }
+      upsert_my_cart_with_allergens: {
+        Args: {
+          p_aggregate_allergens: Database["public"]["Enums"]["allergy_key_type"][] | null
           p_expected_version: number
           p_items: Json
           p_kitchen_notes: string

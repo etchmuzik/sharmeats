@@ -75,14 +75,12 @@ export default function CartTab() {
     if (!isBackendLive || conflictChecked.current) return;
     conflictChecked.current = true;
     let cancelled = false;
+    const initial = useCart.getState();
     (async () => {
       try {
         const server = await db.cart.get();
-        if (cancelled) return;
-        const decision = decideRestore(
-          { restaurantId, lines },
-          server,
-        );
+        if (cancelled || useCart.getState().lines !== initial.lines) return;
+        const decision = decideRestore(useCart.getState(), server);
         if (decision.kind === 'in_sync') {
           setServerVersion(decision.cart.version);
           return;
@@ -92,7 +90,7 @@ export default function CartTab() {
           // cart back without asking. It still goes through prepare_cart.
           try {
             const restored = await restoreServerCart(decision.cart);
-            if (cancelled) return;
+            if (cancelled || useCart.getState().lines !== initial.lines) return;
             adoptPrepared({ ...restored, version: decision.cart.version });
             track('cart_restored', {
               source: 'server_cart',
@@ -155,9 +153,15 @@ export default function CartTab() {
   const useSavedCart = () => {
     if (!conflict) return;
     setResolving(true);
+    const selected = useCart.getState();
     void (async () => {
       try {
         const restored = await restoreServerCart(conflict.cart);
+        if (useCart.getState().lines !== selected.lines) {
+          setConflict(null);
+          setResolving(false);
+          return;
+        }
         adoptPrepared({ ...restored, version: conflict.cart.version });
         track('cart_conflict_resolved', { choice: 'saved' });
         track('cart_restored', {

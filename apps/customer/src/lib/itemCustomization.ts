@@ -79,6 +79,15 @@ export function lineAllergens(line: CartItem, translations: Translate[]): Allerg
   return [];
 }
 
+/** Keep per-dish warnings when editing the separate instructions for the whole order. */
+export function checkoutAllergens(lines: CartItem[], orderWide: AllergyKey[], translations: Translate[]): AllergyKey[] {
+  const alerts = new Set(orderWide);
+  for (const line of lines) {
+    for (const key of lineAllergens(line, translations)) alerts.add(key);
+  }
+  return [...alerts];
+}
+
 /** Older and server-saved lines only have the complete kitchen note. Strip an
  * exact generated prefix, keeping every other line as customer-authored text. */
 export function editableLineNote(line: CartItem, groups: Modifier[], translations: Translate[]): string {
