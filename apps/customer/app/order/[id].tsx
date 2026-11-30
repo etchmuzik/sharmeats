@@ -6,7 +6,7 @@ import { Image, Linking, Pressable, ScrollView, Share, StyleSheet, Text, TextInp
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
-import MapView, { Marker } from 'react-native-maps';
+import MapView, { Marker } from '../../src/components/DeliveryMap';
 import { BackButton } from '../../src/components/BackButton';
 import { KitchenRequestCard } from '../../src/components/KitchenRequestCard';
 import { GlassSurface } from '../../src/components/GlassSurface';
@@ -464,6 +464,7 @@ export default function OrderTracking() {
             latitudeDelta: 0.04,
             longitudeDelta: 0.04,
           }}>
+          {order.addressSnapshot.lat != null && order.addressSnapshot.lng != null && (
           <Marker
             coordinate={{ latitude: destination.lat, longitude: destination.lng }}
             anchor={{ x: 0.5, y: 0.5 }}>
@@ -476,6 +477,7 @@ export default function OrderTracking() {
               />
             </View>
           </Marker>
+          )}
           {driverLoc && order.rider && (
             <Marker
               coordinate={{ latitude: driverLoc.lat, longitude: driverLoc.lng }}

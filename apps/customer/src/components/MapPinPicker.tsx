@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import MapView, { Marker, type Region } from 'react-native-maps';
+import MapView, { Marker, type Region } from './DeliveryMap';
 import * as Location from 'expo-location';
 import { Icon } from './Icon';
 import { font, radius } from '../theme';
