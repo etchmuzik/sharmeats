@@ -13,6 +13,11 @@ select exists (select from public.restaurants where id='e2e00000-0000-4000-8000-
 update public.users set role='merchant_staff' where id=:'cook';
 update public.users set role='driver' where id in (:'driver_a',:'driver_b');
 update public.users set role='dispatcher' where id=:'ops';
+update public.users set role='admin',display_name='Support fixture' where id=:'support_admin';
+update public.users set display_name='Support AR fixture' where id=:'customer_ar';
+update public.users set display_name='Support EN fixture' where id=:'customer_en';
+insert into public.support_messages(user_id,author_id,body) select id,id,'General fixture ' || display_name
+  from public.users where id in (:'customer_ar',:'customer_en');
 update public.users set locale='ar' where id=:'customer_ar';
 update public.users set locale='en' where id=:'customer_en';
 insert into public.restaurants(id,slug,name,cover_image,zone,vertical_id,fulfillment_type,accepts_cash,min_order_egp,is_open,is_open_24h,is_active,geo)
@@ -21,7 +26,10 @@ insert into public.restaurants(id,slug,name,cover_image,zone,vertical_id,fulfill
 insert into public.merchant_staff(profile_id,restaurant_id,staff_role) values(:'cook','e2e10000-0000-4000-8000-000000000001','manager');
 insert into public.menu_sections(id,restaurant_id,name) values('e2e10000-0000-4000-8000-000000000010','e2e10000-0000-4000-8000-000000000001','Meals');
 insert into public.menu_items(id,restaurant_id,section_id,name,price_egp) values
-  ('e2e10000-0000-4000-8000-000000000002','e2e10000-0000-4000-8000-000000000001','e2e10000-0000-4000-8000-000000000010','Handoff meal',100);
+  ('e2e10000-0000-4000-8000-000000000002','e2e10000-0000-4000-8000-000000000001','e2e10000-0000-4000-8000-000000000010','Handoff meal',100),
+  ('e2e10000-0000-4000-8000-000000000021','e2e10000-0000-4000-8000-000000000001','e2e10000-0000-4000-8000-000000000010','Plain falafel',100),
+  ('e2e10000-0000-4000-8000-000000000022','e2e10000-0000-4000-8000-000000000001','e2e10000-0000-4000-8000-000000000010','Plain foul',100),
+  ('e2e10000-0000-4000-8000-000000000023','e2e10000-0000-4000-8000-000000000001','e2e10000-0000-4000-8000-000000000010','Mixed grill',160);
 insert into public.modifiers(id,item_id,name,style,required,min_select,max_select,sort_order) values
   ('e2e10000-0000-4000-8000-000000000011','e2e10000-0000-4000-8000-000000000002','Size','size',true,1,1,0),
   ('e2e10000-0000-4000-8000-000000000012','e2e10000-0000-4000-8000-000000000002','Extras','addons',false,0,1,1),

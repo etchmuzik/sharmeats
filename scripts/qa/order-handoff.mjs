@@ -2,6 +2,7 @@
 // Admin access and local psql provision synthetic accounts/fixtures. Every order,
 // ticket, offer and settlement below goes through a signed-in role's public API.
 import assert from 'node:assert/strict';
+import { checkItemRecovery } from './order-item-recovery.mjs';
 import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
@@ -82,7 +83,7 @@ async function setup() {
     "select not exists(select from public.platform_settings where key='functions_base_url' and coalesce(value #>> '{}','') <> '')"],
     { cwd: root, encoding: 'utf8' }).trim();
   assert.equal(isolated, 't', 'The push-off acceptance stack requires an empty Functions transport URL');
-  for (const who of ['customer_ar', 'customer_en', 'cook', 'driver_a', 'driver_b', 'ops']) {
+  for (const who of ['customer_ar', 'customer_en', 'cook', 'driver_a', 'driver_b', 'ops', 'support_admin']) {
     const email = who + '.' + attemptRun + '@order-handoff.example.test';
     const password = 'Qa1!' + randomBytes(20).toString('hex');
     const account = await request(adminKey, '/auth/v1/admin/users', {
@@ -232,6 +233,8 @@ try {
   }
   for (const locale of ['ar', 'en']) await runCase(locale);
   const evidence = { scope: 'role-authenticated loopback Supabase HTTP; no device or hosted provider', results };
+  if (process.env.E2E_EVIDENCE_PATH) writeFileSync(process.env.E2E_EVIDENCE_PATH, JSON.stringify(evidence, null, 2) + '\n');
+  evidence.itemRecovery = await checkItemRecovery({ rpc, one, fixture });
   if (process.env.E2E_EVIDENCE_PATH) writeFileSync(process.env.E2E_EVIDENCE_PATH, JSON.stringify(evidence, null, 2) + '\n');
 } catch (error) {
   console.error(error.message);

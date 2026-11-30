@@ -39,11 +39,12 @@ function recordFailure(role, locale, error) {
 function saveProgress() {
   writeFileSync(resolve(output, 'browser-evidence.json'), JSON.stringify({
     scope: 'React Native Web / Chromium / loopback Supabase', completed, failures,
+    checkoutOrders: Array.from(browserOrders, ([customerLocale, browserCheckoutOrderId]) => ({ customerLocale, browserCheckoutOrderId })),
   }, null, 2) + '\n');
 }
 
 async function serve(role, port) {
-  const child = spawn(process.execPath, ['node_modules/expo/bin/cli', 'start', '--localhost', '--port', String(port), '--max-workers', '2'], {
+  const child = spawn(process.execPath, ['--dns-result-order=ipv4first', 'node_modules/expo/bin/cli', 'start', '--localhost', '--port', String(port), '--max-workers', '2'], {
     cwd: resolve(root, 'apps', role), detached: true, stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env, CI: '1', EXPO_OFFLINE: '1', EXPO_NO_DOTENV: '1', EXPO_NO_TELEMETRY: '1', EXPO_PUBLIC_USE_SUPABASE: 'true',
       EXPO_PUBLIC_SUPABASE_URL: api.origin, EXPO_PUBLIC_SUPABASE_ANON_KEY: fixture.anonKey, EXPO_PUBLIC_POSTHOG_API_KEY: '',
@@ -171,9 +172,10 @@ async function customer(page, metro, result) {
   const [receipt] = await placement.json();
   assert.equal(receipt.total_egp, request.p_expected_total_egp);
   assert.notEqual(receipt.id, result.orderId);
+  browserOrders.set(result.locale, receipt.id);
+  saveProgress();
   await page.waitForURL(url => url.pathname === '/order/' + receipt.id);
   await page.getByTestId('order-tracking-screen').getByText('Handoff meal', { exact: true }).waitFor();
-  browserOrders.set(result.locale, receipt.id);
   await page.goto(metro.url + '/order/' + result.orderId, { waitUntil: 'domcontentloaded' });
   await page.getByTestId('order-tracking-screen').waitFor();
   const itemName = page.getByTestId('order-tracking-screen').getByText('Handoff meal', { exact: true });

@@ -64,6 +64,7 @@ test_files=(
   "supabase/tests/230_dispatch_offer_confirmation.test.sql"
   "supabase/tests/231_order_operations_exceptions.test.sql"
   "supabase/tests/232_order_support_reports.test.sql"
+  "supabase/tests/236_operator_support_inbox.test.sql"
   "supabase/tests/220_restrict_restaurant_commission_read.test.sql"
   "supabase/tests/221_server_payment_gate.test.sql"
   "supabase/tests/222_featured_merchandising_and_trigger_acl.test.sql"

@@ -1,6 +1,7 @@
 // Check the same two browser-placed orders through both Next.js dashboards,
 // using separate signed-in roles against the disposable Supabase API.
 import assert from 'node:assert/strict';
+import { verifyOperatorSupportRun } from './operator-support-browser.mjs';
 import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -14,8 +15,8 @@ const fixture = JSON.parse(readFileSync(process.env.E2E_BROWSER_ACCOUNTS_PATH, '
 const api = new URL(fixture.url);
 assert.equal(api.origin, 'http://127.0.0.1:54321');
 const evidence = JSON.parse(readFileSync(join(output, 'browser-evidence.json'), 'utf8'));
-const orders = evidence.completed.filter(row => row.role === 'customer');
-assert.deepEqual(orders.map(row => row.customerLocale).sort(), ['ar', 'en']);
+const orders = evidence.checkoutOrders;
+assert.ok(Array.isArray(orders), 'Read browser-confirmed checkout orders');
 const root = fileURLToPath(new URL('../../apps/', import.meta.url));
 const checked = [];
 
@@ -108,7 +109,18 @@ const sites = {};
 try {
   sites.merchant = await startDashboard('merchant-web', 3187);
   sites.ops = await startDashboard('admin-web', 3188);
-  for (const row of orders) await checkOrder(browser, sites, row);
+  const failures = [];
+  for (const locale of ['ar', 'en']) {
+    try {
+      const row = orders.find(order => order.customerLocale === locale);
+      assert.ok(row, 'No confirmed browser checkout for ' + locale);
+      await checkOrder(browser, sites, row);
+    } catch (error) { failures.push(error); }
+  }
+  try {
+    checked.push(...await verifyOperatorSupportRun({ browser, origin: sites.ops.origin, fixture, output }));
+  } catch (error) { failures.push(error); }
+  if (failures.length) throw new AggregateError(failures, 'Dashboard acceptance failed');
 } finally {
   sites.ops?.stop();
   sites.merchant?.stop();
