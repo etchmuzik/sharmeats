@@ -8,6 +8,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
+import { verifyOrderSupport } from './order-support-browser.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const loader = createRequire(import.meta.url);
@@ -159,6 +160,11 @@ async function customer(page, metro, result) {
   assert.equal(request.p_cart.length, 1);
   assert.equal(request.p_cart[0].quantity, 2);
   assert.equal(request.p_cart[0].notes, removal + '\n' + note);
+  assert.equal(request.p_cart[0].expected_item_name, 'Handoff meal');
+  assert.deepEqual(request.p_cart[0].expected_modifier_labels, {
+    'e2e10000-0000-4000-8000-000000000003': ['Size', 'Large'],
+    'e2e10000-0000-4000-8000-000000000004': ['Extras', 'Cheese'],
+  });
   assert.deepEqual(request.p_cart[0].modifier_option_ids.toSorted(), [
     'e2e10000-0000-4000-8000-000000000003', 'e2e10000-0000-4000-8000-000000000004',
   ]);
@@ -177,6 +183,7 @@ async function customer(page, metro, result) {
   await page.getByText(/Extras.*Cheese/).first().waitFor();
   await page.getByText(note, { exact: false }).first().scrollIntoViewIfNeeded();
   assert.ok((await page.locator('body').innerText()).includes(ar ? 'مدفوع' : 'Paid'));
+  await verifyOrderSupport({ page, api, orderId: result.orderId, locale: result.locale });
 }
 
 async function readDelivery(page, metro, role, result) {

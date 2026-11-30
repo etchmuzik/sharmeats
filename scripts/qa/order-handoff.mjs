@@ -127,7 +127,9 @@ async function runCase(locale) {
   assert.equal(prefs.transactional, false);
 
   const notes = locale === 'ar' ? 'بدون: بصل\nالصوص لوحده' : 'No: Onion\nSauce on the side';
+  const labels = { [large]: ['Size', 'Large'], [cheese]: ['Extras', 'Cheese'] };
   const cartLine = { item_id: meal, quantity: 2, modifier_option_ids: [large, cheese],
+    expected_item_name: 'Handoff meal', expected_modifier_labels: labels,
     expected_base_price_egp: 100, expected_modifier_prices: { [large]: 20, [cheese]: 15 }, notes };
   const [prepared] = await rpc(who, 'prepare_cart', { p_restaurant_id: venue, p_cart: [cartLine] });
   assert.equal(prepared.subtotal_egp, 270);
@@ -140,6 +142,9 @@ async function runCase(locale) {
   const place = { p_restaurant_id: venue, p_address_id: address, p_cart: [cartLine], p_payment_method: 'cash_on_delivery',
     p_customer_phone: '+201000000000', p_idempotency_key: randomUUID(), p_expected_total_egp: quote.total_egp };
   await assert.rejects(rpc(who, 'place_order', { ...place, p_expected_total_egp: quote.total_egp + 1 }), /ORDER_PRICE_CHANGED/);
+  await assert.rejects(rpc(who, 'place_order', { ...place, p_cart: [
+    { ...cartLine, expected_modifier_labels: { ...labels, [cheese]: ['Extras', 'Feta'] } },
+  ] }), /ORDER_SELECTION_CHANGED/);
   await rpc('cook', 'merchant_set_modifier_option_available', { p_option_id: cheese, p_available: false });
   try {
     await assert.rejects(rpc(who, 'place_order', place), /MODIFIER_UNAVAILABLE/);
