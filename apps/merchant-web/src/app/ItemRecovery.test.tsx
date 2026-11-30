@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { LanguageSwitch, MerchantLanguageProvider } from './MerchantLanguage';
 import { OrderCard } from './OrderCard';
@@ -92,13 +92,23 @@ it('an ineligible or stale replacement never sends a cancellation or a supersede
 });
 
 it('a catalogue change at send asks for a fresh decision without setting a hold', async () => {
-  client.rpc.mockImplementation(name => Promise.resolve(name==='get_order_item_recovery' ? {data:null,error:null} :
-    name==='preview_order_item_recovery' ? {data:preview,error:null} : {data:null,error:{message:'RECOVERY_PREVIEW_CHANGED'}}));
+  let finishRead!: () => void;
+  let reads = 0;
+  client.rpc.mockImplementation(name => {
+    if (name === 'get_order_item_recovery' && ++reads > 1) {
+      return new Promise(resolve => { finishRead = () => resolve({data:null, error:null}); });
+    }
+    return Promise.resolve(name === 'get_order_item_recovery' ? {data:null,error:null} :
+      name === 'preview_order_item_recovery' ? {data:preview,error:null} : {data:null,error:{message:'RECOVERY_PREVIEW_CHANGED'}});
+  });
   render(<OrderCard order={order} onPrimary={{label:'Ready',run:vi.fn()}}/>);
   fireEvent.click(screen.getByRole('button',{name:'Item unavailable'}));
   await screen.findByRole('option', {name: /Orange/});
   fireEvent.change(screen.getByLabelText('Suggested replacement'),{target:{value:'orange'}});
   await waitFor(() => expect(send()).toBeEnabled()); fireEvent.click(send());
+  await waitFor(() => expect(reads).toBe(2));
+  expect(screen.queryByRole('button', {name:'Ready'})).toBeNull();
+  await act(async () => finishRead());
   await screen.findByText(/order or menu changed/);
   expect(send()).toBeDisabled();
   expect(screen.getByRole('button',{name:'Ready'})).toBeEnabled();
