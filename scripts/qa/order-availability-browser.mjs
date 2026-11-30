@@ -114,13 +114,20 @@ export async function verifyCheckoutAvailability({ page, metro, fixture, locale,
 export async function verifySavedAddressRecovery({ page, metro, locale, output, basket }) {
   const labels = JSON.parse(readFileSync(new URL('../../apps/customer/src/i18n/locales/' + locale + '.json', import.meta.url)));
   const sessionKey = '@sharmeats:session:v1';
-  const selectedAddressId = await page.evaluate(({ sessionKey, basket }) => {
+  const missingId = '34db2a15-bb44-43ab-9158-c8a50aeb8440';
+  const selectedAddressId = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).selectedAddressId, sessionKey);
+  assert.ok(selectedAddressId);
+  // Seed the returning customer's disk state before the new checkout boots.
+  // The still-mounted receipt can otherwise persist its own active selection
+  // between a localStorage write and the departure of that document.
+  await page.addInitScript(({ sessionKey, basket, missingId }) => {
+    const marker = 'qa-address-recovery-seeded';
+    if (location.pathname !== '/checkout' || sessionStorage.getItem(marker)) return;
     const saved = JSON.parse(localStorage.getItem(sessionKey));
     localStorage.setItem('@sharmeats:cart:v1', JSON.stringify(basket));
-    localStorage.setItem(sessionKey, JSON.stringify({ ...saved, selectedAddressId: '34db2a15-bb44-43ab-9158-c8a50aeb8440' }));
-    return saved.selectedAddressId;
-  }, { sessionKey, basket });
-  assert.ok(selectedAddressId);
+    localStorage.setItem(sessionKey, JSON.stringify({ ...saved, selectedAddressId: missingId }));
+    sessionStorage.setItem(marker, '1');
+  }, { sessionKey, basket, missingId });
   // Block only the signed customer's address list, then let a genuine response
   // establish that their previous selection is absent even though another address exists.
   const addressList = url => url.pathname === '/rest/v1/addresses' && url.searchParams.get('select') === '*';
@@ -131,7 +138,14 @@ export async function verifySavedAddressRecovery({ page, metro, locale, output, 
   const submit = page.getByTestId('checkout-place-order');
   assert.ok(await submit.isDisabled());
   await page.unroute(addressList);
-  await summary.getByRole('button', { name: labels['common.retry'], exact: true }).click();
+  const [reply] = await Promise.all([
+    page.waitForResponse(response => response.request().method() === 'GET' && addressList(new URL(response.url()))),
+    summary.getByRole('button', { name: labels['common.retry'], exact: true }).click(),
+  ]);
+  assert.ok(reply.ok());
+  const addresses = await reply.json();
+  assert.ok(addresses.some(row => row.id === selectedAddressId));
+  assert.ok(addresses.every(row => row.id !== missingId));
   await summary.getByText(labels['error.addressNotFound'], { exact: true }).waitFor();
   assert.ok(await submit.isDisabled());
   assert.equal(await page.getByTestId('checkout-delivery-preview').count(), 0);
