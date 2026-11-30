@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { verifyKitchenDecision } from './order-decision-browser.mjs';
+import { verifySavedRecovery } from './customer-saved-browser.mjs';
 import { verifyCustomerMenuStock } from './customer-menu-stock-browser.mjs';
 import { verifyCheckoutAvailability, verifySavedAddressRecovery } from './order-availability-browser.mjs';
 import { verifyScheduledKitchen } from './restaurant-scheduled-kitchen.mjs';
@@ -265,6 +266,7 @@ async function verifyCustomer(browser, metro, user, result) {
   });
   await check('order-chat', page => verifyChatLink(page, metro, 'customer', result));
   await check('kitchen-decision', page => verifyKitchenDecision({ page, metro, api, fixture, locale, output }));
+  await check('saved-recovery', page => verifySavedRecovery({ page, metro, fixture, locale, output }));
   await check('menu-stock', page => verifyCustomerMenuStock({ page, metro, fixture, locale, output }));
   return previousFailures === failures.length;
 }
