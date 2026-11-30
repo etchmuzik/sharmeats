@@ -38,6 +38,7 @@ insert into public.modifier_options(id,modifier_id,name,price_delta_egp,is_defau
   ('e2e10000-0000-4000-8000-000000000003','e2e10000-0000-4000-8000-000000000011','Large',20,false),
   ('e2e10000-0000-4000-8000-000000000004','e2e10000-0000-4000-8000-000000000012','Cheese',15,false),
   ('e2e10000-0000-4000-8000-000000000005','e2e10000-0000-4000-8000-000000000013','Onion',0,true);
+update public.modifier_options set max_quantity=3 where id='e2e10000-0000-4000-8000-000000000004';
 insert into public.addresses(id,user_id,kind,label,street_text,building,geo) values
   ('e2e10000-0000-4000-8000-000000000006',:'customer_ar','street','البيت','شارع السلام','12',st_setsrid(st_makepoint(34.3310,27.9105),4326)::geography);
 insert into public.addresses(id,user_id,kind,label,hotel_id,hotel_name,room_number,handoff,geo) values

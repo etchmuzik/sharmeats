@@ -128,6 +128,8 @@ async function customer(page, metro, result) {
   assert.equal(await add.isEnabled(), false, 'A required size is missing');
   await page.getByRole('radio', { name: 'Size: Large' }).click();
   await page.getByRole('checkbox', { name: 'Extras: Cheese' }).click();
+  const increaseCheese = page.getByRole('button', { name: ar ? 'زيادة الكمية · Cheese' : 'Increase quantity · Cheese', exact: true });
+  await increaseCheese.click();
   await page.getByRole('checkbox', { name: 'Ingredients: Onion' }).click();
   await page.getByRole('button', { name: ar ? 'زيادة الكمية' : 'Increase quantity', exact: true }).click();
   await page.getByLabel(ar ? 'تعليمات خاصة' : 'Special instructions', { exact: true }).fill(note);
@@ -143,7 +145,9 @@ async function customer(page, metro, result) {
   await dish.waitFor();
   const label = page.getByText(new RegExp(removal + '[\\s\\S]*' + note)).first();
   await label.waitFor();
+  await page.getByText(/2 × Cheese/).first().waitFor();
   await dish.click();
+  await page.getByLabel(ar ? /^الكمية: [٢2] · Cheese$/ : /^Quantity: 2 · Cheese$/).waitFor();
   assert.equal(await page.getByLabel(ar ? 'تعليمات خاصة' : 'Special instructions', { exact: true }).inputValue(), note);
   await page.getByTestId('item-update-cart').click();
   await page.getByTestId('cart-checkout').click();
@@ -157,9 +161,14 @@ async function customer(page, metro, result) {
   assert.equal(placement.status(), 200, 'Customer checkout must create a cash order');
   const request = placement.request().postDataJSON();
   assert.equal(request.p_payment_method, 'cash_on_delivery');
-  assert.equal(request.p_expected_total_egp, result.totalEgp);
+  // Both meals have a second EGP 15 serving of cheese beyond the delivered reference order.
+  assert.equal(request.p_expected_total_egp, result.totalEgp + 30);
   assert.equal(request.p_cart.length, 1);
   assert.equal(request.p_cart[0].quantity, 2);
+  assert.deepEqual(request.p_cart[0].modifier_quantities, { 'e2e10000-0000-4000-8000-000000000004': 2 });
+  assert.deepEqual(request.p_cart[0].expected_modifier_prices, {
+    'e2e10000-0000-4000-8000-000000000003': 20, 'e2e10000-0000-4000-8000-000000000004': 30,
+  });
   assert.equal(request.p_cart[0].notes, removal + '\n' + note);
   assert.equal(request.p_cart[0].expected_item_name, 'Handoff meal');
   assert.deepEqual(request.p_cart[0].expected_modifier_labels, {
@@ -171,11 +180,17 @@ async function customer(page, metro, result) {
   ]);
   const [receipt] = await placement.json();
   assert.equal(receipt.total_egp, request.p_expected_total_egp);
+  const cheese = receipt.items[0].modifierChoices.find(c => c.optionId === 'e2e10000-0000-4000-8000-000000000004');
+  assert.equal(cheese.quantity, 2);
+  assert.equal(cheese.optionName, '2 × Cheese');
+  assert.equal(cheese.unitPriceDeltaEgp, 15);
+  assert.equal(cheese.priceDeltaEgp, 30);
   assert.notEqual(receipt.id, result.orderId);
   browserOrders.set(result.locale, receipt.id);
   saveProgress();
   await page.waitForURL(url => url.pathname === '/order/' + receipt.id);
   await page.getByTestId('order-tracking-screen').getByText('Handoff meal', { exact: true }).waitFor();
+  await page.getByText(/2 × Cheese/).first().waitFor();
   await page.goto(metro.url + '/order/' + result.orderId, { waitUntil: 'domcontentloaded' });
   await page.getByTestId('order-tracking-screen').waitFor();
   const itemName = page.getByTestId('order-tracking-screen').getByText('Handoff meal', { exact: true });
@@ -197,6 +212,7 @@ async function readDelivery(page, metro, role, result) {
     await page.getByText(/Cheese/).first().waitFor();
     await page.getByText(result.locale === 'ar' ? /الصوص لوحده/ : /Sauce on the side/).first().waitFor();
     if (browserOrders.has(result.locale)) {
+      await page.getByText(/2 × Cheese/).first().waitFor();
       await page.getByText(result.locale === 'ar' ? /بدون: Onion/ : /No: Onion/).first().waitFor();
     }
   } else {

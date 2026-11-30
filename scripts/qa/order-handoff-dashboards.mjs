@@ -75,7 +75,7 @@ async function checkOrder(browser, sites, row) {
     await Promise.all([merchant.page.goto(sites.merchant.origin), ops.page.goto(sites.ops.origin)]);
     const ticket = merchant.page.locator('#order-' + id);
     await ticket.getByText('Handoff meal', { exact: true }).waitFor();
-    for (const text of ['Size: Large', 'Extras: Cheese', arabic ? 'الصوص لوحده' : 'Sauce on the side',
+    for (const text of ['Size: Large', 'Extras: 2 × Cheese', arabic ? 'الصوص لوحده' : 'Sauce on the side',
       arabic ? 'بدون: Onion' : 'No: Onion']) await ticket.getByText(text, { exact: false }).first().waitFor();
     const code = (await ticket.locator('.ticket-code').innerText()).trim();
     const board = ops.page.locator('.dispatch-board');
