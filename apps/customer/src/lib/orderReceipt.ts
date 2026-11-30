@@ -1,6 +1,5 @@
 import type { CartItem, Order } from '../data/types';
 import type { Locale } from '../store/session';
-import { formatTime } from './format';
 import { confirmedDeliveryTime } from './openHours';
 import { latestArrivalAt } from './tracking';
 import { timestampMs } from './timestampMs';
@@ -62,9 +61,11 @@ export function receiptEventTime(at: number, locale: Locale): string {
 
 export function receiptDeliveryTiming(order: Pick<Order, 'scheduledFor' | 'etaAt'>, locale: Locale) {
   const arrival = order.scheduledFor ?? order.etaAt;
-  const format = (at: number) => order.scheduledFor == null ? formatTime(new Date(at), locale) : confirmedDeliveryTime(at, locale);
   // Older scheduled orders stored an ASAP ETA as their financial SLA anchor.
   // Keep the selected arrival time without advertising a conflicting credit deadline.
   const matchingSla = order.scheduledFor == null || order.scheduledFor === order.etaAt;
-  return { arrival: format(arrival), creditDeadline: matchingSla ? format(latestArrivalAt(arrival)) : null };
+  return {
+    arrival: confirmedDeliveryTime(arrival, locale),
+    creditDeadline: matchingSla ? confirmedDeliveryTime(latestArrivalAt(arrival), locale) : null,
+  };
 }

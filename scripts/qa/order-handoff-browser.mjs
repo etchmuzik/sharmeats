@@ -143,7 +143,7 @@ async function placeBrowserOrder(page, metro, result, onPlaced) {
   const [receipt] = await placement.json();
   assert.equal(receipt.total_egp, request.p_expected_total_egp);
   const receiptUrl = new URL('/rest/v1/orders', api.origin);
-  receiptUrl.search = new URLSearchParams({ id: 'eq.' + receipt.id, select: 'id,short_code,items,subtotal_egp,delivery_fee_egp,tax_egp,service_fee_egp,small_order_fee_egp,tip_egp,discount_egp,total_egp' }).toString();
+  receiptUrl.search = new URLSearchParams({ id: 'eq.' + receipt.id, select: 'id,short_code,eta_at,items,subtotal_egp,delivery_fee_egp,tax_egp,service_fee_egp,small_order_fee_egp,tip_egp,discount_egp,total_egp' }).toString();
   const authorization = await placement.request().headerValue('authorization');
   assert.ok(authorization, 'The checkout must use the signed-in customer session');
   const readback = await fetch(receiptUrl, { redirect: 'error', signal: AbortSignal.timeout(15000),
@@ -164,7 +164,7 @@ async function placeBrowserOrder(page, metro, result, onPlaced) {
     })),
   });
   saveProgress();
-  onPlaced({ receiptId: receipt.id, key: request.p_idempotency_key, basket: savedBasket });
+  onPlaced({ receiptId: receipt.id, etaAt: snapshot.eta_at, key: request.p_idempotency_key, basket: savedBasket });
   await page.waitForURL(url => url.pathname === '/order/' + receipt.id);
   await page.getByTestId('order-tracking-screen').getByText('Handoff meal', { exact: true }).first().waitFor();
 }
@@ -228,6 +228,15 @@ async function verifyCustomer(browser, metro, user, result) {
       await tracking.getByText('Handoff meal', { exact: true }).first().waitFor();
       const activeTiming = page.getByTestId('order-active-promise');
       await activeTiming.waitFor();
+      const expectedTimes = await page.evaluate(({ etaAt, locale }) => {
+        const at = Date.parse(etaAt);
+        const format = new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : locale, {
+          timeZone: 'Africa/Cairo', weekday: 'short', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+        });
+        return [at, at + 15 * 60_000].map(time => format.format(time));
+      }, { etaAt: checkout.etaAt, locale });
+      const promise = await activeTiming.textContent();
+      for (const time of expectedTimes) assert.ok(promise.includes(time), 'The receipt must show the recorded Cairo promise and grace deadline');
       await activeTiming.scrollIntoViewIfNeeded();
       await page.screenshot({ path: resolve(output, 'receipt-active-' + locale + '.png') });
       assert.equal(await page.getByTestId('order-terminal-heading').count(), 0);

@@ -53,5 +53,10 @@ it('keeps the selected arrival in Cairo while showing a credit deadline only for
   const historical = receiptDeliveryTiming({ scheduledFor: arrival, etaAt: asap }, 'en');
   expect(historical).toEqual({ arrival: scheduled.arrival, creditDeadline: null });
   expect(receiptDeliveryTiming({ scheduledFor: arrival, etaAt: asap }, 'ar').arrival).toContain('٦:١٢');
-  expect(receiptDeliveryTiming({ etaAt: asap }, 'en').creditDeadline).toBeTruthy();
+  const immediate = receiptDeliveryTiming({ etaAt: asap }, 'en');
+  expect(immediate.arrival).toMatch(/5:12/);
+  expect(immediate.creditDeadline).toMatch(/5:27/);
+  const summer = receiptDeliveryTiming({ etaAt: Date.parse('2026-07-01T21:53:00Z') }, 'ar');
+  expect(summer.arrival).toContain('١٢:٥٣');
+  expect(summer.creditDeadline).toContain('١:٠٨');
 });

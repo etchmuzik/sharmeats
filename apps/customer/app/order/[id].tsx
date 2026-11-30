@@ -21,7 +21,9 @@ import { useDirection } from '../../src/lib/direction';
 import { db } from '../../src/data';
 import { SavedOrdersCapError } from '../../src/data/repositories/savedOrders';
 import type { Order, OrderStatus, Restaurant } from '../../src/data/types';
-import { formatEgp, formatNumber, formatTime } from '../../src/lib/format';
+import { formatEgp, formatNumber } from '../../src/lib/format';
+import { cairoTime } from '../../src/lib/openHours';
+import { timestampMs } from '../../src/lib/timestampMs';
 import { tap, success } from '../../src/haptics';
 import { track } from '../../src/lib/analytics';
 import { PushPrimer } from '../../src/components/PushPrimer';
@@ -615,6 +617,8 @@ export default function OrderTracking() {
           {STEPS.map((s, i) => {
             const status = i < stepIndex ? 'done' : i === stepIndex ? 'now' : 'pending';
             const histEntry = order.history.find((h) => h.status === s.key);
+            const at = timestampMs(histEntry?.at);
+            const detail = [at === undefined ? null : cairoTime(at, locale), histEntry?.note].filter(Boolean).join(' · ');
             const isOnTheWay = s.key === 'out_for_delivery';
             return (
               <View key={s.key} style={[styles.step, dir.row]}>
@@ -642,7 +646,7 @@ export default function OrderTracking() {
                       ? t('order.statusOnTheWay', { rider: order.rider?.name ?? t('order.unknownRider') })
                       : t(s.tKey)}
                   </Text>
-                  {histEntry && <Text style={[styles.stTime, dir.text]}>{formatTime(new Date(histEntry.at), locale)}{histEntry.note ? ` · ${histEntry.note}` : ''}</Text>}
+                  {!!detail && <Text style={[styles.stTime, dir.text]}>{detail}</Text>}
                 </View>
               </View>
             );
