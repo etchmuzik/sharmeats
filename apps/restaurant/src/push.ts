@@ -66,8 +66,9 @@ export async function registerForPush(): Promise<void> {
     }
 
     const projectId = easProjectId();
+    if (!projectId) throw new Error('Missing Expo project for push registration');
     const { data: token } = await Notifications.getExpoPushTokenAsync(
-      projectId ? { projectId } : undefined,
+      { projectId },
     );
     if (!token || token === lastToken) return;
 
@@ -78,7 +79,9 @@ export async function registerForPush(): Promise<void> {
     if (!user) return; // not signed in yet; home screen re-runs this after auth
     // The RPC transfers this physical device token away from any prior account.
     // A direct (user_id, token) upsert leaves the same token on both accounts.
-    const { error } = await sb.rpc('register_push_token', {
+    const { error } = await sb.rpc('register_app_push_token', {
+      p_app_surface: 'restaurant',
+      p_project_id: projectId,
       p_token: token,
       p_platform: Platform.OS as 'ios' | 'android',
     });

@@ -47,10 +47,11 @@ import {
   suppressMessage,
   type AttemptOutcome,
 } from './outbox.ts';
-import { parseRetryAttempts, sendRetryAttempts } from './retry.ts';
+import { parseRetryAttempts, sendCurrentRetryAttempts, type CurrentRetryTarget } from './retry.ts';
+import { expoProjectBatches, isExpoPushToken } from './projectBatches.ts';
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
-const EXPO_CHUNK_SIZE = 100; // hard cap per https://docs.expo.dev/push-notifications/sending-notifications/
+interface TargetToken { id: string; token: string; user_id: string; expo_project_id: string | null }
 
 
 interface PushBody {
@@ -154,7 +155,11 @@ Deno.serve(async (req: Request) => {
         }
       }
 
-      const summary = await sendRetryAttempts(attempts, {
+      const { data: targets, error: eligibilityError } = await admin.rpc('scoped_push_retry_targets', {
+        p_attempt_ids: attempts.map(attempt => attempt.attemptId),
+      });
+      if (eligibilityError) return new Response('retry eligibility unavailable', { status: 503 });
+      const summary = await sendCurrentRetryAttempts(attempts, (targets ?? []) as CurrentRetryTarget[], {
         localeByUser,
         settleAttempt: async (outcome) => {
           const { error } = await admin.rpc('settle_push_attempt', {
@@ -270,26 +275,11 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    // Look up Expo tokens with their owning user, so copy can be localized per
-    // recipient (table may not exist yet — handle gracefully).
-    const { data: tokens, error } = await admin
-      .from('push_tokens')
-      // [P03-C] `id` is selected so push_attempts can reference the token row.
-      // It is nullable there and ON DELETE SET NULL, so a missing id degrades to
-      // "we tried this token text" rather than losing the attempt entirely.
-      .select('id, token, user_id')
-      .in('user_id', userIds);
-    if (error) {
-      // The outbox reclaims a queued handoff on transient lookup failures.
-      if (queuedId) return new Response('token lookup unavailable', { status: 503 });
-      // Legacy direct senders tolerate installations without the token table.
-      return new Response('ok (push_tokens unavailable)', { status: 200 });
-    }
-    const validTokens = (tokens ?? []).filter(
-      (t: { id?: string; token: string; user_id: string }) =>
-        t.token?.startsWith('ExponentPushToken'),
-    );
-
+    const { data: tokens, error } = await admin.rpc('scoped_push_targets', {
+      p_event: body.event, p_reference_id: orderId || null, p_route: body.route || null, p_user_ids: userIds,
+    });
+    if (error) return new Response('token audience unavailable', { status: 503 });
+    const validTokens = ((tokens ?? []) as TargetToken[]).filter(t => isExpoPushToken(t.token));
 
     // Recording the "nobody has a token" case needs the copy/vertical values
     // resolved below, so the suppression row is written after they exist — see
@@ -369,7 +359,7 @@ Deno.serve(async (req: Request) => {
     // [P03-C] One attempt row per token, created BEFORE the Expo call. A row that
     // only appeared after a successful response could never record a network
     // failure — exactly the case that used to vanish.
-    const seeds = (validTokens as { id?: string; token: string; user_id: string }[]).map((t) => ({
+    const seeds = validTokens.map((t) => ({
       token: t.token,
       userId: t.user_id,
       tokenId: t.id ?? null,
@@ -388,8 +378,8 @@ Deno.serve(async (req: Request) => {
     // [P03-D] The token travels WITH the message so a positional ticket can be
     // attributed to the right attempt row. Expo answers tickets[j] for chunk[j],
     // and that correlation is the only link between a send and its receipt.
-    const messagesByLocale = new Map<Locale, { msg: ExpoMessage; token: string }[]>();
-    for (const t of validTokens as { token: string; user_id: string }[]) {
+    const messagesByLocale = new Map<Locale, { msg: ExpoMessage; token: string; project: string | null }[]>();
+    for (const t of validTokens) {
       const locale = localeByUser.get(t.user_id) ?? 'en';
       const copy = resolveCopy(body.event, locale, vertical);
       const message: ExpoMessage = {
@@ -407,8 +397,9 @@ Deno.serve(async (req: Request) => {
         },
       };
       const group = messagesByLocale.get(locale);
-      if (group) group.push({ msg: message, token: t.token });
-      else messagesByLocale.set(locale, [{ msg: message, token: t.token }]);
+      const entry = { msg: message, token: t.token, project: t.expo_project_id };
+      if (group) group.push(entry);
+      else messagesByLocale.set(locale, [entry]);
     }
 
     // [M2] Send in Expo-sized chunks; collect dead tokens from error tickets.
@@ -420,8 +411,7 @@ Deno.serve(async (req: Request) => {
     const outcomes: AttemptOutcome[] = [];
     for (const [locale, messages] of messagesByLocale) {
       total += messages.length;
-      for (let i = 0; i < messages.length; i += EXPO_CHUNK_SIZE) {
-        const chunk = messages.slice(i, i + EXPO_CHUNK_SIZE);
+      for (const chunk of expoProjectBatches(messages, entry => entry.project)) {
         try {
           const res = await fetch(EXPO_PUSH_URL, {
             method: 'POST',
@@ -436,7 +426,7 @@ Deno.serve(async (req: Request) => {
             // customers were owed a notification. Now every message in the chunk
             // gets a durable outcome, and a 429/5xx is marked retryable so the
             // dispatcher picks it up.
-            console.error(`expo-push: Expo API ${res.status} for ${locale} chunk ${i / EXPO_CHUNK_SIZE}`);
+            console.error(`expo-push: Expo API ${res.status} for ${locale} batch`);
             const retryable = res.status === 429 || res.status >= 500;
             for (const c of chunk) {
               outcomes.push({

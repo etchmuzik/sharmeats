@@ -96,11 +96,12 @@ async function ensureAndroidChannel(): Promise<void> {
 async function registerToken(): Promise<void> {
   await ensureAndroidChannel();
   const projectId = easProjectId();
+  if (!projectId) throw new Error('Missing Expo project for push registration');
   const { data: token } = await Notifications.getExpoPushTokenAsync(
-    projectId ? { projectId } : undefined,
+    { projectId },
   );
   if (!token || token === lastToken) return;
-  await db.user.registerPushToken(token, Platform.OS as 'ios' | 'android');
+  await db.user.registerPushToken(token, Platform.OS as 'ios' | 'android', projectId);
   lastToken = token;
   await AsyncStorage.setItem(PUSH_TOKEN_STORAGE_KEY, token).catch((storageError) => {
     captureError(storageError, { where: 'registerForPush.persistToken' });

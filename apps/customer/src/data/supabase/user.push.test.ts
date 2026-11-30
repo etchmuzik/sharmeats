@@ -28,9 +28,11 @@ beforeEach(() => {
 
 describe('push token ownership', () => {
   it('registers through the server-authoritative token transfer RPC', async () => {
-    await userRepoSupabase.registerPushToken('ExponentPushToken[test-device]', 'android');
+    await userRepoSupabase.registerPushToken('ExponentPushToken[test-device]', 'android', 'd3628b78-b35a-4d15-a48a-c12b9579b682');
 
-    expect(mocks.rpc).toHaveBeenCalledWith('register_push_token', {
+    expect(mocks.rpc).toHaveBeenCalledWith('register_app_push_token', {
+      p_project_id: 'd3628b78-b35a-4d15-a48a-c12b9579b682',
+      p_app_surface: 'customer',
       p_token: 'ExponentPushToken[test-device]',
       p_platform: 'android',
     });

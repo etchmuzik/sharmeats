@@ -196,11 +196,13 @@ export const userRepoSupabase = {
    * an existing device token to the current account, so a shared device cannot
    * keep receiving the previous account's private order notifications.
    */
-  async registerPushToken(token: string, platform: 'ios' | 'android' | 'web'): Promise<void> {
+  async registerPushToken(token: string, platform: 'ios' | 'android' | 'web', projectId: string): Promise<void> {
     const sb = getSupabase();
     const { data: { user } } = await sb.auth.getUser();
     if (!user) throw new Error('Not authenticated');
-    const { error } = await sb.rpc('register_push_token', {
+    const { error } = await sb.rpc('register_app_push_token', {
+      p_app_surface: 'customer',
+      p_project_id: projectId,
       p_token: token,
       p_platform: platform,
     });

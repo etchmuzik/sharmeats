@@ -3727,6 +3727,8 @@ export type Database = {
       }
       push_tokens: {
         Row: {
+          app_surface: string | null
+          expo_project_id: string | null
           created_at: string
           id: string
           platform: string | null
@@ -3735,6 +3737,8 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          app_surface?: string | null
+          expo_project_id?: string | null
           created_at?: string
           id?: string
           platform?: string | null
@@ -3743,6 +3747,8 @@ export type Database = {
           user_id: string
         }
         Update: {
+          app_surface?: string | null
+          expo_project_id?: string | null
           created_at?: string
           id?: string
           platform?: string | null
@@ -6512,6 +6518,18 @@ export type Database = {
       }
       redeem_credit: { Args: { p_amount_egp: number }; Returns: string }
       redeem_points: { Args: { p_points: number }; Returns: string }
+      register_app_push_token: {
+        Args: { p_token: string; p_platform: string; p_app_surface: string; p_project_id: string }
+        Returns: undefined
+      }
+      scoped_push_targets: {
+        Args: { p_event: string; p_reference_id: string | null; p_route: string | null; p_user_ids: string[] }
+        Returns: { id: string; token: string; user_id: string; expo_project_id: string | null }[]
+      }
+      scoped_push_retry_targets: {
+        Args: { p_attempt_ids: string[] }
+        Returns: { attempt_id: string; message_id: string; token: string; user_id: string; expo_project_id: string | null }[]
+      }
       register_push_token: {
         Args: { p_platform: string; p_token: string }
         Returns: undefined

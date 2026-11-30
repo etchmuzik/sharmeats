@@ -1,3 +1,4 @@
+import { expoProjectBatches, isExpoPushToken } from './projectBatches.ts';
 import { type Locale, resolveCopy } from './copy.ts';
 import { isRetryable } from './outbox.ts';
 
@@ -80,7 +81,7 @@ export function parseRetryAttempts(value: unknown): RetryAttempt[] | null {
       typeof row.message_id !== 'string' ||
       typeof row.event !== 'string' ||
       typeof row.token !== 'string' ||
-      !row.token.startsWith('ExponentPushToken') ||
+      !isExpoPushToken(row.token) ||
       typeof row.attempt_no !== 'number' ||
       !Number.isInteger(row.attempt_no) ||
       // A fresh attempt starts at #1. It normally settles in the same edge
@@ -262,4 +263,45 @@ export async function sendRetryAttempts(
   }
 
   return summary;
+}
+
+export interface CurrentRetryTarget {
+  attempt_id: string;
+  message_id: string;
+  token: string;
+  user_id: string;
+  expo_project_id: string | null;
+}
+
+/** Reconcile each claimed snapshot with current ownership and role routing.
+ * A removed, transferred or unauthorized device receives no provider request. */
+export async function sendCurrentRetryAttempts(
+  attempts: RetryAttempt[],
+  targets: CurrentRetryTarget[],
+  dependencies: RetrySendDependencies,
+): Promise<RetrySendSummary> {
+  const byId = new Map(targets.map(target => [target.attempt_id, target]));
+  const valid: RetryAttempt[] = [];
+  const result: RetrySendSummary = { total: attempts.length, accepted: 0, failed: 0, deadTokens: [], settleFailures: 0 };
+  for (const attempt of attempts) {
+    const target = byId.get(attempt.attemptId);
+    if (target && target.message_id === attempt.messageId && target.token === attempt.token &&
+        target.user_id === attempt.recipientUserId) {
+      valid.push(attempt);
+      continue;
+    }
+    result.failed++;
+    try {
+      await dependencies.settleAttempt({ attemptId: attempt.attemptId, status: 'permanent_failed',
+        ticketId: null, errorCode: 'AUDIENCE_CHANGED', errorDetail: 'Device is no longer an eligible recipient.' });
+    } catch { result.settleFailures++; }
+  }
+  for (const batch of expoProjectBatches(valid, attempt => byId.get(attempt.attemptId)?.expo_project_id ?? null)) {
+    const sent = await sendRetryAttempts(batch, dependencies);
+    result.accepted += sent.accepted;
+    result.failed += sent.failed;
+    result.deadTokens.push(...sent.deadTokens);
+    result.settleFailures += sent.settleFailures;
+  }
+  return result;
 }
