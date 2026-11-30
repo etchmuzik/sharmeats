@@ -12,15 +12,15 @@ name: Customize a pizza in the native customer app
       id: item-add-to-cart
     timeout: 90000
 - scrollUntilVisible:
-    element: "Crust: Gluten-free"
+    element: "Crust: Gluten-free.*(35|٣٥).*"
     direction: DOWN
     centerElement: true
-- tapOn: "Crust: Gluten-free"
+- tapOn: "Crust: Gluten-free.*(35|٣٥).*"
 - scrollUntilVisible:
-    element: "Add toppings: Extra mozzarella"
+    element: "Add toppings: Extra mozzarella.*(25|٢٥).*"
     direction: DOWN
     centerElement: true
-- tapOn: "Add toppings: Extra mozzarella"
+- tapOn: "Add toppings: Extra mozzarella.*(25|٢٥).*"
 - assertVisible: ${QUOTED_BUTTON}
 - scrollUntilVisible:
     element: ${INCREASE_MOZZARELLA}

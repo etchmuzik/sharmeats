@@ -27,6 +27,7 @@
 
   Install:
     cp scripts/com.sharmeats.storage-backup.plist ~/Library/LaunchAgents/
+    python3 scripts/configure-backup-agent.py ~/Library/LaunchAgents/com.sharmeats.storage-backup.plist
     launchctl load ~/Library/LaunchAgents/com.sharmeats.storage-backup.plist
     launchctl start com.sharmeats.storage-backup    # run once now
 

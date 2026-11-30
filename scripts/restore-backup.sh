@@ -35,6 +35,7 @@
 # never modify or be mistaken for the artifact it is testing.
 
 set -euo pipefail
+umask 077
 
 BACKUP_DIR_ARG="${1:-}"
 SCRATCH_DB="${2:-}"
@@ -204,6 +205,7 @@ createdb -T template0 "${SCRATCH_DB}" || die "createdb failed"
 # From here on, a failure should leave the scratch DB for inspection but say so.
 cleanup_note() {
   local code=$?
+  if [[ -n "${deferred:-}" ]]; then rm -f -- "${deferred}"; fi
   if [[ "${code}" -ne 0 ]]; then
     echo "  · drill FAILED; scratch database '${SCRATCH_DB}' kept for inspection" >&2
     echo "    drop it with: dropdb ${SCRATCH_DB}" >&2
@@ -249,11 +251,16 @@ psql -q -d "${SCRATCH_DB}" -c "create extension if not exists pgcrypto" >/dev/nu
 # ---------------------------------------------------------------------------
 # 5. Roles, schema, then data.
 # ---------------------------------------------------------------------------
+LOAD_FAILED=0
 if [[ -s "${BACKUP_DIR}/roles.sql" ]] && grep -qv "^--" "${BACKUP_DIR}/roles.sql" 2>/dev/null \
    && grep -q "CREATE ROLE\|ALTER ROLE" "${BACKUP_DIR}/roles.sql"; then
   echo "  · roles"
-  psql -q -d "${SCRATCH_DB}" -f "${BACKUP_DIR}/roles.sql" >>"${REPORT}" 2>&1 || true
-  echo "roles: loaded" >> "${REPORT}"
+  if psql -X -v ON_ERROR_STOP=1 -q -d "${SCRATCH_DB}" -f "${BACKUP_DIR}/roles.sql" >>"${REPORT}" 2>&1; then
+    echo "roles: loaded" >> "${REPORT}"
+  else
+    LOAD_FAILED=1
+    echo "roles: load failed" >> "${REPORT}"
+  fi
 else
   # The native pg_dump path cannot dump cluster roles (see backup-prod.sh), so
   # roles.sql is a note rather than SQL. Say so instead of implying success.
@@ -269,30 +276,44 @@ fi
 SCHEMA_LOG="${REPORT%.txt}-schema.log"
 DATA_LOG="${REPORT%.txt}-data.log"
 
-# `psql ... | grep` would report grep's status, so capture to a log first and
-# count from the file. Errors here are counted, not fatal: the load is expected
-# to be imperfect (see the benign "schema public already exists" below) and the
-# verifier is what decides pass/fail.
-echo "  · schema"
-psql -d "${SCRATCH_DB}" -f "${BACKUP_DIR}/schema.sql" > "${SCHEMA_LOG}" 2>&1 || true
-SCHEMA_ERRS=$(grep -c "^psql.*ERROR" "${SCHEMA_LOG}" || true)
-echo "schema_errors: ${SCHEMA_ERRS}  (full log: ${SCHEMA_LOG})" >> "${REPORT}"
-if [ "${SCHEMA_ERRS}" -gt 0 ]; then
-  # Expected and harmless: pg_dump emits CREATE SCHEMA public, which createdb
-  # has already made. Called out by name so a real error is not lost beside it.
-  grep "^psql.*ERROR" "${SCHEMA_LOG}" | head -5 | sed 's/^/  /' >> "${REPORT}"
+# template0 already contains the public schema. All other SQL errors matter,
+# including missing roles that leave the restored access policies incomplete.
+supplement="${BACKUP_DIR}/private-and-migration-history.dump"
+deferred=""
+if [[ -f "${supplement}" ]]; then
+  deferred="$(mktemp "${DRILL_REPORT_DIR}/deferred-triggers.XXXXXX")"
+  awk -v deferred="${deferred}" -f "${REPO_ROOT}/scripts/lib/defer-restore-triggers.awk" "${BACKUP_DIR}/schema.sql" |
+    psql -X -d "${SCRATCH_DB}" >"${SCHEMA_LOG}" 2>&1 || LOAD_FAILED=1
+else
+  psql -X -d "${SCRATCH_DB}" -f "${BACKUP_DIR}/schema.sql" > "${SCHEMA_LOG}" 2>&1 || LOAD_FAILED=1
 fi
+SCHEMA_ERRS=$(awk -v phase=schema -f "${REPO_ROOT}/scripts/lib/restore-errors.awk" "${SCHEMA_LOG}")
+echo "schema_errors: ${SCHEMA_ERRS}  (full log: ${SCHEMA_LOG})" >> "${REPORT}"
+if (( SCHEMA_ERRS > 0 )); then LOAD_FAILED=1; fi
 
 echo "  · data (session_replication_role=replica for the circular FKs)"
 # users<->addresses and users<->payment_methods are circular, so loading with
 # triggers and FK checks active fails partway through.
 psql -d "${SCRATCH_DB}" \
   -c "set session_replication_role = replica" \
-  -f "${BACKUP_DIR}/data.sql" > "${DATA_LOG}" 2>&1 || true
-DATA_ERRS=$(grep -c "^psql.*ERROR" "${DATA_LOG}" || true)
+  -f "${BACKUP_DIR}/data.sql" > "${DATA_LOG}" 2>&1 || LOAD_FAILED=1
+DATA_ERRS=$(awk -v phase=data -f "${REPO_ROOT}/scripts/lib/restore-errors.awk" "${DATA_LOG}")
 echo "data_errors: ${DATA_ERRS}  (full log: ${DATA_LOG})" >> "${REPORT}"
-if [ "${DATA_ERRS}" -gt 0 ]; then
-  grep "^psql.*ERROR" "${DATA_LOG}" | head -5 | sed 's/^/  /' >> "${REPORT}"
+if (( DATA_ERRS > 0 )); then LOAD_FAILED=1; fi
+
+# Some earlier snapshots stored the private application objects and migration
+# history in a separate archive. They belong to the same recovery point.
+if [[ -f "${supplement}" ]]; then
+  if pg_restore --no-owner --exit-on-error --single-transaction --dbname="${SCRATCH_DB}" "${supplement}" >"${REPORT%.txt}-supplement.log" 2>&1; then
+    echo "private archive: restored" >> "${REPORT}"
+    if ! psql -X -v ON_ERROR_STOP=1 -d "${SCRATCH_DB}" -f "${deferred}" >"${REPORT%.txt}-triggers.log" 2>&1; then
+      LOAD_FAILED=1
+      echo "deferred trigger definitions: load failed" >> "${REPORT}"
+    fi
+  else
+    LOAD_FAILED=1
+    echo "private archive: load failed (see supplement log)" >> "${REPORT}"
+  fi
 fi
 
 # ---------------------------------------------------------------------------
@@ -308,7 +329,9 @@ VERIFY_OUT="$(psql -d "${SCRATCH_DB}" -v ON_ERROR_STOP=1 \
   echo "--- verifier output ---"
   echo "${VERIFY_OUT}"
   echo ""
-  if [[ "${VERIFY_RC}" -eq 0 ]]; then
+  if [[ "${LOAD_FAILED}" -ne 0 ]]; then
+    echo "RESULT: FAILED (restore reported SQL errors)"
+  elif [[ "${VERIFY_RC}" -eq 0 ]]; then
     echo "RESULT: PASSED"
   else
     echo "RESULT: FAILED (verifier exit ${VERIFY_RC})"
@@ -318,10 +341,11 @@ VERIFY_OUT="$(psql -d "${SCRATCH_DB}" -v ON_ERROR_STOP=1 \
 echo ""
 cat "${REPORT}"
 
-if [[ "${VERIFY_RC}" -ne 0 ]]; then
+if [[ "${VERIFY_RC}" -ne 0 || "${LOAD_FAILED}" -ne 0 ]]; then
   die "verification failed -- see ${REPORT}"
 fi
 
+if [[ -n "${deferred}" ]]; then rm -f -- "${deferred}"; fi
 trap - EXIT
 echo ""
 echo "✓ drill PASSED. Report: ${REPORT}"

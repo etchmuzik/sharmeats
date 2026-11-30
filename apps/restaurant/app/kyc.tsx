@@ -44,17 +44,20 @@ const DOC_LABEL_KEY: Record<string, TranslationKey> = {
  */
 export default function RestaurantKyc() {
   const colors = useThemeColors();
-  const { t } = useLocale();
+  const { t, direction } = useLocale();
   const insets = useSafeAreaInsets();
   const [docs, setDocs] = useState<KycDocument[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [uploading, setUploading] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    setLoading(true);
     try {
       setDocs(await listMyKycDocuments());
+      setLoadFailed(false);
     } catch {
-      // empty is fine
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -99,18 +102,25 @@ export default function RestaurantKyc() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.bg, direction }}>
       {loading ? (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
           <ActivityIndicator color={colors.accent} size="large" />
+        </View>
+      ) : loadFailed ? (
+        <View style={{ padding: spacing.xl, gap: spacing.md }}>
+          <Text accessibilityRole="alert" style={{ color: colors.ink }}>{t('kyc.loadFailed')}</Text>
+          <Pressable accessibilityRole="button" onPress={load}>
+            <Text style={{ color: colors.accentText }}>{t('kyc.retryButton')}</Text>
+          </Pressable>
         </View>
       ) : (
         <ScrollView
           contentInsetAdjustmentBehavior="automatic"
           contentContainerStyle={{ padding: spacing.xl, gap: spacing.lg, paddingBottom: insets.bottom + 40 }}
         >
-          <Text style={{ color: colors.ink2, fontSize: font.sizes.base, lineHeight: 20 }}>
-            Upload a clear photo of each document. Our team reviews them, usually within a day.
+          <Text style={{ color: colors.ink2, fontSize: font.sizes.base, lineHeight: 20, textAlign: direction === 'rtl' ? 'right' : 'left' }}>
+            {t('kyc.intro')}
           </Text>
 
           {RESTAURANT_DOC_TYPES.map(({ key, label }) => {

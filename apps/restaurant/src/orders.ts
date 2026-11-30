@@ -447,6 +447,10 @@ export async function setRestaurantOpen(restaurantId: string, open: boolean): Pr
 }
 
 /** Is this order still active (not terminal)? */
+export function canRejectKitchenOrder(status: OrderStatus): boolean {
+  return status === 'placed' || status === 'accepted';
+}
+
 export function isActive(s: OrderStatus): boolean {
   return !['delivered', 'cancelled', 'rejected'].includes(s);
 }

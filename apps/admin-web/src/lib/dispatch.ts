@@ -23,6 +23,11 @@
  */
 export const DEFAULT_MAX_PING_AGE_SECONDS = 300;
 
+/** Reconcile a visible board even if Realtime misses a change while still subscribed. */
+export function dispatchSnapshotDue(connected: boolean, lastSuccess: number | null, now: number): boolean {
+  return !connected || lastSuccess === null || now - lastSuccess >= 60_000;
+}
+
 /**
  * True when a driver's phone has not reported recently enough to be trusted.
  *

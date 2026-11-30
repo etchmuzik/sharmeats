@@ -44,10 +44,12 @@ export function validateDriverKycUpload(
 async function myDriverId(): Promise<string | null> {
   const supabase = getSupabase();
   const {
-    data: { user },
+    data: { user }, error: authError,
   } = await supabase.auth.getUser();
+  if (authError) throw authError;
   if (!user) return null;
-  const { data } = await supabase.from('drivers').select('id').eq('profile_id', user.id).single();
+  const { data, error } = await supabase.from('drivers').select('id').eq('profile_id', user.id).maybeSingle();
+  if (error) throw error;
   return (data?.id as string | undefined) ?? null;
 }
 

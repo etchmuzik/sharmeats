@@ -178,13 +178,13 @@ if [[ "${USE_NATIVE}" -eq 1 ]]; then
 EOF
 
   echo "  · schema (DDL, RLS policies, functions)"
-  pg_dump "${PG_CONN}" --schema-only --no-owner --no-privileges \
-    --schema=public --schema=storage --schema=auth \
+  pg_dump "${PG_CONN}" --schema-only --no-owner \
+    --schema=public --schema=storage --schema=auth --schema=private --schema=supabase_migrations \
     -f "${OUT}/schema.sql"
 
   echo "  · data (rows)"
   pg_dump "${PG_CONN}" --data-only --no-owner --no-privileges \
-    --schema=public --schema=storage --schema=auth \
+    --schema=public --schema=storage --schema=auth --schema=private --schema=supabase_migrations \
     -f "${OUT}/data.sql"
 
   unset PGPASSWORD
@@ -193,10 +193,10 @@ else
   ${SUPABASE_CMD} db dump --db-url "${DB_URL}" --role-only -f "${OUT}/roles.sql"
 
   echo "  · schema (DDL, RLS policies, functions)"
-  ${SUPABASE_CMD} db dump --db-url "${DB_URL}" -f "${OUT}/schema.sql"
+  ${SUPABASE_CMD} db dump --db-url "${DB_URL}" --schema public,auth,storage,private,supabase_migrations -f "${OUT}/schema.sql"
 
   echo "  · data (rows)"
-  ${SUPABASE_CMD} db dump --db-url "${DB_URL}" --data-only -f "${OUT}/data.sql"
+  ${SUPABASE_CMD} db dump --db-url "${DB_URL}" --schema public,auth,storage,private,supabase_migrations --data-only -f "${OUT}/data.sql"
 fi
 
 # Fail loudly if a dump produced nothing usable. A 0-byte or header-only file

@@ -9,6 +9,7 @@ import type { OpsDriver, OpsOrder } from '@/lib/types';
 import {
   DEFAULT_MAX_PING_AGE_SECONDS,
   dispatchOfferAt,
+  dispatchSnapshotDue,
   isDispatchable,
   isPingStale,
   lastSeenLabel,
@@ -93,7 +94,7 @@ export function DispatchBoard({
     let active = true;
     setRealtimeState(navigator.onLine ? 'connecting' : 'offline');
     let connected = false;
-    let verified = false;
+    let lastSnapshotAt: number | null = null;
     let reading = false;
     let readAgain = false;
     let channelClosed = false;
@@ -131,12 +132,12 @@ export function DispatchBoard({
         setOrders(applyUpdates((snapshot.data ?? []) as OpsOrder[],orderUpdates)
           .sort((a,b) => a.placed_at.localeCompare(b.placed_at)));
         setDrivers(applyUpdates((roster.data ?? []) as OpsDriver[],driverUpdates));
-        verified = true;
+        lastSnapshotAt = Date.now();
         setRealtimeState(navigator.onLine ? (connected ? 'connected' : 'polling') : 'offline');
         recordQueueSnapshot(startedAt, 'success');
       } catch {
         if (!active) return;
-        verified = false;
+        lastSnapshotAt = null;
         setRealtimeState(navigator.onLine ? 'error' : 'offline');
         recordQueueSnapshot(startedAt, 'failure');
       } finally {
@@ -187,12 +188,14 @@ export function DispatchBoard({
     }
     function onOffline() {
       connected = false;
-      verified = false;
+      lastSnapshotAt = null;
       channelClosed = true;
       setRealtimeState('offline');
     }
     void refresh();
-    const retry = setInterval(() => { if (!connected || !verified) recover(); },15_000);
+    const retry = setInterval(() => {
+      if (dispatchSnapshotDue(connected, lastSnapshotAt, Date.now())) recover();
+    }, 15_000);
     window.addEventListener('online', recover);
     window.addEventListener('offline', onOffline);
     document.addEventListener('visibilitychange', recover);

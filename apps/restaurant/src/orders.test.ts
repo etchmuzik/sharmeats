@@ -2,6 +2,7 @@ import { translate } from './i18n';
 import { describe, expect, it } from 'vitest';
 import {
   allergenLabel,
+  canRejectKitchenOrder,
   kitchenChoices,
   needsCashConfirmation,
   nextKitchenStep,
@@ -76,6 +77,14 @@ describe('restaurant order normalization', () => {
 });
 
 describe('restaurant order policy helpers', () => {
+  it('can reject an accepted ticket until preparation starts', () => {
+    expect(canRejectKitchenOrder('placed')).toBe(true);
+    expect(canRejectKitchenOrder('accepted')).toBe(true);
+    for (const status of ['preparing', 'ready', 'picked_up', 'out_for_delivery', 'delivered', 'cancelled', 'rejected'] as const) {
+      expect(canRejectKitchenOrder(status)).toBe(false);
+    }
+  });
+
   it.each(['delivered', 'cancelled', 'rejected'] as const)(
     'treats %s as terminal',
     (status) => expect(isActive(status)).toBe(false),

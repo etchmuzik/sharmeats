@@ -146,12 +146,22 @@ begin
   -- mismatched literal here does not error -- the branch simply never runs, so
   -- the check silently passes forever. That is worse than having no check.
   if v_terminal = 'delivered' and v_order.payment_method = 'cash_on_delivery' then
-    select count(*) into v_n
-      from public.driver_cash_ledger
+    if coalesce(v_order.payment_status::text, '') not in ('paid', 'refunded') then
+      v_fail := v_fail || ('delivered COD has no settled payment status')::text;
+    end if;
+    select count(*) into v_n from public.driver_cash_ledger
      where ref_order_id = v_order.id and reason = 'cod_collected';
-    if v_n <> 1 then
-      v_fail := v_fail || format(
-        'delivered COD order has %s driver_cash_ledger cod_collected rows (expected exactly 1)', v_n);
+    if v_order.fulfillment_type = 'self_delivery' and v_order.assigned_driver_id is null then
+      if v_n <> 0 then
+        v_fail := v_fail || ('merchant-collected COD posted to a platform driver')::text;
+      end if;
+    elsif v_n <> 1 then
+      v_fail := v_fail || format('delivered COD has %s platform collections (expected 1)', v_n);
+    elsif not exists (
+      select from public.driver_cash_ledger where ref_order_id = v_order.id and reason = 'cod_collected'
+        and driver_id = v_order.assigned_driver_id and delta_egp = v_order.total_egp
+    ) then
+      v_fail := v_fail || ('COD ledger recipient or amount differs from the delivery')::text;
     end if;
   end if;
 
@@ -164,11 +174,13 @@ begin
   end if;
 
   -- 6. CREDIT RECONCILES --------------------------------------------------
-  -- Credit issued against this order must be non-negative in aggregate and
+  -- Compensation for this order excludes previously owned wallet value returned
+  -- after a promo release or remainder. The amount granted for the purchase
   -- must not exceed what the customer actually paid. Refunding more than was
   -- charged is the money bug worth failing a pilot over.
   select coalesce(sum(delta_egp), 0) into v_n
-    from public.credit_ledger where ref_order_id = v_order.id and delta_egp > 0;
+    from public.credit_ledger where ref_order_id = v_order.id and delta_egp > 0
+     and reason in ('refund','goodwill','adjustment','sla_late');
   if v_n > coalesce(v_order.total_egp, 0) then
     v_fail := v_fail || format(
       'credit issued against this order (%s EGP) exceeds the order total (%s EGP)',
@@ -205,6 +217,8 @@ begin
        and v_order.delivered_at::date between s.period_start and s.period_end;
     if v_n = 0 then
       v_warn := v_warn || ('not yet covered by a settlement period (expected until the weekly run)')::text;
+    elsif v_n > 1 then
+      v_fail := v_fail || format('order covered by %s overlapping restaurant settlement periods', v_n);
     end if;
   end if;
 
@@ -232,6 +246,7 @@ select
   (select count(*) from public.driver_cash_ledger c
      where c.ref_order_id = o.id and c.reason = 'cod_collected')              as cash_collections,
   (select coalesce(sum(c.delta_egp), 0) from public.credit_ledger c
-     where c.ref_order_id = o.id and c.delta_egp > 0)                         as credit_issued_egp
+     where c.ref_order_id = o.id and c.delta_egp > 0
+       and c.reason in ('refund','goodwill','adjustment','sla_late'))            as credit_issued_egp
 from public.orders o
 where o.id = :order_id;
