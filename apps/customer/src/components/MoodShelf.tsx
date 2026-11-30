@@ -1,6 +1,6 @@
 import { IconLabel } from './IconLabel';
 import { useState } from 'react';
-import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useMoodPick } from '../hooks/useMoodPick';
 import { useT } from '../i18n';
@@ -12,12 +12,19 @@ import { makeStyles, useThemeColors } from '../themeProvider';
 import { Icon } from './Icon';
 
 function DishPhoto({ uri, large }: { uri: string; large: boolean }) {
-  const [failed, setFailed] = useState(false);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const styles = useStyles();
   const colors = useThemeColors();
-  const style = large ? styles.stage : styles.thumb;
-  if (!uri || failed) return <View accessible={false} style={[style, styles.placeholder]}><Icon name="mealReady" size={large ? 48 : 24} color={colors.ink2} /></View>;
-  return <Image accessible={false} source={{ uri }} resizeMode="cover" onError={() => setFailed(true)} style={style} />;
+  return (
+    <View accessible={false} style={[large ? styles.stage : styles.thumb, styles.photoFrame]}>
+      {status !== 'ready' && <Icon name="mealReady" appearance="artwork" size={large ? 86 : 24} color={colors.ink2} />}
+      {Boolean(uri) && status !== 'error' && (
+        <Image accessible={false} source={{ uri }} resizeMode="cover" fadeDuration={0}
+          onLoad={() => setStatus('ready')} onError={() => setStatus('error')}
+          style={[StyleSheet.absoluteFill, styles.photo, status !== 'ready' && styles.pendingPhoto]} />
+      )}
+    </View>
+  );
 }
 
 export function MoodPick({ mood, under100, preview = false }: { mood: Mood; under100: boolean; preview?: boolean }) {
@@ -35,7 +42,7 @@ export function MoodPick({ mood, under100, preview = false }: { mood: Mood; unde
   </View>;
   if (!pick.item) return <Text accessibilityLiveRegion="polite" style={[styles.notice, styles.meta, dir.text]}>{t(under100 ? 'mood.emptyBudget' : 'mood.empty')}</Text>;
   const item = pick.item;
-  const photo = <DishPhoto key={item.id + item.image} uri={item.image} large={preview} />;
+  const photo = <DishPhoto key={`${item.id}:${item.image}`} uri={item.image} large={preview} />;
   const details = <View style={[styles.dishInfo, dir.row]}>
     <Text style={[styles.item, dir.text]}>{item.name}</Text><Text style={styles.price}>{formatEgp(item.priceEgp, locale)}</Text>
   </View>;
@@ -81,6 +88,8 @@ const useStyles = makeStyles(c => ({
   preview: { gap: 12 },
   stage: { width: '100%', height: 213, borderRadius: 18, backgroundColor: c.bgSoft },
   thumb: { width: 58, height: 58, borderRadius: 10, backgroundColor: c.bgSoft },
-  placeholder: { alignItems: 'center', justifyContent: 'center' },
+  photoFrame: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  photo: { width: '100%', height: '100%' },
+  pendingPhoto: { opacity: 0 },
   notice: { paddingVertical: 10 },
 }));

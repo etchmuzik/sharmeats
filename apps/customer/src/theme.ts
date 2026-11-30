@@ -69,7 +69,7 @@ export interface Palette {
   line: string;
   line2: string;
   accent: string;
-  accentDark: string;
+  accentText: string;
   accentSoft: string;
   sea: string;
   seaSoft: string;
@@ -122,7 +122,7 @@ export const lightColors: Palette = {
   line: '#D8DECF',
   line2: '#B8C5AF',
   accent: '#28513B',
-  accentDark: '#1D3B2B',
+  accentText: '#1D3B2B',
   accentSoft: '#E0EBD9',
   sea: '#336347',
   seaSoft: '#E5EDDB',
@@ -159,7 +159,7 @@ export const darkColors: Palette = {
   line: '#34463A',
   line2: '#4C6251',
   accent: '#487852',
-  accentDark: '#385D42',
+  accentText: '#AFD0A9',
   accentSoft: '#233C2A',
   sea: '#A5CEA6',
   seaSoft: '#1B3427',

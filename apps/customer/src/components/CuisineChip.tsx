@@ -15,6 +15,7 @@ export function CuisineChip({ label, cuisine, active, onPress }: Props) {
       haptic="selection"
       onPress={onPress}
       accessibilityRole="button"
+      aria-pressed={Boolean(active)}
       accessibilityState={{ selected: !!active }}
       accessibilityLabel={label}
       style={styles.wrap}>
@@ -43,5 +44,5 @@ const useStyles = makeStyles((colors) => ({
   },
   circleActive: { backgroundColor: colors.accentSoft, borderColor: colors.accent },
   label: { fontSize: font.sizes.sm, fontWeight: font.weights.bold, color: colors.ink2, textAlign: 'center' },
-  labelActive: { color: colors.accent },
+  labelActive: { color: colors.sea },
 }));

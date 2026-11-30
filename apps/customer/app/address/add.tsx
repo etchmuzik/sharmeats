@@ -343,7 +343,7 @@ const useStyles = makeStyles((colors) => ({
   segBtnActive: { backgroundColor: colors.ink },
   segText: { fontSize: font.sizes.lg, color: colors.ink, fontWeight: font.weights.bold },
   pinNudge: { fontSize: font.sizes.base, color: colors.ink2, marginTop: -6 },
-  saveError: { fontSize: font.sizes.base, color: colors.accentDark, fontWeight: font.weights.medium, marginBottom: 10, textAlign: 'center' },
+  saveError: { fontSize: font.sizes.base, color: colors.accentText, fontWeight: font.weights.medium, marginBottom: 10, textAlign: 'center' },
   bottom: {
     position: 'absolute',
     left: 0,

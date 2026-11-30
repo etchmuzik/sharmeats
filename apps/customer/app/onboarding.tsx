@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, findNodeHandle, Image, Pressable, ScrollView, Switch, Text, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, findNodeHandle, Image, Platform, Pressable, ScrollView, Switch, Text, useWindowDimensions, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -24,6 +24,12 @@ const illustrations = {
 };
 const arabicNames: Record<Mood, string> = { beach: 'بعد البحر', hungry: 'جعان بجد', coffee: 'وقت القهوة' };
 
+const headingProps = {
+  accessible: true,
+  accessibilityRole: 'header' as const,
+  ...(Platform.OS === 'web' ? { tabIndex: -1 } : {}),
+};
+
 export default function Onboarding() {
   const router = useRouter();
   const { edit } = useLocalSearchParams<{ edit?: string }>();
@@ -45,6 +51,10 @@ export default function Onboarding() {
   useEffect(() => {
     scroll.current?.scrollTo({ y: 0, animated: false });
     const frame = requestAnimationFrame(() => {
+      if (Platform.OS === 'web') {
+        title.current?.focus();
+        return;
+      }
       const tag = findNodeHandle(title.current);
       if (tag != null) AccessibilityInfo.setAccessibilityFocus(tag);
     });
@@ -109,8 +119,8 @@ export default function Onboarding() {
             <Image accessible={false} source={require('../assets/coastal/welcome.webp')} resizeMode="cover" style={styles.coverImage} />
             <LinearGradient pointerEvents="none" colors={['rgba(7,31,21,0.02)', 'rgba(7,31,21,0.20)', 'rgba(7,31,21,0.88)']}
               locations={[0, 0.45, 1]} style={styles.coverImage} />
-            <View style={styles.heroCaption}>
-              <Text ref={title} accessible accessibilityRole="header" style={[styles.heroTitle, dir.text, { fontFamily: face.regular }]}>
+            <View style={[styles.heroCaption, stacked && styles.highContrastCaption]}>
+              <Text ref={title} {...headingProps} style={[styles.heroTitle, dir.text, { fontFamily: face.regular }]}>
                 {t('mood.questionLead')}<Text style={{ fontFamily: face.italic }}>{t('mood.questionEnd')}</Text>
               </Text>
             </View>
@@ -140,7 +150,7 @@ export default function Onboarding() {
               <View style={styles.artTile}>
                 <Image accessible={false} source={illustrations[mood]} style={styles.choicePhoto} resizeMode="contain" />
               </View>
-              <Text ref={title} accessible accessibilityRole="header" style={[styles.display, dir.text, { fontFamily: face.regular }]}>{t('mood.' + mood)}</Text>
+              <Text ref={title} {...headingProps} style={[styles.display, dir.text, { fontFamily: face.regular }]}>{t('mood.' + mood)}</Text>
             </View>
             <View style={[styles.budget, stacked ? { alignItems: dir.alignStart } : dir.row]}>
               <Text accessible={false} importantForAccessibility="no" style={[styles.budgetText, dir.text]}>{t('mood.budget')}</Text>
@@ -173,6 +183,7 @@ const useStyles = makeStyles(c => ({
   cover: { borderRadius: 24, overflow: 'hidden', justifyContent: 'flex-end', backgroundColor: c.inkDeep },
   coverImage: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
   heroCaption: { paddingTop: 36, paddingHorizontal: 20, paddingBottom: 18 },
+  highContrastCaption: { backgroundColor: 'rgba(7,31,21,0.76)' },
   heroTitle: { color: '#FFF9EA', fontSize: 45 },
   choices: { overflow: 'hidden', borderRadius: 22, borderWidth: 1, borderColor: c.line, backgroundColor: c.surface },
   choice: { minHeight: 74, alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 9 },

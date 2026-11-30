@@ -163,7 +163,7 @@ const useStyles = makeStyles((colors) => ({
     paddingVertical: 2.5,
     borderRadius: 5,
   },
-  promoText: { fontSize: font.sizes.xs, color: colors.accentDark, fontWeight: font.weights.bold },
+  promoText: { fontSize: font.sizes.xs, color: colors.accentText, fontWeight: font.weights.bold },
   open24Pill: {
     backgroundColor: colors.green,
     paddingHorizontal: 7,

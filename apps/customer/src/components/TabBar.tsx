@@ -149,7 +149,7 @@ export function TabBar({ onHeightChange }: { onHeightChange?: (height: number) =
                 return (
                   <PressableScale key={tab.key} haptic="none"
                     accessibilityRole="tab" accessibilityLabel={badgeDescription ? `${label}, ${badgeDescription}` : label}
-                    accessibilityState={{ selected: active }} onFocus={() => reveal(index)}
+                    accessibilityState={{ selected: active }} aria-selected={active} onFocus={() => reveal(index)}
                     onPress={() => {
                       if (!active) selection();
                       router.replace(tab.path as never);
