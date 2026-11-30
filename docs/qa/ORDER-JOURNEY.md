@@ -14,11 +14,13 @@ Base checkout for this work was `origin/main` at `eff3416d` on 30 November 2026.
 
 ## Ranked work and acceptance gaps
 
-1. **Changed charge or changed meal.** Checkout calculated fees separately from placement. Retrying a committed order after an option changed could fail before the database checked the original order key. Migration 229 compares the quoted total and item/option prices, blocks sold-out selections and checks for an existing receipt first.
-2. **Ambiguous kitchen instructions.** Rendering just the option name loses the difference between “Remove → Onion” and “Add → Onion.” Test both kitchen interfaces with duplicate dish variants, different notes and an allergy briefing. Also check the customer's cart, reorder and receipt against the same snapshot.
-3. **Unaccepted driver shown to a customer.** Manual offers exposed the rider at offer time and could still be accepted just after expiry. Verify the first driver's decline, replacement offer, real acceptance, offline/reconnect and customer tracking with push disabled.
-4. **Manual intervention during exceptions.** Verify missed restaurant acknowledgment, refusal/substitution after payment, no available driver, a closed restaurant, an unreachable guest and self-delivery cash collection. Check who owns each case, its retry budget and deadline, and whether changing the order requires customer consent.
-5. **Usability and measurement.** Exercise the Arabic resident cash journey and English hotel journey, screen-reader labels, RTL, dashboard controls, stale data, failed updates and notification links. Measure before claiming an improvement in real operations.
+1. **A lost reply to a kitchen change.** After the customer approves or cancels, read back the decision for that order and proposal before offering another action. Verify that reopening the app or replacing a proposal cannot apply an old choice. Exercise the real customer control in both languages.
+2. **Missed notifications on a phone.** Exercise the installed app from a closed state, in the foreground and with push disabled. Verify an order, assigned job and support conversation each open the correct record. Record operating system, transport and whether a physical device received the provider message.
+3. **An interrupted handoff outdoors.** Exercise the driver controls on a phone through reconnection, including a photo upload whose response is lost. Verify the visible next action, assignment ownership and one financial entry. A physical handoff and a gateway settlement each require their own evidence.
+4. **Accessible daily operations.** Continue testing Arabic RTL and English at large text sizes, keyboard and screen-reader navigation, fresh and stale queues, busy kitchens, sold-out extras and timed restocks. Track which surfaces and controls have actually been exercised.
+5. **Operational impact.** Establish release cohorts for checkout completion, customization rejections, kitchen acknowledgment, driver assignment, linked support contacts and eligible unassisted completions. Record missing events and sample sizes. Staging fixture counts belong in the test evidence.
+
+The signed staging results below cover changed prices, two add-on portions per meal, explicit replacement consent, declined offers and a lost handoff response. Repeat those journeys after changes to shared order state.
 
 ## Comparable flows
 
@@ -56,7 +58,7 @@ The unassisted completion denominator includes delivered, cancelled and rejected
 
 **Assigned rider and kitchen.** A two-session PostgreSQL test checked the outbox as the kitchen proposed and the buyer approved a replacement. The assigned rider got one order-linked update per change. The kitchen got one updated ticket after approval. The driver could not read the customer’s proposal. Delivery to a physical device still needs provider evidence.
 
-**Customer support.** Help from the order opens the right order context and offers localized reasons. Database regressions replay the same request after a lost response and verify urgent food-safety escalation independently of an unrelated case. The next browser check exercises the order-linked discussion in both languages.
+**Customer support.** Help from the order opens the right order context and offers localized reasons. Database regressions replay the same request after a lost response and verify urgent food-safety escalation independently of an unrelated case. Authenticated browser checks in both languages opened the order-linked discussion and confirmed that the reply reached the intended customer.
 
 Native Arabic/English rendering, physical handoff, provider notification receipts and client telemetry after release have separate acceptance checks. Run migrations before releasing apps that use the new RPC signatures. The public feature branch is a code checkpoint; production release has its own verification.
 
@@ -66,7 +68,7 @@ The driver can report a closed restaurant before pickup or an unreachable custom
 
 Separate kitchen proposals on the same order previously collapsed into one push during dispatch. The PostgreSQL transport fixture now captures two envelopes for two distinct proposals and one authoritative edge claim per envelope. It also checks recipient, order, deep link, expired claims, and token-specific retry ownership. The test uses a local transport capture. Expo, APNs, FCM, and device presentation require separate evidence.
 
-The acceptance workflow records merchant and dispatch time from navigation to a visible order, and from the merchant starting preparation to the status appearing on each board. Each sample includes the role and locale. Development-server measurements from disposable staging include compilation and network time. Production performance needs its own samples.
+The acceptance workflow records merchant and dispatch time from navigation to a visible order, and from the merchant starting preparation to the status appearing on each board. Each sample includes the role and locale. The production-build measurements below use static exports, fresh browser contexts and a disposable backend. Deployed dashboard performance needs its own samples.
 
 Both signed staging journeys have now exercised a restaurant-closed pickup and an unreachable-customer dropoff. The Arabic resident requested help and the English-speaking hotel guest confirmed availability. Those responses held delivery until the driver confirmed contact. Each order contained two meals with two portions of cheese per meal, had an EGP 300 subtotal and EGP 330 receipt, and posted one cash entry. The native-app web routes showed both restaurant tickets and restored both driver jobs after a real browser disconnect. The customer-map and dashboard steps in this run still required follow-up. [Order evidence and per-surface results](https://github.com/etchmuzik/sharmeats/actions/runs/46337314726)
 
@@ -75,11 +77,18 @@ Both signed staging journeys have now exercised a restaurant-closed pickup and a
 
 The 30 November staging run passed both language journeys through customer, kitchen, driver, merchant and dispatch. The signed API journeys each delivered two meals with two cheese portions per meal for EGP 330 and one cash entry. Both drivers uploaded a synthetic image to private staging storage and recovered the same proof receipt after a lost response. A separate pair of customers actually placed their orders in Chromium, checked the customizations and receipt, and opened order-specific support with push disabled. The merchant and dispatch dashboards followed those browser-placed orders into preparation. Two authenticated MFA support replies reached the correct conversations. The driver browser routes recovered from a real network interruption. [Signed staging run and artifacts](https://github.com/etchmuzik/sharmeats/actions/runs/46339539169)
 
-| Visible desktop staging update | Arabic | English |
-|---|---:|---:|
-| Merchant action to the preparation status on the merchant board | 190 ms | 76 ms |
-| Same action to the preparation status on dispatch | 396 ms | 331 ms |
-| Navigation to a visible merchant order | 12,881 ms | 1,703 ms |
-| Navigation to a visible dispatch order | 12,478 ms | 1,744 ms |
+### Dashboard usability and response time
 
-Each cell contains one observation from a development server. Arabic ran first and includes cold startup. The opt-in queue timing metric in the dashboards measures the foreground database read and reconciliation. Production dashboard response times and any change in support workload require observation after release.
+Both production-build dashboards opened the requested order on a 390 × 844 viewport at a 24 px minimum font size. The Arabic and English checks found no horizontal overflow. The main kitchen and dispatch actions measured 50 px and 48 px tall, and the secondary recovery control measured 44 px. The kitchen note used a 36 px line height with clearance before the next control. [Screenshots and layout measurements](https://github.com/etchmuzik/sharmeats/actions/runs/46341761378)
+
+| Action to visible result | Arabic merchant | Arabic dispatch | English merchant | English dispatch |
+|---|---:|---:|---:|---:|
+| Desktop navigation to a visible order | 443 ms | 443 ms | 347 ms | 336 ms |
+| Phone order link to the requested ticket | 385 ms | 342 ms | 372 ms | 370 ms |
+| Kitchen marks ready on phone to status visible on each dashboard | 73 ms | 329 ms | 122 ms | 829 ms |
+
+Each cell represents one observation. These static exports ran against a loopback staging backend with browser caching disabled. The opt-in foreground queue metric measures the database read and reconciliation. Production latency and changes in support workload require observations after release.
+
+### Card-paid cancellation and refund recovery
+
+The checkout launch setting allows new cash orders. For an existing card-paid order, the signed staging journey exercised cancellation after an item became unavailable, concurrent refund requests, lost replies and delayed payment callbacks. The order remained cancelled. The test recorded one provider-stub call, one settled refund claim and one customer notification. English and Arabic browser checks at 375 px distinguished a refund under review, processing and issued. Bank posting, live gateway processing and physical-device notification delivery remain open acceptance items. [Signed refund evidence](https://github.com/etchmuzik/sharmeats/actions/runs/46341794429/artifacts/15342846160)
