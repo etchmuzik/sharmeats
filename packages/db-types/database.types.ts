@@ -5755,6 +5755,40 @@ export type Database = {
         Args: { p_order_id: string }
         Returns: Json
       }
+      get_restaurant_availability: {
+        Args: { p_restaurant_ids: string[]; p_at?: string | null }
+        Returns: {
+          restaurant_id: string
+          is_open: boolean
+          reason: string
+          next_open_at: string | null
+          evaluated_at: string
+          timezone: string
+          schedule_configured: boolean
+          paused_until: string | null
+        }[]
+      }
+      get_restaurant_availability_slots: {
+        Args: { p_restaurant_id: string; p_times: string[] }
+        Returns: {
+          restaurant_id: string
+          is_open: boolean
+          reason: string
+          next_open_at: string | null
+          evaluated_at: string
+          timezone: string
+          schedule_configured: boolean
+          paused_until: string | null
+        }[]
+      }
+      get_restaurant_service_settings: {
+        Args: { p_restaurant_id: string }
+        Returns: Json
+      }
+      set_restaurant_service_settings: {
+        Args: { p_restaurant_id: string; p_weekly_hours: Json; p_paused_until: string | null; p_expected_revision: number }
+        Returns: Json
+      }
       get_restaurant_reviews: {
         Args: { p_limit?: number; p_restaurant_id: string }
         Returns: {
