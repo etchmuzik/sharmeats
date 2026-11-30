@@ -2,26 +2,9 @@
 
 import { hasErrorMarker } from '@/lib/displayError';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useMerchantLanguage } from './MerchantLanguage';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
-
-/**
- * The merchant's own performance scorecard.
- *
- * The RPC `restaurant_scorecard(restaurant_id, days)` has existed since
- * migration 077 and is already granted to `authenticated` with correct
- * internal authorization (077:43 — admin OR is_merchant_staff, fail-closed).
- * Until now its ONLY caller in the whole repo was the admin dashboard, using
- * the fleet-wide variant. Merchants were being scored and could not see it.
- * No new SQL was needed to fix that; this card is the missing half.
- *
- * Every rate can legitimately be NULL: 077 guards each denominator with
- * nullif(), so a restaurant with no delivered orders yet has no on-time rate
- * and no average prep time. That is the COMMON case at launch, not an edge
- * case — a brand-new merchant opens this card on day one. Nulls render as an
- * em-dash, never as "0%" (which would read as catastrophic performance) and
- * never as "NaN%".
- */
 
 /** One row of restaurant_scorecard (077:21-35). Every metric is nullable. */
 interface Scorecard {
@@ -37,16 +20,6 @@ interface Scorecard {
 
 const WINDOW_DAYS = 30;
 
-/** 0..1 numeric → "94%". Null/undefined → em-dash. */
-function pct(value: number | null | undefined): string {
-  return value === null || value === undefined ? '—' : `${Math.round(value * 100)}%`;
-}
-
-/** Nullable numeric → fixed-precision string, or em-dash. */
-function num(value: number | null | undefined, digits: number, suffix = ''): string {
-  return value === null || value === undefined ? '—' : `${value.toFixed(digits)}${suffix}`;
-}
-
 /**
  * Higher-is-better metrics turn amber below `warn`. Null is never coloured —
  * "no data yet" is not "bad".
@@ -57,100 +30,114 @@ function toneUp(value: number | null | undefined, warn: number): string {
 }
 
 export function ScorecardCard({ restaurantId }: { restaurantId: string }) {
-  const [card, setCard] = useState<Scorecard | null>(null);
-  const [state, setState] = useState<'loading' | 'ready' | 'hidden' | 'failed'>('loading');
+  const { language, direction, text } = useMerchantLanguage();
+  const [snapshot, setSnapshot] = useState<{ venue: string; data: Scorecard; at: Date } | null>(null);
+  const [state, setState] = useState<'loading' | 'ready' | 'hidden' | 'failed' | 'offline'>('loading');
+  const [revision, setRevision] = useState(0);
+  const currentVenue = useRef(restaurantId);
+  const card = snapshot?.venue === restaurantId ? snapshot.data : null;
+  const locale = language === 'ar' ? 'ar-EG' : 'en-GB';
+  const perCent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 });
+  const decimal = (value: number | null, digits = 0, suffix = '') => value == null ? '—' :
+    new Intl.NumberFormat(locale, { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(value) + suffix;
+  const rate = (value: number | null) => value == null ? '—' : perCent.format(value);
 
   useEffect(() => {
-    const supabase = createSupabaseBrowserClient();
-    let cancelled = false;
-    setCard(null);
-    setState('loading');
-
-    (async () => {
-      const { data, error } = await supabase.rpc('restaurant_scorecard', {
-        p_restaurant_id: restaurantId,
-        p_days: WINDOW_DAYS,
-      });
-      if (cancelled) return;
-
-      if (error) {
-        // A de-linked staffer gets NOT_AUTHORIZED from 077:44 — that is not a
-        // fault, they simply should not see the card. Anything else is a real
-        // failure and is surfaced rather than swallowed.
-        setCard(null);
-        setState(hasErrorMarker(error, 'NOT_AUTHORIZED') ? 'hidden' : 'failed');
-        return;
+    const client = createSupabaseBrowserClient();
+    let request = 0;
+    if (currentVenue.current !== restaurantId) {
+      currentVenue.current = restaurantId;
+      setSnapshot(null);
+    }
+    async function refresh() {
+      const seq = ++request;
+      if (!navigator.onLine) { setState('offline'); return; }
+      setState('loading');
+      try {
+        const { data, error } = await client.rpc('restaurant_scorecard', { p_restaurant_id: restaurantId, p_days: WINDOW_DAYS });
+        if (seq !== request) return;
+        if (error) throw error;
+        if (!Array.isArray(data)) throw new Error('Invalid scorecard');
+        if (!data.length) { setSnapshot(null); setState('hidden'); return; }
+        const [row] = data;
+        if (row?.restaurant_id !== restaurantId) throw new Error('Wrong restaurant scorecard');
+        setSnapshot({ venue: restaurantId, data: row as Scorecard, at: new Date() });
+        setState('ready');
+      } catch (error) {
+        if (seq !== request) return;
+        if (hasErrorMarker(error, 'NOT_AUTHORIZED')) { setSnapshot(null); setState('hidden'); }
+        else setState(navigator.onLine ? 'failed' : 'offline');
       }
-
-      // A TABLE-returning plpgsql function arrives as an array. 077's final
-      // SELECT is an ungrouped aggregate, so a restaurant with zero orders
-      // still returns exactly ONE row whose metrics are all null — the array
-      // is only empty if authorization short-circuited.
-      const rows = (data as Scorecard[] | null) ?? [];
-      const scorecard = rows[0] ?? null;
-      setCard(scorecard);
-      setState(scorecard ? 'ready' : 'hidden');
-    })();
-
+    }
+    const offline = () => { ++request; setState('offline'); };
+    const visible = () => { if (document.visibilityState === 'visible') void refresh(); };
+    void refresh();
+    window.addEventListener('offline', offline);
+    window.addEventListener('online', refresh);
+    document.addEventListener('visibilitychange', visible);
     return () => {
-      cancelled = true;
+      ++request;
+      window.removeEventListener('offline', offline);
+      window.removeEventListener('online', refresh);
+      document.removeEventListener('visibilitychange', visible);
     };
-  }, [restaurantId]);
+  }, [restaurantId, revision]);
 
   if (state === 'hidden') return null;
+  const issue = state === 'failed' ? text("Couldn't load your scorecard just now.", 'تعذّر تحميل مؤشرات أداء المطعم.')
+    : state === 'offline' ? text('Offline. The scorecard will refresh when you reconnect.', 'أنت غير متصل. سيتم تحديث مؤشرات الأداء عند عودة الاتصال.') : null;
+  const notice = issue && <div role="status" className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink2">
+    {issue} <button type="button" className="min-h-11 rounded-lg border border-line px-3" onClick={() => setRevision(v => v + 1)}>
+      {text('Retry', 'إعادة المحاولة')}
+    </button></div>;
 
-  if (state === 'failed') {
-    return (
-      <div className="rounded-2xl border border-line bg-white p-4 shadow-sm">
-        <div className="text-sm font-bold text-ink">Your scorecard</div>
-        <p className="mt-2 text-sm text-ink2">Couldn&apos;t load your scorecard just now.</p>
-      </div>
-    );
-  }
-
-  if (state === 'loading' || !card) {
-    return <div className="h-40 animate-pulse rounded-2xl border border-line bg-white" />;
-  }
+  if (!card) return <div dir={direction} lang={language} data-testid="merchant-scorecard" className="rounded-2xl border border-line bg-white p-4">
+    <h2>{text('Your scorecard', 'مؤشرات أداء مطعمك')}</h2>
+    {notice || <p role="status">{text('Loading scorecard…', 'جارٍ تحميل مؤشرات الأداء…')}</p>}
+  </div>;
 
   const orders = card.orders ?? 0;
 
   return (
-    <div className="rounded-2xl border border-line bg-white p-4 shadow-sm">
-      <div className="flex items-baseline justify-between">
-        <h2 className="text-sm font-bold text-ink">Your scorecard</h2>
-        <span className="text-xs text-ink3">last {WINDOW_DAYS} days</span>
+    <div dir={direction} lang={language} data-testid="merchant-scorecard" className="rounded-2xl border border-line bg-white p-4 shadow-sm">
+      <div className="flex items-baseline justify-between flex-wrap gap-2">
+        <h2 className="text-sm font-bold text-ink">{text('Your scorecard', 'مؤشرات أداء مطعمك')}</h2>
+        <span className="text-xs text-ink3">{text('Last 30 days', 'آخر ٣٠ يومًا')}</span>
       </div>
 
+      {notice}
+      {snapshot && <p className="mt-1 text-xs text-ink3">{text('Last updated', 'آخر تحديث')} <time dateTime={snapshot.at.toISOString()}>
+        {snapshot.at.toLocaleString(locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' })} {text('Cairo time', 'بتوقيت القاهرة')}
+      </time></p>}
       {orders === 0 ? (
         <p className="mt-3 text-sm text-ink2">
-          No orders yet in this window. Your acceptance, on-time and rating figures appear here once
-          orders start coming in.
+          {text('No orders yet in this window.', 'لا توجد طلبات في هذه الفترة.')}
         </p>
       ) : (
         <>
           <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
-            <Metric label="Orders" value={String(orders)} />
-            <Metric label="Delivered" value={String(card.delivered ?? 0)} />
+            <Metric label={text('Orders', 'الطلبات')} value={decimal(orders)} />
+            <Metric label={text('Delivered', 'تم تسليمها')} value={decimal(card.delivered)} />
             <Metric
-              label="Accepted"
-              value={pct(card.acceptance_rate)}
+              label={text('Accepted', 'القبول')}
+              value={rate(card.acceptance_rate)}
               tone={toneUp(card.acceptance_rate, 0.9)}
             />
             <Metric
-              label="On time"
-              value={pct(card.on_time_rate)}
+              label={text('On time', 'التوصيل في الموعد')}
+              value={rate(card.on_time_rate)}
               tone={toneUp(card.on_time_rate, 0.8)}
             />
-            <Metric label="Avg prep" value={num(card.avg_prep_minutes, 0, ' min')} />
+            <Metric label={text('Avg prep', 'متوسط التحضير')} value={decimal(card.avg_prep_minutes, 0, text(' min', ' د'))} />
             <Metric
-              label="Food rating"
-              value={num(card.avg_food_rating, 1)}
+              label={text('Food rating', 'تقييم الطعام')}
+              value={decimal(card.avg_food_rating, 1)}
               tone={toneUp(card.avg_food_rating, 4)}
             />
           </dl>
           <p className="mt-3 text-xs text-ink3">
-            Acceptance and on-time rates feed your tier. A dash means there isn&apos;t enough data
-            yet.
+            {text('Average prep uses confirmed start and ready times. A dash means there is no measured result.',
+              'يُحسب متوسط التحضير من تأكيد بدء الطهي إلى تأكيد الجاهزية. تعني الشرطة عدم توفر نتيجة مقاسة.')}
           </p>
         </>
       )}

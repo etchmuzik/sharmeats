@@ -1,10 +1,12 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 const rpc = vi.fn();
 vi.mock('@/lib/supabase/client', () => ({
   createSupabaseBrowserClient: () => ({ rpc }),
 }));
+
+import { MerchantLanguageProvider, LanguageSwitch } from './MerchantLanguage';
 
 const { ScorecardCard } = await import('./ScorecardCard');
 
@@ -120,4 +122,31 @@ describe('ScorecardCard', () => {
     const { container } = render(<ScorecardCard restaurantId="r1" />);
     await waitFor(() => expect(container).toBeEmptyDOMElement());
   });
+});
+
+it('keeps the verified venue visible in Arabic during a failed read and restores its newer values on retry', async () => {
+  localStorage.setItem('sharmeats.merchant.language', 'ar');
+  rpc.mockResolvedValueOnce({ data: [row()], error: null })
+    .mockRejectedValueOnce(new Error('Connection lost'))
+    .mockResolvedValueOnce({ data: [row({ orders: 41 })], error: null });
+  const { container } = render(<MerchantLanguageProvider><LanguageSwitch /><ScorecardCard restaurantId="r1" /></MerchantLanguageProvider>);
+  await screen.findByText('٤٠');
+  expect(container.querySelector('[data-testid="merchant-scorecard"]')).toHaveAttribute('dir', 'rtl');
+  fireEvent(window, new Event('online'));
+  await screen.findByText('تعذّر تحميل مؤشرات أداء المطعم.');
+  expect(screen.getByText('٤٠')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'إعادة المحاولة' }));
+  await screen.findByText('٤١');
+  expect(screen.queryByText('٤٠')).toBeNull();
+  localStorage.removeItem('sharmeats.merchant.language');
+});
+
+it('discards delayed scorecard reads when the operator switches venue', async () => {
+  const pending = Promise.withResolvers<{ data: unknown[] }>();
+  rpc.mockReturnValueOnce(pending.promise).mockResolvedValueOnce({ data: [{ ...row({ orders: 7 }), restaurant_id: 'r2' }] });
+  const view = render(<ScorecardCard restaurantId="r1" />);
+  view.rerender(<ScorecardCard restaurantId="r2" />);
+  await screen.findByText('7');
+  await act(async () => { pending.resolve({ data: [row({ orders: 50 })] }); });
+  expect(screen.queryByText('50')).toBeNull();
 });

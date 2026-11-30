@@ -61,3 +61,35 @@ export async function verifyScorecards({ browser, origin, fixture, output, sessi
   writeFileSync(join(output, 'scorecards.json'), JSON.stringify(results, null, 2));
   if (errors.length) throw new AggregateError(errors, errors.map(error => error.message).join('\n'));
 }
+
+export async function verifyMerchantScorecards({ browser, origin, fixture, output, openBoard }) {
+  const api = new URL(fixture.url);
+  assert.equal(api.origin, 'http://127.0.0.1:54321');
+  const rpc = api.origin + '/rest/v1/rpc/restaurant_scorecard';
+  const expectedVenue = 'e2e10000-0000-4000-8000-000000000001';
+  const report = [];
+  for (const locale of ['ar', 'en']) {
+    const ar = locale === 'ar';
+    const { ctx, page } = await openBoard(browser, origin, 'cook', locale, { width: 390, height: 844 });
+    try {
+      await page.route(rpc, route => route.abort('internetdisconnected'));
+      await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      const card = page.getByTestId('merchant-scorecard');
+      const retry = card.getByRole('button', { name: ar ? 'إعادة المحاولة' : 'Retry', exact: true });
+      await retry.waitFor();
+      assert.equal(await card.getAttribute('dir'), ar ? 'rtl' : 'ltr');
+      await page.unroute(rpc);
+      const [response] = await Promise.all([page.waitForResponse(r => r.url() === rpc && r.request().method() === 'POST'), retry.click()]);
+      assert.ok(response.ok());
+      assert.deepEqual(response.request().postDataJSON(), { p_restaurant_id: expectedVenue, p_days: 30 });
+      const [saved] = await response.json();
+      assert.ok(saved.restaurant_id === expectedVenue && saved.orders > 0);
+      const count = card.locator('dl > div').filter({ has: page.getByText(ar ? 'الطلبات' : 'Orders', { exact: true }) }).locator('dd');
+      await count.waitFor();
+      assert.equal(await count.innerText(), new Intl.NumberFormat(ar ? 'ar-EG' : 'en-GB').format(saved.orders));
+      await card.screenshot({ path: join(output, 'merchant-scorecard-' + locale + '.png') });
+      report.push({ locale, orders: saved.orders, confirmedOwnVenue: true, retriedRead: true });
+    } finally { await ctx.close(); }
+  }
+  writeFileSync(join(output, 'merchant-scorecards.json'), JSON.stringify(report, null, 2));
+}
