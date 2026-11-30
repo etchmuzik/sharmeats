@@ -257,11 +257,12 @@ export const userRepoSupabase = {
   },
 
   /** Returns the saved menu-item ids only — used to hydrate the heart icons. */
-  async listFavoriteItemIds(): Promise<string[]> {
-    const { data, error } = await getSupabase()
+  async listFavoriteItemIds(ownerId?: string): Promise<string[]> {
+    let query = getSupabase()
       .from('favorite_items')
-      .select('menu_item_id')
-      .order('created_at', { ascending: false });
+      .select('menu_item_id');
+    if (ownerId) query = query.eq('user_id', ownerId);
+    const { data, error } = await query.order('created_at', { ascending: false });
     if (error) throw error;
     return (data ?? []).map((r: { menu_item_id: string }) => r.menu_item_id);
   },
@@ -271,15 +272,15 @@ export const userRepoSupabase = {
    * it, and the composite FK rejects a value that disagrees with the item.
    * There is no UPDATE grant, so save-then-unsave is insert + delete.
    */
-  async setFavoriteItem(menuItemId: string, restaurantId: string, on: boolean): Promise<void> {
+  async setFavoriteItem(menuItemId: string, restaurantId: string, on: boolean, ownerId?: string): Promise<void> {
     const sb = getSupabase();
-    const { data: { user } } = await sb.auth.getUser();
-    if (!user) throw new Error('Not authenticated');
+    const uid = ownerId ?? (await sb.auth.getUser()).data.user?.id;
+    if (!uid) throw new Error('Not authenticated');
     if (on) {
       const { error } = await sb
         .from('favorite_items')
         .upsert(
-          { user_id: user.id, menu_item_id: menuItemId, restaurant_id: restaurantId },
+          { user_id: uid, menu_item_id: menuItemId, restaurant_id: restaurantId },
           { onConflict: 'user_id,menu_item_id', ignoreDuplicates: true },
         );
       if (error) throw error;
@@ -287,7 +288,7 @@ export const userRepoSupabase = {
       const { error } = await sb
         .from('favorite_items')
         .delete()
-        .eq('user_id', user.id)
+        .eq('user_id', uid)
         .eq('menu_item_id', menuItemId);
       if (error) throw error;
     }

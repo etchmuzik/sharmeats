@@ -48,33 +48,91 @@ export function useFavorite(restaurantId: string) {
   return { isFav, toggle };
 }
 
-/**
- * Save/unsave a single dish. Same local-first + confirmed-sync model as
- * useFavorite, so a guest's saved dishes survive sign-in (see mergeFavorites).
- * restaurantId is required because the row denormalises it and the composite FK
- * rejects a value that disagrees with the item.
- */
-export function useFavoriteItem(menuItemId: string, restaurantId: string) {
-  const isFav = useSession((s) => s.favoriteItemIds.includes(menuItemId));
+// Each dish writes in tap order. Different dishes can make progress independently.
+const dishWrites = new Map<string, Promise<void>>();
+let dishRead: { version: number; changed: Set<string>; done: Promise<void> } | undefined;
 
-  const toggle = () => {
-    const next = !isFav;
-    useSession.getState().toggleFavoriteItem(menuItemId, restaurantId);
-    track('favorite_toggled', { menuItemId, restaurantId, on: next, kind: 'item' });
-    if (isBackendLive) {
-      db.user
-        .setFavoriteItem(menuItemId, restaurantId, next)
-        .then(() => {
-          if (next) useSession.getState().markFavoriteItemSynced(menuItemId);
-        })
-        .catch(() => {
-          // Not marked synced => the next merge re-uploads it rather than
-          // dropping it.
-        });
+function noteDishChange(id: string) {
+  if (dishRead?.version === useSession.getState().favoriteIdentityVersion) dishRead.changed.add(id);
+}
+
+function writeDish(id: string, on: boolean, ownerId?: string): Promise<void> {
+  const version = useSession.getState().favoriteIdentityVersion;
+  const key = `${version}/${id}`;
+  const previous = dishWrites.get(key) ?? Promise.resolve();
+  const write = previous.then(async () => {
+    if (version !== useSession.getState().favoriteIdentityVersion) return;
+    const owner = ownerId ?? await db.auth.currentUserId();
+    if (!owner || version !== useSession.getState().favoriteIdentityVersion) return;
+    useSession.getState().bindFavoriteItemsOwner(owner);
+    const state = useSession.getState();
+    const pending = on
+      ? state.favoriteItemIds.includes(id) && !state.syncedFavoriteItemIds.includes(id)
+      : state.pendingFavoriteItemRemovals.includes(id);
+    if (!pending) return;
+    const venue = state.favoriteItemRestaurantIds[id];
+    if (on && !venue) return;
+    await db.user.setFavoriteItem(id, venue, on, owner);
+    const current = useSession.getState();
+    if (current.favoriteIdentityVersion === version && current.favoriteItemsOwner?.id === owner) {
+      noteDishChange(id);
+      current.confirmFavoriteItem(id, on);
     }
-  };
+  }).catch(() => {
+    // The durable intent stays pending until the individual write succeeds.
+  });
+  dishWrites.set(key, write);
+  void write.then(() => { if (dishWrites.get(key) === write) dishWrites.delete(key); });
+  return write;
+}
 
-  return { isFav, toggle };
+export function changeFavoriteItem(id: string, restaurantId: string, on: boolean) {
+  noteDishChange(id);
+  useSession.getState().setFavoriteItemIntent(id, restaurantId, on);
+  track('favorite_toggled', { menuItemId: id, restaurantId, on, kind: 'item' });
+  return isBackendLive ? writeDish(id, on) : Promise.resolve();
+}
+
+export function useFavoriteItem(menuItemId: string, restaurantId: string) {
+  const isFav = useSession((state) => state.favoriteItemIds.includes(menuItemId));
+  const toggle = () => changeFavoriteItem(menuItemId, restaurantId,
+    !useSession.getState().favoriteItemIds.includes(menuItemId));
+  const remove = () => changeFavoriteItem(menuItemId, restaurantId, false);
+  return { isFav, toggle, remove };
+}
+
+export function syncFavoriteItemsFromServer(): Promise<void> {
+  const version = useSession.getState().favoriteIdentityVersion;
+  if (!isBackendLive || !useSession.getState().hydrated) return Promise.resolve();
+  if (dishRead?.version === version) return dishRead.done;
+  const prefix = `${version}/`;
+  const changed = new Set([...dishWrites.keys()].filter(key => key.startsWith(prefix))
+    .map(key => key.slice(prefix.length)));
+  const done = (async () => {
+    const owner = await db.auth.currentUserId();
+    if (!owner || version !== useSession.getState().favoriteIdentityVersion) return;
+    useSession.getState().bindFavoriteItemsOwner(owner);
+    const stillCurrent = () => useSession.getState().favoriteIdentityVersion === version &&
+      useSession.getState().favoriteItemsOwner?.id === owner;
+    try {
+      const ids = await db.user.listFavoriteItemIds(owner);
+      if (!stillCurrent()) return;
+      useSession.getState().mergeFavoriteItemsFromServer(ids, changed);
+    } catch {
+      // A failed list read carries no information about saved rows. Independent
+      // pending saves and removals still have enough information to be replayed.
+    }
+    if (!stillCurrent()) return;
+    const state = useSession.getState();
+    await Promise.all([
+      ...state.favoriteItemIds.filter(id => !state.syncedFavoriteItemIds.includes(id))
+        .map(id => writeDish(id, true, owner)),
+      ...state.pendingFavoriteItemRemovals.map(id => writeDish(id, false, owner)),
+    ]);
+  })().catch(() => { /* The current account could not be verified. */ });
+  dishRead = { version, changed, done };
+  void done.then(() => { if (dishRead?.done === done) dishRead = undefined; });
+  return done;
 }
 
 /**
@@ -85,6 +143,7 @@ export function useFavoriteItem(menuItemId: string, restaurantId: string) {
 export async function syncFavoritesFromServer(): Promise<void> {
   if (!isBackendLive) return;
 
+  const dishes = syncFavoriteItemsFromServer();
   // Restaurants and dishes are reconciled independently: one failing (or the
   // dish table not existing on an older backend) must not abandon the other.
   try {
@@ -118,23 +177,5 @@ export async function syncFavoritesFromServer(): Promise<void> {
     // Offline or not signed in yet — keep the local list untouched.
   }
 
-  try {
-    const serverItemIds = await db.user.listFavoriteItemIds();
-    const needsUpload = useSession.getState().mergeFavoriteItemsFromServer(serverItemIds);
-    await Promise.all(
-      needsUpload.map((id) => {
-        const restaurantId = useSession.getState().favoriteItemRestaurantIds[id];
-        // Without the restaurant id we cannot satisfy the composite FK, so skip
-        // rather than send a write we know will fail. The id stays unsynced and
-        // is retried once the user opens that item again.
-        if (!restaurantId) return Promise.resolve();
-        return db.user
-          .setFavoriteItem(id, restaurantId, true)
-          .then(() => useSession.getState().markFavoriteItemSynced(id))
-          .catch(() => {});
-      }),
-    );
-  } catch {
-    // Offline — keep the local list untouched.
-  }
+  await dishes;
 }

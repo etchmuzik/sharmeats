@@ -71,6 +71,9 @@ interface SessionState {
   /** Saved individual dishes (mig 139). Same local-first + merge model. */
   favoriteItemIds: string[];
   syncedFavoriteItemIds: string[];
+  pendingFavoriteItemRemovals: string[];
+  favoriteItemsOwner: { id: string; guest: boolean } | null;
+  favoriteIdentityVersion: number;
   /**
    * menuItemId -> restaurantId for locally-saved dishes. Needed because the
    * server row denormalises restaurant_id behind a composite FK, so an unsynced
@@ -107,9 +110,10 @@ interface SessionState {
   mergeFavoritesFromServer: (serverIds: string[]) => { needsUpload: string[]; needsRemoval: string[] };
   clearPendingFavoriteRemoval: (restaurantId: string) => void;
   markPushPrimerAsked: () => void;
-  toggleFavoriteItem: (menuItemId: string, restaurantId: string) => void;
-  markFavoriteItemSynced: (menuItemId: string) => void;
-  mergeFavoriteItemsFromServer: (serverIds: string[]) => string[];
+  setFavoriteItemIntent: (id: string, restaurantId: string, on: boolean) => void;
+  confirmFavoriteItem: (id: string, on: boolean) => void;
+  bindFavoriteItemsOwner: (id: string) => void;
+  mergeFavoriteItemsFromServer: (ids: string[], changed: ReadonlySet<string>) => void;
   rememberSearch: (query: string) => void;
   forgetSearch: (query: string) => void;
   clearRecentSearches: () => void;
@@ -130,6 +134,8 @@ type PersistedSession = Pick<
   | 'pushPrimerAsked'
   | 'favoriteItemIds'
   | 'syncedFavoriteItemIds'
+  | 'pendingFavoriteItemRemovals'
+  | 'favoriteItemsOwner'
   | 'favoriteItemRestaurantIds'
   | 'recentSearches'
   | 'moodPreference'
@@ -150,14 +156,19 @@ function snapshot(s: SessionState): PersistedSession {
     pushPrimerAsked: s.pushPrimerAsked,
     favoriteItemIds: s.favoriteItemIds,
     syncedFavoriteItemIds: s.syncedFavoriteItemIds,
+    pendingFavoriteItemRemovals: s.pendingFavoriteItemRemovals,
+    favoriteItemsOwner: s.favoriteItemsOwner,
     favoriteItemRestaurantIds: s.favoriteItemRestaurantIds,
     recentSearches: s.recentSearches,
     moodPreference: s.moodPreference,
   };
 }
 
+// Keep a slower earlier write from overwriting a later intent or sign-out.
+let storageWrite = Promise.resolve();
 function persist(state: PersistedSession) {
-  AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state)).catch(() => {});
+  const payload = JSON.stringify(state);
+  storageWrite = storageWrite.then(() => AsyncStorage.setItem(STORAGE_KEY, payload)).catch(() => {});
 }
 
 export const useSession = create<SessionState>((set, get) => ({
@@ -180,6 +191,9 @@ export const useSession = create<SessionState>((set, get) => ({
   pushPrimerAsked: false,
   favoriteItemIds: [],
   syncedFavoriteItemIds: [],
+  pendingFavoriteItemRemovals: [],
+  favoriteItemsOwner: null,
+  favoriteIdentityVersion: 0,
   favoriteItemRestaurantIds: {},
   recentSearches: [],
   moodPreference: null,
@@ -230,6 +244,11 @@ export const useSession = create<SessionState>((set, get) => ({
           syncedFavoriteItemIds: Array.isArray(parsed.syncedFavoriteItemIds)
             ? parsed.syncedFavoriteItemIds
             : [],
+          pendingFavoriteItemRemovals: Array.isArray(parsed.pendingFavoriteItemRemovals)
+            ? parsed.pendingFavoriteItemRemovals.filter((id) => typeof id === 'string')
+            : [],
+          favoriteItemsOwner: typeof parsed.favoriteItemsOwner?.id === 'string' &&
+            typeof parsed.favoriteItemsOwner.guest === 'boolean' ? parsed.favoriteItemsOwner : null,
           favoriteItemRestaurantIds:
             parsed.favoriteItemRestaurantIds && typeof parsed.favoriteItemRestaurantIds === 'object'
               ? parsed.favoriteItemRestaurantIds
@@ -251,7 +270,18 @@ export const useSession = create<SessionState>((set, get) => ({
   },
 
   signIn: (phone) => {
-    set({ isSignedIn: true, phone });
+    const state = get();
+    const wasGuest = !state.isSignedIn || !state.phone || state.phone === 'guest';
+    const switchingAccount = !wasGuest && state.phone !== phone;
+    const unboundGuest = wasGuest && phone !== 'guest' && !state.favoriteItemsOwner;
+    set({
+      isSignedIn: true, phone,
+      favoriteIdentityVersion: state.favoriteIdentityVersion + 1,
+      ...(switchingAccount ? {
+        favoriteItemIds: [], syncedFavoriteItemIds: [], favoriteItemRestaurantIds: {},
+        pendingFavoriteItemRemovals: [], favoriteItemsOwner: null,
+      } : unboundGuest ? { pendingFavoriteItemRemovals: [], syncedFavoriteItemIds: [] } : {}),
+    });
     persist(snapshot(get()));
   },
 
@@ -267,6 +297,9 @@ export const useSession = create<SessionState>((set, get) => ({
       pendingFavoriteRemovals: [],
       favoriteItemIds: [],
       syncedFavoriteItemIds: [],
+      pendingFavoriteItemRemovals: [],
+      favoriteItemsOwner: null,
+      favoriteIdentityVersion: get().favoriteIdentityVersion + 1,
       favoriteItemRestaurantIds: {},
       // In-memory clearing matters as much as the key removal below: a browse
       // screen mounted at sign-out would keep rendering the previous person's
@@ -274,7 +307,12 @@ export const useSession = create<SessionState>((set, get) => ({
       recentSearches: [],
       moodPreference: null,
     });
-    AsyncStorage.removeItem(STORAGE_KEY).catch(() => {});
+    storageWrite = storageWrite.then(() => AsyncStorage.removeItem(STORAGE_KEY)).catch(() => {});
+  },
+
+  setMoodPreference: (moodPreference) => {
+    set({ moodPreference });
+    persist(snapshot(get()));
   },
 
   setMoodPreference: (moodPreference) => {
@@ -388,39 +426,74 @@ export const useSession = create<SessionState>((set, get) => ({
     persist(snapshot(get()));
   },
 
-  toggleFavoriteItem: (menuItemId, restaurantId) => {
-    const current = get().favoriteItemIds;
-    const on = !current.includes(menuItemId);
-    const favoriteItemIds = on
-      ? [menuItemId, ...current]
-      : current.filter((id) => id !== menuItemId);
-    // Remember where the dish came from while it is saved; drop the mapping on
-    // un-save so the map cannot grow without bound.
-    const map = { ...get().favoriteItemRestaurantIds };
-    if (on) map[menuItemId] = restaurantId;
-    else delete map[menuItemId];
-    set({ favoriteItemIds, favoriteItemRestaurantIds: map });
+  bindFavoriteItemsOwner: (id) => {
+    const state = get();
+    const old = state.favoriteItemsOwner;
+    const guest = !state.isSignedIn || !state.phone || state.phone === 'guest';
+    if (old?.id === id && old.guest === guest) return;
+    const changedOwner = old && old.id !== id;
+    // OTP may transfer a guest to an existing account. Carry their positive
+    // choices, but never issue a previous account's deletions against this one.
+    const carryGuestPicks = old?.guest && !guest;
+    set({
+      favoriteItemsOwner: { id, guest },
+      ...(changedOwner ? {
+        favoriteItemIds: carryGuestPicks ? state.favoriteItemIds : [],
+        favoriteItemRestaurantIds: carryGuestPicks
+          ? Object.fromEntries(Object.entries(state.favoriteItemRestaurantIds)
+              .filter(([item]) => state.favoriteItemIds.includes(item)))
+          : {},
+        pendingFavoriteItemRemovals: [], syncedFavoriteItemIds: [],
+      } : {}),
+    });
     persist(snapshot(get()));
   },
 
-  markFavoriteItemSynced: (menuItemId) => {
-    const synced = get().syncedFavoriteItemIds;
-    if (synced.includes(menuItemId)) return;
-    set({ syncedFavoriteItemIds: [...synced, menuItemId] });
+  setFavoriteItemIntent: (id, restaurantId, on) => {
+    const state = get();
+    const otherIds = state.favoriteItemIds.filter(item => item !== id);
+    const otherRemovals = state.pendingFavoriteItemRemovals.filter(item => item !== id);
+    set({
+      favoriteItemIds: on ? [id, ...otherIds] : otherIds,
+      syncedFavoriteItemIds: state.syncedFavoriteItemIds.filter(item => item !== id),
+      pendingFavoriteItemRemovals: on ? otherRemovals : [...otherRemovals, id],
+      favoriteItemRestaurantIds: { ...state.favoriteItemRestaurantIds, [id]: restaurantId },
+    });
     persist(snapshot(get()));
   },
 
-  /** Same merge rule as restaurants — see mergeFavorites for why not a union. */
-  mergeFavoriteItemsFromServer: (serverIds) => {
-    const { favoriteItemIds, syncedFavoriteItemIds } = get();
-    const { merged, needsUpload, synced } = mergeFavorites(
-      favoriteItemIds,
-      serverIds,
-      syncedFavoriteItemIds,
-    );
-    set({ favoriteItemIds: merged, syncedFavoriteItemIds: synced });
+  confirmFavoriteItem: (id, on) => {
+    const state = get();
+    if (state.favoriteItemIds.includes(id) !== on) return;
+    if (on) {
+      if (state.syncedFavoriteItemIds.includes(id)) return;
+      set({ syncedFavoriteItemIds: [...state.syncedFavoriteItemIds, id] });
+    } else {
+      if (!state.pendingFavoriteItemRemovals.includes(id)) return;
+      const map = { ...state.favoriteItemRestaurantIds };
+      delete map[id];
+      set({
+        pendingFavoriteItemRemovals: state.pendingFavoriteItemRemovals.filter(item => item !== id),
+        favoriteItemRestaurantIds: map,
+      });
+    }
     persist(snapshot(get()));
-    return needsUpload;
+  },
+
+  mergeFavoriteItemsFromServer: (ids, changed) => {
+    const state = get();
+    // A SELECT started before a successful write can return its old rows.
+    // Keep the current confirmed state of only the dishes touched during it.
+    const server = [
+      ...ids.filter(id => !changed.has(id)),
+      ...state.syncedFavoriteItemIds.filter(id => changed.has(id)),
+    ];
+    const { merged, synced } = mergeFavorites(state.favoriteItemIds, server,
+      state.syncedFavoriteItemIds, state.pendingFavoriteItemRemovals);
+    const map = Object.fromEntries(Object.entries(state.favoriteItemRestaurantIds)
+      .filter(([id]) => merged.includes(id) || state.pendingFavoriteItemRemovals.includes(id)));
+    set({ favoriteItemIds: merged, syncedFavoriteItemIds: synced, favoriteItemRestaurantIds: map });
+    persist(snapshot(get()));
   },
 
   /**

@@ -12,7 +12,7 @@ import { captureError, identifyUser, initAnalytics, track, setAnalyticsContext }
 import { hydrateFxRates, refreshFxRates } from '../src/currency/rates';
 import { claimAcquisition, initAcquisition } from '../src/lib/acquisition';
 import { configureNotificationHandler, registerForPush, useNotificationRouting } from '../src/lib/push';
-import { syncFavoritesFromServer } from '../src/lib/favorites';
+import { syncFavoriteItemsFromServer, syncFavoritesFromServer } from '../src/lib/favorites';
 import { ScreenErrorBoundary } from '../src/components/ScreenErrorBoundary';
 import { ThemeProvider, useThemeColors } from '../src/themeProvider';
 
@@ -77,7 +77,7 @@ export default function RootLayout() {
 
   useEffect(() => {
     hydrateCart();
-    hydrateSession();
+    const sessionHydrated = hydrateSession();
     // [P05-B] Last-known server FX rates first (synchronous display never
     // waits on network), then a fresh fetch. Both are fire-and-forget: a
     // conversion hint must never delay startup or surface a network error.
@@ -91,9 +91,10 @@ export default function RootLayout() {
     if (isBackendLive) {
       db.auth
         .ensureSession()
-        .then(() => {
+        .then(async () => {
           registerForPush();
-          syncFavoritesFromServer();
+          await sessionHydrated;
+          void syncFavoritesFromServer();
         })
         // Send a sanitised diagnostic rather than logging a provider message:
         // auth/network errors can include customer or server-provided values.
@@ -112,12 +113,29 @@ export default function RootLayout() {
     // above the root layout, would crash the app on launch).
     if (!isBackendLive || !isSupabaseConfigured()) return;
     const sb = getSupabase();
+    const retryDishes = () => {
+      const state = useSession.getState();
+      if (state.pendingFavoriteItemRemovals.length || state.favoriteItemIds.some(id => !state.syncedFavoriteItemIds.includes(id))) {
+        void syncFavoriteItemsFromServer();
+      }
+    };
+    // React Native can reconnect while this screen stays foregrounded.
+    const retryTimer = setInterval(() => {
+      if (AppState.currentState === 'active') retryDishes();
+    }, 60_000);
+    if (typeof window !== 'undefined') window.addEventListener?.('online', retryDishes);
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') sb.auth.startAutoRefresh();
-      else sb.auth.stopAutoRefresh();
+      if (state === 'active') {
+        sb.auth.startAutoRefresh();
+        retryDishes();
+      } else sb.auth.stopAutoRefresh();
     });
     if (AppState.currentState === 'active') sb.auth.startAutoRefresh();
-    return () => sub.remove();
+    return () => {
+      sub.remove();
+      clearInterval(retryTimer);
+      if (typeof window !== 'undefined') window.removeEventListener?.('online', retryDishes);
+    };
   }, []);
 
   return (
