@@ -1,4 +1,6 @@
 import type { CartItem, Order } from '../data/types';
+import type { Locale } from '../store/session';
+import { timestampMs } from './timestampMs';
 import { localizedPayment } from './payments';
 
 export function receiptLineTotal(line: CartItem): number {
@@ -31,4 +33,26 @@ export function receiptPaymentLabel(order: Pick<Order, 'paymentMethodKind' | 'pa
   // Historical card receipts can name a specific instrument instead of the generic payment method.
   if (kind === 'card' && label.trim() && label.trim().toLowerCase() !== 'card') return label;
   return localizedPayment(t, { kind, label, subline: '' }).label;
+}
+
+export function terminalReceipt(order: Pick<Order, 'status' | 'deliveredAt' | 'history'>) {
+  const { status } = order;
+  if (status !== 'delivered' && status !== 'cancelled' && status !== 'rejected') return null;
+  const completion = status === 'delivered' ? timestampMs(order.deliveredAt) : undefined;
+  let at = completion;
+  if (at === undefined) {
+    for (const entry of order.history ?? []) {
+      if (entry?.status !== status) continue;
+      at = timestampMs(entry.at);
+      if (at !== undefined) break;
+    }
+  }
+  return { key: `status.${status}` as const, at };
+}
+
+export function receiptEventTime(at: number, locale: Locale): string {
+  return new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : locale, {
+    timeZone: 'Africa/Cairo', year: 'numeric', month: 'short', day: 'numeric',
+    hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+  }).format(at);
 }

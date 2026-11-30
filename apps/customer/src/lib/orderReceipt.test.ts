@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { receiptAmounts, receiptLineTotal, receiptPaymentKey, receiptPaymentLabel } from './orderReceipt';
+import { receiptEventTime, terminalReceipt, receiptAmounts, receiptLineTotal, receiptPaymentKey, receiptPaymentLabel } from './orderReceipt';
 import type { CartItem, Order } from '../data/types';
 
 it('reconciles the recorded receipt with tips, promotion and small-order fee and keeps each line historical', () => {
@@ -20,4 +20,26 @@ it('translates the recorded payment method and keeps a historical masked card la
   expect(receiptPaymentLabel({ paymentMethodKind: 'card', paymentLabel: 'Card' }, ar)).toBe('بطاقة');
   expect(receiptPaymentLabel({ paymentMethodKind: 'card', paymentLabel: 'Visa •••• 1234' }, ar)).toBe('Visa •••• 1234');
   expect(receiptPaymentLabel({ paymentMethodKind: 'instapay', paymentLabel: 'InstaPay' }, ar)).toBe('InstaPay');
+});
+
+it('shows recorded terminal events for modern and archived receipts and keeps active orders on live timing', () => {
+  const confirmed = Date.parse('2026-11-30T04:12:00Z');
+  const previous = confirmed - 60_000;
+  const delivered = { status: 'delivered', deliveredAt: confirmed,
+    history: [{ status: 'delivered', at: previous }] } as const;
+  expect(terminalReceipt({ ...delivered, history: [...delivered.history] })).toEqual({ key: 'status.delivered', at: confirmed });
+  expect(terminalReceipt({ status: 'delivered', history: [...delivered.history] })).toEqual({ key: 'status.delivered', at: previous });
+  expect(terminalReceipt({ status: 'delivered', history: [] })).toEqual({ key: 'status.delivered', at: undefined });
+  expect(terminalReceipt({ status: 'delivered', deliveredAt: NaN, history: [
+    {status: 'delivered', at: NaN}, {status: 'delivered', at: previous},
+  ] })).toEqual({ key: 'status.delivered', at: previous });
+  expect(terminalReceipt({ status: 'cancelled', history: [...delivered.history] })).toEqual({ key: 'status.cancelled', at: undefined });
+  for (const status of ['cancelled', 'rejected'] as const) {
+    expect(terminalReceipt({ status, deliveredAt: confirmed, history: [{ status, at: previous }] })).toEqual({ key: `status.${status}`, at: previous });
+  }
+  for (const status of ['placed', 'accepted', 'preparing', 'ready', 'picked_up', 'out_for_delivery'] as const) {
+    expect(terminalReceipt({ status, history: [] })).toBeNull();
+  }
+  expect(receiptEventTime(confirmed, 'en')).toMatch(/2026.*6:12/);
+  expect(receiptEventTime(confirmed, 'ar')).toContain('٢٠٢٦');
 });

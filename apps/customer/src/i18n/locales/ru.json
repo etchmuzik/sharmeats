@@ -449,6 +449,7 @@
   "order.dispatchRecovery": "Курьер пока не принял заказ. Он находится в очереди диспетчера.",
   "order.statusOffline": "Показан последний подтверждённый статус. Восстанавливаем соединение…",
   "order.statusPolling": "Проверяем статус заказа каждые 20 секунд.",
+  "order.receiptHeading": "Квитанция заказа",
   "order.tracking": "Отслеживание заказа",
   "order.deliveryLocation": "Ваш адрес доставки",
   "order.driverLocation": "Ваш курьер",

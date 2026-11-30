@@ -449,6 +449,7 @@
   "order.dispatchRecovery": "A driver hasn’t accepted yet. Your order is in the dispatch team’s queue.",
   "order.statusOffline": "Showing the last confirmed status. Retrying the connection…",
   "order.statusPolling": "Checking for order updates every 20 seconds.",
+  "order.receiptHeading": "Order receipt",
   "order.tracking": "Order tracking",
   "order.deliveryLocation": "Your delivery location",
   "order.driverLocation": "Your driver",

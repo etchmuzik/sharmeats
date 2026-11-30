@@ -166,6 +166,13 @@ async function readPaidReceipt(page, metro, result) {
   const itemName = page.getByTestId('order-tracking-screen').getByText('Handoff meal', { exact: true });
   await itemName.waitFor();
   recordVisibleOrder('customer', result.locale, navigationStart);
+  const terminal = page.getByTestId('order-terminal-heading');
+  await terminal.getByRole('heading', { name: ar ? 'تم التسليم' : 'Delivered', exact: true }).waitFor();
+  await terminal.getByText(ar ? 'إيصال الطلب' : 'Order receipt', { exact: true }).waitFor();
+  await page.getByTestId('order-receipt-event-time').waitFor();
+  assert.equal(await page.getByTestId('order-active-promise').count(), 0);
+  await terminal.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: resolve(output, 'receipt-delivered-' + result.locale + '.png') });
   assert.equal(await itemName.evaluate(element => getComputedStyle(element).textAlign), ar ? 'right' : 'left',
     'The receipt item text must align with the selected language');
   await page.getByText(/Extras.*Cheese/).first().waitFor();
@@ -207,6 +214,11 @@ async function verifyCustomer(browser, metro, user, result) {
       await page.goto(metro.url + '/order/' + checkout.receiptId, { waitUntil: 'domcontentloaded' });
       const tracking = page.getByTestId('order-tracking-screen');
       await tracking.getByText('Handoff meal', { exact: true }).first().waitFor();
+      const activeTiming = page.getByTestId('order-active-promise');
+      await activeTiming.waitFor();
+      await activeTiming.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: resolve(output, 'receipt-active-' + locale + '.png') });
+      assert.equal(await page.getByTestId('order-terminal-heading').count(), 0);
       await verifyPortionRows(tracking.getByTestId(/^receipt-line-/), locale === 'ar' ? 'الصوص لوحده' : 'Sauce on the side', true);
       await tracking.getByText(/2 × Cheese/).first().waitFor();
     });

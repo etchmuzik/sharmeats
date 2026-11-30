@@ -449,6 +449,7 @@
   "order.dispatchRecovery": "لسه مفيش طيار قبل التوصيلة. طلبك في قائمة متابعة التوصيل.",
   "order.statusOffline": "بنعرض آخر حالة مؤكدة. بنحاول نتصل تاني…",
   "order.statusPolling": "بنتحقق من حالة طلبك كل ٢٠ ثانية.",
+  "order.receiptHeading": "إيصال الطلب",
   "order.tracking": "تتبع الطلب",
   "order.deliveryLocation": "موقع التوصيل",
   "order.driverLocation": "السائق",

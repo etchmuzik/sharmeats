@@ -1,6 +1,6 @@
 import { useOrderAlert } from '../../src/components/OrderAlert';
 import type { OrderRecoveryStage, OrderSyncStatus } from '../../src/data/types';
-import { receiptAmounts, receiptLineTotal, receiptPaymentKey, receiptPaymentLabel } from '../../src/lib/orderReceipt';
+import { terminalReceipt, receiptEventTime, receiptAmounts, receiptLineTotal, receiptPaymentKey, receiptPaymentLabel } from '../../src/lib/orderReceipt';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, Linking, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -422,6 +422,7 @@ export default function OrderTracking() {
   const lateCreditEgp = slaCreditEgp(order.subtotalEgp);
   const latestArrivalTime = formatTime(new Date(latestArrivalAt(order.etaAt)), locale);
   const isCancelled = order.status === 'cancelled' || order.status === 'rejected';
+  const terminal = terminalReceipt(order);
   // Customers may only cancel before the restaurant accepts; once a card order
   // is paid, cancellation implies a refund flow we don't have yet — hide it.
   const canCancel = order.status === 'placed' && order.paymentStatus !== 'paid';
@@ -543,13 +544,13 @@ export default function OrderTracking() {
 
         <View style={[styles.etaRow, dir.row]}>
           <View style={{ flex: 1 }}>
-            {isCancelled ? (
-              <>
-                <Text style={[styles.etaLbl, dir.text]}>{t('order.tracking')}</Text>
-                <Text style={[styles.etaBig, { color: colors.red }, dir.text]}>
-                  {t(order.status === 'rejected' ? 'status.rejected' : 'status.cancelled')}
+            {terminal ? (
+              <View testID="order-terminal-heading">
+                <Text style={[styles.etaLbl, dir.text]}>{t('order.receiptHeading')}</Text>
+                <Text accessibilityRole="header" style={[styles.etaBig, isCancelled && { color: colors.red }, dir.text]}>
+                  {t(terminal.key)}
                 </Text>
-              </>
+              </View>
             ) : order.scheduledFor ? (
               <>
                 <Text style={[styles.etaLbl, dir.text]}>{t('order.scheduledFor')}</Text>
@@ -561,16 +562,13 @@ export default function OrderTracking() {
               <>
                 <Text style={[styles.etaLbl, dir.text]}>{t('order.arriving')}</Text>
                 <Text style={[styles.etaBig, dir.text]}>
-                  {order.status === 'delivered' ? '✓' : formatNumber(remainingMin, locale)}{' '}
-                  <Text style={styles.etaMin}>
-                    {order.status === 'delivered' ? t('order.delivered') : t('order.min')}
-                  </Text>
+                  {formatNumber(remainingMin, locale)}{' '}<Text style={styles.etaMin}>{t('order.min')}</Text>
                 </Text>
               </>
             )}
           </View>
           <View style={{ alignItems: dir.isRtl ? 'flex-start' : 'flex-end' }}>
-            {!isCancelled && (
+            {!terminal && (
               <View style={styles.slaChip}>
                 <Text style={styles.slaText}>{t('order.slaChip')}</Text>
               </View>
@@ -590,8 +588,11 @@ export default function OrderTracking() {
           </View>
         </View>
 
-        {!isCancelled && (
-          <Text style={[styles.slaLine, dir.text]}>
+        {terminal?.at !== undefined && (
+          <Text testID="order-receipt-event-time" style={[styles.slaLine, dir.text]}>{receiptEventTime(terminal.at, locale)}</Text>
+        )}
+        {!terminal && (
+          <Text testID="order-active-promise" style={[styles.slaLine, dir.text]}>
             {t('order.slaLine', {
               time: formatTime(new Date(order.etaAt), locale),
               latest: latestArrivalTime,

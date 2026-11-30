@@ -449,6 +449,7 @@
   "order.dispatchRecovery": "Noch hat kein Fahrer angenommen. Deine Bestellung steht in der Warteschlange der Disposition.",
   "order.statusOffline": "Letzter bestätigter Status. Verbindung wird wiederhergestellt …",
   "order.statusPolling": "Wir prüfen den Bestellstatus alle 20 Sekunden.",
+  "order.receiptHeading": "Bestellbeleg",
   "order.tracking": "Bestellverfolgung",
   "order.deliveryLocation": "Dein Lieferort",
   "order.driverLocation": "Dein Fahrer",
