@@ -44,6 +44,12 @@ CREATE SCHEMA storage;
 CREATE SCHEMA private;
 CREATE SCHEMA supabase_migrations;
 CREATE TABLE auth.users (id integer);
+CREATE SCHEMA extensions;
+CREATE EXTENSION btree_gist WITH SCHEMA extensions;
+CREATE TABLE public.fixture_settlement (
+  restaurant_id uuid, period daterange,
+  CONSTRAINT restaurant_settlements_nonoverlapping_periods EXCLUDE USING gist (restaurant_id WITH =, period WITH &&)
+);
 DO $fixture$
 DECLARE tab text;
 BEGIN
@@ -77,6 +83,11 @@ snapshot="$(find "${BACKUP_DIR}" -mindepth 1 -maxdepth 1 -type d | head -1)"
 grep -qx 'roles_captured: native-password-free-v1' "${snapshot}/MANIFEST.txt"
 ! grep -E 'synthetic-only|SCRAM-SHA-256\$|PASSWORD ' "${snapshot}/roles.sql" >/dev/null || exit 1
 
+# Hosted dumps may quote identifiers, regardless of local
+# pg_dump defaults. Exercise that spelling in the full restore.
+sed 's/ADD CONSTRAINT restaurant_settlements_nonoverlapping_periods EXCLUDE USING gist/ADD CONSTRAINT "restaurant_settlements_nonoverlapping_periods" EXCLUDE USING "gist"/'  "${snapshot}/schema.sql" >"${root}/quoted-schema.sql"
+mv "${root}/quoted-schema.sql" "${snapshot}/schema.sql"
+
 # A misleading zero exit and complete footer must not hide a missing grant.
 real_dump="$(command -v pg_dumpall)"
 cat > "${root}/bin/pg_dumpall" <<SHIM
@@ -103,6 +114,7 @@ bash "${project}/scripts/restore-backup.sh" "${snapshot}" role_drill --restore-c
   { cat "${root}/full.log"; exit 1; }
 grep -q '^RESULT: PASSED' "${root}/full.log"
 grep -q '^roles: restored and verified' "${root}/full.log"
+[[ "$(psql -XAt -d role_drill -c "SELECT count(*) FROM pg_constraint WHERE conrelid='public.fixture_settlement'::regclass AND contype='x'")" == 1 ]]
 [[ "$(psql -XAt -d role_drill -c "SELECT rolpassword IS NULL FROM pg_authid WHERE rolname='fixture analyst'")" == t ]]
 [[ "$(psql -XAt -d role_drill -c "SELECT has_table_privilege('fixture_reader','public.orders','SELECT')")" == t ]]
 [[ "$(psql -XAt -d role_drill -U 'fixture analyst' -c 'SHOW statement_timeout')" == 13s ]]

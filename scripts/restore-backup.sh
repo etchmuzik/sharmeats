@@ -209,6 +209,17 @@ EOF
   exit 1
 fi
 
+# Migration 263 uses btree_gist for a UUID equality comparison inside a
+# GiST exclusion constraint. pg_dump --schema excludes the provider's
+# extensions schema, so a fresh server needs the extension before that DDL.
+NEEDS_BTREE_GIST=0
+if grep -Eiq 'ADD CONSTRAINT[[:space:]]+"?restaurant_settlements_nonoverlapping_periods"?[[:space:]]' "${BACKUP_DIR}/schema.sql"; then
+  NEEDS_BTREE_GIST=1
+  if ! psql -X -d postgres -tAc "SELECT 1 FROM pg_available_extensions WHERE name = 'btree_gist'" | grep -qx 1; then
+    die "scratch PostgreSQL needs the btree_gist extension for this backup's exclusion constraints; install its contrib modules"
+  fi
+fi
+
 # ---------------------------------------------------------------------------
 # 3. Create the scratch database.
 # ---------------------------------------------------------------------------
@@ -279,6 +290,11 @@ if ! psql -q -d "${SCRATCH_DB}" -c "create extension if not exists postgis" >/de
   die "postgis is not available on this Postgres. See ${REPORT}."
 fi
 psql -q -d "${SCRATCH_DB}" -c "create extension if not exists pgcrypto" >/dev/null 2>&1 || true
+if [[ "${NEEDS_BTREE_GIST}" == 1 ]]; then
+  psql -X -q -v ON_ERROR_STOP=1 -d "${SCRATCH_DB}" \
+    -c 'CREATE SCHEMA IF NOT EXISTS extensions; CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA extensions' \
+    >/dev/null || die "could not install btree_gist for the restored exclusion constraints"
+fi
 
 # ---------------------------------------------------------------------------
 # 5. Roles, schema, then data.

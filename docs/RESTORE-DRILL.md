@@ -143,6 +143,10 @@ Non-zero counts are worth reading even when the verifier passes. Expected and
 harmless: `spatial_ref_sys` data is absent from the dump because it is
 PostGIS-extension-owned and `CREATE EXTENSION postgis` regenerates it.
 
+Snapshots containing the settlement-period exclusion constraint also require
+PostgreSQL's `btree_gist` contrib extension. The drill installs it in the
+scratch database before loading the UUID and date-range constraint.
+
 ### Cluster role recovery
 
 Current native snapshots contain password-free PostgreSQL role definitions,
