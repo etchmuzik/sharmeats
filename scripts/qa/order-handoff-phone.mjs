@@ -63,6 +63,23 @@ export async function verifyPhoneBoards({ browser, sites, row, openBoard, output
     }
     const ready = kitchen.ticket.getByRole('button', { name: ar ? 'الطلب جاهز' : 'Mark ready', exact: true });
     const cancel = ops.ticket.getByRole('button', { name: (ar ? 'إلغاء الطلب ' : 'Cancel order ') + shortCode, exact: true });
+    const recovery = kitchen.ticket.getByRole('button', { name: ar ? 'صنف غير متوفر' : 'Item unavailable', exact: true });
+    const itemText = await kitchen.ticket.locator('.ticket-items .text-xs').first().evaluate(note => {
+      const range = document.createRange();
+      range.selectNodeContents(note.querySelector('bdi') ?? note);
+      const bounds = range.getBoundingClientRect();
+      const style = getComputedStyle(note);
+      return {
+        fontPx: parseFloat(style.fontSize), lineHeightPx: parseFloat(style.lineHeight),
+        textBottom: bounds.bottom,
+      };
+    });
+    const recoveryBox = await recovery.boundingBox();
+    assert.ok(recoveryBox, 'The item recovery action is visible');
+    const spacing = { fontPx: itemText.fontPx, lineHeightPx: itemText.lineHeightPx, gapToNextControlPx: recoveryBox.y - itemText.textBottom };
+    assert.ok(spacing.lineHeightPx >= 1.25 * spacing.fontPx && spacing.gapToNextControlPx >= -1,
+      'Enlarged kitchen notes must fit above the next control: ' + JSON.stringify(spacing));
+    const recoveryAction = await verifyTouchAction(recovery);
     const [kitchenAction, dispatchAction] = await Promise.all([verifyTouchAction(ready), verifyTouchAction(cancel)]);
     await Promise.all([
       merchant.page.screenshot({ path: join(output, 'merchant-' + locale + '-phone.png') }),
@@ -88,7 +105,7 @@ export async function verifyPhoneBoards({ browser, sites, row, openBoard, output
       responseTimes.push({ locale, surface, viewport: profile, metric: 'mark_ready_to_visible_update_ms', ms: Math.round(performance.now() - start) });
     }));
     checked.push({ locale, orderId: id, viewport: profile, merchantAction: 'ready', dispatchObserved: 'ready',
-      dispatchKeptOrder: true, merchantLayout: kitchen.layout, dispatchLayout: ops.layout, kitchenAction, dispatchAction });
+      dispatchKeptOrder: true, merchantLayout: kitchen.layout, dispatchLayout: ops.layout, kitchenAction, dispatchAction, recoveryAction, kitchenNotes: spacing });
     console.log('PASS mobile merchant and dispatch', locale, '390px viewport, 24px minimum fonts, deep links, touch and ready handoff');
   } catch (error) {
     await Promise.allSettled([
