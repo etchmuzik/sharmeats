@@ -21,10 +21,13 @@ assert.deepEqual(proof.results.map(r => r.locale), ['ar', 'en']);
 const output = resolve(process.env.E2E_BROWSER_ARTIFACTS ?? 'browser-artifacts');
 mkdirSync(output, { recursive: true });
 const menuId = 'e2e10000-0000-4000-8000-000000000002';
-const roles = process.env.E2E_BROWSER_ROLE ? [process.env.E2E_BROWSER_ROLE] : ['customer', 'restaurant', 'driver'];
+const roles = process.env.E2E_BROWSER_ROLE ? process.env.E2E_BROWSER_ROLE.split(',') : ['customer', 'restaurant', 'driver'];
+const finalReceipts = process.env.E2E_BROWSER_DELIVERIES_PATH
+  ? JSON.parse(readFileSync(process.env.E2E_BROWSER_DELIVERIES_PATH, 'utf8')).results : null;
 assert.ok(roles.every(role => ['customer', 'driver', 'restaurant'].includes(role)));
 const completed = [];
 const browserOrders = new Map();
+const checkoutDetails = new Map();
 const failures = [];
 
 function recordFailure(role, locale, error) {
@@ -39,7 +42,7 @@ function recordFailure(role, locale, error) {
 function saveProgress() {
   writeFileSync(resolve(output, 'browser-evidence.json'), JSON.stringify({
     scope: 'React Native Web / Chromium / loopback Supabase', completed, failures,
-    checkoutOrders: Array.from(browserOrders, ([customerLocale, browserCheckoutOrderId]) => ({ customerLocale, browserCheckoutOrderId })),
+    checkoutOrders: Array.from(browserOrders, ([customerLocale, browserCheckoutOrderId]) => ({ customerLocale, browserCheckoutOrderId, ...checkoutDetails.get(customerLocale) })),
   }, null, 2) + '\n');
 }
 
@@ -172,6 +175,8 @@ async function customer(page, metro, result) {
   const [receipt] = await placement.json();
   assert.equal(receipt.total_egp, request.p_expected_total_egp);
   assert.notEqual(receipt.id, result.orderId);
+  assert.equal(typeof receipt.short_code, 'string');
+  checkoutDetails.set(result.locale, { shortCode: receipt.short_code, totalEgp: receipt.total_egp });
   browserOrders.set(result.locale, receipt.id);
   saveProgress();
   await page.waitForURL(url => url.pathname === '/order/' + receipt.id);
@@ -198,6 +203,19 @@ async function readDelivery(page, metro, role, result) {
     await page.getByText(result.locale === 'ar' ? /الصوص لوحده/ : /Sauce on the side/).first().waitFor();
     if (browserOrders.has(result.locale)) {
       await page.getByText(result.locale === 'ar' ? /بدون: Onion/ : /No: Onion/).first().waitFor();
+      const detail = checkoutDetails.get(result.locale);
+      await page.goto(metro.url + '/home', { waitUntil: 'domcontentloaded' });
+      const accept = page.getByRole('button', { name: 'Accept order ' + detail.shortCode, exact: true })
+        .or(page.getByRole('button', { name: 'قبول الطلب ' + detail.shortCode, exact: true }));
+      const [response] = await Promise.all([
+        page.waitForResponse(r => r.url() === api.origin + '/rest/v1/rpc/advance_order_status'
+          && r.request().postDataJSON()?.p_order_id === id && r.request().postDataJSON()?.p_new_status === 'accepted'),
+        accept.click(),
+      ]);
+      assert.ok(response.ok(), 'Restaurant signed-in queue must accept this browser order');
+      await accept.waitFor({ state: 'hidden' });
+      detail.restaurantAcceptance = 'restaurant queue UI';
+      saveProgress();
     }
   } else {
     // A cold deep link should reload this rider's own completed assignment.
@@ -240,18 +258,27 @@ try {
         const user = fixture.users[role === 'customer' ? 'customer_' + result.locale : role === 'restaurant' ? 'cook' : 'driver_b'];
         let context;
         try {
+          let receipt = result;
+          if (role === 'driver' && finalReceipts) {
+            const paid = finalReceipts.find(row => row.locale === result.locale);
+            assert.ok(paid, 'Missing delivered browser checkout for ' + result.locale);
+            assert.equal(paid.status, 'delivered');
+            assert.equal(paid.payment, 'paid');
+            assert.notEqual(paid.orderId, result.orderId);
+            receipt = { ...result, orderId: paid.orderId };
+          }
           context = await openContext(browser, role, metro, user, result.locale);
           const { page } = context;
           if (role === 'customer') await customer(page, metro, result);
           else {
             await signInStaff(page, metro, role, user);
-            await readDelivery(page, metro, role, result);
+            await readDelivery(page, metro, role, receipt);
           }
           const dimensions = await page.evaluate(() => ({ page: document.documentElement.scrollWidth, viewport: innerWidth }));
           assert.ok(dimensions.page <= dimensions.viewport + 1, role + ' content overflows the phone viewport');
           await page.screenshot({ path: resolve(output, role + '-' + result.locale + '.png') });
-          completed.push({ role, customerLocale: result.locale, deliveredOrderId: result.orderId,
-            browserCheckoutOrderId: browserOrders.get(result.locale) });
+          completed.push({ role, customerLocale: result.locale, deliveredOrderId: receipt.orderId,
+            browserCheckoutOrderId: role === 'driver' && finalReceipts ? receipt.orderId : browserOrders.get(result.locale) });
           console.log('PASS browser', role, result.locale);
         } catch (error) {
           recordFailure(role, result.locale, error);

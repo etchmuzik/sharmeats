@@ -214,6 +214,30 @@ async function runCase(locale) {
   console.log(`PASS ${locale} ${addressKind}: a customized COD order reached one paid receipt`);
 }
 
+async function handInCollectedCash() {
+  const driver = fixture(9);
+  const fullAmount = results.reduce((total, row) => total + row.totalEgp, 0);
+  assert.equal(await rpc('driver_b', 'my_cash_balance', {}), fullAmount);
+  const firstAmount = Math.floor(fullAmount / 2);
+  const deposit = { p_request_id: randomUUID(), p_driver_id: driver, p_amount_egp: firstAmount, p_reason: 'hand_in' };
+  await rpc('ops', 'record_cash_entry_once', deposit, true);
+  await signIn('ops');
+  assert.equal(await rpc('ops', 'record_cash_entry_once', deposit), fullAmount - firstAmount);
+  assert.equal(await rpc('driver_b', 'my_cash_balance', {}), fullAmount - firstAmount);
+  const remainder = { ...deposit, p_request_id: randomUUID(), p_amount_egp: fullAmount - firstAmount };
+  assert.equal(await rpc('ops', 'record_cash_entry_once', remainder), 0);
+  assert.equal(await rpc('driver_b', 'my_cash_balance', {}), 0);
+  const entries = await rows('ops', 'driver_cash_ledger', {
+    driver_id: 'eq.' + driver, reason: 'eq.hand_in', select: 'delta_egp',
+  });
+  assert.equal(entries.length, 2);
+  assert.equal(entries.reduce((sum, entry) => sum + entry.delta_egp, 0), -fullAmount);
+  return { orderIds: results.map(row => row.orderId), collectedEgp: fullAmount,
+    driverId: driver, cashRequestIds: [deposit.p_request_id, remainder.p_request_id],
+    firstHandInEgp: firstAmount, remainingHandInEgp: remainder.p_amount_egp, finalBalanceEgp: 0, postedHandIns: entries.length };
+}
+
+
 try {
   const settings = stackSettings();
   api = new URL(settings.url);
@@ -232,7 +256,8 @@ try {
     }), { mode: 0o600, flag: 'wx' });
   }
   for (const locale of ['ar', 'en']) await runCase(locale);
-  const evidence = { scope: 'role-authenticated loopback Supabase HTTP; no device or hosted provider', results };
+  const cashHandoff = await handInCollectedCash();
+  const evidence = { scope: 'role-authenticated loopback Supabase HTTP; no device or hosted provider', results, cashHandoff };
   if (process.env.E2E_EVIDENCE_PATH) writeFileSync(process.env.E2E_EVIDENCE_PATH, JSON.stringify(evidence, null, 2) + '\n');
   evidence.itemRecovery = await checkItemRecovery({ rpc, one, fixture });
   if (process.env.E2E_EVIDENCE_PATH) writeFileSync(process.env.E2E_EVIDENCE_PATH, JSON.stringify(evidence, null, 2) + '\n');

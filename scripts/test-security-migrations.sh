@@ -71,6 +71,7 @@ test_files=(
   "supabase/tests/229_order_customization_and_checkout.test.sql"
   "supabase/tests/233_timed_modifier_stock.test.sql"
   "supabase/tests/239_cash_entry_receipts.test.sql"
+  "supabase/tests/240_settlement_period_exclusivity.test.sql"
   "supabase/tests/241_order_credit_ceiling.test.sql"
   "supabase/tests/235_order_item_recovery.test.sql"
   "supabase/tests/20260815044226_enforce_admin_mfa_authority.test.sql"

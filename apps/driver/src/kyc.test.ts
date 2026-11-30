@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => {
   const remove = vi.fn();
   const insert = vi.fn();
   const single = vi.fn();
-  const eq = vi.fn(() => ({ single }));
+  const eq = vi.fn(() => ({ maybeSingle: single }));
   const select = vi.fn(() => ({ eq }));
   const supabase = {
     auth: {
@@ -26,7 +26,7 @@ vi.mock('./supabase', () => ({
   getSupabase: () => mocks.supabase,
 }));
 
-import { validateDriverKycUpload, uploadKycDocument } from './kyc';
+import { listMyKycDocuments, validateDriverKycUpload, uploadKycDocument } from './kyc';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -85,4 +85,11 @@ describe('driver KYC upload', () => {
     );
     expect(mocks.remove).toHaveBeenCalledWith(['user-1/driver-national_id-1234.jpg']);
   });
+});
+
+it('distinguishes an unavailable driver profile lookup from having no KYC documents', async () => {
+  mocks.single.mockResolvedValueOnce({ data: null, error: new Error('offline') });
+  await expect(listMyKycDocuments()).rejects.toThrow('offline');
+  mocks.single.mockResolvedValueOnce({ data: null, error: null });
+  await expect(listMyKycDocuments()).resolves.toEqual([]);
 });

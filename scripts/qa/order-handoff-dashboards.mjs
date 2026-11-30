@@ -83,23 +83,31 @@ async function checkOrder(browser, sites, row) {
     await opsTicket.getByText('Handoff Kitchen', { exact: true }).waitFor();
     for (const view of [ticket, board]) assert.equal(await view.getAttribute('dir'), arabic ? 'rtl' : 'ltr');
 
-    // Accept if the kitchen's configured automatic acceptance hasn't acted yet.
-    const accept = ticket.getByRole('button', { name: arabic ? 'قبول' : 'Accept', exact: true });
-    if (await accept.isVisible()) await accept.click();
+    assert.equal(code, row.shortCode);
+    assert.equal(row.restaurantAcceptance, 'restaurant queue UI');
     const prepare = ticket.getByRole('button', { name: arabic ? 'بدء التحضير' : 'Start preparing', exact: true });
     await prepare.waitFor();
     const [advance] = await Promise.all([
       merchant.page.waitForResponse(response => response.url() === api.origin + '/rest/v1/rpc/advance_order_status'
-        && response.request().postDataJSON()?.p_new_status === 'preparing'),
+        && response.request().postDataJSON()?.p_order_id === id && response.request().postDataJSON()?.p_new_status === 'preparing'),
       prepare.click(),
     ]);
     assert.ok(advance.ok(), 'Merchant must be authorized to start preparation');
     await ticket.getByRole('button', { name: arabic ? 'الطلب جاهز' : 'Mark ready', exact: true }).waitFor();
-    await opsTicket.getByText(arabic ? 'قيد التجهيز' : 'Preparing', { exact: true }).waitFor();
+    await opsTicket.getByText(arabic ? 'قيد التجهيز' : 'Preparing', { exact: true }).waitFor({ timeout: 90000 });
     for (const [name, view] of [['merchant', merchant.page], ['dispatch', ops.page]]) {
       await view.screenshot({ path: join(output, name + '-' + locale + '-handoff.png') });
     }
-    checked.push({ locale, orderId: id, merchantAction: 'preparing', dispatchObserved: 'preparing' });
+    const [ready] = await Promise.all([
+      merchant.page.waitForResponse(response => response.url() === api.origin + '/rest/v1/rpc/advance_order_status'
+        && response.request().postDataJSON()?.p_order_id === id && response.request().postDataJSON()?.p_new_status === 'ready'),
+      ticket.getByRole('button', { name: arabic ? 'الطلب جاهز' : 'Mark ready', exact: true }).click(),
+    ]);
+    assert.ok(ready.ok(), 'Merchant must be authorized to mark this order ready');
+    await merchant.page.locator('.lane-ready #order-' + id).waitFor();
+    await opsTicket.getByText(arabic ? 'جاهز' : 'Ready', { exact: true }).waitFor({ timeout: 90000 });
+    checked.push({ locale, orderId: id, shortCode: code, restaurantAcceptance: row.restaurantAcceptance,
+      merchantActions: ['preparing', 'ready'], dispatchObserved: ['preparing', 'ready'] });
     console.log('PASS merchant and dispatch', locale);
   } finally { await Promise.all([merchant.ctx.close(), ops.ctx.close()]); }
 }

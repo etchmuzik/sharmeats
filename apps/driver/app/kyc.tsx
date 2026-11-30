@@ -5,6 +5,8 @@ import * as ImagePicker from 'expo-image-picker';
 import { DRIVER_DOC_TYPES, listMyKycDocuments, uploadKycDocument, type KycDocument } from '../src/kyc';
 import { font, radius, spacing, type Palette } from '../src/theme';
 import { useThemeColors } from '../src/themeProvider';
+import { useI18n } from '../src/i18n-context';
+import type { TranslationKey } from '../src/i18n';
 
 /**
  * Takes the palette rather than baking it in at import time. These are TEXT
@@ -18,10 +20,10 @@ function statusColor(status: KycDocument['status'], colors: Palette): string {
     pending: colors.amberText,
   }[status];
 }
-const STATUS_LABEL: Record<KycDocument['status'], string> = {
-  approved: 'Approved',
-  rejected: 'Rejected — re-upload',
-  pending: 'Under review',
+const DOC_LABELS: Record<string, TranslationKey> = {
+  national_id: 'kyc.nationalId',
+  driving_license: 'kyc.licence',
+  vehicle_reg: 'kyc.vehicle',
 };
 
 /**
@@ -32,16 +34,20 @@ const STATUS_LABEL: Record<KycDocument['status'], string> = {
  */
 export default function DriverKyc() {
   const colors = useThemeColors();
+  const { t, direction } = useI18n();
   const insets = useSafeAreaInsets();
   const [docs, setDocs] = useState<KycDocument[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [uploading, setUploading] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    setLoading(true);
     try {
       setDocs(await listMyKycDocuments());
+      setLoadFailed(false);
     } catch {
-      // empty is fine
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -60,7 +66,7 @@ export default function DriverKyc() {
   const pickAndUpload = async (docType: string) => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert('Permission needed', 'Allow photo access to upload your document.');
+      Alert.alert(t('kyc.permission'), t('kyc.permissionBody'));
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -80,26 +86,32 @@ export default function DriverKyc() {
       );
       await load();
     } catch (e) {
-      Alert.alert('Upload failed', e instanceof Error ? e.message : 'Please try again.');
+      Alert.alert(t('kyc.failed'), e instanceof Error && direction.direction === 'ltr' ? e.message : t('kyc.retry'));
     } finally {
       setUploading(null);
     }
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.bg, direction: direction.direction }}>
       {loading ? (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
           <ActivityIndicator color={colors.accent} size="large" />
+        </View>
+      ) : loadFailed ? (
+        <View style={{ padding: spacing.xl, gap: spacing.md }}>
+          <Text accessibilityRole="alert" style={{ color: colors.ink }}>{t('kyc.loadFailed')}</Text>
+          <Pressable accessibilityRole="button" onPress={load}>
+            <Text style={{ color: colors.accentText }}>{t('kyc.retryButton')}</Text>
+          </Pressable>
         </View>
       ) : (
         <ScrollView
           contentInsetAdjustmentBehavior="automatic"
           contentContainerStyle={{ padding: spacing.xl, gap: spacing.lg, paddingBottom: insets.bottom + 40 }}
         >
-          <Text style={{ color: colors.ink2, fontSize: font.sizes.base, lineHeight: 20 }}>
-            Upload a clear photo of each document. Our team reviews them, usually within a day. You can start delivering
-            once you’re verified.
+          <Text style={{ color: colors.ink2, fontSize: font.sizes.base, lineHeight: 20, textAlign: direction.textAlign }}>
+            {t('kyc.intro')}
           </Text>
 
           {DRIVER_DOC_TYPES.map(({ key, label }) => {
@@ -117,10 +129,10 @@ export default function DriverKyc() {
                 }}
               >
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <Text style={{ fontSize: font.sizes.base, fontWeight: '700', color: colors.ink }}>{label}</Text>
+                  <Text style={{ fontSize: font.sizes.base, fontWeight: '700', color: colors.ink }}>{DOC_LABELS[key] ? t(DOC_LABELS[key]) : label}</Text>
                   {doc && (
                     <Text style={{ fontSize: font.sizes.sm, fontWeight: '700', color: statusColor(doc.status, colors) }}>
-                      {STATUS_LABEL[doc.status]}
+                      {t(`kyc.${doc.status}`)}
                     </Text>
                   )}
                 </View>
@@ -149,7 +161,7 @@ export default function DriverKyc() {
                         fontSize: font.sizes.base,
                       }}
                     >
-                      {doc ? 'Replace photo' : 'Upload photo'}
+                      {doc ? t('kyc.replace') : t('kyc.upload')}
                     </Text>
                   )}
                 </Pressable>

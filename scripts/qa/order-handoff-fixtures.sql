@@ -46,5 +46,7 @@ insert into public.drivers(id,profile_id,name,status,is_verified,is_active,home_
   ('e2e10000-0000-4000-8000-000000000008',:'driver_a','First test rider','online',true,true,'naama',st_setsrid(st_makepoint(34.3305,27.9107),4326)::geography,now()),
   -- Closer to pickup than the two online demo riders in seed.sql.
   ('e2e10000-0000-4000-8000-000000000009',:'driver_b','Second test rider','online',true,true,'naama',st_setsrid(st_makepoint(34.3306,27.9107),4326)::geography,now());
+-- Keep Chromium's restaurant queue acceptance deterministic while role bundles compile.
+update public.platform_settings set value='false'::jsonb where key='auto_accept_enabled';
 update public.zones set dispatch_mode='auto' where id='naama';
 commit;

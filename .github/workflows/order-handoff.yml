@@ -1,5 +1,7 @@
 name: Order handoff on local Supabase
 on:
+  push:
+    branches: [codex/final-release-audit-20261130]
   pull_request:
     paths:
       - 'apps/**'
@@ -42,6 +44,7 @@ jobs:
         run: |
           psql -v ON_ERROR_STOP=1 -c "select 'public.quote_checkout(uuid,uuid,integer,integer,text)'::regprocedure, 'public.driver_respond(uuid,boolean)'::regprocedure;"
       - name: Place and deliver Arabic resident and English hotel orders
+        id: role_orders
         env:
           E2E_BROWSER_ACCOUNTS_PATH: ${{ runner.temp }}/order-qa-accounts.json
           E2E_EVIDENCE_PATH: ${{ runner.temp }}/order-handoff.json
@@ -55,8 +58,9 @@ jobs:
           for app in customer restaurant driver; do (cd "apps/$app" && npm ci --no-audit --no-fund); done
           npm install --prefix "$RUNNER_TEMP/handoff-browser" --no-audit --no-fund playwright@1.58.2
           "$RUNNER_TEMP/handoff-browser/node_modules/.bin/playwright" install --with-deps chromium
-      - name: Verify the customer, kitchen and driver routes in Chromium
+      - name: Verify customer checkout and restaurant acceptance in Chromium
         env:
+          E2E_BROWSER_ROLE: customer,restaurant
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/handoff-browser/node_modules/playwright
           E2E_BROWSER_ACCOUNTS_PATH: ${{ runner.temp }}/order-qa-accounts.json
           E2E_EVIDENCE_PATH: ${{ runner.temp }}/order-handoff.json
@@ -71,6 +75,46 @@ jobs:
         run: |
           for app in merchant-web admin-web; do (cd "apps/$app" && npm ci --no-audit --no-fund); done
           node scripts/qa/order-handoff-dashboards.mjs
+      - name: Deliver the browser orders and reconcile their cash receipts
+        if: ${{ !cancelled() && steps.browser_deps.outcome == 'success' }}
+        env:
+          E2E_BROWSER_ACCOUNTS_PATH: ${{ runner.temp }}/order-qa-accounts.json
+          E2E_BROWSER_ARTIFACTS: ${{ runner.temp }}/order-screens
+        run: node scripts/qa/browser-order-settlement.mjs
+      - name: Recover both delivered browser orders in the signed-in driver's job screen
+        if: ${{ !cancelled() && steps.browser_deps.outcome == 'success' }}
+        env:
+          E2E_BROWSER_ROLE: driver
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/handoff-browser/node_modules/playwright
+          E2E_BROWSER_ACCOUNTS_PATH: ${{ runner.temp }}/order-qa-accounts.json
+          E2E_EVIDENCE_PATH: ${{ runner.temp }}/order-handoff.json
+          E2E_BROWSER_DELIVERIES_PATH: ${{ runner.temp }}/order-screens/browser-cash-deliveries.json
+          E2E_BROWSER_ARTIFACTS: ${{ runner.temp }}/order-screens/paid-order-driver
+        run: node scripts/qa/order-handoff-browser.mjs
+      - name: Run controlled pilot scenarios and reconcile ledger effects
+        if: ${{ !cancelled() && steps.role_orders.outcome == 'success' }}
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/handoff-browser/node_modules/playwright
+          E2E_BROWSER_ACCOUNTS_PATH: ${{ runner.temp }}/order-qa-accounts.json
+          E2E_EVIDENCE_PATH: ${{ runner.temp }}/order-handoff.json
+          E2E_BROWSER_ARTIFACTS: ${{ runner.temp }}/order-screens
+          E2E_PILOT_EVIDENCE_PATH: ${{ runner.temp }}/pilot.json
+        run: node scripts/qa/pilot.mjs
+      - name: Generate TypeScript types from the migrated staging schema
+        if: ${{ !cancelled() && steps.role_orders.outcome == 'success' }}
+        run: supabase gen types typescript --db-url postgresql://postgres:postgres@127.0.0.1:54322/postgres --schema public > "$RUNNER_TEMP/local-schema-types.ts"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pilot-acceptance
+          path: ${{ runner.temp }}/pilot.json
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: local-schema-types
+          path: ${{ runner.temp }}/local-schema-types.ts
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: always()
         with:

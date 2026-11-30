@@ -257,6 +257,9 @@ const en = {
   // KYC document upload.
   'kyc.permissionNeeded': 'Permission needed',
   'kyc.uploadFailed': 'Upload failed',
+  'kyc.loadFailed': 'Could not load your document status.',
+  'kyc.retryButton': 'Retry',
+  'kyc.intro': 'Upload a clear photo of each document for our team to review.',
   'kyc.permissionBody': 'Allow photo access to upload your document.',
   'kyc.uploadRetry': 'Please try again.',
   // Status, button and document names on the verification screen were English
@@ -515,6 +518,9 @@ const ar: Record<TranslationKey, string> = {
   'boot.backendBody': 'اضبط EXPO_PUBLIC_SUPABASE_URL و EXPO_PUBLIC_SUPABASE_ANON_KEY ثم أعد التشغيل.',
   'kyc.permissionNeeded': 'الإذن مطلوب',
   'kyc.uploadFailed': 'فشل الرفع',
+  'kyc.loadFailed': 'تعذر تحميل حالة مستنداتك.',
+  'kyc.retryButton': 'إعادة المحاولة',
+  'kyc.intro': 'ارفع صورة واضحة لكل مستند حتى يتمكن فريقنا من مراجعته.',
   'kyc.permissionBody': 'اسمح بالوصول إلى الصور لرفع مستندك.',
   'kyc.uploadRetry': 'يرجى المحاولة مرة أخرى.',
   'kyc.statusApproved': 'تمت الموافقة',
