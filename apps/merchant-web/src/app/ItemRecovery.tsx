@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
+import { needsItemRequestReadback, setItemRequestReadback } from '@/lib/itemRequestReadback';
 import { useMerchantLanguage } from './MerchantLanguage';
 import type { MerchantOrder, OrderItemSnapshot } from '@/lib/types';
 
@@ -17,7 +18,7 @@ const button = 'min-h-11 rounded-lg border border-line px-3 py-2 text-sm font-se
 
 export function ItemRecovery({ order, onHold }: { order: MerchantOrder; onHold: (active: boolean) => void }) {
   const { language, text } = useMerchantLanguage();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(() => needsItemRequestReadback(order.id));
   const [previous, setPrevious] = useState<Recovery | null>(null);
   const [options, setOptions] = useState<Candidate[]>([]);
   const [menuFailed, setMenuFailed] = useState(false);
@@ -31,7 +32,7 @@ export function ItemRecovery({ order, onHold }: { order: MerchantOrder; onHold: 
   const [previewFailed, setPreviewFailed] = useState(false);
   const [changed, setChanged] = useState(false);
   const lock = useRef(false);
-  const pendingRead = useRef(false);
+  const pendingRead = useRef(needsItemRequestReadback(order.id));
   const held = isHeld(previous);
   const visible = open || !!order.item_recovery_id || held;
   const editable = !held || previous?.status === 'expired';
@@ -53,9 +54,17 @@ export function ItemRecovery({ order, onHold }: { order: MerchantOrder; onHold: 
       setPrevious(current);
       setFailed(false);
       pendingRead.current = false;
+      setItemRequestReadback(order.id, false);
       onHold(waiting);
       if (waiting && current) { setLine(current.line_index); setOpen(true); }
     }).catch(() => { if (active) setFailed(true); }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [order.id, order.item_recovery_id, visible, refresh, onHold]);
+
+  useEffect(() => {
+    if (!visible || !editable || loading || failed || previous?.status === 'cancelled') return;
+    let active = true;
+    const sb = createSupabaseBrowserClient();
     Promise.resolve(sb.from('menu_items').select('id,name,price_egp,is_available,restock_at')
       .eq('restaurant_id', order.restaurant_id).order('name')).then(({data, error}) => {
       if (!active) return;
@@ -65,7 +74,7 @@ export function ItemRecovery({ order, onHold }: { order: MerchantOrder; onHold: 
       setChoice(current => current === 'cancel' || rows.some(option => option.id === current) ? current : '');
     }).catch(() => { if (active) { setOptions([]); setMenuFailed(true); setChoice(current => current === 'cancel' ? current : ''); } });
     return () => { active = false; };
-  }, [order.id, order.restaurant_id, order.item_recovery_id, visible, refresh, onHold]);
+  }, [order.restaurant_id, visible, editable, loading, failed, previous?.status, refresh]);
 
   useEffect(() => {
     if (!visible) return;
@@ -98,6 +107,7 @@ export function ItemRecovery({ order, onHold }: { order: MerchantOrder; onHold: 
   async function submit() {
     if (lock.current || !item || !canSend || failed || loading || !editable) return;
     lock.current = true; setSaving(true); setChanged(false);
+    pendingRead.current = true; setItemRequestReadback(order.id, true); onHold(true);
     try {
       const { data, error } = await createSupabaseBrowserClient().rpc('propose_reviewed_order_item_recovery', {
         p_order_id: order.id, p_line_index: line, p_expected_line: item, p_replacement_id: replacement,
@@ -107,6 +117,7 @@ export function ItemRecovery({ order, onHold }: { order: MerchantOrder; onHold: 
         setPreview(null); setChoice(''); setChanged(true); retry(); return;
       }
       if (error || !data || data.order_id !== order.id || !data.id || data.mode !== preview?.mode) throw new Error('Unconfirmed request');
+      pendingRead.current = false; setItemRequestReadback(order.id, false);
       setPrevious(data); onHold(isHeld(data)); setChoice(''); setOpen(true);
     } catch {
       pendingRead.current = true; onHold(true); setFailed(true); setPreview(null);

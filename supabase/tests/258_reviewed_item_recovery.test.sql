@@ -81,3 +81,44 @@ begin
  assert (select status='cancelled' from orders where id=v.cancellation_ticket);
 end $test$;
 rollback;
+
+-- A real concurrent menu edit lands after the preview comparison but before
+-- the established writer obtains the catalogue row lock.
+create function qa_send_reviewed_258(uid uuid,ticket uuid,original jsonb,candidate uuid,preview jsonb)
+returns text language plpgsql as $$
+begin
+ perform set_config('test.uid',uid::text,true),set_config('test.role','merchant_staff',true);
+ perform propose_reviewed_order_item_recovery(ticket,0,original,candidate,null,preview);
+ return 'SENT';
+exception when check_violation then return sqlerrm;
+end $$;
+do $race$
+declare v review_tickets; checked jsonb; editor int; sender int; deadline timestamptz; result text;
+ dsn text:=format('dbname=%L user=%L host=%L port=%L',current_database(),current_user,
+ split_part(current_setting('unix_socket_directories'),',',1),current_setting('port'));
+begin
+ select * into strict v from review_tickets;
+ perform pg_temp.login(v.cook,'merchant_staff');
+ checked:=preview_order_item_recovery(v.replacement_ticket,0,v.line,v.alt);
+ assert checked->>'reason'='can_replace';
+ perform dblink_connect('edit258',dsn),dblink_connect('send258',dsn);
+ select pid into editor from dblink('edit258','select pg_backend_pid()') x(pid int);
+ select pid into sender from dblink('send258','select pg_backend_pid()') x(pid int);
+ perform dblink_exec('edit258','begin');
+ perform dblink_exec('edit258',format('update public.menu_items set price_egp=130 where id=%L',v.alt));
+ assert dblink_send_query('send258',format('select qa_send_reviewed_258(%L,%L,%L,%L,%L)',v.cook,v.replacement_ticket,v.line,v.alt,checked))=1;
+ deadline:=clock_timestamp()+interval '10 seconds';
+ loop
+   exit when editor=any(pg_blocking_pids(sender));
+   if clock_timestamp()>deadline then raise exception 'Reviewed send did not wait on catalogue edit'; end if;
+   perform pg_sleep(0.02);
+ end loop;
+ perform dblink_exec('edit258','commit');
+ select message into result from dblink_get_result('send258') x(message text);
+ assert result='RECOVERY_PREVIEW_CHANGED',result;
+ assert (select item_recovery_id is null and total_egp=210 and status='accepted' from public.orders where id=v.replacement_ticket);
+ assert not exists(select from private.order_item_recoveries where order_id=v.replacement_ticket);
+ assert not exists(select from fixture_pushes where oid=v.replacement_ticket);
+ perform dblink_disconnect('edit258'),dblink_disconnect('send258');
+end $race$;
+drop function qa_send_reviewed_258(uuid,uuid,jsonb,uuid,jsonb);

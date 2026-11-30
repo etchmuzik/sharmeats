@@ -17,7 +17,9 @@ const proposal = { id:'prop', order_id:'ticket', status:'pending', line_index:0,
 const send = () => screen.getByRole('button',{name:'Send to customer'});
 
 beforeEach(() => {
+  sessionStorage.clear();
   client.rpc.mockReset();
+  client.from.mockReset();
   const menu = { select: () => menu, eq: () => menu, order: () => Promise.resolve({data:[
     {id:'orange',name:'Orange',price_egp:100,is_available:true},
     {id:'mango',name:'Mango',price_egp:120,is_available:true}],error:null}) };
@@ -103,8 +105,32 @@ it('keeps the approved replacement visible when a live ticket releases its hold'
   client.rpc.mockResolvedValue({ data: proposal, error: null });
   const view = render(<OrderCard order={{...order, item_recovery_id: 'prop'}} onPrimary={{label: 'Ready', run: vi.fn()}} />);
   await screen.findByText(/Waiting for the customer/);
+  expect(client.from).not.toHaveBeenCalled();
   client.rpc.mockResolvedValue({ data: {...proposal,status:'approved'}, error: null });
   view.rerender(<OrderCard order={{...order,item_recovery_id:null}} onPrimary={{label:'Ready',run:vi.fn()}}/>);
   await screen.findByText(/Customer approved the replacement/);
   expect(screen.getByRole('button',{name:'Ready'})).toBeEnabled();
+});
+
+it('suspends physical preparation during send and rechecks the same request after reopening', async () => {
+  let failWrite!: () => void;
+  let committed=false;
+  client.rpc.mockImplementation(name => {
+    if (name==='get_order_item_recovery') return Promise.resolve({data:committed ? proposal : null,error:null});
+    if (name==='preview_order_item_recovery') return Promise.resolve({data:preview,error:null});
+    return new Promise(resolve => { failWrite=()=>{ committed=true; resolve({data:null,error:Error('Connection closed')}); }; });
+  });
+  const ui = <OrderCard order={order} onPrimary={{label:'Ready',run:vi.fn()}}/>;
+  const first=render(ui);
+  fireEvent.click(screen.getByRole('button',{name:'Item unavailable'}));
+  fireEvent.change(await screen.findByLabelText('Suggested replacement'),{target:{value:'orange'}});
+  await waitFor(() => expect(send()).toBeEnabled());
+  fireEvent.click(send());
+  expect(screen.queryByRole('button',{name:'Ready'})).toBeNull();
+  failWrite(); await screen.findByRole('alert');
+  first.unmount(); render(ui);
+  expect(screen.queryByRole('button',{name:'Ready'})).toBeNull();
+  await screen.findByText(/Waiting for the customer/);
+  expect(client.rpc.mock.calls.filter(([name])=>name==='propose_reviewed_order_item_recovery')).toHaveLength(1);
+  expect(sessionStorage.getItem('sharmeats.pending-kitchen-request.ticket')).toBeNull();
 });

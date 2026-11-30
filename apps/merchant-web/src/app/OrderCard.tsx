@@ -5,6 +5,7 @@ import { isKitchenHeld, kitchenReadyBy, kitchenStartAt } from '@sharmeats/kitche
 import type { MerchantOrder } from '@/lib/types';
 import { useMerchantLanguage } from './MerchantLanguage';
 import { Icon } from './Icon';
+import { needsItemRequestReadback } from '@/lib/itemRequestReadback';
 import { ItemRecovery } from './ItemRecovery';
 import { HandoffRequest } from './HandoffRequest';
 
@@ -38,7 +39,7 @@ export function OrderCard({
 }) {
   // Inline reject-reason (replaces a blocking window.prompt, which can be
   // disabled in webviews and halts the whole queue).
-  const [localHold, setLocalHold] = useState(false);
+  const [localHold, setLocalHold] = useState(() => needsItemRequestReadback(order.id));
   const [confirmingCash, setConfirmingCash] = useState(false);
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
