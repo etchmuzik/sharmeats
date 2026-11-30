@@ -407,6 +407,8 @@
   "address.locateMe": "Meinen aktuellen Standort verwenden",
   "address.locating": "Standort wird ermittelt…",
   "address.nativeMapUnavailable": "Die Straßenkarte ist nicht verfügbar. Lege den Lieferort über die Standorttaste fest.",
+  "map.zoomIn": "Karte vergrößern",
+  "map.zoomOut": "Karte verkleinern",
   "address.streetMapUnavailable": "Die Straßenkarte ist nicht verfügbar. Nutze deinen aktuellen Standort oder versuche es erneut, um eine Markierung zu setzen.",
   "order.streetMapUnavailable": "Die Straßenkarte ist nicht verfügbar. Deine Lieferdetails stehen unten.",
   "address.browserLocationDenied": "Der Standortzugriff ist deaktiviert. Tippe auf die Karte oder erlaube den Zugriff in den Website-Einstellungen deines Browsers.",

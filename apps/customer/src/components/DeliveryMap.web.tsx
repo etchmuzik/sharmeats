@@ -1,6 +1,13 @@
 import { Children, cloneElement, createContext, isValidElement, forwardRef, useCallback, useContext, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
-import { Draggable, Map, Overlay, ZoomControl, type PigeonProps, type TileComponentProps } from 'pigeon-maps';
+import { Draggable, Map, Overlay, type PigeonProps, type TileComponentProps } from 'pigeon-maps';
 import { useT } from '../i18n';
+
+const MIN_ZOOM = 1;
+const MAX_ZOOM = 18;
+const zoomButtonStyle = {
+  width: 44, height: 44, border: '1px solid #c3cec6', borderRadius: 8, background: '#fffdf8',
+  color: '#173633', fontSize: 22, lineHeight: 1, cursor: 'pointer',
+};
 
 type Point = [number, number];
 type Coordinate = { latitude: number; longitude: number };
@@ -53,6 +60,10 @@ const DeliveryMap = forwardRef<MapHandle, MapProps>(function DeliveryMap({ initi
   const container = useRef<HTMLDivElement>(null);
   const [center, setCenter] = useState<Point>(() => pointOf(initialRegion));
   const [zoom, setZoom] = useState(14);
+  const adjustZoom = (delta: number) => {
+    onPanDrag?.();
+    setZoom(level => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, level + delta)));
+  };
   const [attempt, setAttempt] = useState(0);
   const [missing, setMissing] = useState<Set<string>>(() => new Set());
   const unavailable = missing.size > 0;
@@ -86,7 +97,7 @@ const DeliveryMap = forwardRef<MapHandle, MapProps>(function DeliveryMap({ initi
       const scaleX = width / (256 * Math.max((east - west) / 360, 0.000001));
       const scaleY = height / (256 * Math.max(mercatorY(south) - mercatorY(north), 0.000001));
       setCenter([(north + south) / 2, (east + west) / 2]);
-      setZoom(Math.max(1, Math.min(17, Math.floor(Math.log2(Math.min(scaleX, scaleY))))));
+      setZoom(Math.max(MIN_ZOOM, Math.min(17, Math.floor(Math.log2(Math.min(scaleX, scaleY))))));
     },
   }), []);
 
@@ -94,7 +105,7 @@ const DeliveryMap = forwardRef<MapHandle, MapProps>(function DeliveryMap({ initi
     <div ref={container} style={{ position: 'absolute', inset: 0, direction: 'ltr' }}
       onPointerMoveCapture={event => { if (event.buttons === 1) onPanDrag?.(); }}>
       <TileFailures.Provider value={report}>
-      <Map key={attempt} center={center} zoom={zoom} tileComponent={StreetTile}
+      <Map key={attempt} center={center} zoom={zoom} minZoom={MIN_ZOOM} maxZoom={MAX_ZOOM} tileComponent={StreetTile}
         onBoundsChanged={bounds => { setCenter(bounds.center); setZoom(bounds.zoom); }}
         onClick={({ pixel, latLng }) => {
           if (!onPress) return;
@@ -111,9 +122,15 @@ const DeliveryMap = forwardRef<MapHandle, MapProps>(function DeliveryMap({ initi
             pinEditingPaused: unavailable,
           });
         })}
-        <ZoomControl />
       </Map>
       </TileFailures.Provider>
+      <div style={{ position: 'absolute', left: 8, top: onPress ? 8 : 'calc(env(safe-area-inset-top, 0px) + 58px)',
+        display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <button type="button" aria-label={t('map.zoomIn')} disabled={zoom >= MAX_ZOOM}
+          onClick={() => adjustZoom(1)} style={zoomButtonStyle}>+</button>
+        <button type="button" aria-label={t('map.zoomOut')} disabled={zoom <= MIN_ZOOM}
+          onClick={() => adjustZoom(-1)} style={zoomButtonStyle}>−</button>
+      </div>
       {unavailable && <div data-testid="street-map-fallback" dir="auto" style={{ position: 'absolute', top: 8,
         right: 8, maxWidth: 'calc(100% - 72px)', boxSizing: 'border-box', backgroundColor: '#fffdf8', color: '#173633',
         border: '1px solid #c3cec6', borderRadius: 10, padding: '4px 10px', fontFamily: 'system-ui, sans-serif',

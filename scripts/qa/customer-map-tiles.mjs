@@ -37,6 +37,18 @@ export async function verifyCustomerMapRecovery({ page, metro, orderId, locale, 
     await fallback.waitFor({ state: 'detached' });
     await marker.waitFor();
     assert.equal(new URL(page.url()).pathname, '/order/' + orderId);
+    // Both controls must be operable beneath the tracking screen's Back button.
+    const tileLevel = () => page.locator('img[data-street-tile="active"]').first().evaluate(tile => Number(new URL(tile.src).pathname.split('/')[1]));
+    const initialZoom = await tileLevel();
+    for (const [label, level] of [[ar ? 'تكبير الخريطة' : 'Zoom in on map', initialZoom + 1],
+      [ar ? 'تصغير الخريطة' : 'Zoom out on map', initialZoom]]) {
+      const zoom = page.getByRole('button', { name: label, exact: true });
+      const size = await zoom.boundingBox();
+      assert.ok(size?.width >= 44 && size.height >= 44);
+      await zoom.click();
+      await page.waitForFunction(expected => Array.from(document.querySelectorAll('img[data-street-tile="active"]'))
+        .some(tile => tile.complete && tile.naturalWidth > 0 && Number(new URL(tile.src).pathname.split('/')[1]) === expected), level);
+    }
     const context = page.context();
     const pinPage = await context.newPage();
     try {

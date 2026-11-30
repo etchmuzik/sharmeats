@@ -407,6 +407,8 @@
   "address.locateMe": "Use my current location",
   "address.locating": "Getting your location…",
   "address.nativeMapUnavailable": "Street map unavailable. Use the location button to set your delivery pin.",
+  "map.zoomIn": "Zoom in on map",
+  "map.zoomOut": "Zoom out on map",
   "address.streetMapUnavailable": "Street map unavailable. Use your current location or retry to place a pin.",
   "order.streetMapUnavailable": "Street map unavailable. Your delivery details are below.",
   "address.browserLocationDenied": "Location access is off. Tap the map to set a pin, or allow location in your browser’s site settings.",
