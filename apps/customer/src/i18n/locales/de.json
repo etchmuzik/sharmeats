@@ -443,6 +443,7 @@
   "substitution.refundProcessing": "Die Erstattung auf deine Karte wurde angefragt. Wir warten auf die Bestätigung.",
   "substitution.refunded": "Die Erstattung auf deine Karte wurde veranlasst. Die Buchung durch deine Bank kann etwas dauern.",
   "order.restaurantRecovery": "Das Restaurant hat noch nicht bestätigt. Deine Bestellung steht zur Rücksprache mit der Küche an.",
+  "order.kitchenProgressRecovery": "Die Küche hat den nächsten Schritt noch nicht bestätigt. Deine Bestellung steht zur Rücksprache mit dem Restaurant an.",
   "order.dispatchRecovery": "Noch hat kein Fahrer angenommen. Deine Bestellung steht in der Warteschlange der Disposition.",
   "order.statusOffline": "Letzter bestätigter Status. Verbindung wird wiederhergestellt …",
   "order.statusPolling": "Wir prüfen den Bestellstatus alle 20 Sekunden.",

@@ -48,8 +48,10 @@ it('keeps a newer delivery event when the reconnect snapshot finishes late', asy
 
 it('reads only recognized recovery stages and surfaces a network failure', async () => {
   harness.rpc.mockResolvedValueOnce({ data: [{ stage: 'restaurant_confirmation' }] })
+    .mockResolvedValueOnce({ data: [{ stage: 'kitchen_progress' }] })
     .mockResolvedValueOnce({ data: [] }).mockResolvedValueOnce({ error: new Error('offline') });
   expect(await ordersRepoSupabase.getRecovery('order')).toBe('restaurant_confirmation');
+  expect(await ordersRepoSupabase.getRecovery('order')).toBe('kitchen_progress');
   expect(await ordersRepoSupabase.getRecovery('order')).toBeNull();
   await expect(ordersRepoSupabase.getRecovery('order')).rejects.toThrow('offline');
   expect(harness.rpc).toHaveBeenCalledWith('get_my_order_recovery', { p_order_id: 'order' });

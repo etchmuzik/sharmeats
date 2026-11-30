@@ -463,7 +463,7 @@ export interface OrderStatusEntry {
   note?: string;
 }
 
-export type OrderRecoveryStage = 'restaurant_confirmation' | 'driver_assignment';
+export type OrderRecoveryStage = 'restaurant_confirmation' | 'kitchen_progress' | 'driver_assignment';
 
 export type OrderSyncStatus = 'live' | 'polling' | 'offline' | 'unavailable';
 

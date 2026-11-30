@@ -443,6 +443,7 @@
   "substitution.refundProcessing": "Il rimborso sulla carta è stato richiesto. Attendiamo conferma.",
   "substitution.refunded": "Il rimborso sulla carta è stato disposto. La banca potrebbe impiegare del tempo per mostrarlo.",
   "order.restaurantRecovery": "Il ristorante non ha ancora confermato. Il tuo ordine è in coda per una verifica con la cucina.",
+  "order.kitchenProgressRecovery": "La cucina non ha ancora confermato il passaggio successivo. Il tuo ordine è in attesa di verifica con il ristorante.",
   "order.dispatchRecovery": "Nessun corriere ha ancora accettato. Il tuo ordine è nella coda del team di consegna.",
   "order.statusOffline": "Ultimo stato confermato. Nuovo tentativo di connessione…",
   "order.statusPolling": "Verifichiamo lo stato dell’ordine ogni 20 secondi.",

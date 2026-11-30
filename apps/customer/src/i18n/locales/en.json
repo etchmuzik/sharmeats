@@ -443,6 +443,7 @@
   "substitution.refundProcessing": "Your card refund was requested. We’re waiting for confirmation.",
   "substitution.refunded": "Your refund was issued to your card. Your bank may take time to show it.",
   "order.restaurantRecovery": "The restaurant hasn’t confirmed yet. Your order is in the kitchen follow-up queue.",
+  "order.kitchenProgressRecovery": "The kitchen hasn’t confirmed the next step yet. Your order is in the queue for follow-up with the restaurant.",
   "order.dispatchRecovery": "A driver hasn’t accepted yet. Your order is in the dispatch team’s queue.",
   "order.statusOffline": "Showing the last confirmed status. Retrying the connection…",
   "order.statusPolling": "Checking for order updates every 20 seconds.",

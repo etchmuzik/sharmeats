@@ -286,7 +286,7 @@ export const ordersRepoSupabase = {
     const { data, error } = await getSupabase().rpc('get_my_order_recovery', { p_order_id: orderId });
     if (error) throw error;
     const stage = (Array.isArray(data) ? data[0] : data)?.stage;
-    return stage === 'restaurant_confirmation' || stage === 'driver_assignment' ? stage : null;
+    return stage === 'restaurant_confirmation' || stage === 'kitchen_progress' || stage === 'driver_assignment' ? stage : null;
   },
 
   async get(id: string): Promise<Order | null> {

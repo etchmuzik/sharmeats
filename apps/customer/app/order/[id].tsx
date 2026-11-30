@@ -61,6 +61,12 @@ function hasUnresolvableMods(items: { modifierChoices?: { optionId?: string }[] 
   return items.some((it) => (it.modifierChoices ?? []).some((c) => !c.optionId));
 }
 
+const recoveryMessage = {
+  restaurant_confirmation: 'order.restaurantRecovery',
+  kitchen_progress: 'order.kitchenProgressRecovery',
+  driver_assignment: 'order.dispatchRecovery',
+} as const satisfies Record<OrderRecoveryStage, string>;
+
 export default function OrderTracking() {
   const colors = useThemeColors();
   const styles = useStyles();
@@ -521,7 +527,7 @@ export default function OrderTracking() {
         {recovery && (
           <View style={{ gap: 8, paddingBottom: 16 }}>
             <Text accessibilityLiveRegion="polite" style={[dir.text, { color: colors.ink }]}>
-              {t(recovery === 'restaurant_confirmation' ? 'order.restaurantRecovery' : 'order.dispatchRecovery')}
+              {t(recoveryMessage[recovery])}
             </Text>
             <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/help', params: { orderId: order.id, orderCode: order.shortCode } })}>
               <Text style={[styles.helpLinkText, dir.text]}>{t('order.getHelp')}</Text>
