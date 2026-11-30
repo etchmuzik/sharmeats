@@ -2,7 +2,6 @@ import { EditorialTitle } from '../src/components/CoastalType';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   AppState,
   type AppStateStatus,
   Platform,
@@ -58,6 +57,7 @@ import { useI18n } from '../src/i18n-context';
 import { captureError } from '../src/lib/crash';
 import { runDriverSignOut } from '../src/signOutFlow';
 import { ensurePresenceDisclosure } from '../src/presenceDisclosure';
+import { confirmDriverAction } from '../src/confirmDriverAction';
 
 export default function Home() {
   const colors = useThemeColors();
@@ -212,20 +212,10 @@ export default function Home() {
 
   async function toggleOnline(next: boolean) {
     if (next) {
-      const disclosed = await ensurePresenceDisclosure(
-        () =>
-          new Promise<boolean>((resolve) => {
-            Alert.alert(
-              t('presence.title'),
-              t('presence.body'),
-              [
-                { text: t('presence.notNow'), style: 'cancel', onPress: () => resolve(false) },
-                { text: t('common.continue'), onPress: () => resolve(true) },
-              ],
-              { cancelable: true, onDismiss: () => resolve(false) },
-            );
-          }),
-      );
+      const web = Platform.OS === 'web';
+      const disclosed = await ensurePresenceDisclosure(() => confirmDriverAction(
+        t('presence.title'), t(web ? 'tracking.browserBody' : 'presence.body'), t('presence.notNow'), t('common.continue'),
+      ), web);
       if (!disclosed) return;
     }
     tapMedium();

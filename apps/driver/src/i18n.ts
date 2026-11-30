@@ -213,6 +213,8 @@ const ENGLISH = {
   'tracking.notificationBody': 'Sharing your live location for the active delivery.',
   'presence.notificationTitle': 'Sharm Eats driver online',
   'presence.notificationBody': 'Location keeps you available for nearby delivery offers.',
+  'tracking.browserBody': 'Keep this tab open while online or making a delivery. Location updates pause when you switch tabs or lock your phone. Return to resume. If you closed the tab, reopen your active job.',
+  'tracking.browserPermission': 'Allow location for this site in your browser and return to the driver app.',
   'presence.title': 'Location while you are online',
   'presence.body':
     'When you choose to go online, Sharm Eats uses your location in the background to keep you eligible for nearby delivery offers, even while your phone is locked. Android shows a persistent notification. Location presence stops when you go offline.',
@@ -479,6 +481,8 @@ const ARABIC: Record<TranslationKey, string> = {
   'tracking.notificationBody': 'تتم مشاركة موقعك المباشر أثناء التوصيل النشط.',
   'presence.notificationTitle': 'سائق شارم إيتس متصل',
   'presence.notificationBody': 'يساعد موقعك على إبقائك متاحًا لعروض التوصيل القريبة.',
+  'tracking.browserBody': 'أبقِ هذه الصفحة مفتوحة أثناء اتصالك أو توصيل الطلب. تتوقف تحديثات الموقع عند تبديل الصفحة أو قفل الهاتف. عُد إليها لاستئناف التحديث، وإذا أغلقتها فأعد فتح طلب التوصيل الجاري.',
+  'tracking.browserPermission': 'اسمح لهذا الموقع باستخدام موقعك الجغرافي في المتصفح ثم عُد إلى تطبيق السائق.',
   'presence.title': 'الموقع أثناء اتصالك',
   'presence.body':
     'عندما تختار الاتصال، تستخدم شارم إيتس موقعك في الخلفية لإبقائك مؤهلًا لعروض التوصيل القريبة حتى عندما يكون هاتفك مقفلًا. يعرض أندرويد إشعارًا دائمًا. يتوقف استخدام الموقع عند إيقاف اتصالك.',
@@ -585,6 +589,7 @@ export function operationalErrorKey(
   error: unknown,
 ): TranslationKey {
   const diagnostic = errorDiagnostic(error);
+  if (diagnostic.includes('browser_location_permission_required')) return 'tracking.browserPermission';
   const network = containsAny(diagnostic, [
     'network',
     'failed to fetch',

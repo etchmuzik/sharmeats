@@ -4,6 +4,7 @@ import {
   Alert,
   AppState,
   Linking,
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -127,7 +128,7 @@ export default function JobScreen() {
         if (next === 'picked_up') {
           const accepted = await confirmDriverAction(
             t('tracking.title'),
-            t('tracking.body'),
+            t(Platform.OS === 'web' ? 'tracking.browserBody' : 'tracking.body'),
             t('tracking.notNow'),
             t('common.continue'),
           );

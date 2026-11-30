@@ -70,7 +70,7 @@ async function broadcastLocation(
   }
 }
 
-async function handleLocationBatch(locations: LocationObject[]): Promise<void> {
+export async function handleLocationBatch(locations: LocationObject[]): Promise<void> {
   const [orderId, onlineMarker] = await Promise.all([
     AsyncStorage.getItem(ACTIVE_ORDER_STORAGE_KEY),
     AsyncStorage.getItem(DRIVER_ONLINE_STORAGE_KEY),
