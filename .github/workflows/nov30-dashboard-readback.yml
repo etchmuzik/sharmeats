@@ -1,0 +1,39 @@
+name: November 30 production dashboard verification
+on:
+  push:
+    branches: [codex/nov30-production-readback]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - name: Compare public production responses with released static archives
+        run: |
+          python3 - <<'PY'
+          import concurrent.futures,hashlib,json,os,pathlib,subprocess
+          manifest=json.load(open('scripts/nov30-release-hashes.json'))
+          def verify(row):
+              app,path,digest=row
+              host=app+'.sharmeats.online'
+              url='https://'+host+path+'?release=ff7b5cdca0c0'
+              b=subprocess.check_output(['curl','--silent','--show-error','--fail','--retry','2','--max-time','20',url])
+              assert hashlib.sha256(b).hexdigest()==digest,(host,path)
+              return {'site':host,'path':path,'bytes':len(b),'sha256':digest}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
+              receipt=list(ex.map(verify,[(a,p,h) for a,m in manifest.items() for p,h in m.items()]))
+          (pathlib.Path(os.environ['RUNNER_TEMP'])/'live-assets.json').write_text(json.dumps(receipt,indent=2))
+          print('Verified',len(receipt),'production asset and route responses.')
+          PY
+      - name: Verify protected routes on a 390 px viewport in Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser-deps" --no-audit --no-fund playwright-core@1.62.1
+          NODE_PATH="$RUNNER_TEMP/browser-deps/node_modules" node scripts/nov30-browser-readback.cjs live . ff7b5cdca0c0a1350b82ad3357a8896b27d4cb96
+      - uses: actions/upload-artifact@v4
+        with:
+          name: public-dashboard-readback
+          path: |
+            ${{ runner.temp }}/live-assets.json
+            ${{ runner.temp }}/live-web-browser.json
