@@ -1,4 +1,13 @@
 {
+  "coast.titleStart": "После",
+  "coast.titleEnd": "пляжа.",
+  "coast.pickLunch": "Выбрать обед",
+  "coast.collectionLabel": "После пляжа. Выбрать обед",
+  "coast.craving": "Чего хочется?",
+  "coast.searchTitle": "Что будем есть?",
+  "coast.budgetQuery": "Рыба до 200 EGP",
+  "coast.collectionTitle": "После пляжа",
+  "coast.collectionEmpty": "Сейчас здесь нет доступных блюд из рыбы. Посмотрите другие кухни.",
   "kitchens.customer.title": "Кухни Шарма",
   "kitchens.customer.meals": "Домашние блюда",
   "kitchens.customer.chef": "Личные повара",
@@ -717,5 +726,18 @@
   "quantity.decrease": "Уменьшить количество",
   "quantity.increase": "Увеличить количество",
   "quantity.value": "Количество: {value}",
-  "allergy.conflictHint": "В этом блюде есть этот аллерген."
+  "allergy.conflictHint": "В этом блюде есть этот аллерген.",
+  "mood.questionLead": "Чего ",
+  "mood.questionEnd": "хочется?",
+  "mood.beach": "После пляжа",
+  "mood.hungry": "Очень хочется есть",
+  "mood.coffee": "Перерыв на кофе",
+  "mood.choose": "Выбрать настроение",
+  "mood.change": "Сменить настроение",
+  "mood.budget": "Дешевле 100 EGP",
+  "mood.finish": "Сохранить для главной",
+  "mood.standard": "Вернуть обычную главную",
+  "mood.empty": "Подходящих блюд сейчас нет.",
+  "mood.emptyBudget": "Сейчас нет подходящих блюд дешевле 100 EGP.",
+  "mood.swap": "Другой вариант обеда стоит меньше 100 EGP."
 }

@@ -14,8 +14,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: 'Dispatch board and live operations for Sharm Eats.',
     start_url: '/',
     display: 'standalone',
-    background_color: '#100e12',
-    theme_color: '#100e12',
+    background_color: '#f6f4e9',
+    theme_color: '#203d30',
     icons: [
       { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
       { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },

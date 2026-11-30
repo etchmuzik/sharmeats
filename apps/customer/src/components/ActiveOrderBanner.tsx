@@ -24,7 +24,7 @@ const TERMINAL: Order['status'][] = ['delivered', 'cancelled', 'rejected'];
  * Mounted only inside the tabs layout, so the dedicated tracking screen never
  * shows a duplicate. Best-effort: any load error simply hides the banner.
  */
-export function ActiveOrderBanner() {
+export function ActiveOrderBanner({ inline = false }: { inline?: boolean }) {
   const styles = useStyles();
   const router = useRouter();
   const pathname = usePathname();
@@ -98,7 +98,7 @@ export function ActiveOrderBanner() {
       style={[
         styles.wrap,
         dir.row,
-        { bottom: Math.max(insets.bottom, 14) + TAB_BAR_HEIGHT + TAB_BAR_GAP },
+        inline ? styles.inline : { bottom: Math.max(insets.bottom, 14) + TAB_BAR_HEIGHT + TAB_BAR_GAP },
       ]}>
       <View style={styles.pulse} />
       <View style={{ flex: 1 }}>
@@ -129,6 +129,7 @@ const useStyles = makeStyles((colors) => ({
     gap: 10,
     ...shadow.card,
   },
+  inline: { position: 'relative', left: 0, right: 0, marginHorizontal: 16, marginTop: 8 },
   pulse: {
     width: 10,
     height: 10,

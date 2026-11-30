@@ -1,11 +1,11 @@
 .sharm-home {
-  --deep: #072a28;
-  --teal: #0b3a38;
-  --sand: #e9d9b8;
-  --muted: #c6b08a;
-  --ink: #10221f;
+  --deep: #203b2c;
+  --teal: #284737;
+  --sand: #f8f5eb;
+  --muted: #ccd7bd;
+  --ink: #1c3326;
   --coral: #ff5a36;
-  --charcoal: #16191a;
+  --charcoal: #192d23;
   --display: 'Sharm Bricolage', 'Sharm Arabic', Arial, sans-serif;
   --body: 'Sharm Plex', 'Sharm Arabic', Arial, sans-serif;
   background: var(--teal);
@@ -63,7 +63,7 @@
   position: relative;
   background: var(--deep);
   z-index: 4;
-  border-bottom: 1px solid #e9d9b830;
+  border-bottom: 1px solid #f8f5eb30;
 }
 .home-header > .home-wrap,
 .home-nav,
@@ -110,7 +110,7 @@
   cursor: pointer;
   border-radius: 999px;
   background: transparent;
-  border: 1px solid #e9d9b87d;
+  border: 1px solid #f8f5eb7d;
   color: var(--sand);
   padding: 0.54rem 0.82rem;
   font-weight: 600;
@@ -133,7 +133,7 @@
   display: grid;
   padding: 0.6rem;
   background: var(--deep);
-  border: 1px solid #e9d9b85c;
+  border: 1px solid #f8f5eb5c;
   border-radius: 0.6rem;
 }
 .home-lang-links a {
@@ -319,7 +319,7 @@
   aspect-ratio: 1;
   object-fit: cover;
   border-radius: 50%;
-  border: 1px solid #10221f36;
+  border: 1px solid #1c332636;
 }
 .home-plate figcaption {
   margin: 0.9rem 0 0 3%;
@@ -408,7 +408,7 @@
   position: relative;
   overflow: hidden;
   background: var(--deep);
-  border: 1px solid #e9d9b842;
+  border: 1px solid #f8f5eb42;
   border-radius: 14px;
 }
 .home-map svg {
@@ -420,12 +420,12 @@
   fill: #11534f;
 }
 .home-map .coast {
-  stroke: #e9d9b8b5;
+  stroke: #f8f5ebb5;
   stroke-width: 2;
   fill: none;
 }
 .home-map .road {
-  stroke: #e9d9b862;
+  stroke: #f8f5eb62;
   stroke-dasharray: 6 8;
   fill: none;
 }
@@ -467,7 +467,7 @@
 }
 .home-ledger > div {
   padding: 0.95rem 0 1.3rem;
-  border-top: 1px solid #10221f70;
+  border-top: 1px solid #1c332670;
 }
 .home-ledger dd {
   margin-top: 0.5rem;
@@ -498,16 +498,16 @@
 .home-faq {
   margin-top: clamp(3rem, 7vw, 7rem);
   padding-top: 3.2rem;
-  border-top: 1px solid #e9d9b850;
+  border-top: 1px solid #f8f5eb50;
 }
 .home-faq h2 + .home-link {
   margin-top: 1.2rem;
 }
 .home-faq details {
-  border-top: 1px solid #e9d9b850;
+  border-top: 1px solid #f8f5eb50;
 }
 .home-faq details:last-child {
-  border-bottom: 1px solid #e9d9b850;
+  border-bottom: 1px solid #f8f5eb50;
 }
 .home-faq summary {
   cursor: pointer;
@@ -531,7 +531,7 @@
   margin: 0 0 1rem;
 }
 .home-footer {
-  border-top: 1px solid #e9d9b840;
+  border-top: 1px solid #f8f5eb40;
   padding: 2.4rem 0 3.5rem;
 }
 .home-foot-top {
@@ -584,7 +584,7 @@
   .sharm-home[dir='rtl'] .home-hero-shade {
     background: linear-gradient(
       0deg,
-      #072a28f5 2%,
+      #203b2cf5 2%,
       #082825d6 26%,
       #07232154 61%,
       transparent
@@ -698,3 +698,22 @@
  .sharm-home .home-nav-app{padding:.6rem .7rem;gap:.3rem;font-size:.83rem}
  .home-languages summary{padding:.5rem;min-width:2.7rem}
 }
+
+.sharm-home:not([lang='ar']):not([lang='ru']) :is(h1,h1 strong,h2,.home-beach-type),
+.search-guide:not(:lang(ar)):not(:lang(ru)) .sg-main h1 {
+  font-family:'Sharm Editorial',Georgia,serif;font-weight:400;letter-spacing:-.035em
+}
+.sharm-home:not([lang='ar']):not([lang='ru']) h1 strong {font-style:italic}
+.home-beach {
+  display:grid;position:relative;isolation:isolate;overflow:hidden;border-radius:16px;align-content:space-between;
+  padding:clamp(1.35rem,4vw,3.5rem);margin:1.4rem 0 1.1rem;min-height:clamp(18rem,39vw,29rem);
+  background:#274735;color:#fff9e9;text-decoration:none
+}
+.home-beach img,.home-beach::before{position:absolute;inset:0;width:100%;height:100%}
+.home-beach img{z-index:-2;object-fit:cover;object-position:50% 54%}
+.home-beach::before{content:'';z-index:-1;background:linear-gradient(90deg,#172e21b8,transparent 80%)}
+[dir='rtl'] .home-beach::before{background:linear-gradient(270deg,#172e21b8,transparent 80%)}
+.home-beach-type{font-size:clamp(3.1rem,7vw,6.6rem);line-height:.94;color:#fff9e9}
+.home-beach-type span,.home-beach-type em{display:block}
+[lang='ar'] .home-beach-type{line-height:1.28}
+.home-beach-link{justify-self:start;display:inline-flex;align-items:center;gap:1rem;min-height:44px;padding:.65rem 1.05rem;border-radius:99px;background:#f8f5eb;color:#1d3628;font-weight:600}

@@ -1,3 +1,4 @@
+import { EditorialTitle } from '../src/components/CoastalType';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -505,9 +506,9 @@ export default function Home() {
         ListHeaderComponent={
           <>
             {scrollHeader && <View style={{ marginHorizontal: -spacing.lg, marginTop: -spacing.lg }}>{header}</View>}
-            <Text accessibilityRole="header" style={[homeStyles.queueTitle, { writingDirection: direction }]}>
+            <EditorialTitle accessibilityRole="header" style={[homeStyles.queueTitle, { writingDirection: direction }]}>
               {t('queue.title')}
-            </Text>
+            </EditorialTitle>
           </>
         }
         renderSectionHeader={({ section }) => (
@@ -643,7 +644,7 @@ const useHomeStyles = makeStyles((colors) => ({
   },
   queueTitle: {
     alignSelf: 'center', width: '100%', maxWidth: 840, marginTop: spacing.sm, color: colors.ink,
-    fontSize: font.sizes.xxxl, fontWeight: '800',
+    fontSize: 35, fontWeight: '800',
   },
   emptyIcon: {
     padding: spacing.lg, borderRadius: radius.xxl, backgroundColor: colors.accentSoft,

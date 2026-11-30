@@ -7,18 +7,18 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        ink: '#161616',
-        ink2: '#8B8984',
-        ink3: '#B0ADA6',
-        bg: '#F6F5F2',
-        bgSoft: '#EFEDE9',
-        line: '#EAE8E3',
+        ink: '#1d3327',
+        ink2: '#495e4d',
+        ink3: '#606e5c',
+        bg: '#f8f5eb',
+        bgSoft: '#e8eddf',
+        line: '#d8decf',
         accent: '#F05A1F',
         accentDark: '#C4552D',
         accentSoft: '#FDEBE2',
-        sea: '#0E7C91',
+        sea: '#336347',
         seaSoft: '#DFF0F3',
-        sand: '#EFEDE9',
+        sand: '#e8eddf',
         sand2: '#E4E2DD',
       },
       fontFamily: {

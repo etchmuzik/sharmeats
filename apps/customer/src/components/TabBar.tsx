@@ -27,16 +27,7 @@ export function shouldAnimateCartBadge(
   return currentCount > previousCount && !reduceMotion;
 }
 
-/**
- * App v2 floating pill nav: a dark rounded bar hovering above the bottom edge;
- * the active tab sits in a white pill, all tabs icon-only. Labels were dropped
- * (owner call, 2026-08-03): the active pill grew with its label, and long
- * translations squeezed the other four tabs on narrow phones — worst in
- * Arabic, where the bar visibly jumped on every tab change. Icon-only makes
- * every tab equal width and the bar geometry constant. The label text still
- * exists for screen readers via accessibilityLabel, which is why removing the
- * visible text costs no accessibility.
- */
+/** Equal-width tabs keep the five translated destinations stable on small phones. */
 export function TabBar() {
   const colors = useThemeColors();
   const styles = useStyles();
@@ -101,7 +92,7 @@ export function TabBar() {
   }, [cartCount, reduceMotion, scale]);
 
   return (
-    <View style={[styles.wrap, { bottom: Math.max(insets.bottom, 14) }]}>
+    <View style={[styles.wrap, { bottom: Math.max(insets.bottom, 14), flexDirection: locale === 'ar' ? 'row-reverse' : 'row' }]}>
       {MAIN_TABS.map((tab) => {
         const active = activeKey === tab.key;
         return (
@@ -118,7 +109,7 @@ export function TabBar() {
             style={active ? styles.tabOn : styles.tab}>
             <View>
               <View style={active ? undefined : styles.iconDim}>
-                <Icon name={tab.icon} active={active} size={22} color={active ? colors.inkDeep : colors.onAccent} />
+                <Icon name={tab.icon} active={active} size={21} color={active ? colors.inkDeep : colors.onAccent} />
               </View>
               {tab.key === 'cart' && cartCount > 0 && (
                 <Animated.View style={[styles.badge, { transform: [{ scale }] }]}>
@@ -140,6 +131,8 @@ export function TabBar() {
                 </View>
               )}
             </View>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}
+              style={[styles.label, active && styles.labelOn]}>{t(tab.tKey)}</Text>
           </PressableScale>
         );
       })}
@@ -155,8 +148,8 @@ const useStyles = makeStyles((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.inkDeep,
-    borderRadius: radius.pill,
-    padding: 6,
+    borderRadius: radius.xxl,
+    padding: 4,
     ...shadow.nav,
   },
   tab: {
@@ -165,16 +158,17 @@ const useStyles = makeStyles((colors) => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  // Same flex:1 as inactive tabs — equal widths are the point of icon-only.
+  label: { color: colors.onAccent, fontSize: 10, fontWeight: '600', marginTop: 2 },
+  labelOn: { color: colors.inkDeep },
   tabOn: {
     flex: 1,
     height: 52,
-    borderRadius: radius.pill,
+    borderRadius: radius.lg,
     backgroundColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  iconDim: { opacity: 0.45 },
+  iconDim: { opacity: 0.86 },
   badge: {
     position: 'absolute',
     top: -4,

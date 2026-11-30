@@ -1,4 +1,13 @@
 {
+  "coast.titleStart": "أكلة بعد",
+  "coast.titleEnd": "البحر",
+  "coast.pickLunch": "اختار غداك",
+  "coast.collectionLabel": "أكلة بعد البحر، اختار غداك",
+  "coast.craving": "نفسك في إيه؟",
+  "coast.searchTitle": "نفسك تاكل إيه؟",
+  "coast.budgetQuery": "سمك بأقل من ٢٠٠ جنيه",
+  "coast.collectionTitle": "أكلة بعد البحر",
+  "coast.collectionEmpty": "مفيش أطباق سمك متاحة دلوقتي. شوف المطابخ واختار غداك.",
   "kitchens.customer.title": "مطابخ شرم",
   "kitchens.customer.meals": "أكل بيتي",
   "kitchens.customer.chef": "شيف خاص",
@@ -717,5 +726,18 @@
   "quantity.decrease": "تقليل الكمية",
   "quantity.increase": "زيادة الكمية",
   "quantity.value": "الكمية: {value}",
-  "allergy.conflictHint": "هذا الطبق يحتوي على هذا المسبب للحساسية."
+  "allergy.conflictHint": "هذا الطبق يحتوي على هذا المسبب للحساسية.",
+  "mood.questionLead": "نفسك ",
+  "mood.questionEnd": "في إيه؟",
+  "mood.beach": "بعد البحر",
+  "mood.hungry": "جعان بجد",
+  "mood.coffee": "وقت القهوة",
+  "mood.choose": "اختار مزاجك",
+  "mood.change": "غيّر مزاجك",
+  "mood.budget": "أقل من ١٠٠ جنيه",
+  "mood.finish": "خلّي ده اختياري",
+  "mood.standard": "ارجع للرئيسية العادية",
+  "mood.empty": "مفيش أكلات مناسبة متاحة دلوقتي.",
+  "mood.emptyBudget": "مفيش اختيارات مناسبة بأقل من ١٠٠ جنيه دلوقتي.",
+  "mood.swap": "اختيار غدا مختلف وسعره أقل من ١٠٠ جنيه."
 }

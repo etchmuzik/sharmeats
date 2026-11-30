@@ -33,7 +33,7 @@ const CONTROL_BASE = {
   // Android's 48dp guidance, which is the primary platform here.
   minHeight: 48,
   paddingHorizontal: spacing.md,
-  borderRadius: radius.pill,
+  borderRadius: radius.md,
   alignItems: 'center',
   justifyContent: 'center',
 } as const;
@@ -110,7 +110,7 @@ export function KitchenHeader({
           )}
           <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
             <Text selectable numberOfLines={2} style={{
-              fontSize: font.sizes.xl, fontWeight: '800', color: colors.mastheadText, writingDirection: direction,
+              fontSize: font.sizes.xxl, fontWeight: '700', color: colors.mastheadText, writingDirection: direction,
             }}>
               {kitchen.isMultiBrand
                 ? t('header.kitchenBrandCount', { count: kitchen.brands.length })
@@ -349,7 +349,7 @@ function BrandChip({
 
 const headerStyles = StyleSheet.create({
   frame: { width: '100%', maxWidth: 840, alignSelf: 'center' },
-  identity: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
+  identity: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.lg },
   brandMark: { width: 48, height: 48, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
   language: { minHeight: 48, minWidth: 48, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 6 },
   statusRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, paddingVertical: spacing.sm },

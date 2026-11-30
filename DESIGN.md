@@ -7,11 +7,11 @@ change it in `theme.ts` (apps) or `tailwind.config` (web) too.
 
 ## Source of truth
 
-Active, 29 November 2026. `PRODUCT.md` defines the audiences. The admin and merchant dashboards ship independently as Next.js apps. The driver and restaurant apps use Expo. Each surface owns its theme and bundles its local assets.
+Active, 30 November 2026. `PRODUCT.md` defines the audiences. The admin and merchant dashboards ship independently as Next.js apps. The driver and restaurant apps use Expo. Each surface owns its theme and bundles its local assets.
 
 ## Brand
 
-Warm sand, Red Sea teal and terracotta connect the public brand to the working tools. Use the existing wordmark and local photography where there is space to introduce the workspace.
+Warm paper, forest green and the coral Sharm Eats wordmark connect all six surfaces. Use the existing wordmark and local photography where there is space to introduce the workspace.
 
 ## Product goals
 
@@ -35,45 +35,14 @@ Use the color and typography scales below. Brand photography belongs at entry po
 
 ## Color
 
-Warm, sunlit, coastal. Sand neutrals carry the surface; coral drives appetite
-and action; Red Sea teal signals trust and calm. **Two-accent system** — coral
-(`accent`) and teal (`sea`) are both first-class; most other hues are status only.
+Light customer screens use paper `#F8F5EB`, forest ink `#1D3327` and navigation `#244434`. Secondary copy uses `#465A49`. The primary button uses `#28513B` with a near-white label. Dark mode uses a `#101D17` canvas and `#1D3025` cards. The named light and dark tables in each app govern working surfaces.
 
-### Neutrals (warm, sand-tinted — never pure white/black)
-- `bg` `#faf9f6` — app background (warm off-white)
-- `bgSoft` `#f2efea`, `bgSoft2` `#f6f2ec` — raised/inset warm surfaces
-- `sand` `#eee8de`, `sand2` `#e4dccf` — section bands, chips
-- `ink` `#141210` — primary text (near-black, faintly warm)
-- `ink2` `#554f49` — secondary text, 7.9:1 on cards
-- `ink3` `#706a64` — tertiary / placeholder, 5.2:1 on cards
-- `line` `#e8e3d4`, `line2` `#dad3bf` — borders/dividers (sand-tinted)
-- `white` `#fffdfa` — cards/inputs only (warm near-white, never pure white)
-
-### Accents (the two carriers)
-- `accent` `#c8452f` (coral) — primary CTAs, active nav, food energy, selection;
-  it keeps white button text at WCAG AA contrast.
-  `accentDark` `#963222` (pressed), `accentSoft` `#fbeae4` (tint backgrounds).
-- `sea` `#0e7c91` (Red Sea teal) — trust, tracking, verification, info, the
-  driver app's identity color. `seaSoft` `#dff0f3` (tint).
-
-### Status (use only for their meaning)
-- `green`/`greenSoft` success · `red`/`redSoft` error/destructive ·
-  `amber`/`amberSoft` warning · `blue`/`blueSoft` info-neutral ·
-  `star` `#e8a317` ratings.
-
-### Color strategy
-Customer app = **Restrained-plus**: warm neutral surface, coral as the ≤10%
-action accent, teal as a second deliberate trust accent. Not single-accent
-Restrained (teal earns its place), not Committed (no single color owns 30%+).
-Food photography supplies the saturation; the chrome stays calm so food pops.
-
-> Migration note: tokens are hex today. New work may express color in OKLCH and
-> reduce chroma near the extremes, but match the existing palette's hues.
+Coral belongs to the brand mark and selected editorial accents. Retain the established green, red, amber and blue status meanings alongside labels on delivery, kitchen and dispatch screens.
 
 ## Typography
 
-- Apps: system font (SF Pro on iOS) for UI; **Cairo** for Arabic. Landing uses
-  Sora (display) / Plus Jakarta Sans (UI) / Cairo (Arabic).
+Use Instrument Serif for editorial headings. The apps load the bundled typeface and use system fallbacks for Arabic or unsupported scripts. Keep operational labels, EGP prices and dense text in a readable sans serif. Use the original two-colour wordmark artwork.
+
 - Scale (`font.sizes`, in pt): xs `12`, base `15`, lg `16`, xl `17`, 2xl `18`,
   up through display 9xl `34` / 10xl `40` / 11xl `48`. Steps are fine-grained — when
   building hierarchy pick steps ≥1.25 apart (e.g. body `15` → heading `22`/`28`),
@@ -96,12 +65,12 @@ Food photography supplies the saturation; the chrome stays calm so food pops.
 Three shadow tiers in `theme.ts`, all low-opacity (soft, daylight, not heavy):
 - `shadow.soft` — list items, subtle lift (opacity .05, r8).
 - `shadow.card` — featured cards, sheets (opacity .10, r16).
-- `shadow.accentGlow` — coral glow for the primary CTA / hero only (opacity .30).
+- `shadow.accentGlow` — forest shadow for the primary CTA / hero only (opacity .30).
   Use sparingly; it's a spotlight, not a default.
 
 ## Components
 
-- `PrimaryButton` (coral, pill, optional accentGlow), `BackButton` (sand circle,
+- `PrimaryButton` (forest, pill, optional accentGlow), `BackButton` (sand circle,
   uses `useGoBack` guard), `FlagBadge` (dietary: Halal/Tourist-safe/etc.),
   `QuantityStepper`, `ModifierGroup`, `AllergyChipRow`.
 - **MV / no-ViewModels** (per repo CLAUDE.md): screens are pure SwiftUI-style

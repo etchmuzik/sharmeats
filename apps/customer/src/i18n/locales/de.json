@@ -1,4 +1,13 @@
 {
+  "coast.titleStart": "Nach dem",
+  "coast.titleEnd": "Strand.",
+  "coast.pickLunch": "Mittagessen wählen",
+  "coast.collectionLabel": "Nach dem Strand. Mittagessen wählen",
+  "coast.craving": "Worauf hast du Lust?",
+  "coast.searchTitle": "Was darf es sein?",
+  "coast.budgetQuery": "Fisch unter 200 EGP",
+  "coast.collectionTitle": "Nach dem Strand",
+  "coast.collectionEmpty": "Gerade sind hier keine Fischgerichte verfügbar. Entdecke die anderen Küchen.",
   "kitchens.customer.title": "Küchen in Scharm",
   "kitchens.customer.meals": "Hausgemachte Gerichte",
   "kitchens.customer.chef": "Privatköche",
@@ -717,5 +726,18 @@
   "quantity.decrease": "Menge verringern",
   "quantity.increase": "Menge erhöhen",
   "quantity.value": "Menge: {value}",
-  "allergy.conflictHint": "Dieses Gericht enthält dieses Allergen."
+  "allergy.conflictHint": "Dieses Gericht enthält dieses Allergen.",
+  "mood.questionLead": "Worauf hast du ",
+  "mood.questionEnd": "Lust?",
+  "mood.beach": "Nach dem Strand",
+  "mood.hungry": "Richtig hungrig",
+  "mood.coffee": "Kaffeepause",
+  "mood.choose": "Worauf hast du Lust?",
+  "mood.change": "Auswahl ändern",
+  "mood.budget": "Unter 100 EGP",
+  "mood.finish": "Für meine Startseite speichern",
+  "mood.standard": "Standard-Startseite verwenden",
+  "mood.empty": "Momentan sind keine passenden Gerichte verfügbar.",
+  "mood.emptyBudget": "Aktuell gibt es keine passenden Gerichte unter 100 EGP.",
+  "mood.swap": "Dieses andere Mittagsgericht kostet weniger als 100 EGP."
 }

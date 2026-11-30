@@ -1,3 +1,4 @@
+import { EditorialTitle } from '../src/components/CoastalType';
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
@@ -45,7 +46,7 @@ export default function DemoShiftScreen() {
         title: t('demo.title'), headerBackVisible: false,
         headerRight: () => (
           <Pressable accessibilityRole="button" accessibilityLabel={t('demo.exit')} onPress={exitDemo} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.sm }}>
-            <Text style={{ fontWeight: '700', color: colors.accentDark }}>{t('demo.exit')}</Text>
+            <Text style={{ fontWeight: '700', color: colors.onHarbor }}>{t('demo.exit')}</Text>
           </Pressable>
         ),
       }} />
@@ -69,9 +70,9 @@ export default function DemoShiftScreen() {
               <OnlineToggle online={online} verified onToggle={(next) => dispatch({ type: 'setOnline', online: next, now: Date.now() })} />
             )}
             <View style={{ paddingHorizontal: spacing.xl }}>
-              <Text accessibilityRole="header" style={[align, { color: colors.ink, fontSize: font.sizes.xxl, fontWeight: '700', marginBottom: spacing.md }]}>
+              <EditorialTitle accessibilityRole="header" style={[align, { color: colors.ink, fontSize: font.sizes.xxl, fontWeight: '700', marginBottom: spacing.md }]}>
                 {t(finished ? 'demo.finished' : 'home.deliveryOffers')}
-              </Text>
+              </EditorialTitle>
               {offer && (
                 <OfferCard
                   key={offer.id}

@@ -1,9 +1,9 @@
 .proto-page {
-  --teal: #0b3a38;
-  --teal-deep: #072a28;
-  --teal-veil: #0e4643;
-  --sand: #e9d9b8;
-  --sand-dim: #c6b08a;
+  --teal: #294736;
+  --teal-deep: #203a2b;
+  --teal-veil: #365742;
+  --sand: #f8f5eb;
+  --sand-dim: #d1dbc5;
   --charcoal: #16191a;
   --coral: #ff5a36;
   --ink: #10221f;
@@ -1216,3 +1216,5 @@
 .proto-page .ph-demo-detail summary { cursor: pointer; list-style: none; }
 .proto-page .ph-demo-detail summary::-webkit-details-marker { display: none; }
 .proto-page .ph-demo-detail summary:focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; }
+
+.proto-page:not(:lang(ar)):not(:lang(ru)) h1.display{font-family:'Sharm Editorial',Georgia,serif;font-weight:400}

@@ -105,6 +105,19 @@ export const menusRepoSupabase = {
     return restaurantIds;
   },
 
+  async searchPriced(term: string, amount: number, inclusive: boolean): Promise<MenuItem[]> {
+    // Apply the budget before limiting the result set. The joined merchant
+    // and item remain subject to the same public catalogue RLS as Browse.
+    let query = getSupabase().from('menu_items')
+      .select('*, restaurants!inner(vertical_id)').eq('restaurants.vertical_id', 'food')
+      .eq('is_available', true);
+    query = inclusive ? query.lte('price_egp', amount) : query.lt('price_egp', amount);
+    if (term) query = query.ilike('name', '%' + escapeCatalogPattern(term) + '%');
+    const { data, error } = await query.order('price_egp').order('id').limit(24);
+    if (error) throw error;
+    return (data ?? []).map(rowToMenuItem);
+  },
+
   async search(query: string, limit = 12): Promise<MenuItem[]> {
     const normalized = query.trim();
     if (normalized.length < 2 || limit <= 0) return [];

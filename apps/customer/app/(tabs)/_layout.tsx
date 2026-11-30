@@ -1,4 +1,4 @@
-import { Slot } from 'expo-router';
+import { Slot, usePathname } from 'expo-router';
 import { View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,6 +8,7 @@ import { TermsConsentGate } from '../../src/components/TermsConsentGate';
 import { useThemeColors } from '../../src/themeProvider';
 
 export default function TabsLayout() {
+  const pathname = usePathname();
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
   return (
@@ -27,7 +28,7 @@ export default function TabsLayout() {
           height: Math.max(insets.bottom, 14) + 84,
         }}
       />
-      <ActiveOrderBanner />
+      {pathname !== '/home' && <ActiveOrderBanner />}
       <TabBar />
       {/* Versioned ToS consent checkpoint — overlays the app for a signed-in
           user whose recorded acceptance is missing/stale; no-op otherwise. */}

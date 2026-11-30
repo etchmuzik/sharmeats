@@ -8,16 +8,16 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        bg: '#f7f6f0',
-        bgsoft: '#f1efe7',
-        sand: '#eae8dc',
-        ink: '#1a2c29',
-        ink2: '#465956',
-        ink3: '#5a6964',
-        line: '#daddd2',
-        accent: '#b74129',
-        accentdark: '#913522',
-        accentsoft: '#fbe9dd',
+        bg: '#f7f5e9',
+        bgsoft: '#efeddf',
+        sand: '#e8e6d6',
+        ink: '#20372b',
+        ink2: '#42584b',
+        ink3: '#5c685a',
+        line: '#d7d9c9',
+        accent: '#a43c28',
+        accentdark: '#873421',
+        accentsoft: '#f8e4d9',
         sea: '#006b70',
         // Brand hues keep their flat names via DEFAULT (bg-green, text-red/10, ...)
         // while spreading Tailwind's scale back in so numbered variants

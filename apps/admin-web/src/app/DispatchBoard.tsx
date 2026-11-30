@@ -258,14 +258,15 @@ export function DispatchBoard({
   return (
     <div className="dispatch-board">
       <header className="dispatch-head">
-        <div>
+        <div className="dispatch-head-copy">
           <div className="dispatch-location"><Icon name="location" size={14} />Sharm el-Sheikh</div>
           <h1>Dispatch board</h1>
+          <div className="dispatch-session">
+            <span>{date}</span>
+            {realtimeState === 'connected' && <span className="live-label"><i aria-hidden />Live updates</span>}
+          </div>
         </div>
-        <div className="dispatch-session">
-          <span>{date}</span>
-          {realtimeState === 'connected' && <span className="live-label"><i aria-hidden />Live updates</span>}
-        </div>
+        <div className="dispatch-head-photo" aria-hidden="true" />
       </header>
 
       {realtimeState !== 'connected' && (
@@ -301,7 +302,7 @@ export function DispatchBoard({
                   <span className="ticket-code">{order.short_code}</span>
                   <div className="ticket-state"><ElapsedChip placedAt={order.placed_at} nowMs={nowMs} /><span className="stage-tag">{readable(order.status)}</span></div>
                 </div>
-                <h3>{order.restaurant_name}</h3>
+                <h3 dir="auto">{order.restaurant_name}</h3>
                 <div className="ticket-meta">
                   {order.zone && <span><Icon name="location" size={14} />{readable(order.zone)}</span>}
                   <span>{order.payment_method === 'cash_on_delivery' ? 'Cash on delivery' : 'Card'}</span>
@@ -323,7 +324,7 @@ export function DispatchBoard({
               <div className="panel-heading"><h2>In progress</h2><span className="section-count">{assigned.length}</span></div>
               {assigned.map((order) => (
                 <article className="assigned-ticket" key={order.id}>
-                  <div className="assigned-main"><span className="ticket-code">{order.short_code}</span><h3>{order.restaurant_name}</h3></div>
+                  <div className="assigned-main"><span className="ticket-code">{order.short_code}</span><h3 dir="auto">{order.restaurant_name}</h3></div>
                   <div className="assigned-progress"><span className="stage-tag">{readable(order.status)}</span>
                     <span className="assigned-rider"><Icon name="scooter" size={15} />{driverName(order.assigned_driver_id)}</span></div>
                   <button className="cancel-link" onClick={() => setCancelling(order)} aria-label={`Cancel order ${order.short_code}`}>Cancel</button>
@@ -347,7 +348,7 @@ export function DispatchBoard({
                 className={`driver-row ${assignable ? 'is-available' : ''}`}>
                 <span className="driver-avatar" aria-hidden>{driver.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('')}</span>
                 <span className="driver-content">
-                  <strong>{driver.name}</strong>
+                  <strong dir="auto">{driver.name}</strong>
                   <span className="driver-details">{readable(driver.vehicle)}{driver.home_zone && ' · ' + readable(driver.home_zone)}</span>
                   <span className="driver-rating"><Icon name="star" size={12} /> {driver.rating}</span>
                 </span>

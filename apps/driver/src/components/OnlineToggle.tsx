@@ -1,3 +1,4 @@
+import { EditorialTitle } from './CoastalType';
 import { Platform, Switch, Text, View } from 'react-native';
 import { font, radius, spacing } from '../theme';
 import { useThemeColors } from '../themeProvider';
@@ -17,8 +18,8 @@ export function OnlineToggle({ online, verified, onToggle }: Props) {
 
   return (
     <View style={{
-      marginHorizontal: spacing.xl, marginBottom: spacing.xxl, padding: spacing.xl,
-      backgroundColor: colors.harbor, borderRadius: radius.xxl, borderCurve: 'continuous', gap: spacing.md,
+      marginHorizontal: spacing.xl, marginBottom: spacing.lg, padding: spacing.lg,
+      backgroundColor: colors.harbor, borderRadius: radius.lg, borderCurve: 'continuous', gap: spacing.md,
     }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
         <Icon name="compass" size={18} color={colors.harborMuted} />
@@ -29,11 +30,11 @@ export function OnlineToggle({ online, verified, onToggle }: Props) {
           <Switch
             value={online}
             onValueChange={onToggle}
-            trackColor={{ true: colors.accent, false: '#526f70' }}
+            trackColor={{ true: '#478263', false: '#526657' }}
             thumbColor={colors.onHarbor}
             {...(Platform.OS === 'web' && { activeThumbColor: colors.onHarbor })}
             hitSlop={6}
-            ios_backgroundColor="#526f70"
+            ios_backgroundColor="#526657"
             disabled={!verified}
             accessibilityLabel={t('home.receiveOffersA11y')}
             accessibilityHint={t(verified ? 'home.toggleHint' : 'home.toggleVerifyHint')}
@@ -42,9 +43,9 @@ export function OnlineToggle({ online, verified, onToggle }: Props) {
         </View>
       </View>
       <View style={{ gap: spacing.xs }}>
-        <Text style={[align, { fontSize: 30, letterSpacing: -0.6, fontWeight: '800', color: colors.onHarbor }]}>
+        <EditorialTitle style={[align, { fontSize: 36, letterSpacing: -0.6, fontWeight: '800', color: colors.onHarbor }]}>
           {t(online ? 'home.online' : 'home.offline')}
-        </Text>
+        </EditorialTitle>
         <Text style={[align, { color: colors.harborMuted, fontSize: font.sizes.base }]}>
           {t(!verified ? 'home.verifyToReceive' : online ? 'home.receivingOffers' : 'home.goOnlineToReceive')}
         </Text>
