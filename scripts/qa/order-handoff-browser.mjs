@@ -25,6 +25,7 @@ const roles = process.env.E2E_BROWSER_ROLE ? [process.env.E2E_BROWSER_ROLE] : ['
 assert.ok(roles.every(role => ['customer', 'driver', 'restaurant'].includes(role)));
 const completed = [];
 const browserOrders = new Map();
+const browserOrderCodes = new Map();
 const failures = [];
 
 function recordFailure(role, locale, error) {
@@ -39,7 +40,7 @@ function recordFailure(role, locale, error) {
 function saveProgress() {
   writeFileSync(resolve(output, 'browser-evidence.json'), JSON.stringify({
     scope: 'React Native Web / Chromium / loopback Supabase', completed, failures,
-    checkoutOrders: Array.from(browserOrders, ([customerLocale, browserCheckoutOrderId]) => ({ customerLocale, browserCheckoutOrderId })),
+    checkoutOrders: Array.from(browserOrders, ([customerLocale, browserCheckoutOrderId]) => ({ customerLocale, browserCheckoutOrderId, shortCode: browserOrderCodes.get(customerLocale) })),
   }, null, 2) + '\n');
 }
 
@@ -161,8 +162,8 @@ async function customer(page, metro, result) {
   assert.equal(placement.status(), 200, 'Customer checkout must create a cash order');
   const request = placement.request().postDataJSON();
   assert.equal(request.p_payment_method, 'cash_on_delivery');
-  // Both meals have a second EGP 15 serving of cheese beyond the delivered reference order.
-  assert.equal(request.p_expected_total_egp, result.totalEgp + 30);
+  // The browser cart matches the two meals and two portions per meal on the API order.
+  assert.equal(request.p_expected_total_egp, result.totalEgp);
   assert.equal(request.p_cart.length, 1);
   assert.equal(request.p_cart[0].quantity, 2);
   assert.deepEqual(request.p_cart[0].modifier_quantities, { 'e2e10000-0000-4000-8000-000000000004': 2 });
@@ -180,12 +181,23 @@ async function customer(page, metro, result) {
   ]);
   const [receipt] = await placement.json();
   assert.equal(receipt.total_egp, request.p_expected_total_egp);
-  const cheese = receipt.items[0].modifierChoices.find(c => c.optionId === 'e2e10000-0000-4000-8000-000000000004');
+  const receiptUrl = new URL('/rest/v1/orders', api.origin);
+  receiptUrl.search = new URLSearchParams({ id: 'eq.' + receipt.id, select: 'id,short_code,items,total_egp' }).toString();
+  const authorization = await placement.request().headerValue('authorization');
+  assert.ok(authorization, 'The checkout must use the signed-in customer session');
+  const readback = await fetch(receiptUrl, { redirect: 'error', signal: AbortSignal.timeout(15000),
+    headers: { apikey: fixture.anonKey, Authorization: authorization } });
+  assert.ok(readback.ok, 'The customer can read the placed order');
+  const [snapshot] = await readback.json();
+  assert.equal(snapshot.id, receipt.id);
+  assert.equal(snapshot.total_egp, receipt.total_egp);
+  const cheese = snapshot.items[0].modifierChoices.find(c => c.optionId === 'e2e10000-0000-4000-8000-000000000004');
   assert.equal(cheese.quantity, 2);
   assert.equal(cheese.optionName, '2 × Cheese');
   assert.equal(cheese.unitPriceDeltaEgp, 15);
   assert.equal(cheese.priceDeltaEgp, 30);
   assert.notEqual(receipt.id, result.orderId);
+  browserOrderCodes.set(result.locale, snapshot.short_code);
   browserOrders.set(result.locale, receipt.id);
   saveProgress();
   await page.waitForURL(url => url.pathname === '/order/' + receipt.id);

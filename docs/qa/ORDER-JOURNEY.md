@@ -56,3 +56,11 @@ The isolated PostgreSQL regression uses the repository's real `place_order` writ
 **Customer support.** Help from the order opens the right order context and offers localized reasons. Database regressions replay the same request after a lost response and verify urgent food-safety escalation independently of an unrelated case. The next browser check exercises the order-linked discussion in both languages.
 
 Outstanding acceptance includes the combined five-surface staging journey, native Arabic/English rendering, physical handoff, provider notification receipts and client telemetry after release. Run migrations before releasing apps that use the new RPC signatures. The public feature branch is a code checkpoint; production release has its own verification.
+
+## Handoff and notification checks
+
+The driver can report a closed restaurant before pickup or an unreachable customer during delivery. An authenticated restaurant or customer can confirm availability or ask for help. The driver must confirm that contact resumed before the affected pickup or delivery can continue. A missed deadline sends the issue to operations. The local PostgreSQL suite exercised simultaneous reports, late replies, and recovery without advancing the order or collecting cash. English and Arabic Chromium component checks exercised reporting, escalation and recovery at a 390-pixel viewport.
+
+Separate kitchen proposals on the same order previously collapsed into one push during dispatch. The PostgreSQL transport fixture now captures two envelopes for two distinct proposals and one authoritative edge claim per envelope. It also checks recipient, order, deep link, expired claims, and token-specific retry ownership. The test uses a local transport capture. Expo, APNs, FCM, and device presentation require separate evidence.
+
+The acceptance workflow records merchant and dispatch time from navigation to a visible order, and from the merchant starting preparation to the status appearing on each board. Each sample includes the role and locale. Development-server measurements from disposable staging include compilation and network time. Production performance needs its own samples.

@@ -2,6 +2,7 @@
 // Admin access and local psql provision synthetic accounts/fixtures. Every order,
 // ticket, offer and settlement below goes through a signed-in role's public API.
 import assert from 'node:assert/strict';
+import { checkHandoffContact } from './order-handoff-interruptions.mjs';
 import { checkItemRecovery } from './order-item-recovery.mjs';
 import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -131,14 +132,16 @@ async function runCase(locale) {
   const labels = { [large]: ['Size', 'Large'], [cheese]: ['Extras', 'Cheese'] };
   const cartLine = { item_id: meal, quantity: 2, modifier_option_ids: [large, cheese],
     expected_item_name: 'Handoff meal', expected_modifier_labels: labels,
-    expected_base_price_egp: 100, expected_modifier_prices: { [large]: 20, [cheese]: 15 }, notes };
+    modifier_quantities: { [cheese]: 2 },
+    expected_base_price_egp: 100, expected_modifier_prices: { [large]: 20, [cheese]: 30 }, notes };
+  const expectedSubtotal = 2 * (100 + 20 + 2 * 15);
   const [prepared] = await rpc(who, 'prepare_cart', { p_restaurant_id: venue, p_cart: [cartLine] });
-  assert.equal(prepared.subtotal_egp, 270);
+  assert.equal(prepared.subtotal_egp, expectedSubtotal);
   assert.equal(prepared.prepared_items[0].notes, notes);
   const [quote] = await rpc(who, 'quote_checkout', { p_restaurant_id: venue, p_address_id: address,
-    p_subtotal_egp: 270, p_tip_egp: 0, p_promo_code: null });
+    p_subtotal_egp: expectedSubtotal, p_tip_egp: 0, p_promo_code: null });
   assert.equal(quote.below_minimum, false);
-  assert.equal(quote.total_egp, 270 + quote.delivery_fee_egp + quote.service_fee_egp + quote.small_order_fee_egp - quote.discount_egp);
+  assert.equal(quote.total_egp, expectedSubtotal + quote.delivery_fee_egp + quote.service_fee_egp + quote.small_order_fee_egp - quote.discount_egp);
   console.log(`PASS ${locale} menu and checkout quote`);
   const place = { p_restaurant_id: venue, p_address_id: address, p_cart: [cartLine], p_payment_method: 'cash_on_delivery',
     p_customer_phone: '+201000000000', p_idempotency_key: randomUUID(), p_expected_total_egp: quote.total_egp };
@@ -163,7 +166,11 @@ async function runCase(locale) {
   assert.equal(kitchen.items.length, 1);
   assert.equal(ticket.notes, notes);
   assert.equal(ticket.quantity, 2);
-  assert.equal(ticket.lineTotalEgp, 270);
+  assert.equal(ticket.lineTotalEgp, expectedSubtotal);
+  const cheeseChoice = ticket.modifierChoices.find(c => c.optionId === cheese);
+  assert.equal(cheeseChoice.quantity, 2);
+  assert.equal(cheeseChoice.unitPriceDeltaEgp, 15);
+  assert.equal(cheeseChoice.priceDeltaEgp, 30);
   assert.deepEqual(ticket.modifierChoices.map(c => c.optionId).sort(), [large, cheese].sort());
   assert.ok(!ticket.modifierChoices.some(c => c.optionId === onion));
   assert.ok(ticket.modifierChoices.every(c => c.modifierName && c.optionName));
@@ -189,9 +196,12 @@ async function runCase(locale) {
   console.log(`PASS ${locale} automatic offer, reassignment and reconnect`);
   await advance('cook', id, 'preparing');
   await advance('cook', id, 'ready');
+  const interruption = { orderId: id, customer: who, rpc, advance, state, signIn };
+  const pickup = await checkHandoffContact({ ...interruption, kind: 'restaurant_closed' });
   await advance('driver_b', id, 'picked_up');
   await advance('driver_b', id, 'out_for_delivery');
   assert.equal((await state(who, id)).status, 'out_for_delivery');
+  const dropoff = await checkHandoffContact({ ...interruption, kind: 'customer_unreachable' });
   await advance('driver_b', id, 'delivered');
   const collect = { p_order_id: id, p_amount: quote.total_egp };
   await rpc('driver_b', 'mark_cod_collected', collect);
@@ -208,7 +218,7 @@ async function runCase(locale) {
   assert.equal(posted.delta_egp, final.total_egp);
   await one('driver_b', 'driver_earnings', { order_id: 'eq.' + id, select: 'order_id' });
   assert.equal((await rows(who, 'orders', { idempotency_key: 'eq.' + place.p_idempotency_key, select: 'id' })).length, 1);
-  results.push({ locale, address: addressKind, orderId: id, subtotalEgp: 270,
+  results.push({ locale, address: addressKind, orderId: id, subtotalEgp: expectedSubtotal, meals: 2, extraPortionsPerMeal: 2, handoffInterruptions: [pickup, dropoff],
     totalEgp: final.total_egp, customerTracking: final.status, payment: final.payment_status,
     pushRequested: false, driverOffers: ['declined', 'accepted'], cashEntries: 1 });
   console.log(`PASS ${locale} ${addressKind}: a customized COD order reached one paid receipt`);

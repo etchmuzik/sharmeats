@@ -19,6 +19,7 @@ const orders = evidence.checkoutOrders;
 assert.ok(Array.isArray(orders), 'Read browser-confirmed checkout orders');
 const root = fileURLToPath(new URL('../../apps/', import.meta.url));
 const checked = [];
+const responseTimes = [];
 
 async function startDashboard(surface, port) {
   const child = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'dev', '--hostname', '127.0.0.1', '--port', String(port)], {
@@ -72,15 +73,22 @@ async function checkOrder(browser, sites, row) {
   const merchant = await openBoard(browser, sites.merchant.origin, 'cook', locale);
   const ops = await openBoard(browser, sites.ops.origin, 'ops', locale);
   try {
-    await Promise.all([merchant.page.goto(sites.merchant.origin), ops.page.goto(sites.ops.origin)]);
     const ticket = merchant.page.locator('#order-' + id);
-    await ticket.getByText('Handoff meal', { exact: true }).waitFor();
+    const board = ops.page.locator('.dispatch-board');
+    assert.ok(row.shortCode, 'Merchant and dispatch must observe the same browser order');
+    const opsTicket = board.locator('article').filter({ has: ops.page.getByText(row.shortCode, { exact: true }) }).last();
+    await Promise.all([
+      [merchant.page, sites.merchant.origin, 'merchant', ticket.getByText('Handoff meal', { exact: true })],
+      [ops.page, sites.ops.origin, 'dispatch', opsTicket.getByText('Handoff Kitchen', { exact: true })],
+    ].map(async ([page, origin, surface, target]) => {
+      const start = performance.now();
+      await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await target.waitFor();
+      responseTimes.push({ locale, surface, metric: 'navigation_to_visible_order_ms', ms: Math.round(performance.now() - start) });
+    }));
     for (const text of ['Size: Large', 'Extras: 2 × Cheese', arabic ? 'الصوص لوحده' : 'Sauce on the side',
       arabic ? 'بدون: Onion' : 'No: Onion']) await ticket.getByText(text, { exact: false }).first().waitFor();
-    const code = (await ticket.locator('.ticket-code').innerText()).trim();
-    const board = ops.page.locator('.dispatch-board');
-    const opsTicket = board.locator('article').filter({ has: ops.page.getByText(code, { exact: true }) }).last();
-    await opsTicket.getByText('Handoff Kitchen', { exact: true }).waitFor();
+    assert.equal((await ticket.locator('.ticket-code').innerText()).trim(), row.shortCode);
     for (const view of [ticket, board]) assert.equal(await view.getAttribute('dir'), arabic ? 'rtl' : 'ltr');
 
     // Accept if the kitchen's configured automatic acceptance hasn't acted yet.
@@ -88,14 +96,20 @@ async function checkOrder(browser, sites, row) {
     if (await accept.isVisible()) await accept.click();
     const prepare = ticket.getByRole('button', { name: arabic ? 'بدء التحضير' : 'Start preparing', exact: true });
     await prepare.waitFor();
+    const actionStart = performance.now();
     const [advance] = await Promise.all([
       merchant.page.waitForResponse(response => response.url() === api.origin + '/rest/v1/rpc/advance_order_status'
         && response.request().postDataJSON()?.p_new_status === 'preparing'),
       prepare.click(),
     ]);
     assert.ok(advance.ok(), 'Merchant must be authorized to start preparation');
-    await ticket.getByRole('button', { name: arabic ? 'الطلب جاهز' : 'Mark ready', exact: true }).waitFor();
-    await opsTicket.getByText(arabic ? 'قيد التجهيز' : 'Preparing', { exact: true }).waitFor();
+    await Promise.all([
+      ['merchant', ticket.getByRole('button', { name: arabic ? 'الطلب جاهز' : 'Mark ready', exact: true })],
+      ['dispatch', opsTicket.getByText(arabic ? 'قيد التجهيز' : 'Preparing', { exact: true })],
+    ].map(async ([surface, target]) => {
+      await target.waitFor();
+      responseTimes.push({ locale, surface, metric: 'start_preparation_to_visible_update_ms', ms: Math.round(performance.now() - actionStart) });
+    }));
     for (const [name, view] of [['merchant', merchant.page], ['dispatch', ops.page]]) {
       await view.screenshot({ path: join(output, name + '-' + locale + '-handoff.png') });
     }
@@ -125,5 +139,5 @@ try {
   sites.ops?.stop();
   sites.merchant?.stop();
   await browser.close();
-  writeFileSync(join(output, 'dashboard-evidence.json'), JSON.stringify({ checked }, null, 2));
+  writeFileSync(join(output, 'dashboard-evidence.json'), JSON.stringify({ checked, responseTimes, timingScope: 'Disposable loopback Supabase and Next.js development servers' }, null, 2));
 }
