@@ -40,3 +40,13 @@ it('applies and clears the busy estimate on the selected brand', async () => {
   expect(client.rpc).toHaveBeenNthCalledWith(1, 'set_busy_mode', { p_restaurant_id: 'beach', p_extra_minutes: 15, p_duration_minutes: 60 });
   expect(client.rpc).toHaveBeenNthCalledWith(2, 'set_busy_mode', { p_restaurant_id: 'beach', p_extra_minutes: 0, p_duration_minutes: 60 });
 });
+
+it('sends the chosen add-on restoration deadline and lets a second manual sellout cancel it', async () => {
+  client.rpc.mockResolvedValue({ error: null });
+  await setChoiceAvailability('cheese', false, '2026-12-01T14:00:00Z');
+  await setChoiceAvailability('cheese', false);
+  expect(client.rpc.mock.calls).toEqual([
+    ['merchant_set_modifier_option_available', { p_option_id: 'cheese', p_available: false, p_restock_at: '2026-12-01T14:00:00Z' }],
+    ['merchant_set_modifier_option_available', { p_option_id: 'cheese', p_available: false }],
+  ]);
+});

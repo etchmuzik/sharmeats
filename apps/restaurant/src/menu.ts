@@ -45,12 +45,12 @@ export async function setItemAvailability(itemId: string, available: boolean): P
 export interface StockGroup {
   id: string;
   name: string;
-  modifier_options: { id: string; name: string; is_available: boolean; sort_order: number }[];
+  modifier_options: { id: string; name: string; is_available: boolean; restock_at: string | null; sort_order: number }[];
 }
 
 export async function getItemChoices(itemId: string): Promise<StockGroup[]> {
   const { data, error } = await getSupabase().from('modifiers')
-    .select('id,name,modifier_options(id,name,is_available,sort_order)')
+    .select('id,name,modifier_options(id,name,is_available:option_in_stock,restock_at,sort_order)')
     .eq('item_id', itemId).order('sort_order').order('id');
   if (error) throw error;
   return ((data ?? []) as StockGroup[]).map(group => ({
@@ -58,8 +58,8 @@ export async function getItemChoices(itemId: string): Promise<StockGroup[]> {
   }));
 }
 
-export async function setChoiceAvailability(optionId: string, available: boolean): Promise<void> {
-  const { error } = await getSupabase().rpc('merchant_set_modifier_option_available', { p_option_id: optionId, p_available: available });
+export async function setChoiceAvailability(optionId: string, available: boolean, restockAt?: string): Promise<void> {
+  const { error } = await getSupabase().rpc('merchant_set_modifier_option_available', { p_option_id: optionId, p_available: available, ...(restockAt && { p_restock_at: restockAt }) });
   if (error) throw error;
 }
 

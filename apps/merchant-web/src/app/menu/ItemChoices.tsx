@@ -10,6 +10,7 @@ interface Choice {
   price_delta_egp: number;
   is_default: boolean;
   is_available: boolean;
+  restock_at: string | null;
   sort_order: number;
 }
 
@@ -32,7 +33,7 @@ const styles = [
 ] as const;
 
 function newOption(sort_order: number): Choice {
-  return { id: crypto.randomUUID(), name: '', price_delta_egp: 0, is_default: false, is_available: true, sort_order };
+  return { id: crypto.randomUUID(), name: '', price_delta_egp: 0, is_default: false, is_available: true, restock_at: null, sort_order };
 }
 
 function GroupForm({ initial, itemId, onSaved, onCancel }: {
@@ -108,6 +109,8 @@ export function ItemChoices({ itemId, itemName, editable }: { itemId: string; it
   const [open, setOpen] = useState(false);
   const [groups, setGroups] = useState<ChoiceGroup[]>([]);
   const [busy, setBusy] = useState(false);
+  const [timerFor, setTimerFor] = useState<string | null>(null);
+  const [minutes, setMinutes] = useState('30');
   const [removing, setRemoving] = useState<string | null>(null);
   const [editing, setEditing] = useState<ChoiceGroup | null>(null);
   const [error, setError] = useState<'load' | 'stock' | 'delete' | null>(null);
@@ -131,7 +134,7 @@ export function ItemChoices({ itemId, itemName, editable }: { itemId: string; it
     async function load() {
       try {
         const { data, error } = await createSupabaseBrowserClient().from('modifiers')
-          .select('id,name,style,required,min_select,max_select,sort_order,modifier_options(id,name,price_delta_egp,is_default,is_available,sort_order)')
+          .select('id,name,style,required,min_select,max_select,sort_order,modifier_options(id,name,price_delta_egp,is_default,is_available:option_in_stock,restock_at,sort_order)')
           .eq('item_id', itemId).order('sort_order').order('id');
         if (error) throw error;
         if (current) setGroups((data as ChoiceGroup[]).map(g => ({ ...g, modifier_options: [...g.modifier_options].sort((a,b) => a.sort_order - b.sort_order || a.id.localeCompare(b.id)) })));
@@ -145,17 +148,28 @@ export function ItemChoices({ itemId, itemName, editable }: { itemId: string; it
     return () => { current = false; };
   }, [itemId, open, revision]);
 
-  async function toggleStock(option: Choice) {
+  useEffect(() => {
+    if (!open || editing || busy || loading || error) return;
+    const deadlines = groups.flatMap(g => g.modifier_options)
+      .flatMap(o => !o.is_available && o.restock_at ? [Date.parse(o.restock_at)] : []);
+    // Read back authoritative stock at expiry or when the tablet regains focus.
+    // A device clock ahead of the server rereads after a short delay.
+    const timer = deadlines.length ? setTimeout(refresh, Math.max(5_000, Math.min(2_000_000_000, Math.min(...deadlines) - Date.now() + 100))) : undefined;
+    window.addEventListener('focus', refresh);
+    return () => { clearTimeout(timer); window.removeEventListener('focus', refresh); };
+  }, [groups, open, editing, busy, loading, error, refresh]);
+
+  async function setStock(option: Choice, available: boolean, restockAt?: string) {
     if (stockLock.current) return;
     stockLock.current = true;
     setBusy(true);
     setError(null);
     try {
       const { error } = await createSupabaseBrowserClient().rpc('merchant_set_modifier_option_available', {
-        p_option_id: option.id, p_available: !option.is_available,
+        p_option_id: option.id, p_available: available, ...(restockAt && { p_restock_at: restockAt }),
       });
       if (error) throw error;
-      if (mounted.current) refresh();
+      if (mounted.current) { setTimerFor(null); refresh(); }
     } catch {
       if (mounted.current) setError('stock');
     } finally {
@@ -193,9 +207,25 @@ export function ItemChoices({ itemId, itemName, editable }: { itemId: string; it
           {!groups.length && <p>{text('No choice groups yet.', 'لا توجد مجموعات اختيارات بعد.')}</p>}
           {groups.map(g => <section key={g.id} className="space-y-2">
             <h3 className="font-bold"><bdi>{g.name}</bdi></h3>
-            {g.modifier_options.map(o => <div key={o.id} className="flex items-center justify-between gap-2">
-              <span><bdi>{o.name}</bdi> · {o.price_delta_egp} {text('EGP', 'ج.م.')}</span>
-              <button className={button} disabled={busy} aria-pressed={o.is_available} aria-label={`${text('In stock', 'متوفر')} · ${o.name}`} onClick={() => toggleStock(o)}>{o.is_available ? text('In stock', 'متوفر') : text('Sold out', 'غير متوفر')}</button>
+            {g.modifier_options.map(o => <div key={o.id} className="space-y-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span><bdi>{o.name}</bdi> · {o.price_delta_egp} {text('EGP', 'ج.م.')}</span>
+                <div className="flex flex-wrap gap-2">
+                  <button className={button} disabled={busy} aria-pressed={o.is_available} aria-label={`${text('In stock', 'متوفر')} · ${o.name}`} onClick={() => setStock(o, !o.is_available)}>{o.is_available ? text('In stock', 'متوفر') : text('Sold out', 'غير متوفر')}</button>
+                  <button className={button} disabled={busy} aria-expanded={timerFor === o.id} aria-label={`${text('Restock timer', 'مؤقت التوفر')} · ${o.name}`} onClick={() => { setMinutes('30'); setTimerFor(timerFor === o.id ? null : o.id); }}>{text('Restock timer', 'مؤقت التوفر')}</button>
+                </div>
+              </div>
+              {!o.is_available && o.restock_at && <p role="status">{text('Available again at', 'يتوفر مرة أخرى في')} <time dateTime={o.restock_at}>{new Date(o.restock_at).toLocaleString(language, { timeZone: 'Africa/Cairo', dateStyle: 'short', timeStyle: 'short' })}</time> {text('(Cairo)', '(القاهرة)')}</p>}
+              {timerFor === o.id && <form className="flex flex-wrap items-end gap-2" onSubmit={event => {
+                event.preventDefault();
+                const duration = Number(minutes);
+                const deadline = new Date(Date.now() + duration * 60_000);
+                if (Number.isSafeInteger(duration) && duration > 0 && Number.isFinite(deadline.getTime())) void setStock(o, false, deadline.toISOString());
+              }}>
+                <label>{text('Sold out for (minutes)', 'مدة عدم التوفر (دقائق)')}<input className={input} type="number" min="1" step="1" required value={minutes} onChange={e => setMinutes(e.target.value)} /></label>
+                <button type="submit" className={button} disabled={busy}>{text('Set timer', 'ضبط المؤقت')}</button>
+                {!o.is_available && o.restock_at && <button type="button" className={button} disabled={busy} onClick={() => setStock(o, false)}>{text('Keep sold out until I restock', 'إبقاء الاختيار غير متوفر حتى أفعّله')}</button>}
+              </form>}
             </div>)}
             {editable && (removing === g.id ? <div className="space-y-2">
               <p>{text('Remove this group and its choices from future orders?', 'هل تريد حذف المجموعة واختياراتها من الطلبات القادمة؟')}</p>

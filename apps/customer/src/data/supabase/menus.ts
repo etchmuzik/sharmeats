@@ -29,7 +29,7 @@ async function attachModifiers(items: MenuItem[]): Promise<MenuItem[]> {
   const { data: optRows, error: optErr } = modifierIds.length
     ? await sb
         .from('modifier_options')
-        .select('*')
+        .select('*,option_in_stock')
         .in('modifier_id', modifierIds)
         .order('sort_order')
     : { data: [], error: null };
@@ -44,7 +44,7 @@ async function attachModifiers(items: MenuItem[]): Promise<MenuItem[]> {
       name: o.name,
       priceDeltaEgp: o.price_delta_egp,
       isDefault: o.is_default ?? undefined,
-      isAvailable: o.is_available !== false,
+      isAvailable: o.option_in_stock === true,
       // Presentation extras (mig 016) — drive add-on cards / popular badge.
       icon: o.icon ?? undefined,
       subtitle: o.subtitle ?? undefined,

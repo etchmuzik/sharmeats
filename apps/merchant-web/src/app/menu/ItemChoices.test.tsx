@@ -53,3 +53,33 @@ it('retains a failed new group and retries the exact group and option IDs', asyn
   expect(mocks.rpc.mock.calls[1]).toEqual(mocks.rpc.mock.calls[0]);
   await screen.findByText('Size');
 });
+
+it('schedules an explicit restoration and lets staff replace it with an indefinite pause in Arabic', async () => {
+  let option = { ...stored.modifier_options[0], restock_at: null as string | null };
+  const query = { select: () => query, eq: () => query, order: () => query, then: (resolve: (v: unknown) => void) => resolve({
+    data: [{ ...stored, modifier_options: [option] }], error: null,
+  }) };
+  mocks.from.mockReturnValue(query);
+  mocks.rpc.mockImplementation(async (_name: string, args: { p_available: boolean; p_restock_at?: string }) => {
+    option = { ...option, is_available: args.p_available, restock_at: args.p_restock_at ?? null };
+    return { error: null };
+  });
+  render(<MerchantLanguageProvider><LanguageSwitch /><ItemChoices itemId="burger" itemName="Burger" editable={false} /></MerchantLanguageProvider>);
+  fireEvent.click(screen.getByRole('button', { name: 'Choices for Burger' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Restock timer · Large' }));
+  fireEvent.change(screen.getByLabelText('Sold out for (minutes)'), { target: { value: '45' } });
+  const earliest = Date.now() + 45 * 60_000;
+  fireEvent.click(screen.getByRole('button', { name: 'Set timer' }));
+  await screen.findByText(/Available again at/);
+  expect(Date.parse(option.restock_at!)).toBeGreaterThanOrEqual(earliest);
+  expect(Date.parse(option.restock_at!)).toBeLessThanOrEqual(Date.now() + 45 * 60_000);
+  expect(mocks.rpc).toHaveBeenLastCalledWith('merchant_set_modifier_option_available', {
+    p_option_id: 'large', p_available: false, p_restock_at: option.restock_at,
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'العربية' }));
+  fireEvent.click(screen.getByRole('button', { name: 'مؤقت التوفر · Large' }));
+  fireEvent.click(screen.getByRole('button', { name: 'إبقاء الاختيار غير متوفر حتى أفعّله' }));
+  await waitFor(() => expect(screen.queryByText(/يتوفر مرة أخرى/)).not.toBeInTheDocument());
+  expect(mocks.rpc).toHaveBeenLastCalledWith('merchant_set_modifier_option_available', { p_option_id: 'large', p_available: false });
+  expect(await screen.findByRole('button', { name: 'متوفر · Large' })).toHaveAttribute('aria-pressed', 'false');
+});

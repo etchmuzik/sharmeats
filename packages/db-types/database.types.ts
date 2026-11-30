@@ -2294,6 +2294,7 @@ export type Database = {
           name: string
           popular: boolean
           price_delta_egp: number
+          restock_at: string | null
           sort_order: number
           subtitle: string | null
         }
@@ -2308,6 +2309,7 @@ export type Database = {
           name: string
           popular?: boolean
           price_delta_egp?: number
+          restock_at?: string | null
           sort_order?: number
           subtitle?: string | null
         }
@@ -2322,6 +2324,7 @@ export type Database = {
           name?: string
           popular?: boolean
           price_delta_egp?: number
+          restock_at?: string | null
           sort_order?: number
           subtitle?: string | null
         }
@@ -5921,6 +5924,23 @@ export type Database = {
       }
       marketplace_integrity_sweep: { Args: never; Returns: number }
       menu_items_staff_writable_columns: { Args: never; Returns: string[] }
+      merchant_save_modifier_group: {
+        Args: {
+          p_group_id: string
+          p_item_id: string
+          p_max_select: number
+          p_min_select: number
+          p_name: string
+          p_options: Json
+          p_required: boolean
+          p_style: string
+        }
+        Returns: string
+      }
+      merchant_set_modifier_option_available: {
+        Args: { p_available: boolean; p_option_id: string; p_restock_at?: string | null }
+        Returns: undefined
+      }
       my_cash_balance: { Args: never; Returns: number }
       my_cod_capacity: {
         Args: never
@@ -6128,6 +6148,10 @@ export type Database = {
         }[]
       }
       ops_stats_text: { Args: { p_scope: string }; Returns: string }
+      option_in_stock: {
+        Args: { "": Database["public"]["Tables"]["modifier_options"]["Row"] }
+        Returns: boolean
+      }
       order_ops_exception_history: {
         Args: { p_order_id: string }
         Returns: { actor: string | null; event: string; happened_at: string; source: string }[]
@@ -7360,23 +7384,6 @@ export type Database = {
       kyc_doc_status: "pending" | "approved" | "rejected"
       kyc_subject_type: "driver" | "restaurant"
       locale_type: "en" | "ar" | "ru" | "it" | "de"
-      merchant_save_modifier_group: {
-        Args: {
-          p_group_id: string
-          p_item_id: string
-          p_max_select: number
-          p_min_select: number
-          p_name: string
-          p_options: Json
-          p_required: boolean
-          p_style: string
-        }
-        Returns: string
-      }
-      merchant_set_modifier_option_available: {
-        Args: { p_available: boolean; p_option_id: string }
-        Returns: undefined
-      }
       merchant_type: "third_party" | "own_brand"
       order_status_type:
         | "placed"
