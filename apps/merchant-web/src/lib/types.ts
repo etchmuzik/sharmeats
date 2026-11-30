@@ -11,6 +11,7 @@ export interface MerchantOrder {
   delivery_fee_egp: number;
   total_egp: number;
   item_recovery_id?: string | null;
+  handoff_issue_id?: string | null;
   address_snapshot: AddressSnapshot | null;
   aggregate_allergens?: string[] | null;
   items: OrderItemSnapshot[];

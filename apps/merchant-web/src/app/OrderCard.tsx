@@ -5,6 +5,7 @@ import type { MerchantOrder } from '@/lib/types';
 import { useMerchantLanguage } from './MerchantLanguage';
 import { Icon } from './Icon';
 import { ItemRecovery } from './ItemRecovery';
+import { HandoffRequest } from './HandoffRequest';
 
 interface PrimaryAction {
   label: string;
@@ -114,6 +115,8 @@ export function OrderCard({
         ))}
       </div>
 
+      {order.handoff_issue_id && ['accepted','preparing','ready'].includes(order.status) &&
+        <HandoffRequest key={order.handoff_issue_id} issueId={order.handoff_issue_id} orderId={order.id} />}
       {['accepted','preparing'].includes(order.status) && <ItemRecovery order={order} onHold={setLocalHold} />}
       {order.kitchen_notes && (
         <div className="mt-2 rounded-lg bg-amber/10 px-3 py-2 text-xs text-amber">

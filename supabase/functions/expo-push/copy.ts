@@ -73,6 +73,9 @@ export const COPY: Record<Locale, Record<string, PushCopy>> = {
     kyc_approved: { title: 'Document approved', body: 'Your document was approved. You are all set.' },
     kyc_rejected: { title: 'Document rejected', body: 'Your document was rejected. Tap to upload a new one.' },
     kyc_submitted: { title: 'New KYC document', body: 'A new KYC document is awaiting review.' },
+    customer_handoff_request: { title: 'Your driver needs a reply', body: 'Open your order to arrange the handoff.' },
+    merchant_handoff_request: { title: 'Confirm pickup availability', body: 'Open the order to tell the driver whether staff can meet them.' },
+    driver_handoff_update: { title: 'Handoff update', body: 'Open the delivery to check the latest response.' },
   },
   ar: {
     driver_pickup_update: { title: 'تحديث الاستلام', body: 'افتح التوصيلة وراجع آخر تعليمات الاستلام.' },
@@ -107,6 +110,9 @@ export const COPY: Record<Locale, Record<string, PushCopy>> = {
     kyc_approved: { title: 'تمت الموافقة على المستند', body: 'تمت الموافقة على مستندك. كل شيء جاهز.' },
     kyc_rejected: { title: 'تم رفض المستند', body: 'تم رفض مستندك. اضغط لرفع مستند جديد.' },
     kyc_submitted: { title: 'مستند تحقق جديد', body: 'هناك مستند تحقق جديد بانتظار المراجعة.' },
+    customer_handoff_request: { title: 'السائق ينتظر ردك', body: 'افتح الطلب لتنسيق الاستلام.' },
+    merchant_handoff_request: { title: 'أكّد إمكانية الاستلام', body: 'افتح الطلب وأبلغ السائق إن كان بإمكان فريقك مقابلته.' },
+    driver_handoff_update: { title: 'تحديث بشأن التسليم', body: 'افتح التوصيلة للاطلاع على آخر رد.' },
   },
   ru: {
     driver_pickup_update: { title: 'Обновление по получению', body: 'Откройте доставку и проверьте инструкции по получению.' },
@@ -141,6 +147,9 @@ export const COPY: Record<Locale, Record<string, PushCopy>> = {
     kyc_approved: { title: 'Документ одобрен', body: 'Ваш документ одобрен. Всё готово.' },
     kyc_rejected: { title: 'Документ отклонён', body: 'Ваш документ отклонён. Нажмите, чтобы загрузить новый.' },
     kyc_submitted: { title: 'Новый документ KYC', body: 'Новый документ KYC ожидает проверки.' },
+    customer_handoff_request: { title: 'Водитель ждёт ответа', body: 'Откройте заказ, чтобы договориться о передаче.' },
+    merchant_handoff_request: { title: 'Подтвердите возможность выдачи', body: 'Откройте заказ и сообщите, сможете ли вы встретить водителя.' },
+    driver_handoff_update: { title: 'Новости о передаче заказа', body: 'Откройте доставку, чтобы увидеть ответ.' },
   },
   it: {
     driver_pickup_update: { title: 'Aggiornamento sul ritiro', body: 'Apri la consegna e controlla le istruzioni per il ritiro.' },
@@ -175,6 +184,9 @@ export const COPY: Record<Locale, Record<string, PushCopy>> = {
     kyc_approved: { title: 'Documento approvato', body: 'Il tuo documento è stato approvato. È tutto pronto.' },
     kyc_rejected: { title: 'Documento respinto', body: 'Il tuo documento è stato respinto. Tocca per caricarne uno nuovo.' },
     kyc_submitted: { title: 'Nuovo documento KYC', body: 'Un nuovo documento KYC è in attesa di revisione.' },
+    customer_handoff_request: { title: 'Il corriere attende una risposta', body: 'Apri l’ordine per concordare la consegna.' },
+    merchant_handoff_request: { title: 'Conferma la disponibilità al ritiro', body: 'Apri l’ordine e comunica se il personale può incontrare il corriere.' },
+    driver_handoff_update: { title: 'Aggiornamento sulla consegna', body: 'Apri la consegna per leggere la risposta.' },
   },
   de: {
     driver_pickup_update: { title: 'Abholung aktualisiert', body: 'Öffne den Auftrag und prüfe die Hinweise zur Abholung.' },
@@ -209,6 +221,9 @@ export const COPY: Record<Locale, Record<string, PushCopy>> = {
     kyc_approved: { title: 'Dokument genehmigt', body: 'Dein Dokument wurde genehmigt. Alles bereit.' },
     kyc_rejected: { title: 'Dokument abgelehnt', body: 'Dein Dokument wurde abgelehnt. Tippe, um ein neues hochzuladen.' },
     kyc_submitted: { title: 'Neues KYC-Dokument', body: 'Ein neues KYC-Dokument wartet auf Prüfung.' },
+    customer_handoff_request: { title: 'Dein Fahrer wartet auf eine Antwort', body: 'Öffne die Bestellung, um die Übergabe zu vereinbaren.' },
+    merchant_handoff_request: { title: 'Abholung bestätigen', body: 'Öffne die Bestellung und teile mit, ob das Team den Fahrer treffen kann.' },
+    driver_handoff_update: { title: 'Neuigkeiten zur Übergabe', body: 'Öffne die Lieferung, um die Antwort zu sehen.' },
   },
 };
 

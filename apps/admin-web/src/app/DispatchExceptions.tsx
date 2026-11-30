@@ -22,13 +22,15 @@ interface OpsIssue {
   status: string;
 }
 interface OpsEvent {
-  source: 'exception' | 'order';
+  source: 'exception' | 'order' | 'handoff';
   event: string;
   happened_at: string;
   actor: string | null;
 }
 
 const reasons: Record<string, [string, string]> = {
+  restaurant_closed: ['Driver reported the kitchen closed', 'أبلغ السائق أن المطبخ مغلق'],
+  customer_unreachable: ['Driver could not reach the customer', 'تعذّر على السائق التواصل مع العميل'],
   item_recovery_expired: ['Customer decision overdue', 'انتهت مهلة قرار العميل'],
   item_cancelled: ['Customer cancelled after an unavailable item', 'ألغى العميل الطلب لعدم توفر صنف'],
   item_refund_review: ['Cancelled prepaid order awaits refund', 'طلب مدفوع ملغى ينتظر رد المبلغ'],
@@ -38,6 +40,11 @@ const reasons: Record<string, [string, string]> = {
   stale_offer: ['Offer unanswered past its deadline', 'انتهت مهلة الرد على العرض'],
 };
 const states: Record<string, [string, string]> = {
+  restaurant_closed: reasons.restaurant_closed,
+  customer_unreachable: reasons.customer_unreachable,
+  handoff_available: ['Recipient confirmed availability', 'أكد الطرف المعني إمكانية المقابلة'],
+  handoff_need_help: ['Dispatch help requested', 'طُلبت مساعدة فريق التوزيع'],
+  handoff_contact_restored: ['Driver confirmed contact', 'أكد السائق استعادة التواصل'],
   offered: ['Offered', 'بانتظار الرد'],
   accepted: ['Accepted', 'مقبول'],
   expired: ['Expired', 'انتهت المهلة'],
@@ -263,7 +270,9 @@ export function DispatchExceptions({
             {issue && (
               <div>
                 <p>
-                  {causes.includes('item_refund_review') ? text('An admin can review the full card refund for this cancelled order.', 'يمكن لمسؤول النظام مراجعة رد دفعة البطاقة بالكامل لهذا الطلب الملغى.') :
+                  {causes.includes('restaurant_closed') ? text('Contact the kitchen and driver. Pickup stays on hold until the assigned driver confirms contact.', 'تواصل مع المطبخ والسائق. يظل الاستلام معلقًا حتى يؤكد السائق المعيّن استعادة التواصل.') :
+                   causes.includes('customer_unreachable') ? text('Help the customer and assigned driver reconnect. The driver must then complete the usual delivery proof.', 'ساعد العميل والسائق المعيّن على التواصل. بعد ذلك يُتمّ السائق إثبات التسليم المعتاد.') :
+                   causes.includes('item_refund_review') ? text('An admin can review the full card refund for this cancelled order.', 'يمكن لمسؤول النظام مراجعة رد دفعة البطاقة بالكامل لهذا الطلب الملغى.') :
                    causes.includes('item_recovery_expired') ? text('Contact the customer and kitchen. The order stays on hold until a decision is recorded.', 'تواصل مع العميل والمطعم. يظل الطلب معلقًا حتى تسجيل القرار.') :
                    causes.includes('restaurant_confirmation')
                     ? text(
@@ -385,7 +394,7 @@ export function DispatchExceptions({
                       order &&
                       payable &&
                       order.fulfillment_type === 'platform' &&
-                      !causes.some(reason => ['restaurant_confirmation', 'item_recovery_expired', 'item_refund_review'].includes(reason)) &&
+                      !causes.some(reason => ['restaurant_confirmation', 'item_recovery_expired', 'item_refund_review', 'restaurant_closed', 'customer_unreachable'].includes(reason)) &&
                       ['placed', 'accepted', 'preparing', 'ready'].includes(order.status) &&
                       (!order.assigned_driver_id || pending) && (
                         <button

@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useToast } from '../../src/components/Toast';
 import { Icon } from '../../src/components/Icon';
 import { ItemRecovery } from '../../src/components/ItemRecovery';
+import { HandoffRequest } from '../../src/components/HandoffRequest';
 import { AllergenBanner } from '../../src/components/AllergenBanner';
 import { ContactButtons } from '../../src/components/ContactButtons';
 import {
@@ -217,6 +218,8 @@ export default function OrderDetail() {
           </View>
         ) : null}
 
+        {order.handoff_issue_id && ['accepted','preparing','ready'].includes(order.status) &&
+          <HandoffRequest key={order.handoff_issue_id} orderId={order.id} issueId={order.handoff_issue_id} />}
         {['accepted', 'preparing'].includes(order.status) && <ItemRecovery order={order} />}
 
         {order.status === 'placed' && isVisible(order) && (

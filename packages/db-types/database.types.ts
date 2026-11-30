@@ -2983,6 +2983,7 @@ export type Database = {
             | null
           eta_at: string
           fulfillment_type: string
+          handoff_issue_id: string | null
           history: Json
           id: string
           idempotency_key: string | null
@@ -3046,10 +3047,11 @@ export type Database = {
             | null
           eta_at: string
           fulfillment_type?: string
+          handoff_issue_id?: string | null
           history?: Json
           id?: string
           idempotency_key?: string | null
-          item_recovery_id: string | null
+          item_recovery_id?: string | null
           items: Json
           kitchen_notes?: string | null
           payment_label: string
@@ -3109,6 +3111,7 @@ export type Database = {
             | null
           eta_at?: string
           fulfillment_type?: string
+          handoff_issue_id?: string | null
           history?: Json
           id?: string
           idempotency_key?: string | null
@@ -5742,6 +5745,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      get_order_handoff_issue: {
+        Args: { p_order_id: string }
+        Returns: Json
+      }
       get_restaurant_reviews: {
         Args: { p_limit?: number; p_restaurant_id: string }
         Returns: {
@@ -6443,6 +6450,14 @@ export type Database = {
       }
       reclaim_stuck_push_messages: { Args: never; Returns: number }
       reconcile_push_campaigns: { Args: never; Returns: number }
+      report_order_handoff_issue: {
+        Args: { p_order_id: string; p_kind: string; p_request_id: string }
+        Returns: Json
+      }
+      respond_order_handoff_issue: {
+        Args: { p_issue_id: string; p_action: string }
+        Returns: Json
+      }
       reconcile_stale_card_orders: { Args: never; Returns: number }
       record_acquisition_touch: {
         Args: {

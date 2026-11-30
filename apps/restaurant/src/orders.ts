@@ -107,6 +107,7 @@ export interface RestaurantOrder {
   fulfillment_type: 'platform' | 'self_delivery';
   total_egp: number;
   item_recovery_id?: string | null;
+  handoff_issue_id?: string | null;
   address_snapshot: AddressSnapshot | null;
   items: OrderItem[];
   kitchen_notes: string | null;
@@ -163,7 +164,7 @@ export function brandShortName(name: string): string {
 
 const ORDER_SELECT =
   'id, short_code, restaurant_id, status, payment_method, payment_status, fulfillment_type,' +
-  ' total_egp, item_recovery_id, address_snapshot, items, kitchen_notes, scheduled_for, placed_at,' +
+  ' total_egp, item_recovery_id, handoff_issue_id, address_snapshot, items, kitchen_notes, scheduled_for, placed_at,' +
   ' aggregate_allergens, customer_phone';
 
 /**

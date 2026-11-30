@@ -73,6 +73,7 @@ test_files=(
   "supabase/tests/235_order_item_recovery.test.sql"
   "supabase/tests/237_order_modifier_quantities.test.sql"
   "supabase/tests/238_customer_support_conversations.test.sql"
+  "supabase/tests/240_order_handoff_interruptions.test.sql"
   "supabase/tests/20260815044226_enforce_admin_mfa_authority.test.sql"
   "supabase/tests/20260815044230_push_retry_state_machine.test.sql"
   "supabase/tests/20260815044234_enforce_order_modifier_invariants.test.sql"
