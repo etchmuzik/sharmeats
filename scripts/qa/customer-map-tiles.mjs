@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+
+/** Exercise only the map tile transport. The real buyer, order, receipt and
+ * destination remain available through the normal customer application. */
+export async function verifyCustomerMapRecovery({ page, orderId, locale, output }) {
+  const ar = locale === 'ar';
+  const matchTile = url => url.origin === 'https://tile.openstreetmap.org';
+  const fallback = page.getByTestId('street-map-fallback');
+  const marker = page.getByLabel(ar ? 'موقع التوصيل' : 'Your delivery location', { exact: true });
+  const track = page.getByTestId('order-tracking-screen');
+  const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGNQaSgQT45iAGIgCwAZoAPRWv9bCgAAAABJRU5ErkJggg==', 'base64');
+  let restore = false;
+  let rejected = 0;
+  let loaded = 0;
+  const tiles = async route => {
+    if (restore) { loaded++; await route.fulfill({ contentType: 'image/png', body: image }); }
+    else { rejected++; await route.abort('failed'); }
+  };
+  await page.route(matchTile, tiles);
+  try {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await fallback.getByRole('status').filter({ hasText: ar ? /تعذّر تحميل خريطة الشوارع/ : /Street map unavailable/ }).waitFor();
+    assert.ok(rejected > 0);
+    await marker.waitFor();
+    await track.getByText('Handoff meal', { exact: true }).first().waitFor();
+    await page.locator('[data-street-tile="unavailable"]').first().waitFor({ state: 'attached' });
+    assert.equal(new URL(page.url()).pathname, '/order/' + orderId);
+    await page.screenshot({ path: join(output, 'customer-map-offline-' + locale + '.png') });
+    restore = true;
+    await fallback.getByRole('button').click();
+    await page.waitForFunction(() => {
+      const tiles = Array.from(document.querySelectorAll('img[data-street-tile="active"]'));
+      return tiles.length > 0 && tiles.every(tile => tile.complete && tile.naturalWidth > 0);
+    });
+    assert.ok(loaded > 0);
+    await fallback.waitFor({ state: 'detached' });
+    await marker.waitFor();
+    assert.equal(new URL(page.url()).pathname, '/order/' + orderId);
+    const context = page.context();
+    const pinPage = await context.newPage();
+    try {
+      const origin = new URL(page.url()).origin;
+      await context.grantPermissions(['geolocation'], { origin });
+      await context.setGeolocation({ latitude: 27.9107, longitude: 34.3305, accuracy: 8 });
+      restore = false;
+      await pinPage.route(matchTile, tiles);
+      await pinPage.goto(origin + '/address/add?kind=beach_pin', { waitUntil: 'domcontentloaded' });
+      const pinFallback = pinPage.getByTestId('street-map-fallback');
+      await pinFallback.getByRole('status').filter({ hasText: ar ? /استخدم موقعك الحالي/ : /Use your current location/ }).waitFor();
+      await pinPage.getByRole('button', { name: ar ? 'استخدم موقعي الحالي' : 'Use my current location' }).click();
+      await pinPage.getByText(ar ? 'تم تحديد الموقع' : 'Location pinned', { exact: true }).waitFor();
+      const pin = pinPage.getByTestId('address-map-pin');
+      const frame = pinPage.locator('.pigeon-tiles-box');
+      await frame.scrollIntoViewIfNeeded();
+      const originalPosition = await pin.boundingBox();
+      const mapBox = await frame.boundingBox();
+      assert.ok(originalPosition && mapBox);
+      await pinPage.mouse.click(mapBox.x + 90, mapBox.y + 150);
+      const afterTap = await pin.boundingBox();
+      assert.ok(afterTap && Math.abs(originalPosition.x - afterTap.x) < 1 && Math.abs(originalPosition.y - afterTap.y) < 1,
+        'Tapping a failed tile must preserve the GPS pin');
+      restore = true;
+      await pinFallback.getByRole('button').click();
+      await pinFallback.waitFor({ state: 'detached' });
+      await pin.waitFor();
+    } finally {
+      await pinPage.close();
+      await context.clearPermissions();
+      await context.setGeolocation(null);
+      await page.bringToFront();
+    }
+    console.log('PASS customer map tile outage and retry', locale);
+  } finally { await page.unroute(matchTile, tiles); }
+}
