@@ -22,7 +22,7 @@ export interface ItemRecovery {
   order_total_egp: number;
   proposed_total_egp: number | null;
   expires_at: string;
-  refund_status: 'not_needed' | 'review_required' | 'refunded';
+  refund_status: 'not_needed' | 'review_required' | 'processing' | 'refunded';
 }
 
 export function allowedItemDecisions(proposal: ItemRecovery, now: number): ItemDecision[] {

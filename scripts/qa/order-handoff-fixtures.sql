@@ -23,6 +23,7 @@ update public.users set locale='en' where id=:'customer_en';
 insert into public.restaurants(id,slug,name,cover_image,zone,vertical_id,fulfillment_type,accepts_cash,min_order_egp,is_open,is_open_24h,is_active,geo)
   values ('e2e10000-0000-4000-8000-000000000001','qa-order-handoff','Handoff Kitchen','','naama','food','platform',true,50,true,true,true,
     st_setsrid(st_makepoint(34.3305,27.9107),4326)::geography);
+update public.restaurants set accepts_card=true where slug='qa-order-handoff';
 insert into public.merchant_staff(profile_id,restaurant_id,staff_role) values(:'cook','e2e10000-0000-4000-8000-000000000001','manager');
 insert into public.menu_sections(id,restaurant_id,name) values('e2e10000-0000-4000-8000-000000000010','e2e10000-0000-4000-8000-000000000001','Meals');
 insert into public.menu_items(id,restaurant_id,section_id,name,price_egp) values

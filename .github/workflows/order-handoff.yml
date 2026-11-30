@@ -42,6 +42,9 @@ jobs:
           PGPASSWORD: postgres
         run: |
           psql -v ON_ERROR_STOP=1 -c "select 'public.quote_checkout(uuid,uuid,integer,integer,text)'::regprocedure, 'public.driver_respond(uuid,boolean)'::regprocedure;"
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
       - name: Place and deliver Arabic resident and English hotel orders
         env:
           E2E_BROWSER_ACCOUNTS_PATH: ${{ runner.temp }}/order-qa-accounts.json

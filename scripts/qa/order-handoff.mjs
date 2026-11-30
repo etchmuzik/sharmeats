@@ -84,7 +84,7 @@ async function setup() {
     "select not exists(select from public.platform_settings where key='functions_base_url' and coalesce(value #>> '{}','') <> '')"],
     { cwd: root, encoding: 'utf8' }).trim();
   assert.equal(isolated, 't', 'The push-off acceptance stack requires an empty Functions transport URL');
-  for (const who of ['customer_ar', 'customer_en', 'cook', 'driver_a', 'driver_b', 'ops', 'support_admin']) {
+  for (const who of ['customer_ar', 'customer_en', 'cook', 'driver_a', 'driver_b', 'ops', 'support_admin', 'refund_admin']) {
     const email = who + '.' + attemptRun + '@order-handoff.example.test';
     const password = 'Qa1!' + randomBytes(20).toString('hex');
     const account = await request(adminKey, '/auth/v1/admin/users', {
@@ -252,7 +252,7 @@ try {
     // Optional, ephemeral local browser handoff. It contains only synthetic
     // credentials and a public anon key. Never upload this file as evidence.
     writeFileSync(process.env.E2E_BROWSER_ACCOUNTS_PATH, JSON.stringify({
-      url: api.href, anonKey, users: Object.fromEntries(Object.entries(users).map(([role, u]) =>
+      url: api.href, anonKey, users: Object.fromEntries(Object.entries(users).filter(([role]) => role !== 'refund_admin').map(([role, u]) =>
         [role, { id: u.id, email: u.email, password: u.password }])),
     }), { mode: 0o600, flag: 'wx' });
   }
@@ -260,6 +260,13 @@ try {
   const evidence = { scope: 'role-authenticated loopback Supabase HTTP; no device or hosted provider', results };
   if (process.env.E2E_EVIDENCE_PATH) writeFileSync(process.env.E2E_EVIDENCE_PATH, JSON.stringify(evidence, null, 2) + '\n');
   evidence.itemRecovery = await checkItemRecovery({ rpc, one, fixture });
+  const cardEvidence = execFileSync('deno', ['run','--allow-net=127.0.0.1:54321','--allow-env','--allow-run=psql','scripts/qa/order-card-refund.ts'], {
+    cwd: root, encoding: 'utf8', stdio: ['pipe','pipe','inherit'],
+    input: JSON.stringify({url: api.origin, anon: anonKey, service: adminKey, accounts: Object.fromEntries(
+      ['customer_en','cook','refund_admin'].map(role => [role, {id:users[role].id,email:users[role].email,password:users[role].password}]))}),
+  });
+  evidence.cardRefund = JSON.parse(cardEvidence);
+  console.log('PASS signed legacy card cancellation and one provider-simulated full refund');
   if (process.env.E2E_EVIDENCE_PATH) writeFileSync(process.env.E2E_EVIDENCE_PATH, JSON.stringify(evidence, null, 2) + '\n');
 } catch (error) {
   console.error(error.message);

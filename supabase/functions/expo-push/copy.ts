@@ -41,6 +41,7 @@ export const COPY: Record<Locale, Record<string, PushCopy>> = {
   en: {
     driver_pickup_update: { title: 'Pickup update', body: 'Open the delivery to check the latest pickup instructions.' },
     merchant_ticket_update: { title: 'Kitchen ticket updated', body: 'Open the order and check what to prepare next.' },
+    order_refunded: { title: 'Card refund issued', body: 'Open your order to see the refund details.' },
     order_item_decision: { title: 'A choice is unavailable', body: 'Open your order to review the kitchen’s options.' },
     order_paid: { title: 'Payment confirmed', body: 'Your order is confirmed and sent to the kitchen.' },
     order_accepted: { title: 'Order accepted', body: 'The restaurant is preparing your order.' },
@@ -80,6 +81,7 @@ export const COPY: Record<Locale, Record<string, PushCopy>> = {
   ar: {
     driver_pickup_update: { title: 'تحديث الاستلام', body: 'افتح التوصيلة وراجع آخر تعليمات الاستلام.' },
     merchant_ticket_update: { title: 'تذكرة المطبخ اتحدّثت', body: 'افتح الطلب وراجع المطلوب تحضيره.' },
+    order_refunded: { title: 'تم إصدار رد المبلغ', body: 'افتح طلبك للاطلاع على تفاصيل رد المبلغ.' },
     order_item_decision: { title: 'أحد اختياراتك غير متوفر', body: 'افتح طلبك لمراجعة الخيارات التي يقترحها المطعم.' },
     order_paid: { title: 'تم تأكيد الدفع', body: 'تم تأكيد طلبك وإرساله إلى المطبخ.' },
     order_accepted: { title: 'المطعم قبل طلبك', body: 'جاري تحضير طلبك الآن.' },
@@ -117,6 +119,7 @@ export const COPY: Record<Locale, Record<string, PushCopy>> = {
   ru: {
     driver_pickup_update: { title: 'Обновление по получению', body: 'Откройте доставку и проверьте инструкции по получению.' },
     merchant_ticket_update: { title: 'Заказ на кухне обновлён', body: 'Откройте заказ и проверьте, что приготовить.' },
+    order_refunded: { title: 'Возврат на карту оформлен', body: 'Откройте заказ, чтобы посмотреть сведения о возврате.' },
     order_item_decision: { title: 'Позиция недоступна', body: 'Откройте заказ, чтобы посмотреть варианты ресторана.' },
     order_paid: { title: 'Оплата подтверждена', body: 'Ваш заказ подтверждён и отправлен на кухню.' },
     order_accepted: { title: 'Ресторан принял заказ', body: 'Ваш заказ уже готовится.' },
@@ -154,6 +157,7 @@ export const COPY: Record<Locale, Record<string, PushCopy>> = {
   it: {
     driver_pickup_update: { title: 'Aggiornamento sul ritiro', body: 'Apri la consegna e controlla le istruzioni per il ritiro.' },
     merchant_ticket_update: { title: 'Comanda aggiornata', body: 'Apri l’ordine e controlla cosa preparare.' },
+    order_refunded: { title: 'Rimborso sulla carta disposto', body: 'Apri l’ordine per i dettagli del rimborso.' },
     order_item_decision: { title: 'Un articolo non è disponibile', body: 'Apri l’ordine per vedere le opzioni proposte dal ristorante.' },
     order_paid: { title: 'Pagamento confermato', body: 'Il tuo ordine è confermato e inviato alla cucina.' },
     order_accepted: { title: 'Ordine accettato', body: 'Il ristorante sta preparando il tuo ordine.' },
@@ -191,6 +195,7 @@ export const COPY: Record<Locale, Record<string, PushCopy>> = {
   de: {
     driver_pickup_update: { title: 'Abholung aktualisiert', body: 'Öffne den Auftrag und prüfe die Hinweise zur Abholung.' },
     merchant_ticket_update: { title: 'Küchenbon aktualisiert', body: 'Öffne die Bestellung und prüfe, was zuzubereiten ist.' },
+    order_refunded: { title: 'Kartenerstattung veranlasst', body: 'Öffne deine Bestellung für die Erstattungsdetails.' },
     order_item_decision: { title: 'Ein Artikel ist nicht verfügbar', body: 'Öffne deine Bestellung, um die Vorschläge des Restaurants zu prüfen.' },
     order_paid: { title: 'Zahlung bestätigt', body: 'Deine Bestellung ist bestätigt und in der Küche.' },
     order_accepted: { title: 'Bestellung angenommen', body: 'Das Restaurant bereitet deine Bestellung zu.' },

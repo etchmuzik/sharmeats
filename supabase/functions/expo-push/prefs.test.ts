@@ -32,6 +32,7 @@ Deno.test('ESSENTIAL events ignore the preference entirely', () => {
     'driver_assigned',
     'order_cancelled',
     'payment_failed',
+    'order_refunded',
     'credit_issued',
     'new_offer',
     'order_placed_merchant',

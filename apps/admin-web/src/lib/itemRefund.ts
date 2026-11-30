@@ -9,6 +9,7 @@ export async function readItemRefund(sb: SupabaseClient, orderId: string): Promi
     ]);
     if (order.error || claim.error) throw order.error ?? claim.error;
     if (order.data?.refund_status === 'refunded') return { state: 'refunded' };
+    if (order.data?.status === 'cancelled' && order.data.refund_status === 'processing') return { state: 'pending' };
     if (order.data?.status !== 'cancelled' || order.data?.refund_status !== 'review_required') return { state: 'unavailable' };
     if (claim.data) return { state: 'pending' };
     return { state: 'ready', amount: order.data.order_total_egp };

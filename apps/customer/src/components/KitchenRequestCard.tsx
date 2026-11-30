@@ -110,7 +110,7 @@ export function KitchenRequestCard({ orderId, restaurantId, now, status, onChang
         {t('substitution.deadline', { time: formatTime(new Date(proposal.expires_at), locale) })}
       </Text>}
       {proposal.refund_status !== 'not_needed' && <Text style={[styles.text, dir.text]}>
-        {t(proposal.refund_status === 'refunded' ? 'substitution.refunded' : 'substitution.refundReview')}
+        {t(proposal.refund_status === 'refunded' ? 'substitution.refunded' : proposal.refund_status === 'processing' ? 'substitution.refundProcessing' : 'substitution.refundReview')}
       </Text>}
       {selected ? <>
         <Text style={[styles.text, dir.text]}>{t(selected === 'approve' ? 'substitution.confirmApproval' : 'substitution.confirmCancellation')}</Text>

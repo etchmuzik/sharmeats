@@ -34,3 +34,36 @@ export function parseFullRefundRequest(input: unknown): FullRefundRequest {
 
   return { orderId, reason: reason || null };
 }
+
+/** An ambiguous result keeps the unique requested claim until reconciliation. */
+export function classifyRefundResponse(
+  httpStatus: number,
+  payload: unknown,
+  cents: number,
+): {
+  state: "confirmed" | "uncertain" | "rejected";
+  reference: string | null;
+} {
+  const body = payload && typeof payload === "object"
+    ? payload as Record<string, unknown>
+    : {};
+  const reference = (typeof body.id === "string" || typeof body.id === "number")
+    ? String(body.id).trim() || null
+    : null;
+  const uncertain = { state: "uncertain" as const, reference };
+  if (
+    httpStatus >= 500 || [408, 409, 425, 429].includes(httpStatus) ||
+    (body.pending != null && body.pending !== false)
+  ) return uncertain;
+  if (body.success === false && httpStatus >= 200 && httpStatus < 500) {
+    return { state: "rejected", reference };
+  }
+  if (
+    httpStatus < 200 || httpStatus >= 300 || body.success !== true ||
+    !reference ||
+    (body.amount_cents != null && Number(body.amount_cents) !== cents) ||
+    (body.currency != null && body.currency !== "EGP") ||
+    (body.is_refund != null && body.is_refund !== true)
+  ) return uncertain;
+  return { state: "confirmed", reference };
+}
