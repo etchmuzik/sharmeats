@@ -38,6 +38,16 @@ export async function verifyScheduledKitchen({ page, metro, locale, fixture, out
     await target.getByText((ar ? 'يُجهّز بحلول ' : 'Ready by ') + dateText(order.kitchen_ready_by) +
       (ar ? ' بتوقيت القاهرة' : ' (Cairo time)'), { exact: true }).waitFor();
   };
+  async function captureQueueTicket(section) {
+    const card = row(section);
+    const header = card.getByRole('button', { name: ar ? /^فتح الطلب / : /^Open order / });
+    await card.evaluate(element => element.scrollIntoView({ block: 'center' }));
+    // Wait until the sliding ticket is stable and its header can receive a tap.
+    // The section wrapper exists before Reanimated has painted its child.
+    await header.click({ trial: true });
+    await page.screenshot({ path: join(output, 'restaurant-schedule-' + section + '-' + locale + '.png'),
+      animations: 'disabled' });
+  }
   try {
     await page.goto(metro.url + '/home', { waitUntil: 'domcontentloaded' });
     const order = await read();
@@ -58,7 +68,7 @@ export async function verifyScheduledKitchen({ page, metro, locale, fixture, out
     await page.screenshot({ path: join(output, 'restaurant-schedule-detail-' + locale + '.png') });
     await page.goBack();
     await row('upcoming').waitFor();
-    await page.screenshot({ path: join(output, 'restaurant-schedule-upcoming-' + locale + '.png') });
+    await captureQueueTicket('upcoming');
     assert.ok(Date.now() < start);
     report.stage = 'wait for preparation window';
     if (ar) {
@@ -95,7 +105,7 @@ export async function verifyScheduledKitchen({ page, metro, locale, fixture, out
     await row('held').waitFor();
     assert.equal(await action('held', ar ? 'تحديد كجاهز' : 'Mark ready').count(), 0);
     assert.equal((await read()).item_recovery_id, proposal.id);
-    await page.screenshot({ path: join(output, 'restaurant-schedule-held-' + locale + '.png') });
+    await captureQueueTicket('held');
     report.heldWithoutAdvancing = true;
     report.stage = 'read a ticket from a pre-target API';
     const legacy = await page.context().newPage();
