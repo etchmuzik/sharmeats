@@ -1,6 +1,6 @@
 appId: ${APP_ID}
 ---
-- openLink: ${FIXTURE_URL}
+- openLink: ${SCREEN_URL}
 - extendedWaitUntil:
-    visible: ${POST}
+    visible: ${READY}
     timeout: 90000

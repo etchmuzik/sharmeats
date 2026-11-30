@@ -19,11 +19,13 @@ capture_failure() {
 }
 trap capture_failure EXIT
 cd "$out"
+bash "$root/scripts/qa/open-android-test-screen.sh" eg.sharmeats.customer sharmeats://settings English "$out/open-en"
 maestro test --test-output-dir="$out/en" -e LANGUAGE=English -e CART_TITLE='Your order' -e QUOTED_BUTTON='Add to cart.*225.*' \
   -e INCREASE_MOZZARELLA='Increase quantity · Extra mozzarella' -e DECREASE_MOZZARELLA='Decrease quantity · Extra mozzarella' \
   -e DOUBLE_QUOTE='Add to cart.*250.*' -e DOUBLE_CHECKOUT='Checkout.*250.*' -e UPDATE_QUOTE='Update.*225.*' \
   -e CHECKOUT_PRICE='Checkout.*225.*' -e CLEAR_CART=Clear -e EMPTY_CART='Your cart is empty' \
   -e SCREEN=english-cart "$root/.maestro/native/customize-pizza.yaml"
+bash "$root/scripts/qa/open-android-test-screen.sh" eg.sharmeats.customer sharmeats://settings العربية "$out/open-ar"
 maestro test --test-output-dir="$out/ar" -e LANGUAGE=العربية -e CART_TITLE=طلبك -e QUOTED_BUTTON='أضف إلى السلة.*(٢٢٥|225).*' \
   -e INCREASE_MOZZARELLA='زيادة الكمية · Extra mozzarella' -e DECREASE_MOZZARELLA='تقليل الكمية · Extra mozzarella' \
   -e DOUBLE_QUOTE='أضف إلى السلة.*(٢٥٠|250).*' -e DOUBLE_CHECKOUT='إتمام الطلب.*(٢٥٠|250).*' -e UPDATE_QUOTE='تحديث.*(٢٢٥|225).*' \
