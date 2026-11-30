@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { checkHandoffContact } from './order-handoff-interruptions.mjs';
 import { checkItemRecovery } from './order-item-recovery.mjs';
+import { checkScheduledDispatch } from './order-scheduled-dispatch.mjs';
 import { checkKitchenProgress } from './order-kitchen-progress.mjs';
 import { checkTimedStock } from './order-timed-stock.mjs';
 import { execFileSync } from 'node:child_process';
@@ -274,7 +275,6 @@ async function verifyHandoff() {
   if (process.env.E2E_EVIDENCE_PATH) writeFileSync(process.env.E2E_EVIDENCE_PATH, JSON.stringify(evidence, null, 2) + '\n');
   if (process.env.E2E_HANDOFF_SCOPE === 'native-notifications') return;
   evidence.itemRecovery = await checkItemRecovery({ rpc, one, fixture });
-  evidence.kitchenProgress = await checkKitchenProgress({ rpc, one, rows, fixture, dbUrl, cookId:users.cook.id });
   evidence.timedStock = await checkTimedStock({ rpc, rows, one, fixture, dbUrl });
   const chatOutput = execFileSync('deno', ['run','--allow-net=127.0.0.1:54321','--allow-env','--allow-run=psql','scripts/qa/order-chat-push.ts'], {
     cwd: root, encoding: 'utf8', stdio: ['pipe','pipe','inherit'],
@@ -291,7 +291,16 @@ async function verifyHandoff() {
   });
   evidence.cardRefund = JSON.parse(cardEvidence);
   console.log('PASS signed legacy card cancellation and one provider-simulated full refund');
+  const failureMessages = [];
+  for (const [key,check] of [['kitchenProgress',checkKitchenProgress],['scheduledDispatch',checkScheduledDispatch]]) {
+    try {
+      evidence[key] = await check({ rpc, one, rows, fixture, dbUrl, cookId:users.cook.id });
+    } catch (error) {
+      failureMessages.push(key + ' ' + error.message);
+    }
+  }
   if (process.env.E2E_EVIDENCE_PATH) writeFileSync(process.env.E2E_EVIDENCE_PATH, JSON.stringify(evidence, null, 2) + '\n');
+  if (failureMessages.length) throw new Error(failureMessages.join('\n'));
 }
 
 verifyHandoff().catch(error => {

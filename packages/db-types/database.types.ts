@@ -5498,6 +5498,10 @@ export type Database = {
           status: string
         }[]
       }
+      dispatch_offer_at: {
+        Args: { p_scheduled_for: string | null; p_sla_minutes: number }
+        Returns: string | null
+      }
       dispatch_sweep: { Args: never; Returns: number }
       dispatch_watchdog: { Args: never; Returns: undefined }
       driver_cod_capacity: {

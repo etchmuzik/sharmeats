@@ -83,6 +83,7 @@ test_files=(
   "supabase/tests/247_restaurant_service_hours.test.sql"
   "supabase/tests/248_timed_menu_item_stock.test.sql"
   "supabase/tests/249_kitchen_progress_recovery.test.sql"
+  "supabase/tests/250_scheduled_dispatch_window.test.sql"
   "supabase/tests/20260815044226_enforce_admin_mfa_authority.test.sql"
   "supabase/tests/20260815044230_push_retry_state_machine.test.sql"
   "supabase/tests/20260815044234_enforce_order_modifier_invariants.test.sql"

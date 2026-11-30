@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+
+// The local fixture temporarily enables scheduling and manual dispatch in its
+// own zone. The customer, cook, dispatcher and driver use normal signed RPCs.
+export async function checkScheduledDispatch({ rpc, one, rows, fixture, dbUrl }) {
+  const database = new URL(dbUrl);
+  assert.equal(database.hostname,'127.0.0.1');
+  assert.equal(database.port,'54322');
+  const sql = query => execFileSync('psql',[dbUrl,'-XAtq','-v','ON_ERROR_STOP=1','-c',query],{encoding:'utf8'}).trim();
+  const previousSchedule = sql("select value from public.platform_settings where key='scheduled_orders_enabled'");
+  const previousMode = sql("select coalesce(dispatch_mode::text,'') from public.zones where id='naama'");
+  assert.ok(['true','false'].includes(previousSchedule));
+  assert.ok(['auto','manual',''].includes(previousMode));
+  const ids=[];
+  const assign = id => rpc('ops','dispatch_offer_driver',{p_order_id:id,p_driver_id:fixture(8),p_previous_offer_id:null});
+  const advance = (who,id,step) => rpc(who,'advance_order_status',{p_order_id:id,p_new_status:step,p_note:null});
+  const offers = id => rows('ops','order_assignments',{order_id:'eq.'+id,select:'id,driver_id,status'});
+  const ticket = id => one('customer_en','orders',{id:'eq.'+id,select:'id,status,scheduled_for,sla_minutes,assigned_driver_id,rider'});
+  const evidence=[];
+  sql("begin; update public.platform_settings set value='true' where key='scheduled_orders_enabled'; update public.zones set dispatch_mode='manual' where id='naama'; commit;");
+  try {
+    for (const minutes of [240,1]) {
+      const promise=new Date(Date.now()+minutes*60_000).toISOString();
+      const [receipt]=await rpc('customer_en','place_order',{
+        p_restaurant_id:fixture(1),p_address_id:fixture(7),p_cart:[{item_id:fixture(21),quantity:1}],
+        p_customer_phone:'+201000000000',p_payment_method:'cash_on_delivery',p_idempotency_key:randomUUID(),p_scheduled_for:promise,
+      });
+      const id=receipt.id;
+      assert.match(id,/^[a-f0-9-]{36}$/);
+      ids.push(id);
+      await advance('cook',id,'accepted');
+      const initial=await ticket(id);
+      const offerAt=await rpc('ops','dispatch_offer_at',{p_scheduled_for:initial.scheduled_for,p_sla_minutes:initial.sla_minutes});
+      assert.equal(Date.parse(offerAt),Date.parse(promise)-Math.max(0,initial.sla_minutes)*60_000);
+      if(minutes===240) {
+        assert.ok(Date.parse(offerAt)>Date.now());
+        assert.equal(sql("select public.auto_assign_order('"+id+"') is null"),'t');
+        await assert.rejects(assign(id),/SCHEDULED_DISPATCH_NOT_DUE/);
+        assert.deepEqual(await offers(id),[]);
+        assert.deepEqual(await ticket(id),initial);
+      } else {
+        assert.ok(Date.parse(offerAt)<=Date.now());
+        await assign(id);await assign(id);
+        const reservations=await offers(id);
+        assert.equal(reservations.length,1);
+        assert.equal(reservations[0].status,'offered');
+        assert.equal((await ticket(id)).rider,null);
+        for(let attempt=0;attempt<2;attempt++) await rpc('driver_a','driver_respond',{p_assignment_id:reservations[0].id,p_accept:true});
+        assert.equal((await offers(id))[0].status,'accepted');
+        assert.ok((await ticket(id)).rider);
+      }
+      evidence.push({orderId:id,promisedAt:promise,offerAt,driverOffers:(await offers(id)).length});
+    }
+  } finally {
+    sql("begin; update public.platform_settings set value='"+previousSchedule+"' where key='scheduled_orders_enabled'; update public.zones set dispatch_mode="+(previousMode?"'"+previousMode+"'":"null")+" where id='naama'; commit;");
+    const cleanup=await Promise.allSettled(ids.map(id=>advance('ops',id,'cancelled')));
+    for (const result of cleanup) if(result.status==='rejected') throw result.reason;
+  }
+  console.log('PASS signed early and due scheduled dispatch, helper parity, one offer and accepted rider');
+  return evidence;
+}
