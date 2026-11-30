@@ -70,12 +70,19 @@ export async function verifySavedRecovery({ page, metro, fixture, locale, output
     await page.getByRole('button', { name: labels['saved.removeItem'] + ' · ' + dishName, exact: true }).click();
     await dish.waitFor({ state: 'detached' });
     assert.equal(await hasServerDish(), true, 'A lost delete must not fabricate a server confirmation');
-    const [serverRead] = await Promise.all([page.waitForResponse(r => r.url().split('?')[0] === list && r.ok()),
-      page.reload({ waitUntil: 'domcontentloaded' })]);
-    assert.ok((await serverRead.json()).some(row => row.menu_item_id === id));
     const loadedList = page.getByTestId(/^saved-(empty|list)-items$/);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await loadedList.waitFor();
+    // Trigger the mounted screen's own read. A response handle from the
+    // previous document can lose its Chromium request ID during navigation.
+    await Promise.all([
+      page.waitForResponse(r => r.url().split('?')[0] === list && r.request().method() === 'POST' && r.ok()),
+      resume(),
+    ]);
+    assert.equal(await hasServerDish(), true, 'The signed owner still has the row while deletes are blocked');
     await loadedList.waitFor();
     assert.equal(await dish.count(), 0, 'The still-saved server row must not resurrect the local removal');
+    report.signedRowPresentAfterRestart = true;
     await page.unroute(itemTableRequest, blockDelete);
     const [deletion] = await Promise.all([page.waitForResponse(r => new URL(r.url()).pathname === '/rest/v1/favorite_items' && r.request().method() === 'DELETE'),
       page.reload({ waitUntil: 'domcontentloaded' })]);
