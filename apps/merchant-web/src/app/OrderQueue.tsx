@@ -280,7 +280,9 @@ export function OrderQueue({
           <span>
             {realtimeState === 'error'
               ? text('The live queue could not refresh. Existing orders are still shown, but new changes are not verified.', 'تعذّر تحديث القائمة المباشرة. تظهر آخر طلبات معروفة. جارٍ إعادة المحاولة تلقائياً.')
-              : text('Reconnecting live order updates…', 'جارٍ إعادة الاتصال بتحديثات الطلبات…')}
+              : realtimeState === 'connecting'
+                ? text('Connecting to live orders…', 'جارٍ الاتصال بالطلبات المباشرة…')
+                : text('Reconnecting live order updates…', 'جارٍ إعادة الاتصال بتحديثات الطلبات…')}
           </span>
           {realtimeState === 'error' && (
             <button
@@ -305,6 +307,14 @@ export function OrderQueue({
           {text('Order alerts are blocked. Allow notifications for this site in your browser settings.', 'التنبيهات محظورة. اسمح بإشعارات هذا الموقع في إعدادات المتصفح.')}
         </div>
       )}
+      <div className="queue-overview">
+        <nav className="queue-jumps" aria-label={text('Jump to an order stage', 'انتقل إلى مرحلة الطلب')}>
+          <a href="#queue-new">{text('New', 'جديدة')} <b>{incoming.length.toLocaleString(language)}</b></a>
+          <a href="#queue-kitchen">{text('In kitchen', 'في المطبخ')} <b>{inKitchen.length.toLocaleString(language)}</b></a>
+          <a href="#queue-ready">{text('Ready / out', 'جاهزة أو خرجت للتوصيل')} <b>{ready.length.toLocaleString(language)}</b></a>
+        </nav>
+        {realtimeState === 'connected' && <span className="queue-live"><i aria-hidden />{text('Live updates', 'تحديثات مباشرة')}</span>}
+      </div>
       <div className="merchant-lanes">
         <Column title={text("New orders", "طلبات جديدة")} count={incoming.length} kind="new">
           {incoming.map((o) => (
@@ -382,7 +392,7 @@ function Column({ title, count, kind, children }: {
   const { text } = useMerchantLanguage();
   const { icon, empty } = laneDetails[kind];
   return (
-    <section className={`merchant-lane lane-${kind}`}>
+    <section id={`queue-${kind}`} tabIndex={-1} className={`merchant-lane lane-${kind}`}>
       <div className="merchant-lane-head">
         <span className="lane-symbol"><Icon name={icon} size={19} /></span>
         <h2>{title}</h2>

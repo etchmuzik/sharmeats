@@ -267,17 +267,18 @@ export function DispatchBoard({
   return (
     <div className="dispatch-board" dir={arabic ? 'rtl' : 'ltr'} lang={arabic ? 'ar' : 'en'}>
       <header className="dispatch-head">
-        <div>
+        <div className="dispatch-head-copy">
           <div className="dispatch-location"><Icon name="location" size={14} />{label('Sharm el-Sheikh','شرم الشيخ')}</div>
           <h1>{label('Dispatch board','لوحة التوزيع')}</h1>
-        </div>
-        <div className="dispatch-session">
+          <div className="dispatch-session">
           <button type="button" className="underline" lang={arabic ? 'en' : 'ar'} onClick={() => {
             const next = !arabic; setArabic(next); localStorage.setItem('dispatch-language', next ? 'ar' : 'en');
           }}>{arabic ? 'English' : 'العربية'}</button>
           <span>{date}</span>
           {realtimeState === 'connected' && <span className="live-label"><i aria-hidden />{label('Live updates','تحديث مباشر')}</span>}
         </div>
+        </div>
+        <div className="dispatch-head-photo" aria-hidden="true" />
       </header>
 
       {realtimeState !== 'connected' && (
@@ -315,7 +316,7 @@ export function DispatchBoard({
                   <span className="ticket-code">{order.short_code}</span>
                   <div className="ticket-state"><ElapsedChip arabic={arabic} placedAt={order.placed_at} nowMs={nowMs} /><span className="stage-tag">{readable(order.status, arabic)}</span></div>
                 </div>
-                <h3>{order.restaurant_name}</h3>
+                <h3 dir="auto">{order.restaurant_name}</h3>
                 <div className="ticket-meta">
                   {order.zone && <span><Icon name="location" size={14} />{readable(order.zone, arabic)}</span>}
                   <span>{order.payment_method === 'cash_on_delivery' ? label('Cash on delivery','الدفع عند الاستلام') : label('Card','بطاقة')}</span>
@@ -337,7 +338,7 @@ export function DispatchBoard({
               <div className="panel-heading"><h2>{label('In progress','جارٍ التنفيذ')}</h2><span className="section-count">{assigned.length}</span></div>
               {assigned.map((order) => (
                 <article className="assigned-ticket" key={order.id}>
-                  <div className="assigned-main"><span className="ticket-code">{order.short_code}</span><h3>{order.restaurant_name}</h3></div>
+                  <div className="assigned-main"><span className="ticket-code">{order.short_code}</span><h3 dir="auto">{order.restaurant_name}</h3></div>
                   <div className="assigned-progress"><span className="stage-tag">{readable(order.status, arabic)}</span>
                     <span className="assigned-rider"><Icon name="scooter" size={15} />{order.rider ? label('Accepted','قَبِل السائق') : label('Awaiting driver','بانتظار قبول السائق')} · {driverName(order.assigned_driver_id)}</span></div>
                   <button className="cancel-link" onClick={() => setCancelling(order)} aria-label={label(`Cancel order ${order.short_code}`,`إلغاء الطلب ${order.short_code}`)}>{label('Cancel','إلغاء')}</button>
@@ -361,7 +362,7 @@ export function DispatchBoard({
                 className={`driver-row ${assignable ? 'is-available' : ''}`}>
                 <span className="driver-avatar" aria-hidden>{driver.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('')}</span>
                 <span className="driver-content">
-                  <strong>{driver.name}</strong>
+                  <strong dir="auto">{driver.name}</strong>
                   <span className="driver-details">{readable(driver.vehicle, arabic)}{driver.home_zone && ' · ' + readable(driver.home_zone, arabic)}</span>
                   <span className="driver-rating"><Icon name="star" size={12} /> {driver.rating}</span>
                 </span>

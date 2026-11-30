@@ -38,7 +38,7 @@ export function ActiveJobCard({ job, unreadMsgs, onOpen, onOpenChat }: Props) {
           marginHorizontal: spacing.xl,
           marginBottom: spacing.lg,
           backgroundColor: colors.harbor,
-          borderRadius: radius.xxl,
+          borderRadius: radius.lg,
           borderCurve: 'continuous',
           padding: spacing.xl,
           gap: 4,

@@ -10,6 +10,13 @@ import HomeCoverage from './HomeCoverage';
 import './home-fonts.css';
 import './home.css';
 
+const coastalEditorial = {
+  en: ['After the', 'beach.', 'Explore Naama Bay kitchens'],
+  ar: ['أكلة بعد', 'البحر', 'شوف مطابخ خليج نعمة'],
+  it: ['Dopo la', 'spiaggia.', 'Scopri le cucine di Naama Bay'],
+  de: ['Nach dem', 'Strand.', 'Küchen in Naama Bay entdecken'],
+  ru: ['После', 'пляжа.', 'Посмотреть рестораны Наама-Бей'],
+};
 const dishImages = ['fish', 'koshary', 'burger'] as const;
 const legalPaths = ['/terms/', '/privacy/', '/partner-terms/', '/privacy-driver/', '/privacy-restaurant/', '/delete-account/'];
 const legalLabels = {
@@ -90,6 +97,11 @@ export default function Home({ lang }: { lang: Locale }) {
         <div className="home-wrap">
           <div className="home-duo"><h2 id="kitchens-title">{c.kitchens}</h2>
             <a href={path('/restaurants/')} className="home-link">{c.menus}<b aria-hidden="true">↗</b></a></div>
+          <a className="home-beach" href={path('/restaurants/') + '#naama-bay'}>
+            <img alt="" src="/home-media/after-the-beach.webp" width="1000" height="660" loading="lazy" decoding="async"/>
+            <span className="home-beach-type"><span>{coastalEditorial[lang][0]}</span><em>{coastalEditorial[lang][1]}</em></span>
+            <span className="home-beach-link">{coastalEditorial[lang][2]} <b aria-hidden="true">↗</b></span>
+          </a>
           <div className="home-plates">
             {dishImages.map((file,i) => <figure key={file} className={'home-plate dish-' + file}>
               <img src={'/home-media/' + file + '.jpg'} alt={c.dishes[i]} loading="lazy" decoding="async" width="540" height="540"/>

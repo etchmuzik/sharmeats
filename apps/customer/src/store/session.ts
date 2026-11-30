@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { readMoodPreference, type MoodPreference } from '../lib/moodPreference';
 import { detectDeviceLanguage } from '../lib/deviceLocale';
 import { asSupportedCurrency, type Currency } from '../currency/fx';
 import { mergeFavorites } from './favoritesMerge';
@@ -88,6 +89,8 @@ interface SessionState {
    * information about whoever typed it.
    */
   recentSearches: string[];
+  moodPreference: MoodPreference | null;
+  setMoodPreference: (value: MoodPreference | null) => void;
   hydrated: boolean;
 
   hydrate: () => Promise<void>;
@@ -129,6 +132,7 @@ type PersistedSession = Pick<
   | 'syncedFavoriteItemIds'
   | 'favoriteItemRestaurantIds'
   | 'recentSearches'
+  | 'moodPreference'
 >;
 
 function snapshot(s: SessionState): PersistedSession {
@@ -148,6 +152,7 @@ function snapshot(s: SessionState): PersistedSession {
     syncedFavoriteItemIds: s.syncedFavoriteItemIds,
     favoriteItemRestaurantIds: s.favoriteItemRestaurantIds,
     recentSearches: s.recentSearches,
+    moodPreference: s.moodPreference,
   };
 }
 
@@ -177,6 +182,7 @@ export const useSession = create<SessionState>((set, get) => ({
   syncedFavoriteItemIds: [],
   favoriteItemRestaurantIds: {},
   recentSearches: [],
+  moodPreference: null,
   hydrated: false,
 
   hydrate: async () => {
@@ -232,6 +238,7 @@ export const useSession = create<SessionState>((set, get) => ({
           // tappable rows, and the blob may come from an older build, a
           // half-written file, or a restored backup.
           recentSearches: sanitizeRecentSearches(parsed.recentSearches),
+          moodPreference: readMoodPreference(parsed.moodPreference),
           hydrated: true,
         });
         return;
@@ -265,8 +272,14 @@ export const useSession = create<SessionState>((set, get) => ({
       // screen mounted at sign-out would keep rendering the previous person's
       // search history, and the next write would persist it straight back.
       recentSearches: [],
+      moodPreference: null,
     });
     AsyncStorage.removeItem(STORAGE_KEY).catch(() => {});
+  },
+
+  setMoodPreference: (moodPreference) => {
+    set({ moodPreference });
+    persist(snapshot(get()));
   },
 
   setLocale: (locale) => {

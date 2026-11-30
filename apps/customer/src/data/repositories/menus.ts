@@ -24,6 +24,14 @@ export const menusRepo = {
     return delay(restaurantIds);
   },
 
+  async searchPriced(term: string, amount: number, inclusive: boolean): Promise<MenuItem[]> {
+    const matches = Object.values(MENUS).flatMap(menu => menu.items).filter(item =>
+      publicRestaurantIds.has(item.restaurantId) && item.isAvailable &&
+      item.name.toLowerCase().includes(term.toLowerCase()) &&
+      (inclusive ? item.priceEgp <= amount : item.priceEgp < amount));
+    return delay(matches.sort((a,b) => a.priceEgp - b.priceEgp || a.id.localeCompare(b.id)).slice(0,24));
+  },
+
   async search(query: string, limit = 12): Promise<MenuItem[]> {
     const normalized = query.trim().toLowerCase();
     if (normalized.length < 2 || limit <= 0) return delay([]);

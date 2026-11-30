@@ -1,5 +1,5 @@
 /**
- * Kitchen surfaces use warm paper, terracotta controls and a dark espresso masthead.
+ * Kitchen surfaces use warm paper, terracotta controls and a forest masthead.
  * Read the active palette from themeProvider for both counter and night shifts.
  */
 
@@ -88,20 +88,20 @@ export interface Palette {
 }
 
 export const lightColors: Palette = {
-  bg: '#f7f4ee',
-  bgSoft: '#f0ece4',
-  sand: '#eee5d8',
-  ink: '#241f1a',
-  ink2: '#574f46',
-  ink3: '#6f655c',
-  line: '#dfd8cc',
-  accent: '#a6442e',
-  accentDark: '#873824',
-  accentSoft: '#f7e5d9',
-  accentText: '#a6442e',
-  masthead: '#30241e',
-  mastheadText: '#fff8ee',
-  mastheadMuted: '#decbb8',
+  bg: '#f8f5eb',
+  bgSoft: '#eeede1',
+  sand: '#e6e3d3',
+  ink: '#1c3028',
+  ink2: '#435348',
+  ink3: '#59665a',
+  line: '#d6d8c8',
+  accent: '#a3442c',
+  accentDark: '#84341f',
+  accentSoft: '#f6e5d7',
+  accentText: '#a3442c',
+  masthead: '#284737',
+  mastheadText: '#fffbed',
+  mastheadMuted: '#dce8d7',
   sea: '#246a70',
   coral: '#ff5a3c',
   green: '#216445',
@@ -115,27 +115,27 @@ export const lightColors: Palette = {
   amberText: '#8a5a10', // 5.31:1 on amberSoft, 5.83:1 on white
   star: '#e8a317',
   white: '#fffdfa',
-  surface: '#fffdfa',
+  surface: '#fffdf5',
   onAccent: '#fffdfa',
   onInk: '#fffdfa',
 };
 
-/** Night shift surfaces lift off a warm charcoal canvas. */
+/** Night shift surfaces lift off a deep forest canvas. */
 export const darkColors: Palette = {
-  bg: '#100F0E',
-  bgSoft: '#171615',
-  sand: '#232120',
-  ink: '#F4F1EC',
-  ink2: '#B5AFA7',
-  ink3: '#8B847C',
-  line: '#2A2726',
-  accent: '#a6442e',
+  bg: '#101b16',
+  bgSoft: '#17231c',
+  sand: '#223128',
+  ink: '#f4f3e9',
+  ink2: '#b9c4b8',
+  ink3: '#99a99a',
+  line: '#37463b',
+  accent: '#a3442c',
   accentDark: '#ffbc9d',
   accentSoft: '#37251f',
   accentText: '#f6ac89',
-  masthead: '#30241e',
-  mastheadText: '#fff8ee',
-  mastheadMuted: '#decbb8',
+  masthead: '#284737',
+  mastheadText: '#fffbed',
+  mastheadMuted: '#dce8d7',
   sea: '#4FC3D9',
   coral: '#FF7A5C',
   green: '#4FBF85',
@@ -149,7 +149,7 @@ export const darkColors: Palette = {
   amberText: '#E8B45C',
   star: '#E8A317',
   white: '#fffdfa',
-  surface: '#1A1817',
+  surface: '#19271f',
   onAccent: '#fffdfa',
   onInk: '#100F0E',
 };

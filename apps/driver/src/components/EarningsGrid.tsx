@@ -1,3 +1,4 @@
+import { EditorialTitle } from './CoastalType';
 import { Text, View } from 'react-native';
 import type { EarningsSummary } from '../jobs';
 import { font, spacing } from '../theme';
@@ -19,9 +20,9 @@ export function EarningsGrid({ earnings }: { earnings: EarningsSummary }) {
   return (
     <View style={{ marginHorizontal: spacing.xl, marginTop: spacing.xxl, gap: spacing.md }}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.sm }}>
-        <Text accessibilityRole="header" style={[align, { fontSize: font.sizes.xxl, fontWeight: '700', color: colors.ink }]}>
+        <EditorialTitle accessibilityRole="header" style={[align, { fontSize: 28, fontWeight: '700', color: colors.ink }]}>
           {t('earnings.today')}
-        </Text>
+        </EditorialTitle>
         <Text selectable style={[align, { fontSize: font.sizes.xxl, fontWeight: '800', fontVariant: ['tabular-nums'], color: colors.accentDark }]}>
           {currency(earnings.todayTotal)}
         </Text>

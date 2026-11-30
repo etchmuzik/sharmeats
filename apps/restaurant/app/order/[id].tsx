@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { EditorialTitle } from '../../src/components/CoastalType';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -167,9 +168,9 @@ export default function OrderDetail() {
 
         {/* Items */}
         <View style={{ borderWidth: 1, borderColor: colors.line, borderRadius: radius.xl, backgroundColor: colors.surface, padding: spacing.lg, gap: spacing.md }}>
-          <Text accessibilityRole="header" style={[styles.sectionTitle, { writingDirection: direction }]}>
+          <EditorialTitle accessibilityRole="header" style={[styles.sectionTitle, { writingDirection: direction }]}>
             {t('detail.items')}
-          </Text>
+          </EditorialTitle>
           {order.items?.map((it, i) => (
             <View key={i} style={[styles.item, i > 0 && styles.divider]}>
               <Text selectable style={{ fontSize: font.sizes.lg, fontWeight: '600', color: colors.ink, writingDirection: direction }}>
@@ -228,9 +229,9 @@ export default function OrderDetail() {
 
         {/* Delivery */}
         <View style={{ borderWidth: 1, borderColor: colors.line, borderRadius: radius.xl, backgroundColor: colors.surface, padding: spacing.lg, gap: spacing.sm }}>
-          <Text accessibilityRole="header" style={[styles.sectionTitle, { writingDirection: direction }]}>
+          <EditorialTitle accessibilityRole="header" style={[styles.sectionTitle, { writingDirection: direction }]}>
             {t('detail.delivery')}
-          </Text>
+          </EditorialTitle>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <Icon name="location" size={14} color={colors.ink3} />
             <Text style={{ flex: 1, fontSize: font.sizes.base, color: colors.ink }}>{kitchenAddress(order.address_snapshot, t)}</Text>
@@ -250,9 +251,9 @@ export default function OrderDetail() {
 
         {/* Contact */}
         <View style={{ gap: spacing.sm }}>
-          <Text accessibilityRole="header" style={[styles.sectionTitle, { writingDirection: direction }]}>
+          <EditorialTitle accessibilityRole="header" style={[styles.sectionTitle, { writingDirection: direction }]}>
             {t('detail.contact')}
-          </Text>
+          </EditorialTitle>
           <ContactButtons orderId={order.id} customerPhone={order.customer_phone} />
         </View>
       </ScrollView>
@@ -278,7 +279,7 @@ const useDetailStyles = makeStyles((colors) => ({
   },
   metadata: { fontSize: font.sizes.base, color: colors.mastheadMuted },
   body: { width: '100%', maxWidth: 840, alignSelf: 'center', padding: spacing.lg, gap: spacing.lg },
-  sectionTitle: { fontSize: font.sizes.lg, fontWeight: '700', color: colors.ink },
+  sectionTitle: { fontSize: 23, fontWeight: '700', color: colors.ink },
   item: { gap: spacing.xs },
   divider: { paddingTop: spacing.md, borderTopWidth: 1, borderTopColor: colors.line },
 }));

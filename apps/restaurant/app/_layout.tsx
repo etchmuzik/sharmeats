@@ -4,6 +4,7 @@ import { Stack, useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import { configureNotificationHandler, registerForPush } from '../src/push';
 import { merchantAlertOrderId } from '../src/orderAlert';
+import { CoastalTypeProvider } from '../src/components/CoastalType';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from '../src/auth';
@@ -39,16 +40,18 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
-        <ThemeProvider>
-          <LocaleProvider>
-            <AuthProvider>
-              <ToastProvider>
-                <ThemedStatusBar />
-                <RestaurantStack />
-              </ToastProvider>
-            </AuthProvider>
-          </LocaleProvider>
-        </ThemeProvider>
+        <CoastalTypeProvider>
+          <ThemeProvider>
+            <LocaleProvider>
+              <AuthProvider>
+                <ToastProvider>
+                  <ThemedStatusBar />
+                  <RestaurantStack />
+                </ToastProvider>
+              </AuthProvider>
+            </LocaleProvider>
+          </ThemeProvider>
+        </CoastalTypeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );
@@ -100,21 +103,22 @@ function RestaurantStack() {
     <Stack
       screenOptions={{
         contentStyle: { backgroundColor: colors.bg },
-        headerStyle: { backgroundColor: colors.bg },
-        // accentText, not accent: the back button is a tinted LABEL, and the
-        // fill-tuned accent has lower contrast as small text on the dark canvas.
-        headerTintColor: colors.accentText,
-        headerTitleStyle: { color: colors.ink, fontWeight: '700' },
+        headerStyle: { backgroundColor: colors.masthead },
+        headerLargeStyle: { backgroundColor: colors.masthead },
+        headerLargeTitleStyle: { color: colors.mastheadText },
+        headerTintColor: colors.mastheadText,
+        headerTitleStyle: { color: colors.mastheadText, fontWeight: '700' },
         headerShadowVisible: false,
+        statusBarStyle: 'light',
         headerBackButtonDisplayMode: 'minimal',
       }}
     >
       <Stack.Protected guard={!session}>
-        <Stack.Screen name="index" options={{ headerShown: false }} />
-        <Stack.Screen name="signin" options={{ headerShown: false }} />
+        <Stack.Screen name="index" options={{ headerShown: false, statusBarStyle: 'auto' }} />
+        <Stack.Screen name="signin" options={{ headerShown: false, statusBarStyle: 'auto' }} />
       </Stack.Protected>
       <Stack.Protected guard={Boolean(session)}>
-        <Stack.Screen name="home" options={{ headerShown: false }} />
+        <Stack.Screen name="home" options={{ headerShown: false, statusBarStyle: 'auto' }} />
         <Stack.Screen name="tier" options={{ title: t('nav.tier') }} />
         <Stack.Screen name="menu" options={{ title: t('nav.menu'), headerLargeTitle: true }} />
         <Stack.Screen name="kyc" options={{ title: t('nav.verification') }} />

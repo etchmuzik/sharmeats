@@ -24,6 +24,9 @@ export function MerchantShell({ name, role, page, children, action }: {
   action?: React.ReactNode;
 }) {
   const { text, language, direction } = useMerchantLanguage();
+  const roles: Record<string, string> = {
+    Owner: text('Owner', 'مالك'), Manager: text('Manager', 'مدير'), Staff: text('Staff', 'فريق العمل'),
+  };
   return (
     <div className="merchant-workspace" dir={direction} lang={language}>
       <a className="merchant-skip" href="#workspace">{text('Skip to workspace', 'انتقل إلى مساحة العمل')}</a>
@@ -46,7 +49,7 @@ export function MerchantShell({ name, role, page, children, action }: {
         <div className="merchant-identity">
           <div className="merchant-account">
             <span className="merchant-store"><Icon name="store" size={20} /></span>
-            <span><strong>{name}</strong><small>{role === 'Owner' ? text('Owner', 'مالك') : role === 'Manager' ? text('Manager', 'مدير') : text(role, 'فريق العمل')}</small></span>
+            <span><strong dir="auto">{name}</strong><small dir="auto">{Object.hasOwn(roles, role) ? roles[role] : role}</small></span>
           </div>
           {action}
         </div>
@@ -67,7 +70,7 @@ export function MerchantAuth({ title, children }: { title: string; children: Rea
             {children}
           </div>
         </div>
-        <div className="merchant-auth-photo" aria-hidden="true" />
+        <div className="merchant-auth-photo" aria-hidden="true"><span lang="ar" dir="rtl">شرم الشيخ</span><strong>Sharm el-Sheikh</strong></div>
       </div>
     </main>
   );

@@ -1,321 +1,135 @@
-import { useRef, useState } from 'react';
-import {
-  Image,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-  NativeSyntheticEvent,
-  NativeScrollEvent,
-  ImageSourcePropType,
-  useWindowDimensions,
-} from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, findNodeHandle, Image, Pressable, ScrollView, Switch, Text, useWindowDimensions, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { StatusBar } from 'expo-status-bar';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { CoastalWordmark } from '../src/components/CoastalWordmark';
+import { Icon } from '../src/components/Icon';
+import { MoodPick } from '../src/components/MoodShelf';
 import { PrimaryButton } from '../src/components/PrimaryButton';
-import { Icon, type IconName } from '../src/components/Icon';
-import { font } from '../src/theme';
-import { makeStyles, useThemeColors } from '../src/themeProvider';
-import { useT, LOCALE_LABELS, ALL_LOCALES } from '../src/i18n';
-import { useSession, type Locale } from '../src/store/session';
+import { ALL_LOCALES, LOCALE_LABELS, useT } from '../src/i18n';
 import { useDirection } from '../src/lib/direction';
 import { syncLocaleToProfile } from '../src/lib/localeSync';
-import { selection } from '../src/haptics';
-import { radioAccessibilityState } from '../src/lib/accessibility';
+import { moods, type Mood } from '../src/lib/moodPreference';
 import { onboardingHeroHeight } from '../src/lib/onboardingLayout';
+import { useCoastalType } from '../src/lib/useCoastalType';
+import { useSession, type Locale } from '../src/store/session';
+import { makeStyles, ThemedStatusBar, useThemeColors } from '../src/themeProvider';
 
-type Slide = {
-  kind: 'brand' | 'icon' | 'image';
-  icon?: IconName;
-  img?: ImageSourcePropType;
-  titleKey: string;
-  accentKey: string;
-  descKey: string;
+const illustrations = {
+  beach: require('../assets/coastal/seafood.png'),
+  hungry: require('../assets/coastal/egyptian.png'),
+  coffee: require('../assets/coastal/coffee.png'),
 };
-
-const SLIDES: Slide[] = [
-  {
-    kind: 'brand',
-    titleKey: 'onboarding.title1',
-    accentKey: 'onboarding.accent1',
-    descKey: 'onboarding.desc1',
-  },
-  {
-    kind: 'icon',
-    icon: 'cash',
-    titleKey: 'onboarding.codTitle',
-    accentKey: 'onboarding.codAccent',
-    descKey: 'onboarding.codDesc',
-  },
-  {
-    kind: 'image',
-    // Bundled locally (was a runtime Unsplash URL) so the first-run screen
-    // renders offline / on flaky hotel wifi.
-    img: require('../assets/onboarding-dine.jpg'),
-    titleKey: 'onboarding.title3',
-    accentKey: 'onboarding.accent3',
-    descKey: 'onboarding.desc3',
-  },
-];
+const arabicNames: Record<Mood, string> = { beach: 'بعد البحر', hungry: 'جعان بجد', coffee: 'وقت القهوة' };
 
 export default function Onboarding() {
+  const router = useRouter();
+  const { edit } = useLocalSearchParams<{ edit?: string }>();
+  const session = useSession();
+  const dir = useDirection();
   const colors = useThemeColors();
   const styles = useStyles();
-  const router = useRouter();
+  const face = useCoastalType();
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   const t = useT();
-  const dir = useDirection();
-  const locale = useSession((s) => s.locale);
-  const setLocale = useSession((s) => s.setLocale);
-  const signIn = useSession((s) => s.signIn);
-  const { width, height } = useWindowDimensions();
-  const heroHeight = onboardingHeroHeight(height);
-  const [index, setIndex] = useState(0);
+  const [mood, setMood] = useState<Mood | null>(null);
+  const [under100, setUnder100] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const scrollRef = useRef<ScrollView | null>(null);
+  const title = useRef<Text>(null);
+  const scroll = useRef<ScrollView>(null);
+  const editing = edit === '1' && session.isSignedIn;
+  useEffect(() => {
+    scroll.current?.scrollTo({ y: 0, animated: false });
+    const frame = requestAnimationFrame(() => {
+      const tag = findNodeHandle(title.current);
+      if (tag != null) AccessibilityInfo.setAccessibilityFocus(tag);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [mood]);
 
-  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const i = Math.round(e.nativeEvent.contentOffset.x / width);
-    if (i !== index) {
-      selection();
-      setIndex(i);
-    }
+  const leave = () => {
+    if (!session.isSignedIn) session.signIn('guest');
+    if (editing && router.canGoBack()) router.back();
+    else router.replace('/(tabs)/home');
   };
-
-  // Zero-friction guest entry: the app already holds an anonymous Supabase
-  // session (see _layout ensureSession), so a guest can browse + order right
-  // away. "Sign in" stays available for saving addresses/history across devices.
-  const startAsGuest = () => {
-    signIn('guest');
-    router.replace('/(tabs)/home');
+  const finish = () => {
+    if (mood) session.setMoodPreference({ mood, under100 });
+    leave();
   };
-
-  const next = (i: number) => {
-    if (i >= SLIDES.length - 1) {
-      startAsGuest();
-      return;
-    }
-    scrollRef.current?.scrollTo({ x: (i + 1) * width, animated: true });
-    setIndex(i + 1);
+  const changeLanguage = (locale: Locale) => {
+    session.setLocale(locale);
+    void syncLocaleToProfile(locale);
+    setPickerOpen(false);
   };
-
-  return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <StatusBar style="light" />
-      <ScrollView
-        ref={scrollRef}
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        onMomentumScrollEnd={onScroll}>
-        {SLIDES.map((s, i) => (
-          <ScrollView
-            key={i}
-            style={{ width }}
-            contentContainerStyle={[styles.slideContent, { minHeight: height }]}
-            showsVerticalScrollIndicator={false}
-            nestedScrollEnabled>
-            <View style={[styles.imageWrap, { height: heroHeight }]}>
-              {s.kind === 'image' ? (
-                <Image source={s.img} style={styles.image} />
-              ) : (
-                <View style={styles.heroVisual} accessible={false}>
-                  {s.kind === 'brand' ? (
-                    <View style={styles.brandMark}>
-                      <Text style={styles.brandMarkText}>s</Text>
-                    </View>
-                  ) : (
-                    <View style={styles.heroIconMark}>
-                      <Icon name={s.icon ?? 'cash'} size={58} color={colors.sea} />
-                    </View>
-                  )}
-                </View>
-              )}
-              <LinearGradient
-                colors={['transparent', 'transparent', colors.bg]}
-                style={StyleSheet.absoluteFill}
-                pointerEvents="none"
-              />
-              {i < SLIDES.length - 1 && (
-                <Pressable
-                  testID="onboarding-skip"
-                  onPress={startAsGuest}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('common.skip')}
-                  style={[
-                    styles.skip,
-                    { top: insets.top + 16 },
-                    // Pinned corners swap in RTL so "skip" sits at the trailing edge.
-                    dir.isRtl ? { left: 20 } : { right: 20 },
-                  ]}>
-                  <Text style={styles.skipText}>{t('common.skip')}</Text>
-                </Pressable>
-              )}
-              <Pressable
-                testID="onboarding-locale-picker"
-                onPress={() => setPickerOpen((o) => !o)}
-                accessibilityRole="button"
-                accessibilityLabel={LOCALE_LABELS[locale]}
-                accessibilityState={{ expanded: pickerOpen }}
-                style={[
-                  styles.langBtn,
-                  { top: insets.top + 16 },
-                  dir.isRtl ? { right: 20 } : { left: 20 },
-                ]}>
-                <Icon name="globe" size={16} color={colors.ink} />
-                <Text style={styles.langText}>{LOCALE_LABELS[locale]}</Text>
-              </Pressable>
-              {pickerOpen && (
-                <View
-                  style={[
-                    styles.langSheet,
-                    { top: insets.top + 56 },
-                    dir.isRtl ? { right: 20 } : { left: 20 },
-                  ]}>
-                  {ALL_LOCALES.map((l) => (
-                    <Pressable
-                      key={l}
-                      onPress={() => {
-                        setLocale(l as Locale);
-                        // [202 F-03] Mirror the choice into users.locale, which
-                        // is what expo-push localizes from. Before a session
-                        // exists this no-ops; the row is then born with the
-                        // right locale anyway, because ensureSession() passes
-                        // the persisted choice as signup metadata.
-                        void syncLocaleToProfile(l as Locale);
-                        setPickerOpen(false);
-                      }}
-                      accessibilityRole="radio"
-                      accessibilityState={radioAccessibilityState(l === locale)}
-                      style={[styles.langOpt, l === locale && styles.langOptActive]}>
-                      <Text style={[styles.langOptText, l === locale && { color: colors.accent }]}>
-                        {LOCALE_LABELS[l]}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-              )}
-            </View>
-            <View style={styles.body}>
-              <Text style={[styles.title, dir.text]}>
-                {t(s.titleKey)}
-                <Text style={{ color: colors.accent }}>{t(s.accentKey)}</Text>
-              </Text>
-              <Text style={[styles.desc, dir.text]}>{t(s.descKey)}</Text>
-              <View style={{ marginTop: 'auto' }}>
-                <View style={styles.dots}>
-                  {SLIDES.map((_, j) => (
-                    <View
-                      key={j}
-                      style={[styles.dot, j === index && styles.dotOn, { width: j === index ? 22 : 8 }]}
-                    />
-                  ))}
-                </View>
-                <PrimaryButton
-                  testID={i === SLIDES.length - 1 ? 'onboarding-get-started' : 'onboarding-next'}
-                  label={i === SLIDES.length - 1 ? t('onboarding.getStarted') : t('common.continue')}
-                  onPress={() => next(i)}
-                />
-                {i === SLIDES.length - 1 && (
-                  <Pressable
-                    testID="onboarding-signin"
-                    onPress={() => router.replace('/signin')}
-                    style={styles.haveAccount}
-                    accessibilityRole="button"
-                    accessibilityLabel={t('onboarding.haveAccount')}>
-                    <Text style={styles.haveAccountText}>{t('onboarding.haveAccount')}</Text>
-                  </Pressable>
-                )}
-              </View>
-            </View>
-          </ScrollView>
-        ))}
-      </ScrollView>
-    </View>
-  );
+  const choose = (next: Mood) => {
+    setUnder100(editing && session.moodPreference?.mood === next ? session.moodPreference.under100 : false);
+    setPickerOpen(false);
+    setMood(next);
+  };
+  return <ScrollView ref={scroll} style={styles.screen} keyboardShouldPersistTaps="handled"
+    contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 20, paddingHorizontal: 16 }}>
+    <ThemedStatusBar />
+    <View style={[styles.top, dir.row]}><CoastalWordmark /><View style={[styles.tools, dir.row]}>
+      <Pressable testID="onboarding-locale-picker" accessibilityRole="button" accessibilityLabel={LOCALE_LABELS[session.locale]}
+        accessibilityState={{ expanded: pickerOpen }} style={[styles.tool, dir.row]} onPress={() => setPickerOpen(open => !open)}>
+        <Icon name="globe" size={17} color={colors.ink} /><Text style={styles.toolText}>{LOCALE_LABELS[session.locale]}</Text>
+      </Pressable>
+      <Pressable testID="onboarding-skip" accessibilityRole="button" style={styles.tool} onPress={leave}>
+        <Text style={styles.link}>{t('common.skip')}</Text>
+      </Pressable>
+    </View></View>
+    {pickerOpen && <View style={[styles.languages, dir.row]}>{ALL_LOCALES.map(locale =>
+      <Pressable key={locale} accessibilityRole="radio" accessibilityState={{ checked: locale === session.locale }}
+        onPress={() => changeLanguage(locale)} style={styles.tool}><Text style={styles.toolText}>{LOCALE_LABELS[locale]}</Text></Pressable>)}</View>}
+    {!mood ? <>
+      <View style={[styles.cover, { minHeight: Math.max(180, Math.min(365, onboardingHeroHeight(height) - 50)) }]}>
+        <Image accessible={false} source={require('../assets/coastal/welcome.webp')} resizeMode="cover" style={styles.coverImage} />
+        <LinearGradient pointerEvents="none" colors={['transparent', 'rgba(7,31,21,0.05)', 'rgba(7,31,21,0.88)']} style={styles.coverImage} />
+        <Text ref={title} accessible accessibilityRole="header" style={[styles.heroTitle, dir.text, { fontFamily: face.regular }]}>
+          {t('mood.questionLead')}<Text style={{ fontFamily: face.italic }}>{t('mood.questionEnd')}</Text>
+        </Text>
+      </View>
+      <View style={styles.choices}>{moods.map((key) =>
+        <Pressable key={key} testID={'onboarding-mood-' + key} accessibilityRole="button" accessibilityLabel={t('mood.' + key)}
+          style={[styles.choice, dir.row]} onPress={() => choose(key)}>
+          <Image accessible={false} source={illustrations[key]} style={styles.choicePhoto} resizeMode="contain" />
+          <View style={styles.choiceBody}><Text style={[styles.choiceTitle, dir.text]}>{t('mood.' + key)}</Text>
+            {session.locale !== 'ar' && <Text style={[styles.secondary, dir.text]}>{arabicNames[key]}</Text>}</View>
+          <Icon name={dir.isRtl ? 'chevronBack' : 'chevronForward'} size={18} color={colors.ink2} />
+        </Pressable>)}</View>
+    </> : <View style={styles.preview}>
+      <Pressable testID="onboarding-change-mood" accessibilityRole="button" style={[styles.back, dir.row]} onPress={() => setMood(null)}>
+        <Icon name={dir.isRtl ? 'chevronForward' : 'chevronBack'} size={17} color={colors.sea} /><Text style={styles.link}>{t('mood.change')}</Text></Pressable>
+      <Text ref={title} accessibilityRole="header" style={[styles.display, dir.text, { fontFamily: face.regular }]}>{t('mood.' + mood)}</Text>
+      <MoodPick mood={mood} under100={under100} preview />
+      <View style={[styles.budget, dir.row]}><Text style={[styles.choiceTitle, dir.text]}>{t('mood.budget')}</Text>
+        <Switch testID="onboarding-mood-budget" accessibilityLabel={t('mood.budget')} value={under100} onValueChange={setUnder100}
+          trackColor={{ true: colors.sea, false: colors.line }} /></View>
+      <PrimaryButton testID="onboarding-get-started" label={t('mood.finish')} onPress={finish} />
+    </View>}
+    {editing && session.moodPreference && <Pressable accessibilityRole="button" style={styles.footerLink}
+      testID="onboarding-standard" onPress={() => { session.setMoodPreference(null); leave(); }}><Text style={styles.link}>{t('mood.standard')}</Text></Pressable>}
+    {!session.isSignedIn && <Pressable accessibilityRole="button" style={styles.footerLink}
+      testID="onboarding-signin" onPress={() => router.replace('/signin')}><Text style={styles.link}>{t('onboarding.haveAccount')}</Text></Pressable>}
+  </ScrollView>;
 }
 
-const useStyles = makeStyles((colors) => ({
-  slideContent: { flexGrow: 1 },
-  imageWrap: { position: 'relative' },
-  image: { width: '100%', height: '100%' },
-  heroVisual: {
-    width: '100%',
-    height: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.sand,
-  },
-  brandMark: {
-    width: 112,
-    height: 112,
-    borderRadius: 32,
-    backgroundColor: colors.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  brandMarkText: { color: colors.onAccent, fontSize: 64, fontWeight: font.weights.black, marginTop: -6 },
-  heroIconMark: {
-    width: 112,
-    height: 112,
-    borderRadius: 32,
-    backgroundColor: colors.seaSoft,
-    borderWidth: 1,
-    borderColor: colors.line,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  // NOTE: horizontal pinning (left/right 20) is applied inline per direction — see useDirection().
-  skip: {
-    position: 'absolute',
-    backgroundColor: 'rgba(0,0,0,0.3)',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 50,
-  },
-  skipText: { color: colors.onAccent, fontSize: font.sizes.lg, fontWeight: font.weights.semibold },
-  langBtn: {
-    position: 'absolute',
-    backgroundColor: 'rgba(255,255,255,0.95)',
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 50,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  langText: { fontSize: font.sizes.md, fontWeight: font.weights.semibold, color: colors.ink },
-  langSheet: {
-    position: 'absolute',
-    backgroundColor: colors.surface,
-    borderRadius: 12,
-    paddingVertical: 6,
-    minWidth: 160,
-    shadowColor: colors.black,
-    shadowOpacity: 0.18,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 8,
-  },
-  langOpt: { paddingHorizontal: 14, paddingVertical: 9 },
-  langOptActive: { backgroundColor: colors.bgSoft },
-  langOptText: { fontSize: font.sizes.lg, color: colors.ink },
-  body: { flex: 1, paddingHorizontal: 28, paddingVertical: 32 },
-  title: {
-    fontSize: 30,
-    fontWeight: font.weights.extrabold,
-    letterSpacing: -0.7,
-    lineHeight: 36,
-    color: colors.ink,
-    marginBottom: 14,
-  },
-  desc: { fontSize: font.sizes.xl, color: colors.ink2, lineHeight: 22, marginBottom: 24 },
-  dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginBottom: 20 },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.line },
-  dotOn: { width: 24, backgroundColor: colors.accent },
-  haveAccount: { alignItems: 'center', paddingVertical: 14, marginTop: 2 },
-  haveAccountText: { fontSize: font.sizes.lg, color: colors.ink2, fontWeight: font.weights.semibold },
+const useStyles = makeStyles(c => ({
+  screen: { flex: 1, backgroundColor: c.bg },
+  top: { alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4, marginBottom: 10 },
+  tools: { gap: 8, alignItems: 'center' }, tool: { minHeight: 44, justifyContent: 'center', alignItems: 'center', gap: 5, paddingHorizontal: 3 },
+  toolText: { color: c.ink, fontSize: 13, fontWeight: '600' }, link: { color: c.sea, textDecorationLine: 'underline', fontSize: 14, fontWeight: '600' },
+  languages: { flexWrap: 'wrap', gap: 12, borderBottomWidth: 1, borderBottomColor: c.line, paddingBottom: 5, marginBottom: 10 },
+  cover: { borderRadius: 20, overflow: 'hidden', justifyContent: 'flex-end', backgroundColor: c.sea },
+  coverImage: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
+  heroTitle: { color: '#fff9ea', fontSize: 47, marginHorizontal: 18, marginVertical: 16, letterSpacing: -0.7 },
+  choices: { marginTop: 10 }, choice: { minHeight: 72, alignItems: 'center', gap: 12, borderBottomWidth: 1, borderColor: c.line, paddingVertical: 8 },
+  choicePhoto: { width: 58, height: 55, borderRadius: 11, backgroundColor: c.bgSoft },
+  choiceBody: { flex: 1 }, choiceTitle: { flexShrink: 1, fontSize: 17, fontWeight: '600', color: c.ink },
+  secondary: { color: c.ink2, fontSize: 13, marginTop: 3 },
+  preview: { gap: 13 }, back: { minHeight: 44, alignItems: 'center', alignSelf: 'flex-start', gap: 5 },
+  display: { fontSize: 39, color: c.ink }, budget: { minHeight: 53, gap: 10, alignItems: 'center', justifyContent: 'space-between', borderTopWidth: 1, borderColor: c.line },
+  footerLink: { minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 7 },
 }));

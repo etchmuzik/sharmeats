@@ -25,3 +25,17 @@
   font-weight: 600 800;
   font-display: swap;
 }
+
+@font-face {
+  font-family: 'Sharm Editorial';
+  src: url('/home-media/InstrumentSerif-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Sharm Editorial';
+  src: url('/home-media/InstrumentSerif-Italic.ttf') format('truetype');
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+}

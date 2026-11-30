@@ -9,10 +9,13 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { font, radius } from '../../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../../src/themeProvider';
+import { useCoastalType } from '../../src/lib/useCoastalType';
+import { parseMealBudget } from '../../src/lib/mealBudget';
+import { findPricedMeals } from '../../src/lib/findPricedMeals';
 import { CuisinePill } from '../../src/components/CuisinePill';
 import { CuisineChip } from '../../src/components/CuisineChip';
 import { RestaurantCard } from '../../src/components/RestaurantCard';
@@ -92,9 +95,16 @@ export default function BrowseTab() {
   const t = useT();
   const dir = useDirection();
   const [cuisine, setCuisine] = useState<Cuisine | 'all'>('all');
-  const [query, setQuery] = useState('');
+  const { q, category } = useLocalSearchParams<{q?: string; category?: string}>();
+  useEffect(() => {
+    const filter = CUISINES.find(choice => choice.key === category);
+    if (filter) setCuisine(filter.key);
+  }, [category]);
+  const [query, setQuery] = useState(typeof q === 'string' ? q : '');
+  const face = useCoastalType();
+  useEffect(() => { if (typeof q === 'string') setQuery(q); }, [q]);
   const [all, setAll] = useState<Restaurant[]>([]);
-  const [menuMatches, setMenuMatches] = useState<MenuMatch[]>([]);
+  const [menuResult, setMenuResult] = useState({query: '', rows: [] as MenuMatch[]});
   const [refreshing, setRefreshing] = useState(false);
   const [activeFlags, setActiveFlags] = useState<Set<'vegetarian' | 'glutenfree'>>(new Set());
   const [sort, setSort] = useState<SortKey>('recommended');
@@ -199,7 +209,7 @@ export default function BrowseTab() {
   useEffect(() => {
     const q = debouncedQuery.trim();
     if (q.length < 2 || all.length === 0) {
-      setMenuMatches([]);
+      setMenuResult({query:q, rows:[]});
       setMenuSearchFailed(false);
       return;
     }
@@ -208,16 +218,17 @@ export default function BrowseTab() {
     (async () => {
       try {
         const restaurantsById = new Map(all.map((restaurant) => [restaurant.id, restaurant]));
-        const items = await db.menus.search(q, 12);
+        const budget = parseMealBudget(q);
+        const items = budget ? await findPricedMeals(budget) : await db.menus.search(q, 12);
         const matches = items.flatMap((item): MenuMatch[] => {
           const restaurant = restaurantsById.get(item.restaurantId);
           return restaurant ? [{ item, restaurant }] : [];
         });
         // A slower earlier request must not overwrite a newer result.
-        if (!cancelled) setMenuMatches(matches);
+        if (!cancelled) setMenuResult({query:q, rows:matches});
       } catch {
         if (!cancelled) {
-          setMenuMatches([]);
+          setMenuResult({query:q, rows:[]});
           setMenuSearchFailed(true);
         }
       }
@@ -265,7 +276,10 @@ export default function BrowseTab() {
   // While the debounce is still catching up, the results on screen belong to a
   // query the user has already changed. Showing them would caption the new query
   // with the old query's dishes.
-  const displayedMenuMatches = trimmedQuery === debouncedQuery.trim() ? menuMatches : [];
+  const displayedMenuMatches = trimmedQuery === menuResult.query ? menuResult.rows.filter(({item,restaurant}) =>
+    (!openNow || effectiveIsOpen(restaurant)) &&
+    (cuisine === 'all' || restaurant.cuisines.includes(cuisine)) &&
+    [...activeFlags].every(flag => item.flags.includes(flag))) : [];
   const visibleMenuSearchFailed = trimmedQuery === debouncedQuery.trim() && menuSearchFailed;
 
   // How many filters are narrowing the list. This drives the empty state:
@@ -318,7 +332,7 @@ export default function BrowseTab() {
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ThemedStatusBar />
       <View style={[styles.top, { paddingTop: insets.top + 14 }]}>
-        <Text style={styles.title}>{t('browse.title')}</Text>
+        <Text accessibilityRole="header" style={[styles.title, dir.text, { fontFamily: face.regular, fontWeight:'400', fontSize:36 }]}>{t('coast.searchTitle')}</Text>
         <View style={styles.searchBox}>
           <Icon name="search" size={16} color={colors.ink3} />
           <TextInput
@@ -344,6 +358,10 @@ export default function BrowseTab() {
             </Pressable>
           )}
         </View>
+        {!trimmedQuery && <Pressable style={[styles.budgetPrompt, dir.row]} accessibilityRole="button"
+          onPress={() => setQuery(t('coast.budgetQuery'))}>
+          <Icon name="search" size={14} color={colors.sea}/><Text style={styles.budgetText}>{t('coast.budgetQuery')}</Text>
+        </Pressable>}
         {/* [App v2] circular category chips — the arc picker's lighter, all-13
             interpretation. RTL is mirrored explicitly because this app never
             engages native forceRTL (see src/lib/direction.ts). */}
@@ -599,6 +617,8 @@ const useStyles = makeStyles((colors) => ({
     letterSpacing: -0.8,
     color: colors.ink,
   },
+  budgetPrompt: { alignSelf: 'flex-start', alignItems:'center', paddingHorizontal:12, minHeight:40, gap:5, marginTop:5, backgroundColor:colors.seaSoft, borderRadius:20 },
+  budgetText: {color:colors.sea,fontWeight:'600'},
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',

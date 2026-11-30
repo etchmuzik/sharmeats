@@ -1,3 +1,4 @@
+import { EditorialTitle } from '../src/components/CoastalType';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -63,9 +64,9 @@ export default function SignIn() {
             <LanguageToggle inverted />
           </View>
           <View style={styles.hero}>
-            <Text accessibilityRole="header" style={[styles.title, { textAlign: direction.textAlign, writingDirection: direction.writingDirection }]}>
+            <EditorialTitle accessibilityRole="header" style={[styles.title, { textAlign: direction.textAlign, writingDirection: direction.writingDirection }]}>
               {t('signin.gateTitle')}
-            </Text>
+            </EditorialTitle>
             <Image source={require('../assets/driver-handoff.jpg')} accessible={false} resizeMode="cover" style={styles.photo} />
           </View>
         </View>
@@ -179,15 +180,15 @@ const useSigninStyles = makeStyles((colors) => ({
   },
   hero: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    gap: spacing.md, width: '100%', maxWidth: 540, minHeight: 166, marginTop: spacing.lg,
+    gap: spacing.md, width: '100%', maxWidth: 540, minHeight: 166, marginVertical: spacing.md,
     paddingHorizontal: spacing.xxl, alignSelf: 'center',
   },
   title: {
-    flex: 1, color: colors.onHarbor, fontSize: 42, fontWeight: '800', letterSpacing: -1.6,
+    flex: 1, color: colors.onHarbor, fontSize: 44, fontWeight: '800', letterSpacing: -1.6,
     paddingVertical: spacing.md,
   },
   photo: {
-    width: '40%', maxWidth: 154, height: 166, borderTopLeftRadius: 82, borderTopRightRadius: 82,
+    width: '40%', maxWidth: 154, height: 152, borderRadius: radius.lg,
   },
   form: { width: '100%', maxWidth: 540, alignSelf: 'center', padding: spacing.xxl, gap: spacing.md },
   description: { color: colors.ink2, fontSize: font.sizes.lg, lineHeight: 23, marginBottom: spacing.sm },

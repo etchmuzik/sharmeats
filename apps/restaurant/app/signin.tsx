@@ -1,3 +1,4 @@
+import { EditorialTitle, CoastalWordmark } from '../src/components/CoastalType';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -70,18 +71,15 @@ export default function SignIn() {
         contentContainerStyle={[styles.page, { paddingTop: insets.top + spacing.lg, paddingBottom: insets.bottom + spacing.xxl }]}
       >
         <View style={styles.brandBar}>
-          <View style={styles.wordmark}>
-            <View style={styles.mark}><Icon name="restaurant" size={22} color={colors.onAccent} /></View>
-            <Text style={[styles.brand, { writingDirection: direction }]}>{t('signin.brand')}</Text>
-          </View>
+          <CoastalWordmark />
           <LanguageToggle />
         </View>
 
         <View style={[styles.cover, stackCover && { flexDirection: 'column-reverse' }]}>
           <View style={styles.coverText}>
-            <Text accessibilityRole="header" style={[styles.coverTitle, width < 360 && { fontSize: 22 }, { writingDirection: direction }]}>
+            <EditorialTitle accessibilityRole="header" style={[styles.coverTitle, width < 360 && { fontSize: 31 }, { writingDirection: direction }]}>
               {t('signin.role')}
-            </Text>
+            </EditorialTitle>
           </View>
           <View style={[styles.photoFrame, stackCover && { width: '100%', height: 125, minHeight: 125 }]}>
             <Image source={require('../assets/koshary.jpg')} resizeMode="cover" accessible={false} style={styles.coverPhoto} />
@@ -89,9 +87,9 @@ export default function SignIn() {
         </View>
 
         <View style={styles.form}>
-          <Text style={{ fontSize: font.sizes.xxxl, fontWeight: '800', color: colors.ink, writingDirection: direction }}>
+          <EditorialTitle style={{ fontSize: font.sizes.xxxl, fontWeight: '800', color: colors.ink, writingDirection: direction }}>
             {t('signin.title')}
-          </Text>
+          </EditorialTitle>
           <Text style={{ color: colors.ink2, fontSize: font.sizes.base, lineHeight: 21, marginBottom: spacing.sm, writingDirection: direction }}>
             {t('signin.subtitle')}
           </Text>
@@ -204,17 +202,11 @@ const useSigninStyles = makeStyles((colors) => ({
     paddingHorizontal: spacing.xl, gap: spacing.xl,
   },
   brandBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
-  wordmark: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  mark: {
-    width: 36, height: 36, borderRadius: radius.md, alignItems: 'center',
-    justifyContent: 'center', backgroundColor: colors.accent,
-  },
-  brand: { flexShrink: 1, color: colors.ink, fontSize: font.sizes.xxl, fontWeight: '800' },
   cover: {
-    flexDirection: 'row', minHeight: 160, borderRadius: radius.xxl, overflow: 'hidden', backgroundColor: colors.masthead,
+    flexDirection: 'row', minHeight: 160, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.masthead,
   },
-  coverText: { flex: 1, minWidth: 0, padding: spacing.xl, justifyContent: 'flex-end' },
-  coverTitle: { color: colors.mastheadText, fontSize: font.sizes.xxxl, fontWeight: '700' },
+  coverText: { flex: 1, minWidth: 0, padding: spacing.lg, justifyContent: 'center' },
+  coverTitle: { color: colors.mastheadText, fontSize: 37, fontWeight: '700' },
   photoFrame: { width: '43%', minHeight: 160, alignSelf: 'stretch' },
   coverPhoto: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
   form: { gap: spacing.md },

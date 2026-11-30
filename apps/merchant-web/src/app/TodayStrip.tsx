@@ -76,10 +76,9 @@ export function TodayStrip({ restaurantId }: { restaurantId: string }) {
   }
 
   return (
-    <div className="merchant-today" dir={direction} lang={language} aria-label={text("Today's delivered orders and food sales", 'الطلبات المسلّمة ومبيعات الطعام اليوم')}>
-      <span className="today-label">{text('Today', 'اليوم')}</span>
-      <span><strong>{today.count}</strong> {text('delivered', 'تم تسليمها')}</span>
-      <span><strong>{text('EGP', 'ج.م.')} {today.foodEgp.toLocaleString(language)}</strong> {text('food sales', 'مبيعات الطعام')}</span>
-    </div>
+    <dl className="merchant-today" dir={direction} lang={language} aria-label={text("Today's delivered orders and food sales", 'الطلبات المسلّمة ومبيعات الطعام اليوم')}>
+      <div><dt>{text('Delivered today', 'الطلبات المسلّمة اليوم')}</dt><dd>{today.count.toLocaleString(language)}</dd></div>
+      <div><dt>{text('Food sales today', 'مبيعات الطعام اليوم')}</dt><dd><span>{text('EGP', 'ج.م.')}</span> {today.foodEgp.toLocaleString(language)}</dd></div>
+    </dl>
   );
 }

@@ -193,7 +193,7 @@ export function OfferCard({ offer, onAccept, onDecline, onExpire, responding = f
           backgroundColor: colors.surface,
           borderWidth: urgency === 'calm' ? 1 : 2,
           borderColor: palette.border,
-          borderRadius: radius.xxl,
+          borderRadius: radius.lg,
           borderCurve: 'continuous',
           padding: spacing.lg,
           marginBottom: spacing.md,

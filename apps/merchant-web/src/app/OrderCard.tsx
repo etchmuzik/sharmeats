@@ -76,14 +76,12 @@ export function OrderCard({
           </div>
           <div className="text-xs text-ink3">
             {new Date(order.placed_at).toLocaleTimeString(language, {
-              hour: '2-digit',
-              minute: '2-digit',
+              hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo',
             })}
             {order.scheduled_for && (
-              <span className="ml-1 text-amber">
-                · {text("scheduled", "مجدول")} {new Date(order.scheduled_for).toLocaleTimeString(language, {
-                  hour: '2-digit',
-                  minute: '2-digit',
+              <span className="ms-1 text-amber">
+                · {text('scheduled', 'مجدول')} {new Date(order.scheduled_for).toLocaleTimeString(language, {
+                  hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo',
                 })}
               </span>
             )}
@@ -125,7 +123,7 @@ export function OrderCard({
 
       <div className="ticket-address">
         <Icon name="location" size={13} className="shrink-0 text-ink3" />
-        <span className="min-w-0 break-words">{addrLine}</span>
+        <span className="min-w-0 break-words" dir="auto">{addrLine}</span>
         <span className="ticket-fleet">
           {order.fulfillment_type === 'self_delivery' ? text('self-delivery', 'توصيل المطعم') : text('platform fleet', 'توصيل المنصة')}
         </span>
