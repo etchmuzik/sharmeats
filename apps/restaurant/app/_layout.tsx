@@ -1,7 +1,7 @@
 import { expoTapSource, listenForNotificationTaps } from '@sharmeats/notification-taps';
 import { useEffect, useRef } from 'react';
 import { ActivityIndicator, AppState, Platform, View } from 'react-native';
-import { Stack, useNavigationContainerRef, useRouter } from 'expo-router';
+import { Stack, useNavigationContainerRef, useRouter, type ErrorBoundaryProps } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import { configureNotificationHandler, registerForPush } from '../src/push';
 import { merchantAlertDestination } from '../src/orderAlert';
@@ -15,8 +15,16 @@ import { captureError, initCrashReporting } from '../src/lib/crash';
 import { getSupabase, isSupabaseConfigured } from '../src/supabase';
 import { ScreenErrorBoundary } from '../src/components/ScreenErrorBoundary';
 import { LocaleProvider, useLocale } from '../src/locale';
+import { syncLocaleToProfile } from '../src/localeSync';
 
-export { ScreenErrorBoundary as ErrorBoundary };
+export function ErrorBoundary(props: ErrorBoundaryProps) {
+  // Expo Router replaces this layout, including its providers, on a root error.
+  return (
+    <LocaleProvider>
+      <ScreenErrorBoundary {...props} />
+    </LocaleProvider>
+  );
+}
 
 // Boot crash reporting before the tree renders (no-op unless EXPO_PUBLIC_SENTRY_DSN
 // is set). The restaurant kiosk runs whole shifts — a silent crash that drops the
@@ -86,11 +94,32 @@ export default function RootLayout() {
 function RestaurantStack() {
   const colors = useThemeColors();
   const { session, loading } = useAuth();
-  const { t } = useLocale();
+  const { t, preferredLocale } = useLocale();
   const router = useRouter();
   const navigation = useNavigationContainerRef();
   const handledTaps = useRef(new Set<string>());
   const profileId = session?.user.id;
+  const localeWrites = useRef(Promise.resolve());
+  useEffect(() => {
+    if (!profileId || !preferredLocale) return;
+    let active = true;
+    let synced = false;
+    const sync = () => {
+      // A slow earlier write must finish before the latest choice reaches the server.
+      localeWrites.current = localeWrites.current.then(async () => {
+        if (active && !synced) synced = await syncLocaleToProfile(preferredLocale, profileId);
+      });
+    };
+    sync();
+    const listener = AppState.addEventListener('change', state => {
+      if (state === 'active') sync();
+    });
+    return () => {
+      active = false;
+      listener.remove();
+    };
+  }, [profileId, preferredLocale]);
+
   useEffect(() => {
     if (Platform.OS === 'web' || !profileId) return;
     configureNotificationHandler();

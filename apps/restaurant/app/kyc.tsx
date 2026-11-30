@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
-import { RESTAURANT_DOC_TYPES, listMyKycDocuments, uploadKycDocument, type KycDocument } from '../src/kyc';
+import { RESTAURANT_DOC_TYPES, listMyKycDocuments, uploadKycDocument, kycUploadErrorKey, type KycDocument } from '../src/kyc';
 import { font, radius, spacing, type Palette } from '../src/theme';
 import { useThemeColors } from '../src/themeProvider';
 import { useLocale } from '../src/locale';
@@ -95,7 +95,7 @@ export default function RestaurantKyc() {
       );
       await load();
     } catch (e) {
-      Alert.alert(t('kyc.uploadFailed'), e instanceof Error ? e.message : t('kyc.uploadRetry'));
+      Alert.alert(t('kyc.uploadFailed'), t(kycUploadErrorKey(e)));
     } finally {
       setUploading(null);
     }
@@ -109,9 +109,9 @@ export default function RestaurantKyc() {
         </View>
       ) : loadFailed ? (
         <View style={{ padding: spacing.xl, gap: spacing.md }}>
-          <Text accessibilityRole="alert" style={{ color: colors.ink }}>{t('kyc.loadFailed')}</Text>
+          <Text accessibilityRole="alert" style={{ color: colors.ink, writingDirection: direction }}>{t('kyc.loadFailed')}</Text>
           <Pressable accessibilityRole="button" onPress={load}>
-            <Text style={{ color: colors.accentText }}>{t('kyc.retryButton')}</Text>
+            <Text style={{ color: colors.accentText, writingDirection: direction }}>{t('kyc.retryButton')}</Text>
           </Pressable>
         </View>
       ) : (
@@ -119,7 +119,7 @@ export default function RestaurantKyc() {
           contentInsetAdjustmentBehavior="automatic"
           contentContainerStyle={{ padding: spacing.xl, gap: spacing.lg, paddingBottom: insets.bottom + 40 }}
         >
-          <Text style={{ color: colors.ink2, fontSize: font.sizes.base, lineHeight: 20, textAlign: direction === 'rtl' ? 'right' : 'left' }}>
+          <Text style={{ color: colors.ink2, fontSize: font.sizes.base, lineHeight: 20, writingDirection: direction }}>
             {t('kyc.intro')}
           </Text>
 
@@ -138,17 +138,17 @@ export default function RestaurantKyc() {
                 }}
               >
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <Text style={{ fontSize: font.sizes.base, fontWeight: '700', color: colors.ink }}>
+                  <Text style={{ writingDirection: direction, fontSize: font.sizes.base, fontWeight: '700', color: colors.ink }}>
                     {DOC_LABEL_KEY[key] ? t(DOC_LABEL_KEY[key]) : label}
                   </Text>
                   {doc && (
-                    <Text style={{ fontSize: font.sizes.sm, fontWeight: '700', color: statusColor(doc.status, colors) }}>
+                    <Text style={{ writingDirection: direction, fontSize: font.sizes.sm, fontWeight: '700', color: statusColor(doc.status, colors) }}>
                       {t(STATUS_LABEL_KEY[doc.status])}
                     </Text>
                   )}
                 </View>
                 {doc?.review_note && doc.status === 'rejected' && (
-                  <Text style={{ marginTop: 4, fontSize: font.sizes.sm, color: colors.redText }}>{doc.review_note}</Text>
+                  <Text style={{ writingDirection: 'auto', marginTop: 4, fontSize: font.sizes.sm, color: colors.redText }}>{doc.review_note}</Text>
                 )}
                 <Pressable
                   onPress={() => pickAndUpload(key)}
@@ -167,6 +167,7 @@ export default function RestaurantKyc() {
                   ) : (
                     <Text
                       style={{
+                        writingDirection: direction,
                         color: doc?.status === 'approved' ? colors.ink2 : colors.onAccent,
                         fontWeight: '700',
                         fontSize: font.sizes.base,

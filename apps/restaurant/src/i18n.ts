@@ -228,6 +228,11 @@ const en = {
   'signin.passwordLabel': 'Password',
   'signin.passwordPlaceholder': 'Password',
   'signin.submit': 'Sign in',
+  'signin.invalidCredentials': 'The email or password is incorrect.',
+  'signin.emailUnconfirmed': 'Confirm your email before signing in.',
+  'signin.rateLimit': 'Too many attempts. Please wait before trying again.',
+  'signin.networkError': 'Check your connection and try again.',
+  'signin.error': 'Could not sign in. Please try again.',
   'signin.forgotLink': 'Forgot your password? Reset it on the dashboard',
   'signin.forgotA11y': 'Reset your password on the merchant dashboard',
   // Was a hardcoded English literal in signin.tsx, invisible until the language
@@ -272,6 +277,11 @@ const en = {
   'boot.backendTitle': 'Backend not configured',
   'boot.backendBody': 'Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY, then restart.',
   // KYC document upload.
+  'kyc.imageFormat': 'Choose a JPEG, PNG, or WebP image.',
+  'kyc.imageSize': 'Choose an image of 5 MB or less.',
+  'kyc.emptyImage': 'This image is empty. Choose another image.',
+  'kyc.signInAgain': 'Sign in again to upload a document.',
+  'kyc.noRestaurant': 'This account is not linked to a restaurant.',
   'kyc.permissionNeeded': 'Permission needed',
   'kyc.uploadFailed': 'Upload failed',
   'kyc.loadFailed': 'Could not load your document status.',
@@ -290,8 +300,6 @@ const en = {
   'kyc.docCommercialReg': 'Commercial registration',
   'kyc.docTaxCard': 'Tax card',
   'kyc.docFoodLicense': 'Food licence',
-  // Read through useOptionalLocale(), never useLocale(): the boundary can mount
-  // ABOVE LocaleProvider, where it must fall back to English rather than throw.
   'errorBoundary.title': 'Something went wrong',
   'errorBoundary.body': 'Your order queue is safe. Retry this screen or return home.',
   'errorBoundary.retry': 'Retry',
@@ -514,6 +522,11 @@ const ar: Record<TranslationKey, string> = {
   'signin.passwordLabel': 'كلمة المرور',
   'signin.passwordPlaceholder': 'كلمة المرور',
   'signin.submit': 'تسجيل الدخول',
+  'signin.invalidCredentials': 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
+  'signin.emailUnconfirmed': 'أكّد بريدك الإلكتروني قبل تسجيل الدخول.',
+  'signin.rateLimit': 'محاولات كثيرة. انتظر قليلًا ثم حاول مرة أخرى.',
+  'signin.networkError': 'تحقق من اتصالك بالإنترنت ثم حاول مرة أخرى.',
+  'signin.error': 'تعذّر تسجيل الدخول. حاول مرة أخرى.',
   'signin.forgotLink': 'نسيت كلمة المرور؟ أعد تعيينها من لوحة التحكم',
   'signin.forgotA11y': 'إعادة تعيين كلمة المرور من لوحة تحكم التاجر',
   'signin.agreementPrefix': 'بالمتابعة، أنت توافق على',
@@ -550,6 +563,11 @@ const ar: Record<TranslationKey, string> = {
   'chat.sendA11y': 'إرسال رسالة',
   'boot.backendTitle': 'لم يتم إعداد الخادم',
   'boot.backendBody': 'اضبط EXPO_PUBLIC_SUPABASE_URL و EXPO_PUBLIC_SUPABASE_ANON_KEY ثم أعد التشغيل.',
+  'kyc.imageFormat': 'اختر صورة بصيغة JPEG أو PNG أو WebP.',
+  'kyc.imageSize': 'اختر صورة بحجم ٥ ميغابايت أو أقل.',
+  'kyc.emptyImage': 'هذه الصورة فارغة. اختر صورة أخرى.',
+  'kyc.signInAgain': 'سجّل الدخول مجددًا لرفع مستند.',
+  'kyc.noRestaurant': 'هذا الحساب غير مرتبط بمطعم.',
   'kyc.permissionNeeded': 'الإذن مطلوب',
   'kyc.uploadFailed': 'فشل الرفع',
   'kyc.loadFailed': 'تعذر تحميل حالة مستنداتك.',
@@ -598,4 +616,16 @@ export function translate(
   return template.replace(/\{\{(\w+)\}\}/g, (match, name: string) =>
     Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : match,
   );
+}
+
+export function signInErrorKey(error: unknown): TranslationKey {
+  if (!error || typeof error !== 'object') return 'signin.error';
+  const { code, status, name, message } = error as Record<string, unknown>;
+  if (code === 'invalid_credentials') return 'signin.invalidCredentials';
+  if (code === 'email_not_confirmed') return 'signin.emailUnconfirmed';
+  if (status === 429 || code === 'over_request_rate_limit') return 'signin.rateLimit';
+  if (name === 'AuthRetryableFetchError' || message === 'Network request failed' || message === 'Failed to fetch') {
+    return 'signin.networkError';
+  }
+  return 'signin.error';
 }

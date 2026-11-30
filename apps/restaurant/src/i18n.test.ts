@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   dictionaries,
   localeDirection,
+  signInErrorKey,
   nextLocale,
   normalizeLocale,
   supportedLocales,
@@ -140,5 +141,22 @@ describe('restaurant operational translations', () => {
     expect(translate('en', 'errorBoundary.title')).toBe('Something went wrong');
     expect(translate('en', 'errorBoundary.retry')).toBe('Retry');
     expect(translate('en', 'errorBoundary.home')).toBe('Home');
+  });
+});
+
+describe('restaurant sign-in failure copy', () => {
+  it.each([
+    [{ code: 'invalid_credentials' }, 'signin.invalidCredentials'],
+    [{ code: 'email_not_confirmed' }, 'signin.emailUnconfirmed'],
+    [{ status: 429 }, 'signin.rateLimit'],
+    [{ name: 'AuthRetryableFetchError' }, 'signin.networkError'],
+    [new TypeError('Network request failed'), 'signin.networkError'],
+    [new Error('Sensitive backend diagnostic'), 'signin.error'],
+    [null, 'signin.error'],
+  ])('returns a translation key for %j', (error, expected) => {
+    const key = signInErrorKey(error);
+    expect(key).toBe(expected);
+    expect(translate('ar', key)).toMatch(/[ء-ي]/);
+    expect(translate('en', key)).not.toContain('Sensitive');
   });
 });

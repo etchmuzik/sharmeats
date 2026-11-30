@@ -17,6 +17,7 @@ import { useRouter } from 'expo-router';
 import { Icon } from '../src/components/Icon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../src/auth';
+import { signInErrorKey, type TranslationKey } from '../src/i18n';
 import { useLocale } from '../src/locale';
 import { LanguageToggle } from '../src/components/LanguageToggle';
 import { font, radius, spacing } from '../src/theme';
@@ -44,7 +45,7 @@ export default function SignIn() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<TranslationKey | null>(null);
 
   const canSubmit = Boolean(email && password) && !busy;
 
@@ -55,7 +56,7 @@ export default function SignIn() {
       await signInWithPassword(email, password);
       router.replace('/home');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not sign in');
+      setError(signInErrorKey(e));
     } finally {
       setBusy(false);
     }
@@ -147,7 +148,7 @@ export default function SignIn() {
 
           {error && (
             <View accessibilityRole="alert" style={{ backgroundColor: colors.redSoft, borderRadius: radius.md, padding: spacing.md }}>
-              <Text style={{ color: colors.redText, fontSize: font.sizes.sm }}>{error}</Text>
+              <Text style={{ color: colors.redText, fontSize: font.sizes.sm, writingDirection: direction }}>{t(error)}</Text>
             </View>
           )}
 

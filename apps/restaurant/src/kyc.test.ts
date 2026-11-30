@@ -30,7 +30,7 @@ vi.mock('./orders', () => ({
   })),
 }));
 
-import { uploadKycDocument, validateRestaurantKycUpload } from './kyc';
+import { kycUploadErrorKey, uploadKycDocument, validateRestaurantKycUpload } from './kyc';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -82,4 +82,21 @@ describe('restaurant KYC upload', () => {
     );
     expect(mocks.remove).toHaveBeenCalledWith(['user-1/restaurant-tax_card-5678.jpg']);
   });
+});
+
+it.each([
+  ['image/gif', 100, 'kyc.imageFormat'],
+  ['image/jpeg', 0, 'kyc.emptyImage'],
+  ['image/png', 5 * 1024 * 1024 + 1, 'kyc.imageSize'],
+] as const)('keeps an actionable translation for %s, size %d', (mime, size, key) => {
+  expect.assertions(1);
+  try {
+    validateRestaurantKycUpload('tax_card', mime, size);
+  } catch (error) {
+    expect(kycUploadErrorKey(error)).toBe(key);
+  }
+});
+
+it('keeps backend upload diagnostics out of the alert', () => {
+  expect(kycUploadErrorKey(new Error('backend diagnostic'))).toBe('kyc.uploadRetry');
 });
