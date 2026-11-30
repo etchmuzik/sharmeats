@@ -1,0 +1,64 @@
+name: Order module and dashboard acceptance
+on:
+  push:
+    branches: ['codex/final-release-audit-20261130']
+    paths:
+      - '.github/workflows/order-component-handoff.yml'
+      - 'scripts/qa/order-component-handoff.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  components:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.99.0
+      - name: Boot the disposable database and API
+        run: |
+          # This runner pins CLI v2. The project's v3 config renamed the mail catcher.
+          sed -i 's/^\[local_smtp\]$/[inbucket]/' supabase/config.toml
+          mkdir -p "$RUNNER_TEMP/handoff/supabase"
+          cp supabase/config.toml "$RUNNER_TEMP/handoff/supabase/"
+          # Allow the synthetic support admin to enroll and verify a local authenticator.
+          sed -i '/^\[auth.mfa.totp\]$/,/^$/s/^\(enroll_enabled\|verify_enabled\) = false$/\1 = true/' "$RUNNER_TEMP/handoff/supabase/config.toml"
+          supabase start --workdir "$RUNNER_TEMP/handoff" --exclude studio,imgproxy,edge-runtime,logflare,vector,supavisor,inbucket > "$RUNNER_TEMP/handoff/start.log" 2>&1 || { tail -40 "$RUNNER_TEMP/handoff/start.log"; exit 1; }
+      - name: Apply the ordered migrations and staging fixtures
+        run: bash scripts/staging-local-up.sh
+      - name: Confirm checkout and dispatch contracts
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 54322
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          psql -v ON_ERROR_STOP=1 -c "select 'public.quote_checkout(uuid,uuid,integer,integer,text)'::regprocedure, 'public.driver_respond(uuid,boolean)'::regprocedure;"
+      - name: Place and deliver Arabic resident and English hotel orders
+        env:
+          E2E_BROWSER_ACCOUNTS_PATH: ${{ runner.temp }}/order-qa-accounts.json
+          E2E_EVIDENCE_PATH: ${{ runner.temp }}/order-handoff.json
+        run: node scripts/qa/order-handoff.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dashboard and browser dependencies
+        run: |
+          for app in merchant-web admin-web; do (cd "apps/$app" && npm ci --no-audit --no-fund); done
+          npm install --prefix "$RUNNER_TEMP/components" --no-audit --no-fund playwright@1.58.2 esbuild@0.27.0
+          "$RUNNER_TEMP/components/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Check actual application modules and dashboard components against loopback
+        env:
+          ESBUILD_MODULE: ${{ runner.temp }}/components/node_modules/esbuild
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/components/node_modules/playwright
+          E2E_BROWSER_ACCOUNTS_PATH: ${{ runner.temp }}/order-qa-accounts.json
+          E2E_COMPONENT_ARTIFACTS: ${{ runner.temp }}/component-evidence
+        run: node scripts/qa/order-component-handoff.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: component-order-evidence
+          path: ${{ runner.temp }}/component-evidence
+          if-no-files-found: warn

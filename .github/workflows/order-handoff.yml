@@ -2,6 +2,14 @@ name: Order handoff on local Supabase
 on:
   push:
     branches: [codex/final-release-audit-20261130]
+    paths:
+      - 'apps/**'
+      - 'supabase/**'
+      - 'scripts/qa/order-handoff*'
+      - 'scripts/qa/browser-order-settlement.mjs'
+      - 'scripts/qa/pilot.mjs'
+      - 'scripts/staging-local-up.sh'
+      - '.github/workflows/order-handoff.yml'
   pull_request:
     paths:
       - 'apps/**'
