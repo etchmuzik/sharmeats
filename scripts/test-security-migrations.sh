@@ -88,6 +88,7 @@ test_files=(
   "supabase/tests/252_order_kitchen_plan.test.sql"
   "supabase/tests/253_address_aware_delivery_slots.test.sql"
   "supabase/tests/254_evidenced_restaurant_scorecards.test.sql"
+  "supabase/tests/255_dispatch_receipt_admin_assurance.test.sql"
   "supabase/tests/20260815044226_enforce_admin_mfa_authority.test.sql"
   "supabase/tests/20260815044230_push_retry_state_machine.test.sql"
   "supabase/tests/20260815044234_enforce_order_modifier_invariants.test.sql"

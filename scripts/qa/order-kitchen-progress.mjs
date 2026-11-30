@@ -69,7 +69,8 @@ export async function checkKitchenProgress({ rpc, one, rows, fixture, dbUrl, coo
       const [recovery] = await customerStage('kitchen_customer');
       assert.equal(recovery.stage,'kitchen_progress');
       assert.deepEqual(await customerStage('customer_ar'),[]);
-      await assert.rejects(rpc('support_admin','manage_order_ops_exception',{p_order_id:orderId,p_episode:incident.episode,p_action:'resolve'}),/RECOVERY_NOT_CONFIRMED/);
+      const blockedResolution = incident.ownership==='mine' ? /RECOVERY_NOT_CONFIRMED/ : /NOT_OWNER/;
+      await assert.rejects(rpc('ops','manage_order_ops_exception',{p_order_id:orderId,p_episode:incident.episode,p_action:'resolve'}),blockedResolution);
       await advance('cook',next);
       assert.equal((await customerStage('kitchen_customer')).some(row => row.stage==='kitchen_progress'),false);
     }
