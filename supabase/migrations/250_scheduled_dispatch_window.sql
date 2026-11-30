@@ -25,8 +25,14 @@ begin
   if public.dispatch_offer_at(v_order.scheduled_for,v_order.sla_minutes)>clock_timestamp() then return null; end if;$guard$);
 
  def:=pg_get_functiondef('public.assign_driver(uuid,uuid)'::regprocedure);
- marker:='  -- [149] COD exposure ceiling.';
- if strpos(def,marker)=0 or strpos(def,'v_previous = p_driver_id and exists')=0 then raise exception 'Unknown manual offer authority'; end if;
+ -- The hosted function and the clean-install copy have the same capacity
+ -- check but different comments. Keep existing-offer replays ahead of it.
+ marker:='  select * into v_cap from public.driver_cod_capacity(p_driver_id, p_order_id);';
+ if strpos(def,'v_previous = p_driver_id and exists')=0
+    or strpos(def,marker)<=strpos(def,'v_previous = p_driver_id and exists')
+    or (length(def)-length(replace(def,marker,'')))<>length(marker) then
+   raise exception 'Unknown manual offer authority';
+ end if;
  execute replace(def,marker,$guard$  if public.dispatch_offer_at(v_order.scheduled_for,v_order.sla_minutes)>clock_timestamp() then
     raise exception 'SCHEDULED_DISPATCH_NOT_DUE' using errcode='23514';
   end if;
