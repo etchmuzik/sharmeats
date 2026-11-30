@@ -21,6 +21,12 @@ export function cairoTime(at: number, locale: Locale, withDay = false): string {
   }).format(at);
 }
 
+export function confirmedDeliveryTime(at: number, locale: Locale): string {
+  return new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : locale, {
+    timeZone: 'Africa/Cairo', weekday: 'short', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+  }).format(at);
+}
+
 export function deliveryTimeLabels(times: number[], locale: Locale): Map<number, string> {
   const labels = new Map(times.map(time => [time, cairoTime(time, locale, true)]));
   const counts = new Map<string, number>();
@@ -28,10 +34,7 @@ export function deliveryTimeLabels(times: number[], locale: Locale): Map<number,
   // At the autumn clock change two valid instants can share a local date and time.
   for (const [time, label] of labels) {
     if (counts.get(label) === 1) continue;
-    const withZone = new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : locale, {
-      timeZone: 'Africa/Cairo', weekday: 'short', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
-    });
-    labels.set(time, withZone.format(time));
+    labels.set(time, confirmedDeliveryTime(time, locale));
   }
   return labels;
 }

@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { availabilityLabel, cairoTime, deliveryTimeLabels, effectiveIsOpen, upcomingSlots } from '../../lib/openHours';
+import { availabilityLabel, cairoTime, confirmedDeliveryTime, deliveryTimeLabels, effectiveIsOpen, upcomingSlots } from '../../lib/openHours';
 import { PUBLIC_RESTAURANTS } from '../mock/restaurants';
 import { availabilitySlots, withAvailability } from './availability';
 
@@ -67,5 +67,7 @@ it('labels each repeated Cairo hour distinctly when the DST clock moves back', (
     expect(cairoTime(first, locale, true)).toBe(cairoTime(second, locale, true));
     const labels = deliveryTimeLabels([first, second], locale);
     expect(labels.get(first)).not.toBe(labels.get(second));
+    expect(confirmedDeliveryTime(first, locale)).toBe(labels.get(first));
+    expect(confirmedDeliveryTime(second, locale)).toBe(labels.get(second));
   }
 });

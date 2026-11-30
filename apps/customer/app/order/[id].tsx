@@ -21,6 +21,7 @@ import { useDirection } from '../../src/lib/direction';
 import { db } from '../../src/data';
 import { SavedOrdersCapError } from '../../src/data/repositories/savedOrders';
 import type { Order, OrderStatus, Restaurant } from '../../src/data/types';
+import { confirmedDeliveryTime } from '../../src/lib/openHours';
 import { formatEgp, formatNumber, formatTime } from '../../src/lib/format';
 import { tap, success } from '../../src/haptics';
 import { track } from '../../src/lib/analytics';
@@ -547,7 +548,7 @@ export default function OrderTracking() {
               <>
                 <Text style={[styles.etaLbl, dir.text]}>{t('order.scheduledFor')}</Text>
                 <Text style={[styles.etaBig, dir.text]}>
-                  {formatTime(new Date(order.scheduledFor), locale)}
+                  {confirmedDeliveryTime(order.scheduledFor, locale)}
                 </Text>
               </>
             ) : (
