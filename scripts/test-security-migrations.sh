@@ -76,6 +76,7 @@ test_files=(
   "supabase/tests/240_order_handoff_interruptions.test.sql"
   "supabase/tests/241_repeatable_order_notifications.test.sql"
   "supabase/tests/242_scoped_mobile_push.test.sql"
+  "supabase/tests/243_driver_proof_receipts.test.sql"
   "supabase/tests/20260815044226_enforce_admin_mfa_authority.test.sql"
   "supabase/tests/20260815044230_push_retry_state_machine.test.sql"
   "supabase/tests/20260815044234_enforce_order_modifier_invariants.test.sql"

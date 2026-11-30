@@ -213,12 +213,27 @@ async function runCase(locale) {
   assert.equal(final.total_egp, quote.total_egp);
   assert.deepEqual(final.items, kitchen.items);
   assert.equal(final.address_snapshot.kind, addressKind);
+  // The disposable storage API receives one synthetic PNG from the actual
+  // assigned driver's session. Lost receipt responses reuse the same object.
+  const proofPath = users.driver_b.id + '/' + id + '-' + Date.now() + '.png';
+  const proofRequest = { p_order_id: id, p_storage_path: proofPath };
+  await assert.rejects(rpc('driver_b', 'confirm_uploaded_delivery_proof', proofRequest), /PROOF_UPLOAD_REQUIRED/);
+  const stored = await fetch(new URL('/storage/v1/object/delivery-proof/' + proofPath, api), {
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
+    headers: { apikey: anonKey, Authorization: 'Bearer ' + users.driver_b.token, 'Content-Type': 'image/png', 'x-upsert': 'false' },
+    body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a+LkAAAAASUVORK5CYII=', 'base64'),
+  });
+  assert.ok(stored.ok, 'Assigned driver can upload private synthetic handoff evidence (' + stored.status + ')');
+  await rpc('driver_b', 'confirm_uploaded_delivery_proof', proofRequest, true);
+  const proofId = await rpc('driver_b', 'confirm_uploaded_delivery_proof', proofRequest);
+  assert.match(proofId, /^[a-f0-9-]{36}$/);
+  assert.equal(await rpc('driver_b', 'record_delivery_proof', proofRequest), proofId);
   const posted = await one('driver_b', 'driver_cash_ledger', { ref_order_id: 'eq.' + id, select: 'driver_id,delta_egp' });
   assert.equal(posted.driver_id, fixture(9));
   assert.equal(posted.delta_egp, final.total_egp);
   await one('driver_b', 'driver_earnings', { order_id: 'eq.' + id, select: 'order_id' });
   assert.equal((await rows(who, 'orders', { idempotency_key: 'eq.' + place.p_idempotency_key, select: 'id' })).length, 1);
-  results.push({ locale, address: addressKind, orderId: id, subtotalEgp: expectedSubtotal, meals: 2, extraPortionsPerMeal: 2, handoffInterruptions: [pickup, dropoff],
+  results.push({ locale, address: addressKind, orderId: id, subtotalEgp: expectedSubtotal, meals: 2, extraPortionsPerMeal: 2, handoffInterruptions: [pickup, dropoff], proofReceiptRecovered: true,
     totalEgp: final.total_egp, customerTracking: final.status, payment: final.payment_status,
     pushRequested: false, driverOffers: ['declined', 'accepted'], cashEntries: 1 });
   console.log(`PASS ${locale} ${addressKind}: a customized COD order reached one paid receipt`);

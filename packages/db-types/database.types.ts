@@ -6494,6 +6494,10 @@ export type Database = {
         }
         Returns: string
       }
+      confirm_uploaded_delivery_proof: {
+        Args: { p_order_id: string; p_storage_path: string }
+        Returns: string
+      }
       record_delivery_proof: {
         Args: { p_order_id: string; p_storage_path: string }
         Returns: string
