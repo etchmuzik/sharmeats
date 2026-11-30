@@ -83,3 +83,17 @@ it('schedules an explicit restoration and lets staff replace it with an indefini
   expect(mocks.rpc).toHaveBeenLastCalledWith('merchant_set_modifier_option_available', { p_option_id: 'large', p_available: false });
   expect(await screen.findByRole('button', { name: 'متوفر · Large' })).toHaveAttribute('aria-pressed', 'false');
 });
+
+it('saves a per-serving repeat limit only on extras, independently of the distinct selection limit', async () => {
+  render(<ItemChoices itemId="burger" itemName="Burger" editable />);
+  fireEvent.click(screen.getByRole('button', {name: 'Choices for Burger'}));
+  fireEvent.click(await screen.findByText('Edit group'));
+  expect(screen.queryByLabelText('Maximum servings per item')).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Presentation'), { target: { value: 'addons' } });
+  fireEvent.change(screen.getByLabelText('Maximum servings per item'), { target: { value: '3' } });
+  fireEvent.click(screen.getByText('Save group'));
+  expect(mocks.rpc).toHaveBeenCalledWith('merchant_save_modifier_group', expect.objectContaining({
+    p_max_select: 1, p_options: [expect.objectContaining({ id: 'large', price_delta_egp: 10, max_quantity: 3 })],
+  }));
+  await screen.findByText('Size');
+});

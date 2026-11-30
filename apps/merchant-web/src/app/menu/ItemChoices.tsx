@@ -11,6 +11,7 @@ interface Choice {
   is_default: boolean;
   is_available: boolean;
   restock_at: string | null;
+  max_quantity: number;
   sort_order: number;
 }
 
@@ -33,7 +34,7 @@ const styles = [
 ] as const;
 
 function newOption(sort_order: number): Choice {
-  return { id: crypto.randomUUID(), name: '', price_delta_egp: 0, is_default: false, is_available: true, restock_at: null, sort_order };
+  return { id: crypto.randomUUID(), name: '', price_delta_egp: 0, is_default: false, is_available: true, restock_at: null, max_quantity: 1, sort_order };
 }
 
 function GroupForm({ initial, itemId, onSaved, onCancel }: {
@@ -67,7 +68,9 @@ function GroupForm({ initial, itemId, onSaved, onCancel }: {
       const { error } = await createSupabaseBrowserClient().rpc('merchant_save_modifier_group', {
         p_item_id: itemId, p_group_id: group.id, p_name: group.name.trim(), p_style: group.style || 'list',
         p_required: group.required, p_min_select: group.min_select, p_max_select: group.max_select,
-        p_options: options.map(o => ({ id: o.id, name: o.name.trim(), price_delta_egp: o.price_delta_egp, is_default: o.is_default })),
+        p_options: options.map(o => ({ id: o.id, name: o.name.trim(), price_delta_egp: o.price_delta_egp, is_default: o.is_default,
+          ...(group.style === 'addons' && o.price_delta_egp >= 0 ? { max_quantity: o.max_quantity ?? 1 } : {}),
+        })),
       });
       if (error) throw error;
       onSaved();
@@ -93,6 +96,9 @@ function GroupForm({ initial, itemId, onSaved, onCancel }: {
         <legend>{text('Choice', 'اختيار')} {index + 1}</legend>
         <label className="block">{text('Choice name', 'اسم الاختيار')}<input required className={input} value={option.name} onChange={e => patchOption(option.id, { name: e.target.value })} /></label>
         <label className="block">{text('Price adjustment (EGP)', 'فرق السعر (ج.م.)')}<input type="number" min="-2000" max="2000" step="1" required className={input} value={option.price_delta_egp} onChange={e => patchOption(option.id, { price_delta_egp: Number(e.target.value) })} /></label>
+        {group.style === 'addons' && option.price_delta_egp >= 0 && <label className="block">{text('Maximum servings per item', 'أقصى عدد حصص لكل صنف')}
+          <input type="number" min="1" max="99" step="1" required className={input} value={option.max_quantity ?? 1} onChange={e => patchOption(option.id, { max_quantity: Number(e.target.value) })} />
+        </label>}
         <label className="me-3"><input type="checkbox" checked={option.is_default} onChange={e => patchOption(option.id, { is_default: e.target.checked })} /> {text('Selected by default', 'محدد افتراضياً')}</label>
         <button className={button} type="button" onClick={() => setGroup({ ...group, modifier_options: options.filter(o => o.id !== option.id) })}>{text('Remove choice', 'حذف الاختيار')}</button>
       </fieldset>)}
@@ -134,7 +140,7 @@ export function ItemChoices({ itemId, itemName, editable }: { itemId: string; it
     async function load() {
       try {
         const { data, error } = await createSupabaseBrowserClient().from('modifiers')
-          .select('id,name,style,required,min_select,max_select,sort_order,modifier_options(id,name,price_delta_egp,is_default,is_available:option_in_stock,restock_at,sort_order)')
+          .select('id,name,style,required,min_select,max_select,sort_order,modifier_options(id,name,price_delta_egp,is_default,is_available:option_in_stock,restock_at,max_quantity,sort_order)')
           .eq('item_id', itemId).order('sort_order').order('id');
         if (error) throw error;
         if (current) setGroups((data as ChoiceGroup[]).map(g => ({ ...g, modifier_options: [...g.modifier_options].sort((a,b) => a.sort_order - b.sort_order || a.id.localeCompare(b.id)) })));
@@ -209,7 +215,7 @@ export function ItemChoices({ itemId, itemName, editable }: { itemId: string; it
             <h3 className="font-bold"><bdi>{g.name}</bdi></h3>
             {g.modifier_options.map(o => <div key={o.id} className="space-y-1">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span><bdi>{o.name}</bdi> · {o.price_delta_egp} {text('EGP', 'ج.م.')}</span>
+                <span><bdi>{o.name}</bdi> · {o.price_delta_egp} {text('EGP', 'ج.م.')}{o.max_quantity > 1 && <> · {text('Maximum per item', 'الحد الأقصى لكل صنف')} {o.max_quantity}</>}</span>
                 <div className="flex flex-wrap gap-2">
                   <button className={button} disabled={busy} aria-pressed={o.is_available} aria-label={`${text('In stock', 'متوفر')} · ${o.name}`} onClick={() => setStock(o, !o.is_available)}>{o.is_available ? text('In stock', 'متوفر') : text('Sold out', 'غير متوفر')}</button>
                   <button className={button} disabled={busy} aria-expanded={timerFor === o.id} aria-label={`${text('Restock timer', 'مؤقت التوفر')} · ${o.name}`} onClick={() => { setMinutes('30'); setTimerFor(timerFor === o.id ? null : o.id); }}>{text('Restock timer', 'مؤقت التوفر')}</button>

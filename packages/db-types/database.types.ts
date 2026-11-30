@@ -2294,6 +2294,7 @@ export type Database = {
           name: string
           popular: boolean
           price_delta_egp: number
+          max_quantity: number
           restock_at: string | null
           sort_order: number
           subtitle: string | null
@@ -2309,6 +2310,7 @@ export type Database = {
           name: string
           popular?: boolean
           price_delta_egp?: number
+          max_quantity?: number
           restock_at?: string | null
           sort_order?: number
           subtitle?: string | null
@@ -2324,6 +2326,7 @@ export type Database = {
           name?: string
           popular?: boolean
           price_delta_egp?: number
+          max_quantity?: number
           restock_at?: string | null
           sort_order?: number
           subtitle?: string | null
@@ -5903,6 +5906,10 @@ export type Database = {
         Args: { p_reference: string; p_settlement_id: string }
         Returns: undefined
       }
+      mark_support_inbox_read: {
+        Args: { p_customer_id: string; p_case_id: string | null; p_message_ids: string[] }
+        Returns: undefined
+      }
       mark_support_thread_read: {
         Args: { p_user_id?: string }
         Returns: undefined
@@ -6479,6 +6486,14 @@ export type Database = {
         Returns: Database["public"]["Tables"]["support_messages"]["Row"]
         SetofOptions: { from: "*"; to: "support_messages"; isOneToOne: true; isSetofReturn: false }
       }
+      release_support_case: {
+        Args: { p_case_id: string; p_expected_owner: string }
+        Returns: undefined
+      }
+      reply_to_support_inbox: {
+        Args: { p_customer_id: string; p_case_id: string | null; p_message: string; p_request_id: string }
+        Returns: string
+      }
       reply_support_message: {
         Args: { p_body: string; p_user_id: string }
         Returns: {
@@ -6609,6 +6624,16 @@ export type Database = {
           suppressed_no_consent: number
           suppressed_no_token: number
           suppressed_quiet_hours: number
+        }[]
+      }
+      support_operator_queue: {
+        Args: { p_view: string; p_offset?: number }
+        Returns: {
+          case_id: string | null; customer_id: string; customer_name: string | null; order_code: string | null
+          reason_code: string | null; priority: string | null; status: string | null; owner_id: string | null
+          owner_name: string | null; response_due_at: string | null; resolution_due_at: string | null
+          first_responded_at: string | null; resolution_code: string | null; resolution_note: string | null
+          unread: number; last_body: string | null; last_at: string
         }[]
       }
       send_support_message: {
