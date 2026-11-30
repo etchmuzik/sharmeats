@@ -2,6 +2,12 @@ name: Signed order and ledger pilot
 on:
   push:
     branches: [codex/final-release-audit-20261130]
+    paths:
+      - '.github/workflows/order-pilot.yml'
+      - 'scripts/qa/pilot.mjs'
+      - 'scripts/qa/order-handoff*'
+      - 'scripts/staging-local-up.sh'
+      - 'supabase/**'
   workflow_dispatch:
 permissions:
   contents: read

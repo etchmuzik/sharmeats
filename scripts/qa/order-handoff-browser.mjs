@@ -141,7 +141,15 @@ async function customer(page, metro, result) {
   });
   await page.goto(metro.url + '/cart', { waitUntil: 'domcontentloaded' });
   const agree = page.getByRole('button', { name: ar ? 'أوافق' : 'I agree', exact: true });
-  await page.addLocatorHandler(agree, async () => { await agree.click(); });
+  // These freshly provisioned profiles have no Terms acceptance. Complete the
+  // actual consent sheet on the cart before the item editor opens above it.
+  const [consent] = await Promise.all([
+    page.waitForResponse(response => response.request().method() === 'POST'
+      && response.url() === api.origin + '/rest/v1/rpc/record_terms_acceptance'),
+    agree.click(),
+  ]);
+  assert.ok(consent.ok(), 'Customer Terms acceptance must commit');
+  await agree.waitFor({ state: 'hidden' });
   const dish = page.getByRole('button', { name: /^Handoff meal(?:,|$)/ });
   await dish.waitFor();
   const label = page.getByText(new RegExp(removal + '[\\s\\S]*' + note)).first();
@@ -247,6 +255,7 @@ async function readDelivery(page, metro, role, result) {
   }
 }
 
+saveProgress();
 const browser = await chromium.launch({ headless: true });
 try {
   for (const role of roles) {
