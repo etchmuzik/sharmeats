@@ -26,7 +26,8 @@ async function signedApi(fixture, account) {
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     assert.ok(response.ok, path.split('?')[0] + ' HTTP ' + response.status);
-    return response.json();
+    const payload = await response.text();
+    return payload ? JSON.parse(payload) : null;
   };
 }
 
