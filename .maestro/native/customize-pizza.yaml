@@ -1,12 +1,12 @@
-appId: host.exp.exponent
+appId: eg.sharmeats.customer
 name: Customize a pizza in the native customer app
 ---
-- openLink: exp://127.0.0.1:8081/--/settings
+- openLink: sharmeats://settings
 - extendedWaitUntil:
     visible: ${LANGUAGE}
     timeout: 90000
 - tapOn: ${LANGUAGE}
-- openLink: exp://127.0.0.1:8081/--/item/i-tdm-margherita
+- openLink: sharmeats://item/i-tdm-margherita
 - extendedWaitUntil:
     visible:
       id: item-add-to-cart
@@ -26,11 +26,14 @@ name: Customize a pizza in the native customer app
     notVisible:
       id: item-add-to-cart
     timeout: 10000
-- openLink: exp://127.0.0.1:8081/--/cart
+- openLink: sharmeats://cart
 - extendedWaitUntil:
     visible: ${CART_TITLE}
     timeout: 20000
 - assertVisible: ".*Margherita DOP.*"
 - assertVisible: ".*Gluten-free.*"
 - assertVisible: ".*Extra mozzarella.*"
+- assertVisible: ${CHECKOUT_PRICE}
 - takeScreenshot: ${SCREEN}
+- tapOn: ${CLEAR_CART}
+- assertVisible: ${EMPTY_CART}

@@ -411,6 +411,13 @@ function CartLineRow({
   const colors = useThemeColors();
   const dir = useDirection();
   const swipeRef = useRef<Swipeable>(null);
+  const choices = line.modifierChoices.map(choice => choice.optionName).join(' · ');
+  const note = line.notes ? `${noteLabel}: ${line.notes}` : '';
+  const allergyWarning = allergyLabels.length ? `${allergensPrefix}: ${allergyLabels.join(', ')}` : '';
+  // Native screen readers group these children into one edit button. Two
+  // servings of the same dish can have entirely different kitchen instructions.
+  const spokenLine = [line.name, choices, note, allergyWarning && !note.includes(allergyWarning) ? allergyWarning : '']
+    .filter(Boolean).join(', ');
 
   const renderRightActions = () => (
     <Pressable
@@ -437,28 +444,28 @@ function CartLineRow({
         <Pressable
           onPress={onTapEdit}
           accessibilityRole="button"
-          accessibilityLabel={line.name}
+          accessibilityLabel={spokenLine}
           style={({ pressed }) => [styles.lineEditBody, dir.row, pressed && { opacity: 0.85 }]}>
           <Image source={{ uri: line.image }} style={styles.ph} />
           <View style={styles.lineContent}>
             <Text style={[styles.lineName, dir.text]} numberOfLines={1}>
               {line.name}
             </Text>
-            {line.modifierChoices.length > 0 && (
+            {choices ? (
               <Text style={[styles.mods, dir.text]}>
-                {line.modifierChoices.map((c) => c.optionName).join(' · ')}
+                {choices}
               </Text>
-            )}
-            {line.notes && (
+            ) : null}
+            {note ? (
               <Text style={[styles.notes, dir.text]}>
-                {noteLabel}: {line.notes}
+                {note}
               </Text>
-            )}
-            {allergyLabels.length > 0 && (
+            ) : null}
+            {allergyWarning ? (
               <Text style={[styles.allergens, dir.text]}>
-                ⚠ {allergensPrefix}: {allergyLabels.join(', ')}
+                ⚠ {allergyWarning}
               </Text>
-            )}
+            ) : null}
           </View>
         </Pressable>
         <Pressable
