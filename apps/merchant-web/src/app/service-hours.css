@@ -1,0 +1,19 @@
+.service-hours { margin-block: .5rem 1rem; padding: .75rem 1rem; border: 1px solid var(--rule); background: var(--cream); border-radius: .75rem; color: var(--ink); }
+.service-hours summary { cursor: pointer; font-weight: 700; padding-block: .4rem; min-height: 44px; }
+.service-hours summary span { display: inline-block; margin-inline-start: .55rem; font-weight: 500; color: var(--muted); overflow-wrap: anywhere; }
+.service-hours p, .service-period small { margin-block: .35rem; color: var(--muted); }
+.service-editor { max-width: 45rem; }
+.service-editor fieldset { min-width: 0; margin-block: .75rem; border-block-start: 1px solid var(--rule); padding-block: .6rem; }
+.service-editor legend { padding-inline-end: .6rem; font-weight: 700; }
+.service-actions, .service-period { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; margin-block: .45rem; }
+.service-period small { width: 100%; }
+.service-week label { display: grid; gap: .25rem; width: fit-content; max-width: 100%; }
+.service-week label.service-check { display: flex; align-items: center; gap: .55rem; min-height: 44px; padding-block: .4rem; }
+.service-hours button, .service-hours select, .service-hours input[type=time] { min-height: 44px; max-width: 100%; padding: .45rem .75rem; border: 1px solid var(--rule); border-radius: .5rem; background: var(--cream); font: inherit; color: var(--ink); }
+.service-hours button { cursor: pointer; }
+.service-hours button:disabled, .service-hours fieldset:disabled { opacity: .65; }
+.service-hours button.service-save { background: var(--coffee); color: var(--cream); margin-block-start: .75rem; }
+.service-hours [role=alert] { color: var(--clay); }
+.intake-action { display: grid; justify-items: start; gap: .2rem; }
+.intake-action small { max-width: 18rem; }
+.intake-action .intake-control { min-height: 44px; }

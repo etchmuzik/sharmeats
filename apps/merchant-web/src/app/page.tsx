@@ -1,7 +1,5 @@
 'use client';
 
-import { safeDisplayError } from '@/lib/displayError';
-
 import { useEffect, useState } from 'react';
 import { useMerchantLanguage } from './MerchantLanguage';
 import { MerchantShell } from './MerchantShell';
@@ -10,6 +8,8 @@ import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import type { MerchantContext, MerchantOrder } from '@/lib/types';
 import { MERCHANT_QUEUE_FILTER } from '@/lib/merchantQueue';
 import { BusyPrep } from './BusyPrep';
+import { ManualIntake } from './ManualIntake';
+import { ServiceHours } from './ServiceHours';
 import { OrderQueue } from './OrderQueue';
 import { SignOutButton } from './SignOutButton';
 import { OrderQueueSkeleton } from './Skeleton';
@@ -22,10 +22,7 @@ import { ApplicationStatus } from './onboarding/ApplicationStatus';
 import { resolveOnboardingPhase, type StaffOnboardingRow } from '@/lib/onboarding';
 import {
   canToggleOpen,
-  deniedByNoRows,
-  permissionDeniedCopy,
   staffRoleLabel,
-  PERMISSION_DENIED_COPY,
 } from '@/lib/capabilities';
 import { ScorecardCard } from './ScorecardCard';
 import { resolveMerchantOrders } from '@/lib/webState';
@@ -49,11 +46,8 @@ export default function DashboardPage() {
   const { text, direction, language } = useMerchantLanguage();
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>({ state: 'loading' });
-  // Open/closed is toggleable by manager+ from the header (migration 136 gates
-  // restaurants_merchant_update). Held in local state so the badge updates
-  // instantly; seeded from the resolved context once ready.
+  // The manual intake flag is seeded by the merchant lookup and refreshed after each change.
   const [isOpen, setIsOpen] = useState(false);
-  const [togglingOpen, setTogglingOpen] = useState(false);
   const [reloadKey, setReloadKey] = useState(0); // [H-BIZ1] bump to retry the load
 
   useEffect(() => {
@@ -193,42 +187,6 @@ export default function DashboardPage() {
 
   const { ctx, initialOrders } = phase;
 
-  // Self-serve pause/resume intake. Lets an overwhelmed kitchen stop new orders
-  // without phoning the platform. Optimistic with rollback on failure.
-  //
-  // Manager+ only since mig 136 — closing the storefront costs every order until
-  // someone reopens it. The button is hidden below for the staff tier; this
-  // guard is the second line, and the `.select('id')` is the third.
-  //
-  // WHY `.select('id')`: an RLS policy denial on UPDATE does NOT raise. Postgres
-  // filters the row out of the statement and PostgREST reports success with
-  // error === null (verified against a local replica, 2026-07-27). Without a
-  // returned row to count, a refused "pause orders" would look like it worked
-  // and the kitchen would keep receiving tickets it thought it had stopped.
-  const toggleOpen = async () => {
-    if (togglingOpen) return;
-    if (!canToggleOpen(ctx.staffRole)) {
-      alert(PERMISSION_DENIED_COPY);
-      return;
-    }
-    setTogglingOpen(true);
-    const next = !isOpen;
-    setIsOpen(next); // optimistic
-    const supabase = createSupabaseBrowserClient();
-    const { data, error } = await supabase
-      .from('restaurants')
-      .update({ is_open: next })
-      .eq('id', ctx.restaurantId)
-      .select('id');
-    if (error || deniedByNoRows(error, data)) {
-      setIsOpen(!next); // rollback
-      alert(permissionDeniedCopy(error) ?? (error
-        ? safeDisplayError(error, { fallback: 'Could not update the order status. Please try again.' })
-        : PERMISSION_DENIED_COPY));
-    }
-    setTogglingOpen(false);
-  };
-
   const mayToggleOpen = canToggleOpen(ctx.staffRole);
 
   return (
@@ -236,25 +194,7 @@ export default function DashboardPage() {
       name={ctx.restaurantName}
       role={staffRoleLabel(ctx.staffRole)}
       page="orders"
-      action={mayToggleOpen ? (
-        <button
-          type="button"
-          onClick={toggleOpen}
-          disabled={togglingOpen}
-          aria-pressed={isOpen}
-          title={isOpen ? text('Tap to stop accepting new orders', 'اضغط لإيقاف استقبال الطلبات') : text('Tap to start accepting orders', 'اضغط لبدء استقبال الطلبات')}
-          className={`intake-control ${isOpen ? 'intake-open' : 'intake-closed'}`}
-        >
-          {togglingOpen ? '…' : isOpen ? text('Open · tap to pause', 'مفتوح · اضغط للإيقاف') : text('Closed · tap to open', 'مغلق · اضغط للفتح')}
-        </button>
-      ) : (
-        <span
-          title={text('Only an owner or manager can pause or reopen the storefront', 'المالك أو المدير فقط يمكنه إيقاف طلبات المتجر أو إعادة فتحه')}
-          className={`intake-control ${isOpen ? 'intake-open' : 'intake-closed'}`}
-        >
-          {isOpen ? text('Open', 'مفتوح') : text('Closed', 'مغلق')}
-        </span>
-      )}
+      action={<ManualIntake key={ctx.restaurantId} restaurantId={ctx.restaurantId} editable={mayToggleOpen} open={isOpen} onConfirmed={setIsOpen} />}
     >
       <div dir={direction} className="merchant-title-row">
         {/* The high-frequency order workflow follows the operator’s language. */}
@@ -262,6 +202,7 @@ export default function DashboardPage() {
         <TodayStrip restaurantId={ctx.restaurantId} />
       </div>
       <BusyPrep key={ctx.restaurantId} restaurantId={ctx.restaurantId} editable={mayToggleOpen} />
+      <ServiceHours key={'hours-' + ctx.restaurantId} restaurantId={ctx.restaurantId} manualOpen={isOpen} editable={mayToggleOpen} />
       <OrderQueue context={ctx} initialOrders={initialOrders} />
 
       <div className="merchant-reports" aria-label="Restaurant reports">
