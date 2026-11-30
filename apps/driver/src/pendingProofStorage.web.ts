@@ -85,9 +85,26 @@ async function change<T>(work: (store: IDBObjectStore, done: (value: T) => void)
   }
 }
 
+function readRow(profileId: string, orderId: string) {
+  return change<Row | undefined>((store, done) => {
+    const request = store.get([profileId, orderId]);
+    request.onsuccess = () => done(request.result);
+  });
+}
+
+function savedPhoto(row: Row) {
+  const saved = view(row);
+  if (!saved) throw new Error('This capture has already been removed');
+  return saved;
+}
+
 export async function putPendingProof(profileId: string, orderId: string, capture: ProofCapture): Promise<PendingProof> {
   checkProofOwner(profileId, orderId);
   checkCaptureTime(capture.capturedAt);
+  // A page reload revokes the original camera URL. A retry can use the
+  // durable bytes even after the camera and its temporary URL are gone.
+  const existing = await readRow(profileId, orderId);
+  if (existing && existing.capturedAt >= capture.capturedAt) return savedPhoto(existing);
   if (!/^(blob:|data:image\/)/i.test(capture.uri)) throw new Error('Expected a local camera photo');
   const response = await fetch(capture.uri);
   if (!response.ok) throw new Error('The camera photo could not be read');
@@ -104,18 +121,14 @@ export async function putPendingProof(profileId: string, orderId: string, captur
       done(saved);
     };
   });
-  const current = view(row);
-  if (!current) throw new Error('This capture has already been removed');
+  const current = savedPhoto(row);
   updates()?.postMessage({ key: urlKey(profileId, orderId), capturedAt: current.capturedAt });
   return current;
 }
 
 export async function getPendingProof(profileId: string, orderId: string): Promise<PendingProof | null> {
   checkProofOwner(profileId, orderId);
-  const row = await change<Row | undefined>((store, done) => {
-    const request = store.get([profileId, orderId]);
-    request.onsuccess = () => done(request.result);
-  });
+  const row = await readRow(profileId, orderId);
   if (row) return view(row);
   release(urlKey(profileId, orderId));
   return null;

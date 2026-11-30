@@ -1,3 +1,4 @@
+/// <reference types="node" />
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { copyFile, rename } from 'node:fs/promises';

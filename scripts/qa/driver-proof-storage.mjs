@@ -45,10 +45,14 @@ try {
   const restored = await first.evaluate(async () => {
     const adapter = await import('/adapter');
     const saved = await adapter.getPendingProof('driver-a', 'order');
-    return { saved, contents: await (await fetch(saved.uri)).text(), other: await adapter.listPendingProofs('driver-b') };
+    const expired = URL.createObjectURL(new Blob([], { type: 'image/jpeg' }));
+    URL.revokeObjectURL(expired);
+    const retry = await adapter.putPendingProof('driver-a', 'order', { uri: expired, capturedAt: saved.capturedAt });
+    return { saved, retriedAt: retry.capturedAt, contents: await (await fetch(saved.uri)).text(), other: await adapter.listPendingProofs('driver-b') };
   });
   assert.equal(restored.contents, 'first photo');
   assert.equal(restored.saved.capturedAt, t);
+  assert.equal(restored.retriedAt, t);
   assert.equal(restored.saved.mime, 'image/jpeg');
   assert.deepEqual(restored.other, []);
   await Promise.all([put(second, t + 2, 'retake'), put(first, t + 1, 'superseded')]);
