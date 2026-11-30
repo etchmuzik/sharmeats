@@ -16,7 +16,7 @@ concurrency:
 jobs:
   handoff:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
       - uses: supabase/setup-cli@v1
@@ -59,6 +59,14 @@ jobs:
           E2E_EVIDENCE_PATH: ${{ runner.temp }}/order-handoff.json
           E2E_BROWSER_ARTIFACTS: ${{ runner.temp }}/order-screens
         run: node scripts/qa/order-handoff-browser.mjs
+      - name: Follow both browser orders on the kitchen and dispatch dashboards
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/handoff-browser/node_modules/playwright
+          E2E_BROWSER_ACCOUNTS_PATH: ${{ runner.temp }}/order-qa-accounts.json
+          E2E_BROWSER_ARTIFACTS: ${{ runner.temp }}/order-screens
+        run: |
+          for app in merchant-web admin-web; do (cd "apps/$app" && npm ci --no-audit --no-fund); done
+          node scripts/qa/order-handoff-dashboards.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
