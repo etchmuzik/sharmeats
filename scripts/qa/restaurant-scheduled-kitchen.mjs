@@ -2,14 +2,15 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { signedApi } from './order-decision-browser.mjs';
 
 const fixtureId = n => 'e2e10000-0000-4000-8000-' + String(n).padStart(12, '0');
 
 export async function verifyScheduledKitchen({ page, metro, locale, fixture, output }) {
   const ar = locale === 'ar';
-  const venue = fixtureId(1), address = fixtureId(ar ? 6 : 7);
-  const [buyer, ops] = await Promise.all([signedApi(fixture, fixture.users['customer_' + locale]), signedApi(fixture, fixture.users.ops)]);
+  const venue = fixtureId(1), address = fixtureId(434);
+  const [buyer, ops] = await Promise.all([signedApi(fixture, fixture.users.queue_customer), signedApi(fixture, fixture.users.ops)]);
   const [dropoff] = await buyer('addresses?select=geo&id=eq.' + address);
   const [[quote], [estimate]] = await Promise.all([
     buyer('rpc/quote_checkout', { p_restaurant_id: venue, p_address_id: address, p_subtotal_egp: 100 }),
@@ -25,7 +26,7 @@ export async function verifyScheduledKitchen({ page, metro, locale, fixture, out
   const report = { id, locale, stage: 'acknowledge ticket', scheduledFor: scheduled };
   const row = section => page.getByTestId('kitchen-queue-' + section + '-' + id);
   const read = async () => (await buyer('orders?' + new URLSearchParams({ id: 'eq.' + id,
-    select: 'id,short_code,status,scheduled_for,kitchen_start_at,kitchen_ready_by,item_recovery_id' })))[0];
+    select: 'id,short_code,status,placed_at,scheduled_for,sla_minutes,kitchen_start_at,kitchen_ready_by,item_recovery_id' })))[0];
   const dateText = value => new Intl.DateTimeFormat(ar ? 'ar-EG' : 'en-GB', { timeZone: 'Africa/Cairo',
     weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(value));
   const targets = async (scope, order) => {
@@ -59,6 +60,19 @@ export async function verifyScheduledKitchen({ page, metro, locale, fixture, out
     await page.screenshot({ path: join(output, 'restaurant-schedule-upcoming-' + locale + '.png') });
     assert.ok(Date.now() < start);
     report.stage = 'wait for preparation window';
+    if (ar) {
+      // Suspend the real Chromium page across the clock boundary. The kitchen
+      // must reclassify its existing order when the page resumes without taps.
+      const tab = await page.context().newCDPSession(page);
+      try {
+        await tab.send('Page.setWebLifecycleState', { state: 'frozen' });
+        await delay(Math.max(0, start - Date.now()) + 300);
+      } finally {
+        await tab.send('Page.setWebLifecycleState', { state: 'active' });
+        await tab.detach();
+      }
+      report.suspendedAcrossStart = true;
+    }
     const prepare = action('kitchen', ar ? 'بدء التحضير' : 'Start preparing');
     await prepare.waitFor({ timeout: Math.max(60_000, start - Date.now() + 25_000) });
     assert.ok(Date.now() >= start);
@@ -83,7 +97,40 @@ export async function verifyScheduledKitchen({ page, metro, locale, fixture, out
     assert.equal(await action('held', ar ? 'تحديد كجاهز' : 'Mark ready').count(), 0);
     assert.equal((await read()).item_recovery_id, proposal.id);
     await page.screenshot({ path: join(output, 'restaurant-schedule-held-' + locale + '.png') });
-    Object.assign(report, { heldWithoutAdvancing: true, stage: 'passed' });
+    report.heldWithoutAdvancing = true;
+    report.stage = 'read a ticket from a pre-target API';
+    const legacy = await page.context().newPage();
+    let rejected = 0;
+    try {
+      const ticketUrl = url => url.origin === new URL(fixture.url).origin && url.pathname === '/rest/v1/orders'
+        && url.searchParams.get('id') === 'eq.' + id;
+      await legacy.route(ticketUrl, route => {
+        if (!new URL(route.request().url()).searchParams.get('select')?.includes('kitchen_start_at')) return route.continue();
+        rejected++;
+        return route.fulfill({ status: 400, contentType: 'application/json',
+          body: JSON.stringify({ code: '42703', message: 'column orders.kitchen_start_at does not exist' }) });
+      });
+      // Only the new-column read is simulated. The fallback is served by the
+      // real API under this restaurant's session, with its original row scope.
+      const [fallback] = await Promise.all([legacy.waitForResponse(response => {
+        const url = new URL(response.url());
+        const fields = url.searchParams.get('select') ?? '';
+        return ticketUrl(url) && response.ok() && fields.includes('sla_minutes') && !fields.includes('kitchen_start_at');
+      }), legacy.goto(metro.url + '/order/' + id, { waitUntil: 'domcontentloaded' })]);
+      const row = await fallback.json();
+      const ticket = Array.isArray(row) ? row[0] : row;
+      assert.equal(ticket.id, id);
+      assert.equal(ticket.sla_minutes, order.sla_minutes);
+      assert.equal(ticket.kitchen_ready_by, undefined);
+      const historicalStart = Math.max(Date.parse(ticket.placed_at), Date.parse(ticket.scheduled_for) - ticket.sla_minutes * 60_000);
+      const labels = legacy.getByTestId('kitchen-targets-' + id);
+      await labels.getByText((ar ? 'بدء التحضير ' : 'Start prep ') + dateText(historicalStart) +
+        (ar ? ' بتوقيت القاهرة' : ' (Cairo time)'), { exact: true }).waitFor();
+      assert.equal(await labels.getByText(ar ? /يُجهّز بحلول/ : /Ready by/).count(), 0);
+      assert.ok(rejected > 0);
+      report.legacySchemaReadback = { id: ticket.id, preparationStart: new Date(historicalStart).toISOString(), readinessEstimateShown: false };
+    } finally { await legacy.close(); }
+    report.stage = 'passed';
   } finally {
     writeFileSync(join(output, 'restaurant-schedule-' + locale + '.json'), JSON.stringify(report, null, 2));
     await ops('rpc/advance_order_status', { p_order_id: id, p_new_status: 'cancelled', p_note: null });
