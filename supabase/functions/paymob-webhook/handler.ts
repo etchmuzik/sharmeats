@@ -122,9 +122,12 @@ export async function handlePaymobWebhook(
   }
 
   if (!isSuccess(obj)) {
+    // A previously unsuccessful checkout attempt can arrive after the capture.
+    // The captured transaction binding and any later refund remain authoritative.
+    if (attempt.status === 'paid' || attempt.provider_txn_id === providerTransactionId) return response('ok');
     const failedAt = new Date().toISOString();
     try {
-      const { error: failedPaymentError } = await admin
+      let failedWrite = admin
         .from('payment_attempts')
         .update({
           status: attemptStatusAfterFailedTransaction(attempt.status),
@@ -132,7 +135,11 @@ export async function handlePaymobWebhook(
           last_error: 'Provider reported an unsuccessful transaction',
           updated_at: failedAt,
         })
-        .eq('id', attempt.id);
+        .eq('id', attempt.id).eq('status', attempt.status);
+      failedWrite = attempt.provider_txn_id == null ? failedWrite.is('provider_txn_id', null)
+        : failedWrite.eq('provider_txn_id', attempt.provider_txn_id);
+      const { data: updated, error: failedPaymentError } = await failedWrite.select('id').maybeSingle();
+      if (!failedPaymentError && !updated) return response('ok');
       if (failedPaymentError) {
         logError(
           `paymob webhook: failed to persist unsuccessful transaction for attempt ${attempt.id}: ${
@@ -180,6 +187,16 @@ export async function handlePaymobWebhook(
     const message = settlementError.message ?? '';
     if (/AMOUNT_MISMATCH|INTEGRATION_MISMATCH|METHOD_MISMATCH/.test(message)) {
       return response('payment scope mismatch', 400);
+    }
+    if (message === 'ORDER_NOT_PAYABLE' && attempt.status === 'paid' && attempt.provider_txn_id === providerTransactionId) {
+      const [order, refund] = await Promise.all([
+        admin.from('orders').select('id').eq('id', attempt.order_id).eq('payment_method','card')
+          .eq('payment_status','refunded').eq('paymob_txn_id',providerTransactionId).eq('total_egp',attempt.amount_egp).maybeSingle(),
+        admin.from('order_refunds').select('id').eq('order_id',attempt.order_id).eq('status','succeeded')
+          .eq('amount_egp',attempt.amount_egp).not('provider_ref','is',null).maybeSingle(),
+      ]);
+      if (order.error || refund.error) return response('database unavailable',500);
+      if (order.data && refund.data) return response('ok');
     }
     if (/ALREADY_PAID|NOT_PAYABLE/.test(message)) {
       return response('payment conflict', 409);

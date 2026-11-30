@@ -316,6 +316,36 @@ assert.equal(
   ),
   id,
 );
+// The original capture and an older unsuccessful attempt may be replayed after settlement.
+assert.equal((await capture()).status, 200);
+const lateFailure = { ...obj, id: randomUUID(), success: false };
+const lateSignature = createHmac("sha512", secret).update(
+  buildHmacString(lateFailure),
+).digest("hex");
+const replay = await handlePaymobWebhook(
+  new Request(api.origin + "/fixture/capture?hmac=" + lateSignature, {
+    method: "POST",
+    body: JSON.stringify({ obj: lateFailure }),
+  }),
+  {
+    getEnv: (k) => env[k],
+    createAdmin: () => service,
+    sendPush: () => {
+      captureNotices++;
+    },
+  },
+);
+assert.equal(replay.status, 200);
+assert.equal(captureNotices, 1);
+const originalCapture = await data(
+  service.from("payment_attempts").select("status,provider_txn_id").eq(
+    "order_id",
+    id,
+  ).single(),
+  "Read original capture",
+);
+assert.equal(originalCapture.status, "paid");
+assert.equal(originalCapture.provider_txn_id, txn);
 const messages = await data(
   service.from("push_messages").select("route,recipient_user_ids").eq(
     "event",
