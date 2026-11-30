@@ -5,29 +5,30 @@ on:
     paths:
       - ".github/workflows/order-native.yml"
       - "scripts/qa/native-order-android.sh"
-      - ".maestro/native/**"
+      - ".maestro/native/*.yaml"
       - "apps/customer/**"
       - "apps/restaurant/**"
       - "scripts/qa/native-restaurant-android.sh"
   pull_request:
     paths:
       - '.github/workflows/order-native.yml'
-      - '.maestro/native/**'
+      - '.maestro/native/*.yaml'
       - 'scripts/qa/native-order-android.sh'
       - 'scripts/qa/native-restaurant-android.sh'
       - 'apps/restaurant/app/**'
       - 'apps/restaurant/src/orders.ts'
       - 'apps/customer/app/item/**'
       - 'apps/customer/src/components/ModifierGroup.tsx'
+      - 'apps/customer/src/components/TabBar.tsx'
       - 'apps/customer/src/store/cart.ts'
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: native-roles-${{ github.ref }}
-  cancel-in-progress: false
 jobs:
   android:
+    concurrency:
+      group: native-roles-${{ github.ref }}-${{ matrix.app }}
+      cancel-in-progress: false
     strategy:
       fail-fast: false
       matrix:

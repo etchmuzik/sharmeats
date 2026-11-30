@@ -21,7 +21,9 @@ adb install -r "${RUNNER_TEMP}/native-customer.apk"
 cd "$out"
 maestro test --test-output-dir="$out/en" --debug-output "$out/maestro-en" -e LANGUAGE=English -e CART_TITLE='Your order' -e QUOTED_BUTTON='Add to cart.*225.*' \
   -e CHECKOUT_PRICE='Checkout.*225.*' -e CLEAR_CART=Clear -e EMPTY_CART='Your cart is empty' \
+  -e LEFT_TAB=Home -e SECOND_TAB=Browse -e FOURTH_TAB=Orders -e RIGHT_TAB=Profile \
   -e SCREEN=english-cart "$root/.maestro/native/customize-pizza.yaml"
 maestro test --test-output-dir="$out/ar" --debug-output "$out/maestro-ar" -e LANGUAGE=العربية -e CART_TITLE=طلبك -e QUOTED_BUTTON='أضف إلى السلة.*(٢٢٥|225).*' \
   -e CHECKOUT_PRICE='إتمام الطلب.*(٢٢٥|225).*' -e CLEAR_CART=مسح -e EMPTY_CART='سلتك فاضية' \
+  -e LEFT_TAB=الحساب -e SECOND_TAB=الطلبات -e FOURTH_TAB=تصفّح -e RIGHT_TAB=الرئيسية \
   -e SCREEN=arabic-cart "$root/.maestro/native/customize-pizza.yaml"

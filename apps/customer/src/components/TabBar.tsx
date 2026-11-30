@@ -7,7 +7,7 @@ import { makeStyles, useThemeColors } from '../themeProvider';
 import { selection } from '../haptics';
 import { useCart } from '../store/cart';
 import { useUnreadBadges } from '../hooks/useUnreadBadges';
-import { formatLocalizedNumber, useT } from '../i18n';
+import { formatLocalizedNumber, isRtl, useT } from '../i18n';
 import { MAIN_TABS, mainTabKeyForPath } from '../navigation/mainNavigation';
 import { Icon } from './Icon';
 import { PressableScale } from './PressableScale';
@@ -101,7 +101,9 @@ export function TabBar() {
   }, [cartCount, reduceMotion, scale]);
 
   return (
-    <View style={[styles.wrap, { bottom: Math.max(insets.bottom, 14) }]}>
+    // Keep the children in reading order. The native layout direction places
+    // the first accessible tab at the leading edge when the app locale changes.
+    <View style={[styles.wrap, { direction: isRtl(locale) ? 'rtl' : 'ltr', bottom: Math.max(insets.bottom, 14) }]}>
       {MAIN_TABS.map((tab) => {
         const active = activeKey === tab.key;
         return (
@@ -178,7 +180,7 @@ const useStyles = makeStyles((colors) => ({
   badge: {
     position: 'absolute',
     top: -4,
-    right: -10,
+    end: -10,
     minWidth: 22,
     height: 22,
     borderRadius: 11,

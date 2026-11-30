@@ -34,6 +34,16 @@ name: Customize a pizza in the native customer app
 - assertVisible: ".*Gluten-free.*"
 - assertVisible: ".*Extra mozzarella.*"
 - assertVisible: ${CHECKOUT_PRICE}
+# Check the native accessibility labels and actual horizontal bounds together.
+- assertVisible:
+    text: ${LEFT_TAB}
+    leftOf:
+      text: ${SECOND_TAB}
+      leftOf:
+        text: "Cart|السلة"
+        leftOf:
+          text: ${FOURTH_TAB}
+          leftOf: ${RIGHT_TAB}
 - takeScreenshot: ${SCREEN}
 - tapOn: ${CLEAR_CART}
 - assertVisible: ${EMPTY_CART}
