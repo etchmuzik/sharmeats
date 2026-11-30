@@ -40,8 +40,11 @@ async function request(token, path, { method = 'GET', body, discardResponse = fa
   if (!response.ok) {
     const payload = await response.json().catch(() => ({}));
     // Only stable error codes/messages from the local service; no JWTs or account payloads.
-    const code = String(payload.message ?? payload.error_code ?? payload.code ?? '').match(/[A-Z][A-Z0-9_]{3,}/)?.[0];
-    throw new Error(`${method} ${path.split('?')[0]} HTTP ${response.status}${code ? ' ' + code : ''}`, { cause: code });
+    const message = String(payload.message ?? '');
+    const code = [payload.code, payload.error_code, message.match(/^[A-Z][A-Z0-9_]{3,}$/)?.[0]]
+      .filter(value => typeof value === 'string' && /^[a-zA-Z0-9_]{1,70}$/.test(value));
+    const column = message.match(/\b(?:column|relation|constraint) ["']?([A-Za-z_][A-Za-z0-9_.]*)["']?(?:\s|$)/i)?.[1];
+    throw new Error([`${method} ${path.split('?')[0]} HTTP ${response.status}`, ...code, column].filter(Boolean).join(' '));
   }
   if (discardResponse) {
     await response.body?.cancel();
@@ -129,6 +132,7 @@ async function runCase(locale) {
     p_subtotal_egp: 270, p_tip_egp: 0, p_promo_code: null });
   assert.equal(quote.below_minimum, false);
   assert.equal(quote.total_egp, 270 + quote.delivery_fee_egp + quote.service_fee_egp + quote.small_order_fee_egp - quote.discount_egp);
+  console.log(`PASS ${locale} menu and checkout quote`);
   const place = { p_restaurant_id: venue, p_address_id: address, p_cart: [cartLine], p_payment_method: 'cash_on_delivery',
     p_customer_phone: '+201000000000', p_idempotency_key: randomUUID(), p_expected_total_egp: quote.total_egp };
   await assert.rejects(rpc(who, 'place_order', { ...place, p_expected_total_egp: quote.total_egp + 1 }), /ORDER_PRICE_CHANGED/);
@@ -154,6 +158,7 @@ async function runCase(locale) {
   assert.ok(!ticket.modifierChoices.some(c => c.optionId === onion));
   assert.ok(ticket.modifierChoices.every(c => c.modifierName && c.optionName));
   await advance('cook', id, 'accepted');
+  console.log(`PASS ${locale} idempotent cash placement and exact kitchen ticket`);
   const offerA = await awaitOffer('driver_a', fixture(8), id);
   assert.equal((await state(who, id)).rider, null);
   await respond('driver_a', offerA.id, false);
@@ -171,6 +176,7 @@ async function runCase(locale) {
   assert.equal(accepted.orders.assigned_driver_id, fixture(9));
   assert.equal((await state(who, id)).rider.id, fixture(9));
   assert.equal((await state('ops', id)).assigned_driver_id, fixture(9));
+  console.log(`PASS ${locale} automatic offer, reassignment and reconnect`);
   await advance('cook', id, 'preparing');
   await advance('cook', id, 'ready');
   await advance('driver_b', id, 'picked_up');

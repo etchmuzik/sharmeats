@@ -73,16 +73,31 @@ async function openContext(browser, role, metro, user, locale) {
     }, { session, key: 'sb-' + api.hostname.split('.')[0] + '-auth-token', locale });
   }
   const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', error => {
+    const missing = error.message.match(/(?:Unable to resolve module|Cannot find module)\s+['"]?([@\w/.-]+)/i);
+    if (errors.length < 12) errors.push(missing ? 'Missing module ' + missing[1] : 'Page exception ' + error.name);
+  });
+  page.on('response', response => {
+    if (response.status() < 400 || errors.length >= 12) return;
+    const url = new URL(response.url());
+    // Strip query strings and permit only public route identifiers. Never
+    // include session headers or the fixture login in runner diagnostics.
+    const route = url.origin === api.origin && url.pathname.match(/^\/(?:auth|rest)\/v1\/(?:rpc\/)?[a-z_]+/);
+    if (route) errors.push(response.status() + ' ' + route[0]);
+    else if (url.origin === metro.url) errors.push(response.status() + ' Metro resource');
+  });
   page.setDefaultTimeout(60000);
   page.setDefaultNavigationTimeout(150000);
-  if (role !== 'customer') {
-    await page.goto(metro.url + '/signin', { waitUntil: 'domcontentloaded' });
-    await page.getByTestId(role + '-email-input').fill(user.email);
-    await page.getByTestId(role + '-password-input').fill(user.password);
-    await page.getByTestId(role + '-signin-button').click();
-    await page.waitForURL(url => url.pathname === '/home');
-  }
-  return { page, ctx };
+  return { page, ctx, errors };
+}
+
+async function signInStaff(page, metro, role, user) {
+  await page.goto(metro.url + '/signin', { waitUntil: 'domcontentloaded' });
+  await page.getByTestId(role + '-email-input').fill(user.email);
+  await page.getByTestId(role + '-password-input').fill(user.password);
+  await page.getByTestId(role + '-signin-button').click();
+  await page.waitForURL(url => url.pathname === '/home');
 }
 
 async function customer(page, metro, result) {
@@ -176,10 +191,13 @@ try {
     try {
       for (const result of proof.results) {
         const user = fixture.users[role === 'customer' ? 'customer_' + result.locale : role === 'restaurant' ? 'cook' : 'driver_b'];
-        const { page, ctx } = await openContext(browser, role, metro, user, result.locale);
+        const { page, ctx, errors } = await openContext(browser, role, metro, user, result.locale);
         try {
           if (role === 'customer') await customer(page, metro, result);
-          else await readDelivery(page, metro, role, result);
+          else {
+            await signInStaff(page, metro, role, user);
+            await readDelivery(page, metro, role, result);
+          }
           const dimensions = await page.evaluate(() => ({ page: document.documentElement.scrollWidth, viewport: innerWidth }));
           assert.ok(dimensions.page <= dimensions.viewport + 1, role + ' content overflows the phone viewport');
           await page.screenshot({ path: resolve(output, role + '-' + result.locale + '.png') });
@@ -187,7 +205,9 @@ try {
             browserCheckoutOrderId: browserOrders.get(result.locale) });
           console.log('PASS browser', role, result.locale);
         } catch (error) {
-          await page.screenshot({ path: resolve(output, role + '-' + result.locale + '-failure.png') }).catch(() => {});
+          if (errors.length) console.error(role, result.locale, errors.join(', '));
+          await page.screenshot({ path: resolve(output, role + '-' + result.locale + '-failure.png'),
+            mask: [page.locator('input[type="password"], input[type="email"]'), page.getByTestId(role + '-email-input')] }).catch(() => {});
           throw error;
         } finally { await ctx.close(); }
       }
