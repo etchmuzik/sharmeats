@@ -2729,6 +2729,7 @@ export type Database = {
           notes: string | null
           order_id: string
           quantity: number
+          receipt_line_index: number | null
           requires_prescription_snapshot: boolean | null
           sku_snapshot: string | null
           unit_price_snapshot: number
@@ -2745,6 +2746,7 @@ export type Database = {
           notes?: string | null
           order_id: string
           quantity: number
+          receipt_line_index?: number | null
           requires_prescription_snapshot?: boolean | null
           sku_snapshot?: string | null
           unit_price_snapshot: number
@@ -2761,6 +2763,7 @@ export type Database = {
           notes?: string | null
           order_id?: string
           quantity?: number
+          receipt_line_index?: number | null
           requires_prescription_snapshot?: boolean | null
           sku_snapshot?: string | null
           unit_price_snapshot?: number
