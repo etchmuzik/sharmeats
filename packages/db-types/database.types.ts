@@ -2109,6 +2109,7 @@ export type Database = {
           name: string
           price_egp: number
           requires_prescription: boolean
+          restock_at: string | null
           restaurant_id: string
           section_id: string
           sku: string | null
@@ -2126,6 +2127,7 @@ export type Database = {
           name: string
           price_egp: number
           requires_prescription?: boolean
+          restock_at?: string | null
           restaurant_id: string
           section_id: string
           sku?: string | null
@@ -2143,6 +2145,7 @@ export type Database = {
           name?: string
           price_egp?: number
           requires_prescription?: boolean
+          restock_at?: string | null
           restaurant_id?: string
           section_id?: string
           sku?: string | null
@@ -6001,8 +6004,12 @@ export type Database = {
         }
         Returns: string
       }
+      merchant_set_menu_item_available: {
+        Args: { p_available: boolean; p_item_id: string; p_restock_at?: string | null; p_duration_minutes?: number | null }
+        Returns: undefined
+      }
       merchant_set_modifier_option_available: {
-        Args: { p_available: boolean; p_option_id: string; p_restock_at?: string | null }
+        Args: { p_available: boolean; p_option_id: string; p_restock_at?: string | null; p_duration_minutes?: number | null }
         Returns: undefined
       }
       my_cash_balance: { Args: never; Returns: number }
@@ -6248,6 +6255,10 @@ export type Database = {
       propose_order_item_recovery: {
         Args: { p_order_id: string; p_line_index: number; p_expected_line: Json; p_replacement_id?: string | null; p_previous_id?: string | null }
         Returns: Json
+      }
+      item_in_stock: {
+        Args: { "": Database["public"]["Tables"]["menu_items"]["Row"] }
+        Returns: boolean
       }
       option_in_stock: {
         Args: { "": Database["public"]["Tables"]["modifier_options"]["Row"] }

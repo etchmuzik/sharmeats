@@ -81,6 +81,7 @@ test_files=(
   "supabase/tests/245_verified_card_refund_updates.test.sql"
   "supabase/tests/246_order_chat_notification_identity.test.sql"
   "supabase/tests/247_restaurant_service_hours.test.sql"
+  "supabase/tests/248_timed_menu_item_stock.test.sql"
   "supabase/tests/20260815044226_enforce_admin_mfa_authority.test.sql"
   "supabase/tests/20260815044230_push_retry_state_machine.test.sql"
   "supabase/tests/20260815044234_enforce_order_modifier_invariants.test.sql"
