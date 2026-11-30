@@ -95,13 +95,23 @@ jobs:
           # Every RN Gradle plugin project uses JDK 17, installed by setup-java above.
           # Use that JDK without asking an external resolver to provision another.
           sed -i '/^plugins { id("org.gradle.toolchains.foojay-resolver-convention").version("1.0.0") }$/d' node_modules/@react-native/gradle-plugin/settings.gradle.kts
+          # Google's Maven Central mirror also hosts the exact Kotlin plugin marker.
+          sed -i '/^    mavenCentral()$/i\    maven("https://maven-central.storage-download.googleapis.com/maven2/") { content { includeGroupByRegex("org[.]jetbrains[.]kotlin.*") } }' node_modules/@react-native/gradle-plugin/settings.gradle.kts
           cd android
           # Android release lint loads enough compiler classes to exhaust the template's
           # 512 MiB metaspace. Run Kotlin in the same JVM to bound total runner memory.
-          ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 \
-            '-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=1536m -Dfile.encoding=UTF-8' \
-            -Pkotlin.compiler.execution.strategy=in-process -Porg.gradle.java.installations.auto-download=false \
-            --max-workers=1 --no-parallel --no-daemon --stacktrace
+          set -o pipefail
+          assemble_fixture() {
+            ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 \
+              '-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=1536m -Dfile.encoding=UTF-8' \
+              -Pkotlin.compiler.execution.strategy=in-process -Porg.gradle.java.installations.auto-download=false \
+              --max-workers=1 --no-parallel --no-daemon --stacktrace
+          }
+          for attempt in 1 2; do
+            if assemble_fixture 2>&1 | tee "$RUNNER_TEMP/fixture-gradle.log"; then break; fi
+            if [[ "$attempt" == 2 ]] || ! grep -Eq 'could not resolve plugin artifact|Could not (GET|HEAD)|Received status code (429|5[0-9]{2})' "$RUNNER_TEMP/fixture-gradle.log"; then exit 1; fi
+            sleep 15
+          done
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/native-${{ matrix.app }}.apk"
       - name: Enable hardware acceleration
         run: |
