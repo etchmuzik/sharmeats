@@ -8,7 +8,7 @@ type Input = {
   level?: string;
   tags?: Record<string, unknown>;
   exception?: { values?: { type?: string; stacktrace?: { frames?: Frame[] } }[] };
-  debug_meta?: { images?: { code_file: string; debug_id: string; type: string }[] };
+  debug_meta?: { images?: { code_file?: string; debug_id: string; type: string }[] };
 };
 
 const ERROR_TYPES = new Set([
@@ -42,7 +42,7 @@ export function dashboardEvent(input: Input, release: string, origin: string) {
   const base = {
     event_id: /^[a-f\d]{32}$/.test(input.event_id ?? '') ? input.event_id : undefined,
     timestamp: Number.isFinite(input.timestamp) ? input.timestamp : undefined,
-    platform: 'javascript', environment: 'production', release,
+    type: undefined, platform: 'javascript', environment: 'production', release,
   };
   if (input.message === 'Dashboard release verification' &&
       input.level === 'info' && input.tags?.release_check === 'deployment' && !input.exception) {
