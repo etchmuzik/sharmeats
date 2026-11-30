@@ -56,6 +56,17 @@ for mode in cold background; do
   expected=$(python3 -c 'import json,re,sys; print(".*"+re.escape(json.load(open(sys.argv[1]))[sys.argv[2]])+".*")' "$RUNNER_TEMP/native-notification-expected.json" "$mode")
   maestro test --test-output-dir="$out/$mode" -e APP_ID="$app_id" -e TITLE="Sharm Eats $mode" -e MODE="$mode" \
     -e EXPECTED="$expected" "$root/.maestro/native/tap-notification.yaml"
+  if [[ "$role" == driver && "$mode" == background ]]; then
+    adb shell uiautomator dump /sdcard/driver-paid-receipt.xml >/dev/null
+    adb pull /sdcard/driver-paid-receipt.xml "$out/driver-paid-receipt.xml" >/dev/null
+    python3 - "$out/driver-paid-receipt.xml" "$RUNNER_TEMP/native-notification-expected.json" <<'PYCODE'
+import json, sys, xml.etree.ElementTree as ET
+with open(sys.argv[2]) as handle:
+    expected = json.load(handle)["paidCash"]
+labels = {node.get("text", "") for node in ET.parse(sys.argv[1]).iter("node")}
+assert expected in labels and not any(label.startswith("Collect ") for label in labels), "The assigned paid job must show its recorded cash amount"
+PYCODE
+  fi
   new_pid=$(adb shell pidof -s "$app_id" | tr -d '\r')
   test -n "$new_pid"
   if [[ "$mode" == cold ]]; then test "$app_pid" != "$new_pid"; else test "$app_pid" = "$new_pid"; fi

@@ -11,6 +11,7 @@ const evidence = JSON.parse(readFileSync(process.env.E2E_EVIDENCE_PATH, 'utf8'))
 const row = evidence.results.find(result => result.locale === 'en');
 const actor = accounts.users[role === 'driver' ? 'driver_b' : 'customer_en'];
 assert.ok(row && /^[0-9a-f-]{36}$/i.test(row.orderId) && actor?.id);
+assert.ok(Number.isSafeInteger(row.totalEgp) && row.totalEgp > 0 && row.payment === 'paid' && row.cashEntries === 1);
 const receipt = execFileSync('psql', ['-XAt', '-h', '127.0.0.1', '-p', '54322', '-U', 'postgres', '-d', 'postgres', '-c',
   "select short_code from public.orders where id = '" + row.orderId + "'::uuid"], { encoding: 'utf8', env: { ...process.env, PGPASSWORD: 'postgres' } }).trim();
 assert.match(receipt, /^[a-zA-Z0-9-]+$/);
@@ -21,7 +22,7 @@ writeFileSync(join(out, 'native-notification-private/context.json'), JSON.string
   background: { event: role === 'driver' ? 'driver_handoff_update' : 'order_status', orderId: row.orderId },
 }), { mode: 0o600, flag: 'wx' });
 writeFileSync(join(out, 'native-notification-expected.json'), JSON.stringify({ role, orderId: row.orderId,
-  cold: row.chatBodies[0], background: receipt }));
+  cold: row.chatBodies[0], background: receipt, paidCash: 'Cash payment recorded · ' + row.totalEgp + ' EGP' }));
 writeFileSync(process.env.GITHUB_ENV, 'EXPO_PUBLIC_SUPABASE_ANON_KEY=' + accounts.anonKey + '\n', { flag: 'a' });
 const customer = role === 'customer';
 const screen = readFileSync(new URL('screen.tsx.in', import.meta.url), 'utf8')

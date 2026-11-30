@@ -94,7 +94,7 @@ async function acceptOffer({ driver, driverPage, reader, assignment, api, row })
   return { source: 'automatic offer', assignmentId: assignment.id, observedAfterMs: assignment.observedAfterMs };
 }
 
-async function drive({ page, api, row, output }) {
+async function drive({ page, api, row, output, reader, driverId }) {
   const id = row.browserCheckoutOrderId;
   const ar = row.customerLocale === 'ar';
   const button = name => page.getByRole('button', { name, exact: true });
@@ -111,17 +111,39 @@ async function drive({ page, api, row, output }) {
   await chooser.setFiles({ name: 'stage-handoff.png', mimeType: 'image/png', buffer: photo });
   await button(ar ? 'إعادة تصوير صورة التسليم' : 'Retake the handoff photo').waitFor();
   await page.screenshot({ path: join(output, 'browser-delivery-driver-' + row.customerLocale + '.png') });
-  await Promise.all([
-    statusChange('delivered'),
-    rpc(page, api, 'mark_cod_collected', body => body.p_order_id === id && Number(body.p_amount) === row.totalEgp),
-    // recordProof checks for an earlier receipt before uploading. That initial
-    // lookup may legitimately return PROOF_UPLOAD_REQUIRED for a fresh photo.
-    page.waitForResponse(response => response.ok() && response.request().method() === 'POST'
-      && response.url() === api.origin + '/rest/v1/rpc/confirm_uploaded_delivery_proof'
-      && response.request().postDataJSON()?.p_order_id === id),
-    confirm(page, () => button(ar ? 'إكمال التوصيل' : 'Complete delivery').click(), String(row.totalEgp)),
-  ]);
-  await page.waitForURL(url => url.pathname === '/home');
+  const cashUrl = api.origin + '/rest/v1/rpc/mark_cod_collected';
+  const payment = page.getByTestId('driver-job-payment');
+  const confirmSettlement = () => rpc(page, api, 'mark_cod_collected', body => body.p_order_id === id && Number(body.p_amount) === row.totalEgp);
+  const finish = () => confirm(page, () => button(ar ? 'إكمال التوصيل' : 'Complete delivery').click(), String(row.totalEgp));
+  const proofRecorded = page.waitForResponse(response => response.ok() && response.request().method() === 'POST'
+    && response.url() === api.origin + '/rest/v1/rpc/confirm_uploaded_delivery_proof'
+    && response.request().postDataJSON()?.p_order_id === id);
+  await Promise.all([proofRecorded, (async () => {
+    if (ar) {
+      await Promise.all([statusChange('delivered'), confirmSettlement(), finish()]);
+      await page.waitForURL(url => url.pathname === '/home');
+    } else {
+      // Lose only the first ledger write, before it reaches the server. The driver
+      // already handed over the meal, and must never be told to collect cash again.
+      await page.route(cashUrl, route => route.fulfill({ status: 503, contentType: 'application/json',
+        body: JSON.stringify({ message: 'Fixture connection interrupted' }) }), { times: 1 });
+      await Promise.all([statusChange('delivered'), page.waitForResponse(r => r.url() === cashUrl && r.status() === 503), finish()]);
+      await payment.getByText('Cash confirmation pending · ' + row.totalEgp + ' EGP', { exact: true }).waitFor();
+      assert.equal(await payment.getByText(/^Collect /).count(), 0);
+      const pending = one(await reader('orders', { id: 'eq.' + id, select: 'assigned_driver_id,total_egp,status,payment_status' }), 'unsettled delivery');
+      assert.deepEqual(pending, { assigned_driver_id: driverId, total_egp: row.totalEgp, status: 'delivered', payment_status: 'pending' });
+      assert.deepEqual(await reader('driver_cash_ledger', { ref_order_id: 'eq.' + id, reason: 'eq.cod_collected', select: 'id' }), []);
+      await payment.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: join(output, 'driver-cash-pending-en.png') });
+      await Promise.all([confirmSettlement(), confirm(page, () => button('Confirm cash received').click(), String(row.totalEgp))]);
+    }
+  })()]);
+  await page.goto(new URL('/job/' + id, page.url()).href, { waitUntil: 'domcontentloaded' });
+  await payment.getByText(ar ? 'تم تسجيل استلام النقدية · ' + row.totalEgp + ' ج.م'
+    : 'Cash payment recorded · ' + row.totalEgp + ' EGP', { exact: true }).waitFor();
+  assert.equal(await button(ar ? 'تأكيد استلام النقدية' : 'Confirm cash received').count(), 0);
+  await payment.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: join(output, 'driver-cash-paid-' + row.customerLocale + '.png') });
 }
 
 async function verifyReceipt({ page, metro, row, output }) {
@@ -203,7 +225,7 @@ export async function verifyBrowserDeliveries({ browser, fixture, orders, output
         assert.equal(assigned.rider.id, driver.id);
         assert.equal(assigned.assigned_driver_id, driver.id);
         record.stage = 'pickup, delivery, cash and proof';
-        await drive({ page: current.page, api, row, output });
+        await drive({ page: current.page, api, row, output, reader, driverId: driver.id });
         record.stage = 'financial and ownership readback';
         const final = one(await buyer('orders', scope), 'delivered customer order');
         assert.deepEqual(final.items, initial.items);

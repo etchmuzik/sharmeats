@@ -2,6 +2,7 @@ import { EditorialTitle } from './CoastalType';
 import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import type { Job } from '../jobs';
+import { jobPaymentLabel } from '../jobPayment';
 import { deliveryStatusKey } from '../i18n';
 import { useI18n } from '../i18n-context';
 import { font, radius, spacing } from '../theme';
@@ -16,6 +17,8 @@ type Props = { job: Job; navigation?: ReactNode; contact?: ReactNode };
 export function DeliveryOverview({ job, navigation, contact }: Props) {
   const colors = useThemeColors();
   const { direction, t } = useI18n();
+  const payment = jobPaymentLabel(job);
+  const paymentSettled = payment === 'job.cashRecorded' || payment === 'job.paidCard';
   const addr = job.address_snapshot;
   const addrLine =
     addr?.kind === 'hotel'
@@ -101,6 +104,7 @@ export function DeliveryOverview({ job, navigation, contact }: Props) {
         preference={job.dropoff_preference}
         note={job.dropoff_note}
         collectibleEgp={job.total_egp}
+        showCashChange={payment === 'job.collectCash'}
       />
 
       {contact}
@@ -183,11 +187,9 @@ export function DeliveryOverview({ job, navigation, contact }: Props) {
       )}
 
       {/* Payment */}
-      <View style={{ marginTop: spacing.md, backgroundColor: job.payment_method === 'cash_on_delivery' ? colors.amberSoft : colors.greenSoft, borderRadius: radius.xl, padding: spacing.lg }}>
-        <Text style={{ fontWeight: '700', fontSize: font.sizes.lg, textAlign: direction.textAlign, color: job.payment_method === 'cash_on_delivery' ? colors.amberText : colors.greenText }}>
-          {job.payment_method === 'cash_on_delivery'
-            ? t('job.collectCash', { amount: job.total_egp })
-            : t('job.paidCard', { amount: job.total_egp })}
+      <View testID="driver-job-payment" style={{ marginTop: spacing.md, backgroundColor: paymentSettled ? colors.greenSoft : colors.amberSoft, borderRadius: radius.xl, padding: spacing.lg }}>
+        <Text style={{ fontWeight: '700', fontSize: font.sizes.lg, textAlign: direction.textAlign, color: paymentSettled ? colors.greenText : colors.amberText }}>
+          {t(payment, { amount: job.total_egp })}
         </Text>
         {/* Tip (tip_egp) — fetched but never displayed, so the driver couldn't
             see the tip they earned on this delivery. */}

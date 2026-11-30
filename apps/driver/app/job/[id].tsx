@@ -26,6 +26,7 @@ import { useThemeColors } from '../../src/themeProvider';
 import { Icon } from '../../src/components/Icon';
 import { useToast } from '../../src/components/Toast';
 import { useI18n } from '../../src/i18n-context';
+import { jobPaymentLabel } from '../../src/jobPayment';
 import { deliveryStatusKey } from '../../src/i18n';
 import { DriverHandoffPanel } from '../../src/components/DriverHandoffPanel';
 import { DeliveryAction } from '../../src/components/DeliveryAction';
@@ -218,8 +219,12 @@ export default function JobScreen() {
   const completeDelivery = useCallback(async () => {
     if (!id || !job || job.handoffIssueId) return;
     if (isProofRequired(job.dropoff_preference) && (proof?.orderId !== id || proof.profileId !== profileId)) return;
-    // COD: confirm cash collected before marking delivered.
-    if (job.payment_method === 'cash_on_delivery' && job.payment_status !== 'paid') {
+    // Confirm actual money in hand before advancing a pending COD handoff.
+    if (job.payment_method === 'cash_on_delivery' && !['paid', 'pending'].includes(job.payment_status)) {
+      toast(t(jobPaymentLabel(job), { amount: job.total_egp }), 'error');
+      return;
+    }
+    if (jobPaymentLabel(job) === 'job.collectCash') {
       const confirmed = await confirmDriverAction(t('job.collectCashTitle'),
         t('job.collectCashBody', { amount: job.total_egp }), t('common.cancel'),
         t('job.cashCollected', { amount: job.total_egp }));
@@ -260,21 +265,27 @@ export default function JobScreen() {
   // (collectCod threw after the advance succeeded). Retry only the settlement —
   // no status change, so it is safe to repeat until the ledger is written.
   const settleCod = useCallback(async () => {
-    if (!id || !job) return;
-    const confirmed = await confirmDriverAction(t('job.collectCashTitle'),
-      t('job.collectCashBody', { amount: job.total_egp }), t('common.cancel'),
-      t('job.cashCollected', { amount: job.total_egp }));
-    if (!confirmed) return;
+    if (!id || !profileId || busy) return;
     setBusy(true);
     try {
-      await collectCod(id, job.total_egp);
-      await load();
+      // Reconcile a lost response before ever asking about money again. The signed
+      // read also verifies that this driver still owns this exact delivery.
+      const latest = await fetchJob(id, profileId);
+      if (!latest || jobPaymentLabel(latest) !== 'job.cashUnrecorded') return;
+      const confirmed = await confirmDriverAction(t('job.confirmCashReceipt'),
+        t('job.confirmCashReceiptBody', { amount: latest.total_egp }), t('common.cancel'),
+        t('job.confirmCashReceipt'));
+      if (!confirmed) return;
+      await collectCod(id, latest.total_egp);
+      await uploadProofBestEffort(id);
     } catch (error) {
       captureError(error, { where: 'driver.job.settleCod', orderId: id });
       toast(errorMessage('jobComplete', error), 'error');
+    } finally {
       await load();
-    } finally { setBusy(false); }
-  }, [errorMessage, id, job, load, t, toast]);
+      setBusy(false);
+    }
+  }, [busy, errorMessage, id, load, profileId, t, toast, uploadProofBestEffort]);
 
   const navigateTo = useCallback(
     async (kind: 'restaurant' | 'dropoff') => {
@@ -435,7 +446,7 @@ export default function JobScreen() {
             )}
             {job.status === 'delivered' &&
             job.payment_method === 'cash_on_delivery' &&
-            job.payment_status !== 'paid' ? (
+            job.payment_status === 'pending' ? (
               // Delivered but the cash settlement did not land (e.g. it failed
               // right after the status advanced). Offer a retry rather than a
               // terminal checkmark, so custody is never silently unledgered.
@@ -444,7 +455,7 @@ export default function JobScreen() {
                   {t('job.cashNotSettled')}
                 </Text>
                 <DeliveryAction
-                  label={t('job.cashCollected', { amount: job.total_egp })}
+                  label={t('job.confirmCashReceipt')}
                   busy={busy}
                   onPress={settleCod}
                 />
