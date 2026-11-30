@@ -1,0 +1,56 @@
+name: Validate the SDK 52 iOS customer catalog
+on:
+  push:
+    branches: [codex/customer-catalog-sdk52-check-20261130]
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/customer
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - name: Verify the archived native source configuration
+        run: |
+          node - <<'JS'
+          const assert = require('node:assert/strict');
+          const app = require('./app.json').expo;
+          const eas = require('./eas.json').build.production;
+          assert.equal(app.ios.bundleIdentifier, 'eg.sharmeats.customer');
+          assert.equal(app.version, '1.0.4');
+          assert.equal(app.runtimeVersion.policy, 'appVersion');
+          assert.equal(app.updates.url, 'https://u.expo.dev/d3628b78-b35a-4d15-a48a-c12b9579b682');
+          assert.equal(eas.channel, 'production');
+          for (const [name, version] of Object.entries({expo: '52.0.49', 'expo-updates': '0.26.19', 'react-native': '0.76.9'})) {
+            assert.equal(require(name + '/package.json').version, version);
+          }
+          JS
+      - name: Export an offline iOS Hermes test bundle
+        env:
+          EXPO_NO_TELEMETRY: '1'
+          EXPO_PUBLIC_USE_SUPABASE: 'true'
+          EXPO_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: offline-test
+          EXPO_PUBLIC_PAYMENTS_CARD_ENABLED: 'false'
+          SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+        run: |
+          ./node_modules/.bin/expo export --platform ios --output-dir "$RUNNER_TEMP/legacy-export" --max-workers 2
+          node - <<'JS'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const dir = path.join(process.env.RUNNER_TEMP, 'legacy-export');
+          const meta = JSON.parse(fs.readFileSync(path.join(dir, 'metadata.json')));
+          const bundle = meta.fileMetadata.ios.bundle;
+          const bytes = fs.readFileSync(path.join(dir, bundle));
+          if (!bytes.subarray(0, 8).equals(Buffer.from('c61fbc03c103191f','hex'))) throw new Error('Expected Hermes bytecode');
+          console.log('iOS Hermes bytecode bytes', bytes.length, 'assets', meta.fileMetadata.ios.assets.length);
+          JS
