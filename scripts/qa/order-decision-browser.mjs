@@ -5,6 +5,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const fixtureId = n => 'e2e10000-0000-4000-8000-' + String(n).padStart(12, '0');
+const remainingOrderNote = 'اكتب رقم الطلب على الكيس';
+const remainingOrderAlert = 'sesame';
 
 // Prepare independent orders with real, signed customer and restaurant actors.
 // No setup write uses operator or service credentials.
@@ -25,34 +27,53 @@ export async function signedApi(fixture, account) {
       headers: { apikey: fixture.anonKey, Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
-    assert.ok(response.ok, path.split('?')[0] + ' HTTP ' + response.status);
+    if (!response.ok) {
+      const error = await response.json().catch(() => null);
+      const codes = [error?.code, error?.message].filter(value =>
+        typeof value === 'string' && /^(?:[0-9A-Z]{5}|PGRST[0-9]{3}|[A-Z]+(?:_[A-Z0-9]+)+)$/.test(value) && value.length <= 64);
+      throw new Error([path.split('?')[0], 'HTTP', response.status, ...codes].join(' '));
+    }
     const payload = await response.text();
     return payload ? JSON.parse(payload) : null;
   };
 }
 
-export async function prepareDecisionTicket(fixture, locale) {
+export async function prepareDecisionTicket(fixture, locale, { withRemainingDish = false } = {}) {
   const account = fixture.users['customer_' + locale];
   const [buyer, kitchen] = await Promise.all([signedApi(fixture, account), signedApi(fixture, fixture.users.cook)]);
   const venue = fixtureId(1), address = fixtureId(locale === 'ar' ? 6 : 7);
   const original = fixtureId(21), replacement = fixtureId(locale === 'ar' ? 23 : 22);
-  const [quote] = await buyer('rpc/quote_checkout', { p_restaurant_id: venue, p_address_id: address, p_subtotal_egp: 100 });
+  const cart = [{ item_id: original, quantity: 1, modifier_option_ids: [], expected_item_name: 'Plain falafel', expected_base_price_egp: 100 }];
+  if (withRemainingDish) {
+    const size = fixtureId(3), cheese = fixtureId(4);
+    cart.push({ item_id: fixtureId(2), quantity: 2, modifier_option_ids: [size, cheese],
+      modifier_quantities: { [cheese]: 2 }, expected_item_name: 'Handoff meal', expected_base_price_egp: 100,
+      expected_modifier_labels: { [size]: ['Size', 'Large'], [cheese]: ['Extras', 'Cheese'] },
+      expected_modifier_prices: { [size]: 20, [cheese]: 30 }, notes: 'بدون: بصل\nالصوص لوحده' });
+  }
+  const [prepared] = await buyer('rpc/prepare_cart', { p_restaurant_id: venue, p_cart: cart });
+  assert.equal(prepared.subtotal_egp, withRemainingDish ? 400 : 100);
+  const [quote] = await buyer('rpc/quote_checkout', { p_restaurant_id: venue, p_address_id: address, p_subtotal_egp: prepared.subtotal_egp });
   const [receipt] = await buyer('rpc/place_order', {
-    p_restaurant_id: venue, p_address_id: address,
-    p_cart: [{ item_id: original, quantity: 1, modifier_option_ids: [], expected_item_name: 'Plain falafel', expected_base_price_egp: 100 }],
+    p_restaurant_id: venue, p_address_id: address, p_cart: cart,
+    ...(withRemainingDish ? { p_kitchen_notes: remainingOrderNote, p_aggregate_allergens: [remainingOrderAlert] } : {}),
     p_payment_method: 'cash_on_delivery', p_idempotency_key: randomUUID(), p_customer_phone: '+201000000000', p_expected_total_egp: quote.total_egp,
   });
   const id = receipt.id;
-  const orderPath = 'orders?' + new URLSearchParams({id: 'eq.' + id, select:'id,short_code,status,payment_status,total_egp,items,item_recovery_id'});
+  const orderPath = 'orders?' + new URLSearchParams({id: 'eq.' + id, select:'id,short_code,status,payment_status,total_egp,items,item_recovery_id,kitchen_notes,aggregate_allergens'});
   await kitchen('rpc/advance_order_status', {p_order_id: id,p_new_status:'accepted',p_note:null});
   const [ticket] = await kitchen(orderPath);
-  assert.equal(ticket.items.length, 1);
+  assert.equal(ticket.items.length, cart.length);
   assert.equal(ticket.items[0].itemId, original);
+  if (withRemainingDish) {
+    assert.equal(ticket.kitchen_notes, remainingOrderNote);
+    assert.deepEqual(ticket.aggregate_allergens, [remainingOrderAlert]);
+  }
   return {account, buyer, kitchen, orderPath, id, original, replacement, total:quote.total_egp, line:ticket.items[0]};
 }
 
 async function prepareCase(fixture, locale) {
-  const test = await prepareDecisionTicket(fixture, locale);
+  const test = await prepareDecisionTicket(fixture, locale, { withRemainingDish: locale === 'ar' });
   const proposal = await test.kitchen('rpc/propose_order_item_recovery', {
     p_order_id:test.id,p_line_index:0,p_expected_line:test.line,p_replacement_id:test.replacement,p_previous_id:null,
   });
@@ -73,6 +94,68 @@ function countDecisions({ id, proposal, account }, status) {
       from private.order_item_recoveries where order_id=:'ticket';
       commit;` });
   assert.equal(output.trim(), '1:1', 'One proposal and one recorded decision by the signed customer');
+}
+
+async function reviewRemainingDish({ page, card, labels, buyer, receipt, output }) {
+  const before = await buyer('orders?select=id&order=id.asc');
+  const cartKey = '@sharmeats:cart:v1';
+  assert.equal(await page.evaluate(key => JSON.parse(localStorage.getItem(key))?.lines?.length ?? 0, cartKey), 0);
+  const review = card.getByRole('button', { name: labels['substitution.reviewRemaining'], exact: true });
+  await review.waitFor();
+  const [response] = await Promise.all([
+    page.waitForResponse(r => new URL(r.url()).pathname === '/rest/v1/rpc/prepare_cart' && r.request().method() === 'POST'),
+    review.click(),
+  ]);
+  assert.ok(response.ok());
+  const request = response.request().postDataJSON();
+  assert.deepEqual(request.p_cart.map(line => line.item_id), [fixtureId(2)]);
+  await page.waitForURL(url => url.pathname === '/cart');
+  const remaining = page.getByRole('button', { name: /^Handoff meal,[\s\S]*الصوص لوحده/ });
+  await remaining.waitFor();
+  assert.equal(await remaining.count(), 1);
+  assert.equal(await page.getByRole('button', { name: /^Plain falafel,/ }).count(), 0);
+  await page.waitForFunction(key => JSON.parse(localStorage.getItem(key))?.lines?.length === 1, cartKey);
+  const [line] = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).lines, cartKey);
+  const source = receipt.items.find(item => item.itemId === fixtureId(2));
+  assert.equal(line.itemId, source.itemId);
+  assert.equal(line.quantity, 2);
+  assert.equal(line.quantity, source.quantity);
+  assert.equal(line.notes, source.notes);
+  assert.deepEqual(line.modifierChoices.map(c => c.optionId).sort(), [fixtureId(3), fixtureId(4)]);
+  const cheese = line.modifierChoices.find(c => c.optionId === fixtureId(4));
+  assert.equal(cheese.quantity, 2);
+  assert.equal(cheese.priceDeltaEgp, 30);
+  const subtotal = line.quantity * (line.basePriceEgp + line.modifierChoices.reduce((sum, c) => sum + c.priceDeltaEgp, 0));
+  assert.equal(subtotal, 300);
+  assert.equal(subtotal, source.lineTotalEgp);
+  await page.screenshot({ path: resolve(output, 'cancelled-order-remaining-cart-ar.png') });
+  await page.getByTestId('cart-checkout').click();
+  await page.waitForURL(url => url.pathname === '/checkout');
+  const kitchenNote = page.getByRole('textbox', { name: labels['checkout.kitchenBriefingTitle'], exact: true });
+  await kitchenNote.waitFor();
+  assert.equal(await kitchenNote.inputValue(), remainingOrderNote);
+  const alert = page.getByTestId('checkout-order-allergies').getByRole('checkbox', {
+    name: labels['allergy.' + remainingOrderAlert], exact: true,
+  });
+  await alert.waitFor();
+  assert.equal(await alert.isChecked(), true);
+  await kitchenNote.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: resolve(output, 'cancelled-order-remaining-checkout-ar.png') });
+  // These are editable instructions on a new draft, independent of the cancelled receipt.
+  const updatedNote = remainingOrderNote + ' من فضلك';
+  await kitchenNote.fill(updatedNote);
+  assert.equal(await kitchenNote.inputValue(), updatedNote);
+  await alert.click();
+  assert.equal(await alert.isChecked(), false);
+  await alert.click();
+  assert.equal(await alert.isChecked(), true);
+  assert.deepEqual(await buyer('orders?select=id&order=id.asc'), before);
+  const [original] = await buyer('orders?' + new URLSearchParams({ id: 'eq.' + receipt.id, select: 'status,kitchen_notes,aggregate_allergens' }));
+  assert.equal(original.status, 'cancelled');
+  assert.equal(original.kitchen_notes, remainingOrderNote);
+  assert.deepEqual(original.aggregate_allergens, [remainingOrderAlert]);
+  return { itemId: line.itemId, meals: line.quantity, cheesePortionsPerMeal: cheese.quantity, notesPreserved: true,
+    subtotalEgp: subtotal, editableOrderNote: true, editableOrderAllergy: remainingOrderAlert, newOrders: 0 };
 }
 
 export async function verifyKitchenDecision({ page, metro, api, fixture, locale, output }) {
@@ -99,12 +182,13 @@ export async function verifyKitchenDecision({ page, metro, api, fixture, locale,
 
   const post = api.origin + '/rest/v1/rpc/decide_order_item_recovery';
   const reads = { before: { order:0, proposal:0 }, after: { order:0, proposal:0 } };
-  let writes = 0;
+  let writes = 0, placements = 0;
   let committed;
   let interceptError;
   const observe = request => {
     const url = new URL(request.url());
     if (url.origin !== api.origin) return;
+    if (url.pathname === '/rest/v1/rpc/place_order' && request.method() === 'POST') placements++;
     const counts = committed ? reads.after : reads.before;
     if (url.pathname === '/rest/v1/orders' && request.method() === 'GET' && url.searchParams.get('id') === 'eq.' + test.id) counts.order++;
     if (url.pathname === '/rest/v1/rpc/get_order_item_recovery' && request.method() === 'POST' &&
@@ -154,19 +238,37 @@ export async function verifyKitchenDecision({ page, metro, api, fixture, locale,
     assert.equal(buyerOrder.status,approve ? 'accepted' : 'cancelled');
     assert.equal(buyerOrder.payment_status,'pending');
     assert.equal(buyerOrder.item_recovery_id,null);
-    assert.equal(buyerOrder.items.length,1);
+    assert.equal(buyerOrder.items.length,approve ? 1 : 2);
     assert.equal(buyerOrder.items[0].itemId,approve ? test.replacement : test.original);
     countDecisions(test,status);
-    // Reopening the same receipt must not submit a decision again.
+    // A reload must read the terminal decision without resubmitting it or placing an order.
+    assert.equal(placements, 0);
+    assert.equal(writes, 1);
+    const decisionWritesBeforeReload = writes;
     await page.reload({waitUntil:'domcontentloaded'});
     await card.getByText(labels['substitution.' + status], {exact:true}).waitFor();
     await tracking.getByText(lineName, {exact:true}).waitFor();
-    assert.equal(writes,1);
+    assert.equal(writes, decisionWritesBeforeReload);
+    assert.equal(placements, 0);
     const evidence = {locale,orderId:test.id,shortCode:buyerOrder.short_code,proposalId:test.proposal.id,decision,status,
       responseLostAfterCommit:true,reads,decisionRequests:writes,recordedDecisions:1,totalEgp:buyerOrder.total_egp,receiptItem:lineName};
-    writeFileSync(resolve(output,'kitchen-decision-' + locale + '.json'), JSON.stringify(evidence,null,2) + '\n');
     await card.scrollIntoViewIfNeeded();
     await page.screenshot({path:resolve(output,'kitchen-decision-' + locale + '.png')});
+    if (!approve) {
+      evidence.remainingCart = await reviewRemainingDish({ page, card, labels, buyer: test.buyer, receipt: buyerOrder, output });
+      // The cancelled receipt remains available after reviewing and editing the new draft.
+      await page.goto(metro.url + pathname, { waitUntil: 'domcontentloaded' });
+      await card.getByText(labels['substitution.cancelled'], { exact: true }).waitFor();
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await card.getByText(labels['substitution.cancelled'], { exact: true }).waitFor();
+      await tracking.getByText('Plain falafel', { exact: true }).waitFor();
+      await tracking.getByText('Handoff meal', { exact: true }).waitFor();
+      assert.equal(writes, decisionWritesBeforeReload);
+      assert.equal(placements, 0);
+      evidence.placementRequests = placements;
+      evidence.decisionWritesAfterReload = writes - decisionWritesBeforeReload;
+    }
+    writeFileSync(resolve(output,'kitchen-decision-' + locale + '.json'), JSON.stringify(evidence,null,2) + '\n');
     console.log('PASS signed browser', locale, decision, 'after dropped committed response on the same receipt');
   } finally {
     page.off('request',observe);
