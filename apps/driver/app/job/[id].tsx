@@ -46,6 +46,7 @@ export default function JobScreen() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const handoffWriting = useRef(false);
   // Captures survive restarts. Upload is eligible after the server confirms delivery.
   const [proof, setProof] = useState<(NonNullable<Awaited<ReturnType<typeof getPendingProof>>> & { profileId: string }) | null>(null);
   const [capturing, setCapturing] = useState(false);
@@ -217,55 +218,45 @@ export default function JobScreen() {
   );
 
   const completeDelivery = useCallback(async () => {
-    if (!id || !job || job.handoffIssueId) return;
-    if (isProofRequired(job.dropoff_preference) && (proof?.orderId !== id || proof.profileId !== profileId)) return;
-    // Confirm actual money in hand before advancing a pending COD handoff.
-    if (job.payment_method === 'cash_on_delivery' && !['paid', 'pending'].includes(job.payment_status)) {
-      toast(t(jobPaymentLabel(job), { amount: job.total_egp }), 'error');
-      return;
-    }
-    if (jobPaymentLabel(job) === 'job.collectCash') {
-      const confirmed = await confirmDriverAction(t('job.collectCashTitle'),
-        t('job.collectCashBody', { amount: job.total_egp }), t('common.cancel'),
-        t('job.cashCollected', { amount: job.total_egp }));
-      if (!confirmed) return;
-      setBusy(true);
-      try {
-        await completeCodDelivery(id, job.total_egp);
-        await uploadProofBestEffort(id);
-        await stopStreaming();
-        router.replace('/home');
-      } catch (error) {
-        captureError(error, { where: 'driver.job.completeCod', orderId: id });
-        toast(errorMessage('jobComplete', error), 'error');
-        await load();
-      } finally { setBusy(false); }
-      return;
-    }
-    // Card (already paid): just deliver.
+    if (!id || !profileId || handoffWriting.current) return;
+    handoffWriting.current = true;
     setBusy(true);
     try {
-      await advance(id, 'delivered');
+      const latest = await fetchJob(id, profileId);
+      setJob(latest);
+      if (!latest || latest.status !== 'out_for_delivery' || latest.handoffIssueId) return;
+      if (isProofRequired(latest.dropoff_preference) && (proof?.orderId !== id || proof.profileId !== profileId)) return;
+      if (latest.payment_method === 'cash_on_delivery' && !['paid', 'pending'].includes(latest.payment_status)) {
+        toast(t(jobPaymentLabel(latest), { amount: latest.total_egp }), 'error');
+        return;
+      }
+      if (jobPaymentLabel(latest) === 'job.collectCash') {
+        const confirmed = await confirmDriverAction(t('job.confirmCashReceipt'),
+          t('job.confirmCashReceiptBody', { amount: latest.total_egp }), t('common.cancel'), t('job.confirmCashReceipt'));
+        if (!confirmed) return;
+        await completeCodDelivery(id, latest.total_egp);
+      } else {
+        await advance(id, 'delivered');
+      }
       await uploadProofBestEffort(id);
       await stopStreaming();
       router.replace('/home');
-    } catch (e) {
-      captureError(e, {
-        where: 'driver.job.completeCard',
-        orderId: id,
-      });
-      toast(errorMessage('jobComplete', e), 'error');
+    } catch (error) {
+      captureError(error, { where: 'driver.job.completeDelivery', orderId: id });
+      toast(errorMessage('jobComplete', error), 'error');
       await load();
     } finally {
+      handoffWriting.current = false;
       setBusy(false);
     }
-  }, [errorMessage, id, job, load, profileId, proof, router, t, toast, uploadProofBestEffort]);
+  }, [errorMessage, id, load, profileId, proof, router, t, toast, uploadProofBestEffort]);
 
   // Recovery: the order is already delivered but the cash was never settled
   // (collectCod threw after the advance succeeded). Retry only the settlement —
   // no status change, so it is safe to repeat until the ledger is written.
   const settleCod = useCallback(async () => {
-    if (!id || !profileId || busy) return;
+    if (!id || !profileId || handoffWriting.current) return;
+    handoffWriting.current = true;
     setBusy(true);
     try {
       // Reconcile a lost response before ever asking about money again. The signed
@@ -283,9 +274,10 @@ export default function JobScreen() {
       toast(errorMessage('jobComplete', error), 'error');
     } finally {
       await load();
+      handoffWriting.current = false;
       setBusy(false);
     }
-  }, [busy, errorMessage, id, load, profileId, t, toast, uploadProofBestEffort]);
+  }, [errorMessage, id, load, profileId, t, toast, uploadProofBestEffort]);
 
   const navigateTo = useCallback(
     async (kind: 'restaurant' | 'dropoff') => {
