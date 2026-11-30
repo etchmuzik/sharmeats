@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { signedApi } from './order-decision-browser.mjs';
+
+export async function verifyCheckoutAvailability({ page, metro, fixture, locale, receiptId, key, basket, output }) {
+  const api = new URL(fixture.url);
+  assert.ok(api.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(api.hostname) && api.port === '54321');
+  assert.ok(['ar', 'en'].includes(locale) && key && receiptId && basket?.lines?.length);
+  const labels = JSON.parse(readFileSync(new URL('../../apps/customer/src/i18n/locales/' + locale + '.json', import.meta.url)));
+  const restaurant = { p_restaurant_id: basket.restaurantId };
+  const manager = await signedApi(fixture, fixture.users.cook);
+  const original = await manager('rpc/get_restaurant_service_settings', restaurant);
+  const pauseUntil = new Date(Date.now() + 45 * 60_000).toISOString();
+  const paused = await manager('rpc/set_restaurant_service_settings', {
+    ...restaurant, p_weekly_hours: original.weekly_hours, p_paused_until: pauseUntil, p_expected_revision: original.revision,
+  });
+  const slotsUrl = api.origin + '/rest/v1/rpc/get_restaurant_availability_slots';
+  const hoursUrl = api.origin + '/rest/v1/rpc/get_restaurant_availability';
+  const placeUrl = api.origin + '/rest/v1/rpc/place_order';
+  let newPlacementCalls = 0;
+  const onRequest = request => { if (request.url() === placeUrl && request.method() === 'POST') newPlacementCalls++; };
+  const unavailable = route => route.abort('internetdisconnected');
+  page.on('request', onRequest);
+  try {
+    // Resume the exact basket and previously persisted attempt from before the client acknowledged placement.
+    await page.evaluate(({ basket, key }) => {
+      localStorage.setItem('@sharmeats:cart:v1', JSON.stringify({ ...basket, checkoutKey: key }));
+    }, { basket, key });
+    const [slotResponse] = await Promise.all([
+      page.waitForResponse(r => r.url() === slotsUrl && r.request().method() === 'POST'),
+      page.goto(metro.url + '/checkout', { waitUntil: 'domcontentloaded' }),
+    ]);
+    assert.equal(slotResponse.status(), 200);
+    const rows = await slotResponse.json();
+    assert.equal(rows.length, 8);
+    const closed = rows.filter(slot => !slot.is_open), open = rows.filter(slot => slot.is_open);
+    assert.ok(closed.length > 0 && open.length > 0);
+    await page.getByText(labels['restaurant.ordersPaused'], { exact: true }).waitFor();
+    const place = page.getByTestId('checkout-place-order');
+    assert.equal(await place.isDisabled(), true);
+    assert.equal(await page.getByRole('radio', { name: labels['checkout.timingAsap'], exact: true }).isDisabled(), true);
+    const chip = row => page.getByTestId('checkout-slot-' + Date.parse(row.evaluated_at));
+    for (const row of closed) assert.equal(await chip(row).count(), 0);
+    for (const row of open) await chip(row).waitFor();
+    await chip(open[0]).click();
+    await page.waitForFunction(() => {
+      const button = document.querySelector('[data-testid="checkout-place-order"]');
+      return button && !button.hasAttribute('disabled') && button.getAttribute('aria-disabled') !== 'true';
+    });
+    await page.screenshot({ path: join(output, 'available-delivery-times-' + locale + '.png') });
+
+    // Only the availability reader loses connectivity. Catalog data, quote and previous receipt remain intact.
+    await page.route(hoursUrl, unavailable);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.getByText(labels['restaurant.availabilityUnknown'], { exact: true }).waitFor();
+    assert.equal(await place.isDisabled(), true);
+    assert.equal(await page.getByTestId(/^checkout-slot-/).count(), 0);
+    await page.unroute(hoursUrl, unavailable);
+    await page.getByRole('alert').filter({ hasText: labels['restaurant.availabilityUnknown'] })
+      .getByRole('button', { name: labels['common.retry'], exact: true }).click();
+    await page.getByText(labels['restaurant.ordersPaused'], { exact: true }).waitFor();
+    await page.screenshot({ path: join(output, 'paused-checkout-' + locale + '.png') });
+
+    const [receiptRead] = await Promise.all([
+      page.waitForResponse(resp => {
+        const url = new URL(resp.url());
+        return url.origin === api.origin && url.pathname === '/rest/v1/orders'
+          && url.searchParams.get('idempotency_key') === 'eq.' + key && resp.request().method() === 'GET';
+      }),
+      page.getByRole('button', { name: labels['checkout.findReceipt'], exact: true }).click(),
+    ]);
+    assert.ok(receiptRead.ok());
+    const ownReceipt = await receiptRead.json();
+    assert.equal((Array.isArray(ownReceipt) ? ownReceipt[0] : ownReceipt).id, receiptId);
+    await page.waitForURL(url => url.pathname === '/order/' + receiptId);
+    await page.getByTestId('order-tracking-screen').waitFor();
+    assert.equal(newPlacementCalls, 0, 'Checking a previous order must only read the receipt');
+    writeFileSync(join(output, 'checkout-hours-' + locale + '.json'), JSON.stringify({
+      locale, receiptId, unavailableSlots: closed.length, availableSlots: open.length, recoveredDuringPause: true, newPlacementCalls,
+    }, null, 2) + '\n');
+  } finally {
+    page.off('request', onRequest);
+    await page.unroute(hoursUrl, unavailable);
+    const restored = await manager('rpc/set_restaurant_service_settings', {
+      ...restaurant, p_weekly_hours: original.weekly_hours, p_paused_until: original.paused_until, p_expected_revision: paused.revision,
+    });
+    assert.deepEqual(restored.weekly_hours, original.weekly_hours);
+    assert.equal(restored.paused_until, original.paused_until);
+  }
+}

@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { verifyKitchenDecision } from './order-decision-browser.mjs';
+import { verifyCheckoutAvailability } from './order-availability-browser.mjs';
 import { verifyPortionReceipt, verifyPortionRequest, verifyPortionRows } from './order-portion-distribution.mjs';
 import { createOrderRoleBrowser } from './order-role-browser.mjs';
 import { verifyOrderSupport } from './order-support-browser.mjs';
@@ -114,6 +115,7 @@ async function customer(page, metro, result) {
   await summary.getByText(/2 × Cheese/).waitFor();
   await summary.getByText(new RegExp(removal + '[\\s\\S]*' + note)).waitFor();
   await page.screenshot({ path: resolve(output, 'customer-' + result.locale + '-checkout.png') });
+  const savedBasket = await page.evaluate(() => JSON.parse(localStorage.getItem('@sharmeats:cart:v1')));
   const [placement] = await Promise.all([
     page.waitForResponse(r => r.request().method() === 'POST' && r.url() === api.origin + '/rest/v1/rpc/place_order'),
     page.getByTestId('checkout-place-order').click(),
@@ -151,6 +153,8 @@ async function customer(page, metro, result) {
   await tracking.getByText('Handoff meal', { exact: true }).first().waitFor();
   await verifyPortionRows(tracking.getByTestId(/^receipt-line-/), note, true);
   await tracking.getByText(/2 × Cheese/).first().waitFor();
+  await verifyCheckoutAvailability({ page, metro, fixture, locale: result.locale, receiptId: receipt.id,
+    key: request.p_idempotency_key, basket: savedBasket, output });
   const navigationStart = performance.now();
   await page.goto(metro.url + '/order/' + result.orderId, { waitUntil: 'domcontentloaded' });
   await page.getByTestId('order-tracking-screen').waitFor();

@@ -22,7 +22,7 @@ import { priceForLine, useCart } from '../src/store/cart';
 import { useSession, type Currency } from '../src/store/session';
 import { db } from '../src/data';
 import type { Address, AllergyKey, CheckoutQuote, DropoffPreference, PaymentMethod } from '../src/data/types';
-import { formatEgp, formatNumber, formatTime } from '../src/lib/format';
+import { formatEgp, formatNumber } from '../src/lib/format';
 import { prepareReorder } from '../src/lib/prepareCart';
 import { describeReorderChanges } from '../src/lib/reorderCheck';
 import { formatCurrencyAtRate, fxRateLineAtRate, ALL_CURRENCIES } from '../src/currency/fx';
@@ -36,7 +36,7 @@ import { customerErrorKey } from '../src/lib/customerError';
 import { radioAccessibilityState } from '../src/lib/accessibility';
 import { LEGAL_URLS, openLegal } from '../src/legal';
 import { scheduledOrdersEnabled } from '../src/lib/scheduledOrders';
-import { availabilityLabel, cairoTime, effectiveIsOpen } from '../src/lib/openHours';
+import { availabilityLabel, cairoTime, deliveryTimeLabels, effectiveIsOpen } from '../src/lib/openHours';
 import { useCheckoutAvailability } from '../src/lib/useCheckoutAvailability';
 import {
   cashTenderForTotal,
@@ -147,7 +147,8 @@ export default function Checkout() {
   const phoneValid = contactPhone.replace(/\D/g, '').length >= 8;
 
   const openNow = !!restaurant && effectiveIsOpen(restaurant);
-  const scheduleSlots = (availability.slots ?? []).filter(slot => slot.isOpen).map(slot => slot.evaluatedAt);
+  const scheduleSlots = useMemo(() => (availability.slots ?? []).filter(slot => slot.isOpen).map(slot => slot.evaluatedAt), [availability.slots]);
+  const slotLabels = useMemo(() => deliveryTimeLabels(scheduleSlots, locale), [scheduleSlots, locale]);
   const timingConfirmed = effectiveScheduledFor === null ? openNow : scheduleSlots.includes(effectiveScheduledFor);
 
   const findReceipt = async (key: string) => {
@@ -266,11 +267,11 @@ export default function Checkout() {
   // user picked one, else now + the restaurant's high prep estimate + a 5-min
   // dispatch buffer (mirrors dispatch_buffer_minutes default in mig 079).
   const promisedTime = useMemo<string | null>(() => {
-    if (effectiveScheduledFor) return cairoTime(effectiveScheduledFor, locale);
-    if (!restaurant) return null;
+    if (!restaurant || !timingConfirmed) return null;
+    if (effectiveScheduledFor) return slotLabels.get(effectiveScheduledFor) ?? null;
     const mins = (restaurant.prepTimeHigh || 30) + 5;
-    return formatTime(new Date(Date.now() + mins * 60_000), locale);
-  }, [effectiveScheduledFor, locale, restaurant]);
+    return cairoTime((restaurant.availability?.evaluatedAt ?? Date.now()) + mins * 60_000, locale);
+  }, [effectiveScheduledFor, locale, restaurant, timingConfirmed, slotLabels]);
 
   const applyPromo = async () => {
     const code = promoInput.trim();
@@ -601,6 +602,7 @@ export default function Checkout() {
           </View>
         </View>
 
+        {restaurantId && !availability.checked && <Text style={dir.text}>{t('common.loading')}</Text>}
         {availability.checked && !timingConfirmed && (
           <View style={styles.card} accessibilityRole="alert">
             <Text style={[styles.cardTitle, dir.text]}>{effectiveScheduledFor !== null
@@ -647,22 +649,24 @@ export default function Checkout() {
                 return (
                   <Pressable
                     key={slot}
+                    testID={`checkout-slot-${slot}`}
                     onPress={() => {
                       selection();
                       setScheduledFor(slot);
                     }}
                     accessibilityRole="radio"
-                    accessibilityLabel={cairoTime(slot, locale)}
+                    accessibilityLabel={slotLabels.get(slot)}
                     accessibilityState={radioAccessibilityState(isSel)}
                     style={[styles.timingChip, isSel && styles.timingChipActive]}>
                     <Text style={[styles.timingChipText, isSel && { color: colors.onInk }]}>
-                      {cairoTime(slot, locale)}
+                      {slotLabels.get(slot)}
                     </Text>
                   </Pressable>
                 );
               })}
             </View>
-            {availability.checked && !scheduleSlots.length && (
+            {availability.slotsPending && !scheduleSlots.length && <Text style={dir.text}>{t('common.loading')}</Text>}
+            {availability.checked && !availability.slotsPending && !scheduleSlots.length && (
               <View>
                 <Text style={dir.text}>{t(availability.slotsComplete ? 'checkout.noAvailableSlots' : 'checkout.slotsUnverified')}</Text>
                 {!availability.slotsComplete && timingConfirmed && <Pressable accessibilityRole="button" onPress={availability.retry}>
@@ -674,7 +678,7 @@ export default function Checkout() {
               <View style={styles.scheduledLineRow}>
                 <Icon name="calendar" size={15} color={colors.sea} />
                 <Text style={styles.scheduledLine}>
-                  {t('checkout.scheduledFor', { time: cairoTime(scheduledFor, locale) })}
+                  {t('checkout.scheduledFor', { time: slotLabels.get(scheduledFor) ?? '' })}
                 </Text>
               </View>
             )}

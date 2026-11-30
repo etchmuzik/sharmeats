@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { availabilityLabel, cairoTime, effectiveIsOpen, upcomingSlots } from '../../lib/openHours';
+import { availabilityLabel, cairoTime, deliveryTimeLabels, effectiveIsOpen, upcomingSlots } from '../../lib/openHours';
 import { PUBLIC_RESTAURANTS } from '../mock/restaurants';
 import { availabilitySlots, withAvailability } from './availability';
 
@@ -58,4 +58,14 @@ it('matches only validated slots for this restaurant by instant across different
   await expect(availabilitySlots('r', Array.from({ length: 17 }, (_,i) => i))).rejects.toThrow();
   await expect(availabilitySlots('r', [])).resolves.toEqual([]);
   expect(rpc).toHaveBeenCalledTimes(1);
+});
+
+it('labels each repeated Cairo hour distinctly when the DST clock moves back', () => {
+  const first = Date.parse('2026-10-29T20:30:00Z');
+  const second = first + 60 * 60_000;
+  for (const locale of ['en', 'ar'] as const) {
+    expect(cairoTime(first, locale, true)).toBe(cairoTime(second, locale, true));
+    const labels = deliveryTimeLabels([first, second], locale);
+    expect(labels.get(first)).not.toBe(labels.get(second));
+  }
 });

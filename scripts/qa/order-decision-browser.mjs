@@ -8,7 +8,7 @@ const fixtureId = n => 'e2e10000-0000-4000-8000-' + String(n).padStart(12, '0');
 
 // Prepare independent orders with real, signed customer and restaurant actors.
 // No setup write uses operator or service credentials.
-async function signedApi(fixture, account) {
+export async function signedApi(fixture, account) {
   const api = new URL(fixture.url);
   assert.equal(api.origin, 'http://127.0.0.1:54321');
   const login = await fetch(new URL('/auth/v1/token?grant_type=password', api), {

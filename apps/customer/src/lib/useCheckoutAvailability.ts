@@ -10,6 +10,7 @@ interface Snapshot {
   restaurant: Restaurant | null;
   slots: RestaurantAvailability[] | null;
   slotsComplete: boolean;
+  slotsPending: boolean;
 }
 
 export function useCheckoutAvailability(id: string | null, canSchedule: boolean) {
@@ -28,6 +29,7 @@ export function useCheckoutAvailability(id: string | null, canSchedule: boolean)
         setSnapshot(previous => ({ id: restaurantId, restaurant,
           slots: previous?.id === restaurantId && restaurant?.availability !== null ? previous.slots : null,
           slotsComplete: previous?.id === restaurantId && previous.slotsComplete && restaurant?.availability !== null,
+          slotsPending: canSchedule && !!restaurant && restaurant.availability !== null,
         }));
         if (!canSchedule || !restaurant || restaurant.availability === null) return;
         // The live schedule uses the database clock. Local fixtures declare
@@ -35,12 +37,12 @@ export function useCheckoutAvailability(id: string | null, canSchedule: boolean)
         const now = restaurant.availability?.evaluatedAt ?? Date.now();
         const times = upcomingSlots(now);
         const slots = await db.restaurants.availabilitySlots(restaurantId, times).catch(() => null);
-        if (active) setSnapshot({ id: restaurantId, restaurant, slots, slotsComplete: slots?.length === times.length });
+        if (active) setSnapshot({ id: restaurantId, restaurant, slots, slotsComplete: slots?.length === times.length, slotsPending: false });
       } catch {
         if (active) setSnapshot(previous => ({
           id: restaurantId,
           restaurant: previous?.id === restaurantId && previous.restaurant ? { ...previous.restaurant, availability: null } : null,
-          slots: null, slotsComplete: false,
+          slots: null, slotsComplete: false, slotsPending: false,
         }));
       } finally {
         busy = false;
@@ -56,6 +58,7 @@ export function useCheckoutAvailability(id: string | null, canSchedule: boolean)
     slots: snapshot?.id === id ? snapshot?.slots ?? null : null,
     checked: snapshot?.id === id,
     slotsComplete: snapshot?.id === id && snapshot.slotsComplete,
+    slotsPending: snapshot?.id === id && snapshot.slotsPending,
     retry: () => setRevision(value => value + 1),
   };
 }
