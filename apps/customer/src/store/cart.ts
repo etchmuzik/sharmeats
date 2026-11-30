@@ -134,7 +134,7 @@ let syncEpoch = 0;
 /** Holds new writes until clear_my_cart has run after any older upsert. */
 let serverClearInFlight = false;
 
-function priceForLine(line: CartItem): number {
+export function priceForLine(line: CartItem): number {
   const mods = line.modifierChoices.reduce((acc, c) => acc + c.priceDeltaEgp, 0);
   return (line.basePriceEgp + mods) * line.quantity;
 }

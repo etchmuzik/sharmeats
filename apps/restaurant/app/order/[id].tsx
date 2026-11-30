@@ -173,7 +173,7 @@ export default function OrderDetail() {
             {t('detail.items')}
           </EditorialTitle>
           {order.items?.map((it, i) => (
-            <View key={i} style={[styles.item, i > 0 && styles.divider]}>
+            <View key={i} testID={`kitchen-line-${i}`} style={[styles.item, i > 0 && styles.divider]}>
               <Text selectable style={{ fontSize: font.sizes.lg, fontWeight: '600', color: colors.ink, writingDirection: direction }}>
                 <Text style={{ color: colors.accentText, fontWeight: '800' }}>{it.quantity}× </Text>
                 {it.name}

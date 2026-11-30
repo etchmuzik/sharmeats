@@ -18,7 +18,7 @@ import { ThemedStatusBar, makeStyles, useThemeColors } from '../src/themeProvide
 import { kitchenNoteTranslations, useT } from '../src/i18n';
 import { lineAllergens } from '../src/lib/itemCustomization';
 import { useDirection } from '../src/lib/direction';
-import { useCart } from '../src/store/cart';
+import { priceForLine, useCart } from '../src/store/cart';
 import { useSession, type Currency } from '../src/store/session';
 import { db } from '../src/data';
 import type { Address, AllergyKey, CheckoutQuote, DropoffPreference, PaymentMethod, Restaurant } from '../src/data/types';
@@ -561,7 +561,7 @@ export default function Checkout() {
           <Text style={styles.cardTitle}>{t('cart.from', { name: restaurantName ?? '' })}</Text>
           <View style={{ marginTop: 10, gap: 12 }}>
             {lines.map((l) => (
-              <View key={l.lineId} style={[styles.cartLine, dir.row]}>
+              <View key={l.lineId} testID={`checkout-line-${l.lineId}`} style={[styles.cartLine, dir.row]}>
                 <View style={styles.cartQty}>
                   <Text style={styles.cartQtyText}>{formatNumber(l.quantity, locale)}×</Text>
                 </View>
@@ -575,11 +575,7 @@ export default function Checkout() {
                   {!!l.notes && <Text style={[styles.cartMods, dir.text]}>{l.notes}</Text>}
                 </View>
                 <Text style={styles.cartPrice}>
-                  {formatEgp(
-                    (l.basePriceEgp + l.modifierChoices.reduce((a, c) => a + c.priceDeltaEgp, 0)) *
-                      l.quantity,
-                    locale,
-                  )}
+                  {formatEgp(priceForLine(l), locale)}
                 </Text>
               </View>
             ))}

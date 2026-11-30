@@ -8,7 +8,7 @@ import { ThemedStatusBar, makeStyles, useThemeColors } from '../../src/themeProv
 import { PrimaryButton } from '../../src/components/PrimaryButton';
 import { QuantityStepper } from '../../src/components/QuantityStepper';
 import { Icon } from '../../src/components/Icon';
-import { useCart } from '../../src/store/cart';
+import { priceForLine, useCart } from '../../src/store/cart';
 import { useT } from '../../src/i18n';
 import { formatEgp, formatNumber } from '../../src/lib/format';
 import { isCrossSellEligible } from '../../src/lib/crossSell';
@@ -411,13 +411,18 @@ function CartLineRow({
   const colors = useThemeColors();
   const dir = useDirection();
   const swipeRef = useRef<Swipeable>(null);
+  const t = useT();
   const choices = line.modifierChoices.map(choice => choice.optionName).join(' · ');
   const note = line.notes ? `${noteLabel}: ${line.notes}` : '';
   const allergyWarning = allergyLabels.length ? `${allergensPrefix}: ${allergyLabels.join(', ')}` : '';
   // Native screen readers group these children into one edit button. Two
   // servings of the same dish can have entirely different kitchen instructions.
-  const spokenLine = [line.name, choices, note, allergyWarning && !note.includes(allergyWarning) ? allergyWarning : '']
+  const description = [line.name, choices, note, allergyWarning && !note.includes(allergyWarning) ? allergyWarning : '']
     .filter(Boolean).join(', ');
+  const lineTotal = formatEgp(priceForLine(line), locale);
+  const spokenLine = [description, t('item.quantity') + ' ' + formatNumber(line.quantity, locale),
+    t('checkout.total') + ' ' + lineTotal].join(', ');
+  const removeLineLabel = removeLabel + ' · ' + description;
 
   const renderRightActions = () => (
     <Pressable
@@ -426,7 +431,7 @@ function CartLineRow({
         onRemove();
       }}
       accessibilityRole="button"
-      accessibilityLabel={removeLabel}
+      accessibilityLabel={removeLineLabel}
       style={styles.swipeAction}>
       <Icon name="trash" size={24} color={colors.onStatus} />
       <Text style={styles.swipeLabel}>{removeLabel}</Text>
@@ -473,18 +478,12 @@ function CartLineRow({
           hitSlop={10}
           style={[styles.trashBtn, dir.isRtl ? styles.trashBtnRtl : styles.trashBtnLtr]}
           accessibilityRole="button"
-          accessibilityLabel={removeLabel}>
+          accessibilityLabel={removeLineLabel}>
           <Icon name="trash" size={19} color={colors.red} />
         </Pressable>
         <View style={[styles.row, dir.row]}>
-          <QuantityStepper value={line.quantity} onChange={onChangeQty} min={1} size="sm" />
-          <Text style={styles.linePrice}>
-            {formatEgp(
-              (line.basePriceEgp + line.modifierChoices.reduce((a, c) => a + c.priceDeltaEgp, 0)) *
-                line.quantity,
-              locale,
-            )}
-          </Text>
+          <QuantityStepper value={line.quantity} onChange={onChangeQty} min={1} label={description} size="sm" />
+          <Text style={styles.linePrice}>{lineTotal}</Text>
         </View>
       </View>
     </Swipeable>

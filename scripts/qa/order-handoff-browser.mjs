@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { verifyKitchenDecision } from './order-decision-browser.mjs';
+import { verifyPortionReceipt, verifyPortionRequest, verifyPortionRows } from './order-portion-distribution.mjs';
 import { createOrderRoleBrowser } from './order-role-browser.mjs';
 import { verifyOrderSupport } from './order-support-browser.mjs';
 
@@ -27,8 +28,7 @@ const responseTimes = [];
 function recordVisibleOrder(role, locale, start, metric = 'navigation_to_visible_order_ms') {
   responseTimes.push({ role, locale, metric, ms: Math.round(performance.now() - start) });
 }
-const browserOrders = new Map();
-const browserOrderCodes = new Map();
+const browserCheckouts = new Map();
 const failures = [];
 
 function recordFailure(role, locale, error) {
@@ -44,7 +44,7 @@ function saveProgress() {
   writeFileSync(resolve(output, 'browser-evidence.json'), JSON.stringify({
     scope: 'React Native Web / Chromium / loopback Supabase', completed, failures, responseTimes,
     timingScope: { server: 'Expo Metro development', backend: 'loopback Supabase', viewport: { width: 390, height: 844 } },
-    checkoutOrders: Array.from(browserOrders, ([customerLocale, browserCheckoutOrderId]) => ({ customerLocale, browserCheckoutOrderId, shortCode: browserOrderCodes.get(customerLocale) })),
+    checkoutOrders: Array.from(browserCheckouts, ([customerLocale, order]) => ({ customerLocale, ...order })),
   }, null, 2) + '\n');
 }
 
@@ -59,9 +59,7 @@ async function customer(page, metro, result) {
   await page.getByRole('radio', { name: 'Size: Large' }).click();
   await page.getByRole('checkbox', { name: 'Extras: Cheese' }).click();
   const increaseCheese = page.getByRole('button', { name: ar ? 'زيادة الكمية · Cheese' : 'Increase quantity · Cheese', exact: true });
-  await increaseCheese.click();
   await page.getByRole('checkbox', { name: 'Ingredients: Onion' }).click();
-  await page.getByRole('button', { name: ar ? 'زيادة الكمية' : 'Increase quantity', exact: true }).click();
   await page.getByLabel(ar ? 'تعليمات خاصة' : 'Special instructions', { exact: true }).fill(note);
   await add.click();
   await page.waitForFunction(() => {
@@ -82,16 +80,37 @@ async function customer(page, metro, result) {
   await dish.waitFor();
   const label = page.getByText(new RegExp(removal + '[\\s\\S]*' + note)).first();
   await label.waitFor();
-  await page.getByText(/2 × Cheese/).first().waitFor();
   await dish.click();
+  await page.getByLabel(ar ? /^الكمية: [١1] · Cheese$/ : /^Quantity: 1 · Cheese$/).waitFor();
+  await increaseCheese.click();
   await page.getByLabel(ar ? /^الكمية: [٢2] · Cheese$/ : /^Quantity: 2 · Cheese$/).waitFor();
   assert.equal(await page.getByLabel(ar ? 'تعليمات خاصة' : 'Special instructions', { exact: true }).inputValue(), note);
   await page.getByTestId('item-update-cart').click();
+  await page.getByText(/2 × Cheese/).first().waitFor();
+
+  // Add the same dish with a single extra on each meal, and no removal or note.
+  await page.goto(metro.url + '/item/' + menuId, { waitUntil: 'domcontentloaded' });
+  await page.getByRole('radio', { name: 'Size: Large' }).click();
+  await page.getByRole('checkbox', { name: 'Extras: Cheese' }).click();
+  await page.getByRole('button', { name: ar ? 'زيادة الكمية' : 'Increase quantity', exact: true }).click();
+  await add.click();
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('@sharmeats:cart:v1') ?? '{}').lines?.length === 2);
+  await page.goto(metro.url + '/cart', { waitUntil: 'domcontentloaded' });
+  const doubleExtra = page.getByRole('button', { name: /^Handoff meal,.*2 × Cheese/ });
+  const singleExtra = page.getByRole('button', { name: /^Handoff meal,.*Large · Cheese,/ });
+  await Promise.all([doubleExtra.waitFor(), singleExtra.waitFor()]);
+  const doubleLabel = await doubleExtra.getAttribute('aria-label');
+  const singleLabel = await singleExtra.getAttribute('aria-label');
+  assert.match(doubleLabel, ar ? /الكمية [1١]/ : /Quantity 1/);
+  assert.match(singleLabel, ar ? /الكمية [2٢]/ : /Quantity 2/);
+  assert.ok(doubleLabel.includes(note) && !singleLabel.includes(note));
   await page.getByTestId('cart-checkout').click();
   await page.getByTestId('checkout-place-order').waitFor();
   const summary = page.getByTestId('checkout-cart-summary');
   await summary.scrollIntoViewIfNeeded();
-  await summary.getByText('Handoff meal', { exact: true }).waitFor();
+  await summary.getByText('Handoff meal', { exact: true }).first().waitFor();
+  await verifyPortionRows(summary.getByTestId(/^checkout-line-/), note, true);
+  await summary.getByText('Large · Cheese', { exact: true }).waitFor();
   await summary.getByText(/2 × Cheese/).waitFor();
   await summary.getByText(new RegExp(removal + '[\\s\\S]*' + note)).waitFor();
   await page.screenshot({ path: resolve(output, 'customer-' + result.locale + '-checkout.png') });
@@ -102,27 +121,11 @@ async function customer(page, metro, result) {
   assert.equal(placement.status(), 200, 'Customer checkout must create a cash order');
   const request = placement.request().postDataJSON();
   assert.equal(request.p_payment_method, 'cash_on_delivery');
-  // The browser cart matches the two meals and two portions per meal on the API order.
-  assert.equal(request.p_expected_total_egp, result.totalEgp);
-  assert.equal(request.p_cart.length, 1);
-  assert.equal(request.p_cart[0].quantity, 2);
-  assert.deepEqual(request.p_cart[0].modifier_quantities, { 'e2e10000-0000-4000-8000-000000000004': 2 });
-  assert.deepEqual(request.p_cart[0].expected_modifier_prices, {
-    'e2e10000-0000-4000-8000-000000000003': 20, 'e2e10000-0000-4000-8000-000000000004': 30,
-  });
-  assert.equal(request.p_cart[0].notes, removal + '\n' + note);
-  assert.equal(request.p_cart[0].expected_item_name, 'Handoff meal');
-  assert.deepEqual(request.p_cart[0].expected_modifier_labels, {
-    'e2e10000-0000-4000-8000-000000000003': ['Size', 'Large'],
-    'e2e10000-0000-4000-8000-000000000004': ['Extras', 'Cheese'],
-  });
-  assert.deepEqual(request.p_cart[0].modifier_option_ids.toSorted(), [
-    'e2e10000-0000-4000-8000-000000000003', 'e2e10000-0000-4000-8000-000000000004',
-  ]);
+  verifyPortionRequest(request.p_cart, removal + '\n' + note);
   const [receipt] = await placement.json();
   assert.equal(receipt.total_egp, request.p_expected_total_egp);
   const receiptUrl = new URL('/rest/v1/orders', api.origin);
-  receiptUrl.search = new URLSearchParams({ id: 'eq.' + receipt.id, select: 'id,short_code,items,total_egp' }).toString();
+  receiptUrl.search = new URLSearchParams({ id: 'eq.' + receipt.id, select: 'id,short_code,items,subtotal_egp,delivery_fee_egp,tax_egp,service_fee_egp,small_order_fee_egp,tip_egp,discount_egp,total_egp' }).toString();
   const authorization = await placement.request().headerValue('authorization');
   assert.ok(authorization, 'The checkout must use the signed-in customer session');
   const readback = await fetch(receiptUrl, { redirect: 'error', signal: AbortSignal.timeout(15000),
@@ -131,18 +134,22 @@ async function customer(page, metro, result) {
   const [snapshot] = await readback.json();
   assert.equal(snapshot.id, receipt.id);
   assert.equal(snapshot.total_egp, receipt.total_egp);
-  const cheese = snapshot.items[0].modifierChoices.find(c => c.optionId === 'e2e10000-0000-4000-8000-000000000004');
-  assert.equal(cheese.quantity, 2);
-  assert.equal(cheese.optionName, '2 × Cheese');
-  assert.equal(cheese.unitPriceDeltaEgp, 15);
-  assert.equal(cheese.priceDeltaEgp, 30);
+  verifyPortionReceipt(snapshot, removal + '\n' + note);
   assert.notEqual(receipt.id, result.orderId);
-  browserOrderCodes.set(result.locale, snapshot.short_code);
-  browserOrders.set(result.locale, receipt.id);
+  browserCheckouts.set(result.locale, {
+    browserCheckoutOrderId: receipt.id, shortCode: snapshot.short_code,
+    subtotalEgp: snapshot.subtotal_egp, totalEgp: snapshot.total_egp,
+    lines: snapshot.items.map(line => ({
+      meals: line.quantity,
+      cheesePortionsPerMeal: line.modifierChoices.find(choice => choice.optionId === 'e2e10000-0000-4000-8000-000000000004').quantity ?? 1,
+      lineTotalEgp: line.lineTotalEgp,
+    })),
+  });
   saveProgress();
   await page.waitForURL(url => url.pathname === '/order/' + receipt.id);
   const tracking = page.getByTestId('order-tracking-screen');
-  await tracking.getByText('Handoff meal', { exact: true }).waitFor();
+  await tracking.getByText('Handoff meal', { exact: true }).first().waitFor();
+  await verifyPortionRows(tracking.getByTestId(/^receipt-line-/), note, true);
   await tracking.getByText(/2 × Cheese/).first().waitFor();
   const navigationStart = performance.now();
   await page.goto(metro.url + '/order/' + result.orderId, { waitUntil: 'domcontentloaded' });
@@ -160,7 +167,7 @@ async function customer(page, metro, result) {
 }
 
 async function readDelivery(page, metro, role, result) {
-  const id = (role === 'restaurant' && browserOrders.get(result.locale)) || result.orderId;
+  const id = (role === 'restaurant' && browserCheckouts.get(result.locale)?.browserCheckoutOrderId) || result.orderId;
   const navigationStart = performance.now();
   await page.goto(metro.url + (role === 'restaurant' ? '/order/' : '/job/') + id, { waitUntil: 'domcontentloaded' });
   if (role === 'restaurant') {
@@ -169,7 +176,8 @@ async function readDelivery(page, metro, role, result) {
     await page.getByText(/Large/).first().waitFor();
     await page.getByText(/Cheese/).first().waitFor();
     await page.getByText(result.locale === 'ar' ? /الصوص لوحده/ : /Sauce on the side/).first().waitFor();
-    if (browserOrders.has(result.locale)) {
+    if (browserCheckouts.has(result.locale)) {
+      await verifyPortionRows(page.getByTestId(/^kitchen-line-/), result.locale === 'ar' ? 'الصوص لوحده' : 'Sauce on the side', false);
       await page.getByText(/2 × Cheese/).first().waitFor();
       await page.getByText(result.locale === 'ar' ? /بدون: Onion/ : /No: Onion/).first().waitFor();
     }
@@ -252,7 +260,7 @@ try {
           await verifyChatLink(page, metro, role, result);
           if (role === 'customer') await verifyKitchenDecision({ page, metro, api, fixture, locale:result.locale, output });
           completed.push({ role, customerLocale: result.locale, deliveredOrderId: result.orderId,
-            browserCheckoutOrderId: browserOrders.get(result.locale) });
+            browserCheckoutOrderId: browserCheckouts.get(result.locale)?.browserCheckoutOrderId });
           console.log('PASS browser', role, result.locale);
         } catch (error) {
           recordFailure(role, result.locale, error);

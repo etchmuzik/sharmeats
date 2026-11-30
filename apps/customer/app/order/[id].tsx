@@ -822,7 +822,7 @@ export default function OrderTracking() {
         <View style={styles.summary}>
           <Text style={[styles.summaryTitle, dir.text]}>{order.restaurantName}</Text>
           {order.items.map((it) => (
-            <View key={it.lineId} style={[styles.summaryLine, dir.row]}>
+            <View key={it.lineId} testID={`receipt-line-${it.lineId}`} style={[styles.summaryLine, dir.row]}>
               <Text style={styles.summaryQ}>{formatNumber(it.quantity, locale)}×</Text>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.summaryItem, dir.text]}>{it.name}</Text>

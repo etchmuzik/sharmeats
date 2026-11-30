@@ -1,5 +1,6 @@
 // Check the same two browser-placed orders through both Next.js dashboards,
 // using separate signed-in roles against the disposable Supabase API.
+import { verifyPortionRows } from './order-portion-distribution.mjs';
 import assert from 'node:assert/strict';
 import { verifyPhoneBoards } from './order-handoff-phone.mjs';
 import { verifyOperatorSupportRun } from './operator-support-browser.mjs';
@@ -89,7 +90,7 @@ async function checkOrder(browser, sites, row) {
     assert.ok(row.shortCode, 'Merchant and dispatch must observe the same browser order');
     const opsTicket = board.locator('article').filter({ has: ops.page.getByText(row.shortCode, { exact: true }) }).last();
     await Promise.all([
-      [merchant.page, sites.merchant.origin, 'merchant', ticket.getByText('Handoff meal', { exact: true })],
+      [merchant.page, sites.merchant.origin, 'merchant', ticket.getByText('Handoff meal', { exact: true }).first()],
       [ops.page, sites.ops.origin, 'dispatch', opsTicket.getByText('Handoff Kitchen', { exact: true })],
     ].map(async ([page, origin, surface, target]) => {
       const start = performance.now();
@@ -102,6 +103,7 @@ async function checkOrder(browser, sites, row) {
     }));
     for (const text of ['Size: Large', 'Extras: 2 × Cheese', arabic ? 'الصوص لوحده' : 'Sauce on the side',
       arabic ? 'بدون: Onion' : 'No: Onion']) await ticket.getByText(text, { exact: false }).first().waitFor();
+    await verifyPortionRows(ticket.locator('.ticket-items > div'), arabic ? 'الصوص لوحده' : 'Sauce on the side', false);
     assert.equal((await ticket.locator('.ticket-code').innerText()).trim(), row.shortCode);
     for (const view of [ticket, board]) assert.equal(await view.getAttribute('dir'), arabic ? 'rtl' : 'ltr');
 
