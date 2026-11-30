@@ -150,8 +150,18 @@ export async function verifySavedAddressRecovery({ page, metro, locale, output, 
   assert.ok(await submit.isDisabled());
   assert.equal(await page.getByTestId('checkout-delivery-preview').count(), 0);
   await page.screenshot({ path: join(output, 'unavailable-saved-address-' + locale + '.png') });
+  // A second outage in the normal picker must expose a recovery action.
+  await page.route(addressList, route => route.abort('internetdisconnected'));
   await summary.getByRole('button', { name: labels['address.chooseAddress'], exact: true }).click();
+  const pickerError = page.getByTestId('address-picker-read-error');
+  await pickerError.getByText(labels['checkout.addressUnverified'], { exact: true }).waitFor();
+  assert.ok(await page.getByTestId('address-picker-use-this').isDisabled());
+  assert.equal(await page.getByText(labels['address.empty'], { exact: true }).count(), 0);
+  await page.unroute(addressList);
+  await pickerError.getByRole('button', { name: labels['common.retry'], exact: true }).click();
+  await pickerError.waitFor({ state: 'detached' });
   await page.getByTestId('address-kind-' + (locale === 'ar' ? 'street' : 'hotel')).click();
+  assert.ok(await page.getByTestId('address-picker-use-this').isDisabled());
   await page.getByTestId('address-option-' + selectedAddressId).click();
   await page.getByTestId('address-picker-use-this').click();
   await page.waitForURL(url => url.pathname === '/checkout');
