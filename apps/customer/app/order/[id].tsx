@@ -1,6 +1,6 @@
 import { useOrderAlert } from '../../src/components/OrderAlert';
 import type { OrderRecoveryStage, OrderSyncStatus } from '../../src/data/types';
-import { receiptAmounts, receiptLineTotal, receiptPaymentKey } from '../../src/lib/orderReceipt';
+import { receiptAmounts, receiptLineTotal, receiptPaymentKey, receiptPaymentLabel } from '../../src/lib/orderReceipt';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, Linking, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -854,7 +854,7 @@ export default function OrderTracking() {
           </View>
           <Text style={[styles.summarySub, dir.text]}>
             {t(receiptPaymentKey(order))} ·{' '}
-            {order.paymentLabel}
+            {receiptPaymentLabel(order, t)}
           </Text>
         </View>
 

@@ -60,38 +60,37 @@ async function waitForPresence(reader, driver) {
   throw new Error('Driver did not publish fresh foreground availability');
 }
 
-async function acceptOffer({ driver, driverPage, reader, buyer, ops, sites, api, row }) {
-  const id = row.browserCheckoutOrderId;
-  const ar = row.customerLocale === 'ar';
-  await ops.page.goto(sites.ops.origin + '/#order-' + id, { waitUntil: 'domcontentloaded' });
-  const ticket = ops.page.locator('#order-' + id);
-  await ticket.getByText(row.shortCode, { exact: true }).waitFor();
-  const order = one(await buyer('orders', { id: 'eq.' + id, select: 'assigned_driver_id' }), 'dispatch order');
-  let source = 'automatic offer';
-  if (!order.assigned_driver_id) {
-    await ticket.getByRole('button', { name: ar ? /أرسل عرضًا لسائق/ : /Offer to driver/ }).click();
-    const roster = ops.page.locator('#driver-roster').getByRole('button').filter({ hasText: driver.name });
-    await Promise.all([
-      rpc(ops.page, api, 'dispatch_offer_driver', body => body.p_order_id === id && body.p_driver_id === driver.id),
-      roster.click(),
-    ]);
-    source = 'dispatcher selected driver';
-  } else {
-    assert.equal(order.assigned_driver_id, driver.id, 'Open the actual assigned driver');
+async function waitForAutoOffer(orderId, buyer, candidates, reads) {
+  // Give the real 20-second dispatch sweep time to observe a newly-online rider.
+  const start = Date.now();
+  while (Date.now() - start < 125_000) {
+    const order = one(await buyer('orders', { id: 'eq.' + orderId, select: 'assigned_driver_id' }), 'customer dispatch status');
+    const recipient = candidates.get(order.assigned_driver_id);
+    const rows = recipient ? await reads[recipient.role]('order_assignments', { order_id: 'eq.' + orderId,
+      status: 'eq.offered', select: 'id,driver_id,assigned_by,offer_expires_at' }) : [];
+    assert.ok(rows.length <= 1, 'A delivery can have only one active offer');
+    if (rows.length && Date.parse(rows[0].offer_expires_at) > Date.now() + 3000) {
+      assert.equal(rows[0].assigned_by, 'auto', 'Routine checkout must be offered automatically');
+      return { ...rows[0], observedAfterMs: Date.now() - start };
+    }
+    await delay(1000);
   }
-  const assignment = one(await reader('order_assignments', { order_id: 'eq.' + id,
-    driver_id: 'eq.' + driver.id, status: 'eq.offered', select: 'id' }), 'active offer');
+  throw new Error('Dispatch did not offer a ready order within the automatic recovery window');
+}
+
+async function acceptOffer({ driver, driverPage, reader, assignment, api, row }) {
+  const id = row.browserCheckoutOrderId;
   await driverPage.bringToFront();
   await Promise.all([
     rpc(driverPage, api, 'driver_respond', body => body.p_assignment_id === assignment.id && body.p_accept === true),
-    driverPage.getByRole('button', { name: ar ? /^قبول العرض من Handoff Kitchen/ : /^Accept offer from Handoff Kitchen/ }).click(),
+    driverPage.getByTestId('accept-offer-' + assignment.id).click(),
   ]);
   await driverPage.waitForURL(url => url.pathname === '/job/' + id);
   const accepted = one(await reader('order_assignments', { order_id: 'eq.' + id, status: 'eq.accepted',
     select: 'id,driver_id' }), 'accepted offer');
   assert.equal(accepted.id, assignment.id);
   assert.equal(accepted.driver_id, driver.id);
-  return { source, assignmentId: assignment.id };
+  return { source: 'automatic offer', assignmentId: assignment.id, observedAfterMs: assignment.observedAfterMs };
 }
 
 async function drive({ page, api, row, output }) {
@@ -128,7 +127,7 @@ async function verifyReceipt({ page, metro, row, output }) {
   const ar = row.customerLocale === 'ar';
   await page.goto(metro.url + '/order/' + row.browserCheckoutOrderId, { waitUntil: 'domcontentloaded' });
   const receipt = page.getByTestId('order-tracking-screen');
-  await receipt.getByText(ar ? /^مدفوع\s*·/ : /^Paid\s*·/).first().waitFor();
+  await receipt.getByText(ar ? /^مدفوع\s*·\s*كاش عند الاستلام$/ : /^Paid\s*·\s*Cash on delivery$/).waitFor();
   await receipt.getByText(ar ? 'تم التسليم' : 'Delivered', { exact: true }).first().waitFor();
   await receipt.getByText('#' + row.shortCode, { exact: false }).first().waitFor();
   await verifyPortionRows(receipt.getByTestId(/^receipt-line-/), ar ? 'الصوص لوحده' : 'Sauce on the side', true);
@@ -140,7 +139,7 @@ async function verifyReceipt({ page, metro, row, output }) {
   await page.screenshot({ path: join(output, 'browser-delivery-receipt-' + row.customerLocale + '.png') });
 }
 
-export async function verifyBrowserDeliveries({ browser, sites, openBoard, fixture, orders, output, api }) {
+export async function verifyBrowserDeliveries({ browser, fixture, orders, output, api }) {
   const { serve, openContext, signInStaff } = createOrderRoleBrowser(fixture);
   const driverMetro = await serve('driver', 8464);
   const results = [];
@@ -172,28 +171,33 @@ export async function verifyBrowserDeliveries({ browser, sites, openBoard, fixtu
         assert.equal(initial.subtotal_egp, row.subtotalEgp);
         assert.equal(initial.payment_method, 'cash_on_delivery');
         assert.deepEqual(await reads[ar ? 'customer_en' : 'customer_ar']('orders', scope), []);
-        const driver = drivers.find(item => item.id === initial.assigned_driver_id)
-          ?? drivers.find(item => item.profile_id === fixture.users[ar ? 'driver_a' : 'driver_b'].id);
-        const driverRole = driver.profile_id === fixture.users.driver_a.id ? 'driver_a' : 'driver_b';
+        record.stage = 'driver availability';
+        const candidates = new Map();
+        for (const driver of drivers) {
+          const role = driver.profile_id === fixture.users.driver_a.id ? 'driver_a' : 'driver_b';
+          const session = await openContext(browser, 'driver', driverMetro, fixture.users[role], locale);
+          contexts.push(session.ctx);
+          current = session;
+          await session.ctx.grantPermissions(['geolocation', 'camera'], { origin: driverMetro.url });
+          await session.ctx.setGeolocation(gps);
+          await signInStaff(session.page, driverMetro, 'driver', fixture.users[role]);
+          const toggle = session.page.getByLabel(ar ? 'استقبال عروض التوصيل' : 'Receive delivery offers', { exact: true });
+          await toggle.waitFor();
+          if (!(await toggle.isChecked())) {
+            await confirm(session.page, () => toggle.click(), ar ? 'أبقِ هذه الصفحة مفتوحة' : 'Keep this tab open');
+          }
+          await waitForPresence(reads[role], driver);
+          candidates.set(driver.id, { driver, role, session });
+        }
+        record.stage = 'automatic dispatch';
+        const assignment = await waitForAutoOffer(id, buyer, candidates, reads);
+        const recipient = candidates.get(assignment.driver_id);
+        assert.ok(recipient, 'The assigned driver must belong to this signed staging cohort');
+        const { driver, role: driverRole, session } = recipient;
+        current = session;
         const reader = reads[driverRole];
         record.driver = driverRole;
-        record.stage = 'driver availability';
-        const driverSession = await openContext(browser, 'driver', driverMetro, fixture.users[driverRole], locale);
-        contexts.push(driverSession.ctx);
-        current = driverSession;
-        await driverSession.ctx.grantPermissions(['geolocation', 'camera'], { origin: driverMetro.url });
-        await driverSession.ctx.setGeolocation(gps);
-        await signInStaff(current.page, driverMetro, 'driver', fixture.users[driverRole]);
-        const toggle = current.page.getByLabel(ar ? 'استقبال عروض التوصيل' : 'Receive delivery offers', { exact: true });
-        await toggle.waitFor();
-        if (!(await toggle.isChecked())) {
-          await confirm(current.page, () => toggle.click(), ar ? 'أبقِ هذه الصفحة مفتوحة' : 'Keep this tab open');
-        }
-        await waitForPresence(reader, driver);
-        const ops = await openBoard(browser, sites.ops.origin, 'ops', locale);
-        contexts.push(ops.ctx);
-        record.stage = 'driver offer';
-        record.assignment = await acceptOffer({ driver, driverPage: current.page, reader, buyer, ops, sites, api, row });
+        record.assignment = await acceptOffer({ driver, driverPage: current.page, reader, assignment, api, row });
         const assigned = one(await buyer('orders', scope), 'customer order with driver');
         assert.equal(assigned.rider.id, driver.id);
         assert.equal(assigned.assigned_driver_id, driver.id);
