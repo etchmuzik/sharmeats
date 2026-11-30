@@ -203,7 +203,7 @@ const sectionRow = { id: 's-1', name: 'Mains' };
 const itemRow = {
   id: 'i-1', restaurant_id: 'r-1', section_id: 's-1',
   name: 'Koshary Large', description: 'Lentils + rice + pasta',
-  price_egp: 35, image: 'https://x/i.jpg', flags: ['vegetarian'], is_available: true,
+  price_egp: 35, image: 'https://x/i.jpg', flags: ['vegetarian'], is_available: false, item_in_stock: true,
 };
 
 const orderRow = {
@@ -298,10 +298,10 @@ async function run() {
   console.log('\nmenus adapter');
   const m = await menusRepoSupabase.forRestaurant('r-1');
   check('forRestaurant returns sections + items', m.sections.length === 1 && m.items.length === 1);
-  check('forRestaurant filters is_available', log.some(
-    (q) => q.table === 'menu_items' && q.filters['eq:is_available'] === true,
+  check('forRestaurant filters server-effective item stock', log.some(
+    (q) => q.table === 'menu_items' && q.filters['eq:item_in_stock'] === true,
   ));
-  check('forRestaurant maps MenuItem', m.items[0]?.priceEgp === 35);
+  check('forRestaurant maps a restocked MenuItem while the worker is delayed', m.items[0]?.priceEgp === 35 && m.items[0].isAvailable);
   const it = await menusRepoSupabase.getItem('i-1');
   check('getItem maps MenuItem', it?.name === 'Koshary Large');
 

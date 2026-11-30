@@ -12,7 +12,7 @@ create function cron.schedule(text,text,text) returns void language sql as $$ins
 \ir ../migrations/169_upsert_my_cart.sql
 \ir ../migrations/237_order_modifier_quantities.sql
 \ir ../migrations/247_restaurant_service_hours.sql
-alter table menu_items add column description text,add column flags text[];
+alter table menu_items add column description text,add column flags text[],add column sort_order int default 0;
 create table favorite_items(menu_item_id uuid,restaurant_id uuid,user_id uuid,created_at timestamptz default now());
 create type app_role as enum('customer','restaurant','admin');
 create function auth_role() returns app_role language sql as $$select 'customer'::app_role$$;

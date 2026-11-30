@@ -2,6 +2,8 @@
 -- its legacy meaning; new reads and checkout also work when pg_cron is late.
 alter table public.menu_items add column restock_at timestamptz,
  add constraint menu_items_restock_check check(restock_at is null or (not is_available and isfinite(restock_at)));
+-- Effective stock includes physically unavailable rows; the old partial restaurant index cannot cover a menu refresh.
+create index menu_items_restaurant_sort_idx on public.menu_items(restaurant_id,sort_order);
 create index menu_items_restock_due_idx on public.menu_items(restock_at,restaurant_id,id) where restock_at is not null;
 
 create function public.item_in_stock(public.menu_items) returns boolean
