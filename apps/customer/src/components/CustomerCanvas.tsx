@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useThemeColors, useThemeScheme } from '../themeProvider';
 
@@ -16,18 +16,29 @@ const washes = {
   },
 } as const;
 
+/**
+ * Android draws the plain theme field instead of the two full-screen washes. With the
+ * washes behind every stacked screen, the Android CI emulator (software GPU) died
+ * seconds after the first screen settled; without them the native order flow passes.
+ */
+export function drawsCanvasWash(os: typeof Platform.OS): boolean {
+  return os !== 'android';
+}
+
 export function CustomerCanvas({ children }: { children: ReactNode }) {
   const colors = useThemeColors();
   const wash = washes[useThemeScheme()];
   return (
     <View style={[styles.screen, { backgroundColor: colors.bg }]}>
-      <View pointerEvents="none" accessible={false} accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants" aria-hidden style={StyleSheet.absoluteFill}>
-        <LinearGradient colors={wash.field} locations={[0, 0.32, 0.64, 1]}
-          start={{ x: 0.86, y: 0 }} end={{ x: 0.22, y: 1 }} style={StyleSheet.absoluteFill} />
-        <LinearGradient colors={wash.light} locations={[0, 0.62, 1]}
-          start={{ x: 0, y: 0.08 }} end={{ x: 0.98, y: 0.48 }} style={StyleSheet.absoluteFill} />
-      </View>
+      {drawsCanvasWash(Platform.OS) && (
+        <View pointerEvents="none" accessible={false} accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants" aria-hidden style={StyleSheet.absoluteFill}>
+          <LinearGradient colors={wash.field} locations={[0, 0.32, 0.64, 1]}
+            start={{ x: 0.86, y: 0 }} end={{ x: 0.22, y: 1 }} style={StyleSheet.absoluteFill} />
+          <LinearGradient colors={wash.light} locations={[0, 0.62, 1]}
+            start={{ x: 0, y: 0.08 }} end={{ x: 0.98, y: 0.48 }} style={StyleSheet.absoluteFill} />
+        </View>
+      )}
       {children}
     </View>
   );
