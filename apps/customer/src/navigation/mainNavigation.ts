@@ -27,6 +27,15 @@ export const ACCOUNT_ROUTES = {
   rewards: '/(tabs)/rewards',
 } as const;
 
+/**
+ * Whether the active-order pill floats above the menu on this tab. Home, and a
+ * cart with a checkout bar, show it inline instead so it never covers an action.
+ */
+export function showsFloatingOrderBanner(pathname: string, cartLineCount: number): boolean {
+  if (pathname === '/home') return false;
+  return !(pathname === '/cart' && cartLineCount > 0);
+}
+
 /** Resolve the selected persistent tab, including account-owned sub-screens. */
 export function mainTabKeyForPath(pathname: string): MainTabKey | null {
   if (pathname.includes('/rewards')) return 'profile';
