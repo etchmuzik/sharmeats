@@ -1,5 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { ACCOUNT_ROUTES, MAIN_TABS, mainTabKeyForPath } from './mainNavigation';
+import { ACCOUNT_ROUTES, MAIN_TABS, mainTabKeyForPath, showsFloatingOrderBanner } from './mainNavigation';
+
+describe('floating active-order banner', () => {
+  it('stays off Home, which shows the order inline', () => {
+    expect(showsFloatingOrderBanner('/home', 0)).toBe(false);
+  });
+
+  it('never covers the checkout bar of a filled cart', () => {
+    expect(showsFloatingOrderBanner('/cart', 1)).toBe(false);
+  });
+
+  it('floats above the menu on an empty cart and the other tabs', () => {
+    expect(showsFloatingOrderBanner('/cart', 0)).toBe(true);
+    expect(showsFloatingOrderBanner('/browse', 2)).toBe(true);
+    expect(showsFloatingOrderBanner('/orders', 2)).toBe(true);
+    expect(showsFloatingOrderBanner('/profile', 0)).toBe(true);
+  });
+});
 
 describe('customer main navigation', () => {
   it('keeps the five frequent destinations in a stable order', () => {

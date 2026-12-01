@@ -16,6 +16,7 @@ import { useT } from '../../src/i18n';
 import { formatEgp, formatNumber } from '../../src/lib/format';
 import { isCrossSellEligible } from '../../src/lib/crossSell';
 import { CartConflictSheet } from '../../src/components/CartConflictSheet';
+import { ActiveOrderBanner } from '../../src/components/ActiveOrderBanner';
 import { decideRestore } from '../../src/lib/cartSync';
 import { restoreServerCart, restoreFailureReason } from '../../src/lib/cartRestore';
 import { isBackendLive } from '../../src/data';
@@ -318,6 +319,9 @@ export default function CartTab() {
           <IconLabel icon="trash" style={[styles.clear, dir.text]}>{t('cart.clear')}</IconLabel>
         </Pressable>
       </View>
+
+      {/* The floating pill would cover the checkout bar, so a filled cart shows it here. */}
+      <ActiveOrderBanner inline />
 
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 180 }}>
         <View style={styles.card}>
