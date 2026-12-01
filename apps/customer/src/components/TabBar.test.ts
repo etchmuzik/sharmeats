@@ -25,8 +25,12 @@ vi.mock('../theme', () => ({
   radius: { pill: 999 },
   shadow: { nav: {} },
 }));
+const styleFactories = vi.hoisted(() => [] as ((colors: Record<string, string>) => Record<string, object>)[]);
 vi.mock('../themeProvider', () => ({
-  makeStyles: (factory: (colors: Record<string, string>) => unknown) => () => factory({}),
+  makeStyles: (factory: (colors: Record<string, string>) => Record<string, object>) => {
+    styleFactories.push(factory);
+    return () => factory({});
+  },
   useThemeColors: vi.fn(),
 }));
 vi.mock('../haptics', () => ({ selection: vi.fn() }));
@@ -37,7 +41,23 @@ vi.mock('./GlassSurface', () => ({ GlassSurface: 'GlassSurface' }));
 vi.mock('./Icon', () => ({ Icon: 'Icon' }));
 vi.mock('./PressableScale', () => ({ PressableScale: 'PressableScale' }));
 
-import { CART_BADGE_FEEDBACK, shouldAnimateCartBadge, selectedTabOffset, tabMenuMetrics } from './TabBar';
+import { CART_BADGE_FEEDBACK, LTR_RAIL, shouldAnimateCartBadge, selectedTabOffset, tabMenuMetrics } from './TabBar';
+
+describe('tab rail direction', () => {
+  // React Native Web strips `direction` from a stylesheet and logs a development
+  // error whose toast covers bottom actions such as the item screen's Update button.
+  it('keeps direction out of the stylesheet', () => {
+    expect(styleFactories).toHaveLength(1);
+    const styles = styleFactories[0]({});
+    for (const [name, style] of Object.entries(styles)) {
+      expect(style, name).not.toHaveProperty('direction');
+    }
+  });
+
+  it('applies left-to-right rail coordinates inline', () => {
+    expect(LTR_RAIL).toEqual({ direction: 'ltr' });
+  });
+});
 
 describe('cart badge feedback', () => {
   it('uses a short, subtle feedback window', () => {

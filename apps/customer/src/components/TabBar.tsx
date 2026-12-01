@@ -131,10 +131,10 @@ export function TabBar({ onHeightChange }: { onHeightChange?: (height: number) =
       <View style={styles.shadow} onLayout={event => onHeightChange?.(event.nativeEvent.layout.height)}>
         <GlassSurface role="navigation" style={styles.material}>
           <ScrollView horizontal ref={scroll} scrollEnabled={scrollable}
-            style={styles.scroll} showsHorizontalScrollIndicator={false} bounces={false}
-            contentContainerStyle={styles.row}
+            style={[styles.scroll, LTR_RAIL]} showsHorizontalScrollIndicator={false} bounces={false}
+            contentContainerStyle={[styles.row, LTR_RAIL]}
             onContentSizeChange={() => reveal(selectedIndex)}>
-            <View accessibilityRole="tablist" style={[styles.row, rtl && styles.rowRtl]}>
+            <View accessibilityRole="tablist" style={[styles.row, LTR_RAIL, rtl && styles.rowRtl]}>
               {MAIN_TABS.map((tab, index) => {
                 const active = activeKey === tab.key;
                 const count = tab.key === 'cart' ? cartCount : tab.key === 'orders' ? unread.orders :
@@ -179,6 +179,11 @@ export function TabBar({ onHeightChange }: { onHeightChange?: (height: number) =
   );
 }
 
+// The rail keeps left-to-right scroll coordinates in every language; Arabic order
+// comes from `rowRtl`. This stays an inline style: React Native Web rejects
+// `direction` inside a stylesheet, strips it, and logs a development error.
+export const LTR_RAIL = { direction: 'ltr' } as const;
+
 const useStyles = makeStyles(colors => ({
   wrap: { position: 'absolute', alignItems: 'center' },
   shadow: {
@@ -186,8 +191,8 @@ const useStyles = makeStyles(colors => ({
     boxShadow: '0 6px 15px rgba(17,43,28,0.20), 0 1px 3px rgba(17,43,28,0.11)',
   },
   material: { padding: MATERIAL_PADDING },
-  scroll: { flexGrow: 0, direction: 'ltr' },
-  row: { flexDirection: 'row', alignItems: 'stretch', direction: 'ltr' },
+  scroll: { flexGrow: 0 },
+  row: { flexDirection: 'row', alignItems: 'stretch' },
   rowRtl: { flexDirection: 'row-reverse' },
   tab: {
     minHeight: 52, justifyContent: 'center', alignItems: 'center', paddingVertical: 4,
