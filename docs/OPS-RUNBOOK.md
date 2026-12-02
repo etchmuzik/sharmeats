@@ -224,13 +224,17 @@ Triage in this order. Most incidents are one of these.
 ## 4. Rate limiting & abuse posture
 
 ### Public edge functions (`--no-verify-jwt`)
-Neither has request-count rate limiting; each relies on a **cryptographic gate**
+None has request-count rate limiting; each relies on a **cryptographic gate**
 that makes floods useless rather than harmful:
 - **`paymob-webhook`** — HMAC-SHA512 gated. A forged/replayed call fails the
   signature (401) or the amount assertion (400) before any DB write. A flood
   wastes function invocations but cannot mark anything paid.
 - **`expo-push`** — gated by the `x-internal-secret` header (fails closed with
   401/503 when the secret is set). Only our own DB functions call it.
+- **`send-sms-hook`** — Standard Webhooks signature from Supabase Auth
+  (`SEND_SMS_HOOK_SECRET`); unsigned, tampered or >5-minute-old calls get 401 and
+  send nothing. It only texts Egyptian mobiles (010/011/012/015), which blocks
+  SMS-pumping to foreign premium numbers. See §10.
 
 ### Recommended hardening (owner, when traffic warrants)
 - **Supabase provides platform-level rate limiting** on the API gateway and auth
@@ -367,6 +371,8 @@ Sourcemap upload also remains gated on `SENTRY_AUTH_TOKEN`.
 | `SUPABASE_SERVICE_ROLE_KEY` | function env (auto) | privileged DB writes |
 | `EXPO_PUBLIC_SENTRY_DSN` | EAS production profile (×3 apps) | crash reporting |
 | `ops_alert_webhook_url` | `platform_settings` row | dispatch alerting |
+| `SEND_SMS_HOOK_SECRET` | function secrets (copied from Auth → Hooks) | send-sms-hook caller auth |
+| `SMSMISR_USERNAME`, `SMSMISR_PASSWORD`, `SMSMISR_SENDER`, `SMSMISR_OTP_TEMPLATE`, `SMSMISR_ENVIRONMENT` | function secrets | phone sign-in codes (§10) |
 
 Rotating any of these: update the store, then redeploy the function / rebuild the
 app that reads it. A mismatched `PUSH_INTERNAL_SECRET` between Vault and the
@@ -493,3 +499,66 @@ The receipt poller raises an `ops_alert` only for PROJECT-WIDE failures
 (`InvalidCredentials`, `MismatchSenderId`, `ExperienceNotFound`) — never per dead
 token. One `DeviceNotRegistered` is routine; paging on it is how the channel gets
 muted and the credential failure that stops every push goes unnoticed.
+
+---
+
+## 10. Phone sign-in codes (SMS Misr via the Send SMS hook)
+
+Customer phone sign-in, and a guest adding a phone, send a 6-digit code by SMS.
+Supabase's built-in providers are international; Egyptian operators filter texts
+from unregistered senders, so codes go through **SMS Misr** (local routes,
+registered sender name) using the `send-sms-hook` edge function.
+
+Until all of the steps below are done, phone sign-in fails and **guests can still
+order** (checkout only needs a typed phone number).
+
+### One-time setup (owner)
+1. **SMS Misr account** for the company. Register the sender name (e.g.
+   `SharmEats`) and an **OTP template** (Arabic/English text containing the code).
+   Egyptian operators require a delegation letter and the commercial registration
+   for the sender name. Ask SMS Misr for: username, password, the **sender token**
+   and the **OTP template token**.
+2. **Function secrets** (Supabase → Edge Functions → Secrets). Never put them in
+   the repo or a chat:
+   `SMSMISR_USERNAME`, `SMSMISR_PASSWORD`, `SMSMISR_SENDER` (sender token),
+   `SMSMISR_OTP_TEMPLATE` (template token), `SMSMISR_ENVIRONMENT` = `2` (SMS Misr
+   test mode) while trying it, then `1` (live) once approved.
+3. **Deploy** from the repo root:
+   `supabase functions deploy send-sms-hook --no-verify-jwt`
+4. **Enable the hook**: Supabase → Authentication → Hooks → *Send SMS hook* →
+   HTTPS → `https://<project-ref>.supabase.co/functions/v1/send-sms-hook`.
+   Generate the secret there and store it as the function secret
+   `SEND_SMS_HOOK_SECRET` (the full `v1,whsec_…` value).
+5. **Phone provider on**: Authentication → Sign In / Providers → Phone → enabled.
+   With the hook on, no Twilio/Vonage credentials are needed.
+6. **Rate limit**: Authentication → Rate Limits → SMS sent per hour. The default
+   (30/hour across the whole project) locks customers out on a busy evening;
+   raise it (e.g. 200) and watch SMS Misr spend.
+
+### Verify after setup
+- Sign in with a real Egyptian number in the customer app; then
+  `select count(*) from auth.users where phone_confirmed_at is not null;`
+  must go up.
+- As a guest, add a phone (the `phone_change` path) and confirm the code arrives.
+- Function logs (Edge Functions → send-sms-hook → Logs) show only provider codes,
+  never numbers, codes or credentials.
+
+### When codes stop arriving
+Customers only see a generic message; the cause is in the function log
+(Edge Functions → send-sms-hook → Logs):
+
+| Log line | Cause |
+|---|---|
+| `missing settings X` | secret X is unset (customer sees "temporarily unavailable") |
+| `SMSMISR_ENVIRONMENT must be 1 (live) or 2 (test)` | wrong environment value |
+| `provider code NNNN` | SMS Misr refused it: balance, sender/template not approved, or wrong environment. Quote the code to SMS Misr support. |
+| `SMS Misr unreachable` | network failure or the 10 s timeout |
+| 401 responses, no log line | `SEND_SMS_HOOK_SECRET` differs from Auth → Hooks; copy it again |
+| (none) customer sees "Egyptian mobile numbers only" | foreign number, by design |
+
+Abuse: the hook only limits *where* codes go. How *many* go is limited by
+Authentication → Rate Limits (SMS per hour) and, if bombing appears, enabling
+captcha on sign-in (Authentication → Bot and Abuse Protection).
+
+Rollback: disable the hook in Authentication → Hooks. Phone sign-in then fails
+again, but guest ordering is unaffected.
