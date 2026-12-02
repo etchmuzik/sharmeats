@@ -1,3 +1,4 @@
+import { restaurantCuisineLabel, restaurantPromotionLabel } from '../../src/lib/catalogLanguage';
 import { IconLabel } from '../../src/components/IconLabel';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -148,6 +149,7 @@ export default function RestaurantDetail() {
     );
   }
 
+  const promotion = restaurantPromotionLabel(restaurant.promo, locale);
   const showCartBar = cartCount > 0 && cartRestaurantId === restaurant.id;
 
   // Gate ordering when the venue is closed. Without this, a customer can build a
@@ -180,7 +182,7 @@ export default function RestaurantDetail() {
         <View style={styles.info}>
           <Text style={styles.name}>{restaurant.name}</Text>
           <View style={styles.subRow}>
-            <Text style={styles.sub}>{restaurant.cuisineLabel}</Text>
+            <Text style={styles.sub}>{restaurantCuisineLabel(restaurant, locale)}</Text>
             {restaurant.isOwnBrand && <OwnBrandBadge />}
           </View>
 
@@ -201,9 +203,9 @@ export default function RestaurantDetail() {
             </View>
           </View>
 
-          {restaurant.promo && (
+          {promotion && (
             <View style={styles.promoBanner}>
-              <IconLabel icon="promo" style={styles.promoText} numberOfLines={2}>{restaurant.promo}</IconLabel>
+              <IconLabel icon="promo" style={styles.promoText} numberOfLines={2}>{promotion}</IconLabel>
             </View>
           )}
 
@@ -243,7 +245,7 @@ export default function RestaurantDetail() {
                           <Icon key={index} name="star" size={14} color={colors.star} />)}
                       </View>
                       <Text style={styles.reviewName} numberOfLines={1}>
-                        {rv.reviewer}
+                        {rv.reviewer === 'Guest' ? t('profile.guest') : rv.reviewer}
                       </Text>
                     </View>
                     {rv.comment ? (

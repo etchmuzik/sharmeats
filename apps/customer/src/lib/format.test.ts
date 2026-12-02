@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatEgp,
+  formatInboxAge,
   formatKm,
   formatMinutes,
   formatNumber,
@@ -9,6 +10,15 @@ import {
 } from './format';
 
 describe('locale-aware formatting', () => {
+  it('shows a coarse inbox age in the customer’s language', () => {
+    const queued = '2026-11-27T12:00:00Z';
+    const now = Date.parse('2026-11-30T13:00:00Z');
+    expect(formatInboxAge(queued, 'en', now)).toBe('3d');
+    expect(formatInboxAge(queued, 'ar', now)).toBe('٣ أيام');
+    expect(formatInboxAge('invalid', 'ar', now)).toBe('');
+    expect(formatInboxAge('2026-12-01T00:00:00Z', 'en', now)).toBe('0d');
+  });
+
   it('keeps the existing EGP display when no locale is supplied', () => {
     expect(formatEgp(1_234.5)).toBe('EGP 1,235');
   });

@@ -182,7 +182,7 @@ export default function AddAddress() {
                   }}
                   accessibilityRole="radio"
                   accessibilityState={radioAccessibilityState(pickedHotel?.id === h.id)}
-                  accessibilityLabel={`${h.name}, ${h.brand}, ${h.zone.replace('_', ' ')}`}
+                  accessibilityLabel={[h.name, h.brand, t('zone.' + h.zone)].filter(Boolean).join(', ')}
                   style={[
                     styles.hotelRow,
                     pickedHotel?.id === h.id && { borderColor: colors.accent, backgroundColor: colors.accentSoft },
@@ -191,7 +191,7 @@ export default function AddAddress() {
                   <View style={{ flex: 1 }}>
                     <Text style={styles.hotelName}>{h.name}</Text>
                     <Text style={styles.hotelMeta}>
-                      {h.brand} · {h.zone.replace('_', ' ')}
+                      {[h.brand, t('zone.' + h.zone)].filter(Boolean).join(' · ')}
                     </Text>
                   </View>
                   {h.verified && (

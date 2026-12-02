@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { font, radius, shadow } from '../../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../../src/themeProvider';
 import { Icon, type IconName } from '../../src/components/Icon';
-import { useT, LOCALE_LABELS } from '../../src/i18n';
+import { formatLocalizedNumber, useT, LOCALE_LABELS } from '../../src/i18n';
 import { useDirection } from '../../src/lib/direction';
 import { useSession } from '../../src/store/session';
 import { tap, warn } from '../../src/haptics';
@@ -41,6 +41,9 @@ export default function ProfileTab() {
   useEffect(() => {
     db.user.getMe().then(setMe);
   }, []);
+
+  const displayName = me?.displayName && me.displayName !== 'Guest' ? me.displayName : null;
+  const profilePhone = phone === 'guest' ? null : phone || me?.phone;
 
   const rows: Row[] = [
     { icon: 'edit', label: t('profile.editProfile'), onPress: () => router.push('/edit-profile') },
@@ -106,14 +109,14 @@ export default function ProfileTab() {
       <ScrollView contentContainerStyle={{ paddingBottom: 120 + insets.bottom }}>
         <View style={[styles.head, { paddingTop: insets.top + 14 }]}>
           <View style={styles.avatar}>
-            {me?.displayName && me.displayName.toLowerCase() !== 'guest' ? (
-              <Text style={styles.avatarInitial}>{me.displayName.charAt(0).toUpperCase()}</Text>
+            {displayName ? (
+              <Text style={styles.avatarInitial}>{displayName.charAt(0).toUpperCase()}</Text>
             ) : (
               <Icon name="person" size={40} color={colors.sea} />
             )}
           </View>
-          <Text style={styles.name}>{me?.displayName ?? t('profile.guest')}</Text>
-          <Text style={styles.phone}>{phone ?? me?.phone}</Text>
+          <Text style={styles.name}>{displayName ?? t('profile.guest')}</Text>
+          {Boolean(profilePhone) && <Text style={styles.phone}>{profilePhone}</Text>}
         </View>
 
         <View style={styles.section}>
@@ -141,7 +144,7 @@ export default function ProfileTab() {
               {r.value && <Text style={styles.rowValue}>{r.value}</Text>}
               {r.badge != null && r.badge > 0 && (
                 <View style={styles.rowBadge} accessibilityLabel={t('profile.unread', { count: r.badge })}>
-                  <Text style={styles.rowBadgeText}>{r.badge}</Text>
+                  <Text style={styles.rowBadgeText}>{formatLocalizedNumber(r.badge, locale)}</Text>
                 </View>
               )}
               <Icon name={dir.isRtl ? 'chevronBack' : 'chevronForward'} size={18} color={colors.ink3} />

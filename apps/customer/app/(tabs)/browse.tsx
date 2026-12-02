@@ -1,3 +1,4 @@
+import { restaurantMatchesQuery } from '../../src/lib/catalogLanguage';
 import { IconLabel } from '../../src/components/IconLabel';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -248,7 +249,7 @@ export default function BrowseTab() {
         }
       }
       if (!q) return true;
-      return r.name.toLowerCase().includes(q) || r.cuisineLabel.toLowerCase().includes(q);
+      return restaurantMatchesQuery(r, q, locale);
     });
     // filter() already copied, so in-place sort is safe. Catalog is small
     // (curated ~20 merchants) — client-side sorting is fine.
@@ -256,7 +257,7 @@ export default function BrowseTab() {
     else if (sort === 'fee') result.sort((a, b) => a.deliveryFeeEgp - b.deliveryFeeEgp);
     else if (sort === 'fastest') result.sort((a, b) => a.prepTimeLow - b.prepTimeLow);
     return result;
-  }, [all, cuisine, query, activeFlags, activeFlagKey, flagResult, openNow, sort]);
+  }, [all, cuisine, query, activeFlags, activeFlagKey, flagResult, openNow, sort, locale]);
 
   const trimmedQuery = query.trim();
 

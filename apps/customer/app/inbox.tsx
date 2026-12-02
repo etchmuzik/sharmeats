@@ -10,6 +10,8 @@ import { font, radius } from '../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../src/themeProvider';
 import { useT } from '../src/i18n';
 import { useDirection } from '../src/lib/direction';
+import { formatInboxAge } from '../src/lib/format';
+import { useSession } from '../src/store/session';
 import { db } from '../src/data';
 import { tap } from '../src/haptics';
 import { inboxCopyKeys, inboxRoute, isInboxRowTappable, isUnread } from '../src/lib/inbox';
@@ -51,6 +53,7 @@ export default function Inbox() {
   const styles = useStyles();
   const t = useT();
   const dir = useDirection();
+  const locale = useSession(s => s.locale);
 
   const [items, setItems] = useState<InboxMessage[]>([]);
   const [loading, setLoading] = useState(true);
@@ -143,7 +146,7 @@ export default function Inbox() {
                   <Icon name={eventIcons[m.event] ?? categoryIcons[copy.titleKey] ?? 'bell'} size={21} color={colors.ink2} />
                   {unread ? <View style={styles.dot} /> : null}
                   <Text style={[styles.label, dir.text]}>{t(copy.titleKey)}</Text>
-                  <Text style={[styles.when, dir.text]}>{relativeDay(m.queuedAt)}</Text>
+                  <Text style={[styles.when, dir.text]}>{formatInboxAge(m.queuedAt, locale)}</Text>
                 </View>
                 {copy.literalBody ? (
                   <Text style={[styles.body, dir.text]} numberOfLines={3}>
@@ -171,23 +174,6 @@ export default function Inbox() {
       )}
     </View>
   );
-}
-
-/**
- * Coarse age label.
- *
- * Deliberately coarse: an exact timestamp invites the reader to treat it as when the
- * notification was DELIVERED, which nothing in this system knows — queued_at is when
- * we ENQUEUED it, and even an Expo receipt only proves the provider accepted it.
- * A day count cannot be misread that precisely.
- */
-function relativeDay(iso: string): string {
-  const ms = Date.now() - Date.parse(iso);
-  if (!Number.isFinite(ms)) return '';
-  const days = Math.floor(ms / 86_400_000);
-  // Day counts rather than words, so no new i18n keys are needed for something
-  // this incidental — and "0d"/"1d" read the same in every supported locale.
-  return `${Math.max(0, days)}d`;
 }
 
 const useStyles = makeStyles((colors) => ({

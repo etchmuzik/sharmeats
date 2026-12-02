@@ -1,0 +1,66 @@
+# Set APP_ID and SCREEN_URL for the local Customer mock build, for example
+# eg.sharmeats.customer and sharmeats://onboarding. Expo Go can use its dev URL.
+appId: ${APP_ID}
+name: Customer onboarding language switch
+tags:
+  - smoke
+  - customer
+---
+- launchApp
+- openLink: ${SCREEN_URL}
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: onboarding-locale-picker
+    timeout: 20000
+- runFlow:
+    when:
+      visible:
+        id: onboarding-change-mood
+    commands:
+      - tapOn:
+          id: onboarding-change-mood
+- runFlow:
+    when:
+      notVisible: "After the beach"
+    commands:
+      - tapOn:
+          id: onboarding-locale-picker
+      - tapOn: "English"
+- assertVisible: "After the beach"
+- assertVisible: "Proper hungry"
+- assertVisible: "Coffee break"
+- assertNotVisible: "بعد البحر"
+- assertNotVisible: "جعان بجد"
+- assertNotVisible: "وقت القهوة"
+- takeScreenshot: .maestro/artifacts/customer-onboarding-english
+- tapOn:
+    id: onboarding-mood-beach
+- assertVisible: "Under EGP 100"
+- assertVisible: "Make this my Home"
+- tapOn:
+    id: onboarding-locale-picker
+- tapOn: "العربية"
+- assertVisible: "أقل من ١٠٠ جنيه"
+- assertVisible: "خلّي ده اختياري"
+- assertNotVisible: "Make this my Home"
+- tapOn:
+    id: onboarding-change-mood
+- assertVisible: "بعد البحر"
+- assertVisible: "جعان بجد"
+- assertVisible: "وقت القهوة"
+- assertNotVisible: "After the beach"
+- assertNotVisible: "Proper hungry"
+- assertNotVisible: "Coffee break"
+- takeScreenshot: .maestro/artifacts/customer-onboarding-arabic
+- tapOn:
+    id: onboarding-mood-beach
+- assertVisible: "أقل من ١٠٠ جنيه"
+- tapOn:
+    id: onboarding-locale-picker
+- tapOn: "English"
+- assertVisible: "Under EGP 100"
+- assertVisible: "Make this my Home"
+- assertNotVisible: "خلّي ده اختياري"

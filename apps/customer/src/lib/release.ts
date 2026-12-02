@@ -116,11 +116,11 @@ export function releaseProperties(info: ReleaseInfo = getReleaseInfo()): Record<
  *   "1.1.0 (34) · a1b2c3d · production · update 9f8e7d6c"
  * Unknown fields are omitted rather than rendered as "undefined".
  */
-export function formatReleaseLine(info: ReleaseInfo = getReleaseInfo()): string {
+export function formatReleaseLine(info: ReleaseInfo = getReleaseInfo(), updateLabel?: string): string {
   const parts: string[] = [];
   if (info.version) parts.push(info.buildNumber ? `${info.version} (${info.buildNumber})` : info.version);
   if (info.shortCommit) parts.push(info.shortCommit);
   if (info.channel) parts.push(info.channel);
-  parts.push(info.isEmbedded ? 'embedded' : `update ${info.updateId?.slice(0, 8) ?? 'unknown'}`);
+  parts.push(updateLabel ?? (info.isEmbedded ? 'embedded' : `update ${info.updateId?.slice(0, 8) ?? 'unknown'}`));
   return parts.join(' · ');
 }

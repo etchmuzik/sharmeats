@@ -1,3 +1,4 @@
+import { verticalLabel } from '../lib/catalogLanguage';
 import { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -51,7 +52,7 @@ export function VerticalTiles() {
   return (
     <View style={[styles.row, dir.row]}>
       {verticals.map((v) => {
-        const label = locale === 'ar' ? v.nameAr : v.nameEn;
+        const label = verticalLabel(v, locale);
         return (
           <Pressable
             key={v.id}

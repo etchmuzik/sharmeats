@@ -1,3 +1,4 @@
+import { restaurantCuisineLabel, restaurantPromotionLabel } from '../../src/lib/catalogLanguage';
 import { IconLabel } from '../../src/components/IconLabel';
 import { useOrderAlert } from '../../src/components/OrderAlert';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -457,30 +458,33 @@ export default function HomeTab() {
               keyExtractor={(r) => r.id}
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={{ gap: 10, paddingTop: 10, paddingEnd: 20 }}
-              renderItem={({ item }) => (
-                <Pressable
-                  onPress={() => {
-                    tap();
-                    track('offer_tapped', { restaurantId: item.id });
-                    router.push(`/restaurant/${item.id}` as never);
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${item.name}: ${item.promo}`}
-                  style={styles.offerChip}>
-                  <Image source={{ uri: item.coverImage }} style={styles.reorderImg} />
-                  <View style={{ flex: 1 }}>
-                    <View style={[styles.metricIcons, dir.row]}>
-                      <Icon name="promo" size={14} color={styles.offerPromo.color} />
-                      <Text style={[styles.offerPromo, dir.text]} numberOfLines={1}>{item.promo}</Text>
+              renderItem={({ item }) => {
+                const promotion = restaurantPromotionLabel(item.promo, locale);
+                return (
+                  <Pressable
+                    onPress={() => {
+                      tap();
+                      track('offer_tapped', { restaurantId: item.id });
+                      router.push(`/restaurant/${item.id}` as never);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${item.name}: ${promotion}`}
+                    style={styles.offerChip}>
+                    <Image source={{ uri: item.coverImage }} style={styles.reorderImg} />
+                    <View style={{ flex: 1 }}>
+                      <View style={[styles.metricIcons, dir.row]}>
+                        <Icon name="promo" size={14} color={styles.offerPromo.color} />
+                        <Text style={[styles.offerPromo, dir.text]} numberOfLines={1}>{promotion}</Text>
+                      </View>
+                      <Text style={styles.reorderName} numberOfLines={1}>{item.name}</Text>
+                      <View style={[styles.metricIcons, dir.row]}>
+                        <Icon name="star" size={12} color={styles.reorderSub.color} />
+                        <Text style={[styles.reorderSub, dir.text]} numberOfLines={1}>{formatNumber(item.rating, locale)} · {formatPrepTime(item.prepTimeLow, item.prepTimeHigh, locale)}</Text>
+                      </View>
                     </View>
-                    <Text style={styles.reorderName} numberOfLines={1}>{item.name}</Text>
-                    <View style={[styles.metricIcons, dir.row]}>
-                      <Icon name="star" size={12} color={styles.reorderSub.color} />
-                      <Text style={[styles.reorderSub, dir.text]} numberOfLines={1}>{formatNumber(item.rating, locale)} · {formatPrepTime(item.prepTimeLow, item.prepTimeHigh, locale)}</Text>
-                    </View>
-                  </View>
-                </Pressable>
-              )}
+                  </Pressable>
+                );
+              }}
             />
           </View>
         )}
@@ -522,7 +526,7 @@ export default function HomeTab() {
                     <IconLabel icon="star" size={12} style={styles.featEyebrow}>{t('home.featuredEyebrowLocal')}</IconLabel>
                     <Text style={styles.featName}>{item.name}</Text>
                     <View style={[styles.featureMeta, dir.row]}>
-                      <Text style={[styles.featSub, dir.text]}>{item.cuisineLabel} · {formatPrepTime(item.prepTimeLow, item.prepTimeHigh, locale)}</Text>
+                      <Text style={[styles.featSub, dir.text]}>{restaurantCuisineLabel(item, locale)} · {formatPrepTime(item.prepTimeLow, item.prepTimeHigh, locale)}</Text>
                       <IconLabel icon="star" size={13} style={styles.featSub}>{formatNumber(item.rating, locale)}</IconLabel>
                     </View>
                   </View>
