@@ -219,6 +219,6 @@ const useStyles = makeStyles((colors) => ({
     elevation: 4,
   },
   hint: { fontSize: font.sizes.base, color: colors.ink2, fontWeight: font.weights.medium },
-  error: { fontSize: font.sizes.base, color: colors.accentDark, fontWeight: font.weights.medium },
+  error: { fontSize: font.sizes.base, color: colors.accentText, fontWeight: font.weights.medium },
   errorLink: { textDecorationLine: 'underline' },
 }));

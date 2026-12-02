@@ -473,7 +473,7 @@ export default function OrderTracking() {
   };
 
   return (
-    <View testID="order-tracking-screen" style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View testID="order-tracking-screen" style={{ flex: 1 }}>
       <ThemedStatusBar />
 
       <View style={styles.map}>
@@ -1067,7 +1067,7 @@ function handoffLabel(
 }
 
 const useStyles = makeStyles((colors) => ({
-  loading: { flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
+  loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   map: {
     height: 280,
     backgroundColor: colors.seaSoft,

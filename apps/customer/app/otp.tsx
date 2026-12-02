@@ -105,7 +105,7 @@ export default function Otp() {
 
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: colors.bg }}
+      style={{ flex: 1 }}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ThemedStatusBar />
       <StatusBarSpacer />

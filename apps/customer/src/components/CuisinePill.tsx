@@ -20,6 +20,7 @@ export function CuisinePill({ label, icon, active, onPress }: Props) {
       haptic="selection"
       onPress={onPress}
       accessibilityRole="button"
+      aria-pressed={Boolean(active)}
       accessibilityLabel={label}
       accessibilityState={{ selected: Boolean(active) }}
       style={[styles.pill, dir.row, active && styles.active]}>

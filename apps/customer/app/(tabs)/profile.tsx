@@ -101,7 +101,7 @@ export default function ProfileTab() {
   ];
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1 }}>
       <ThemedStatusBar />
       <ScrollView contentContainerStyle={{ paddingBottom: 120 + insets.bottom }}>
         <View style={[styles.head, { paddingTop: insets.top + 14 }]}>

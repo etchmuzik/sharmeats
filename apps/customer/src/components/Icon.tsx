@@ -10,11 +10,7 @@ import receipt from '../../assets/delivery-objects/receipt.png';
 import route from '../../assets/delivery-objects/route.png';
 import scooter from '../../assets/delivery-objects/scooter.png';
 
-/**
- * The delivery illustrations retain their original colors in both themes.
- * Food and interface symbols use theme-colored vector icons. Both are decorative unless
- * the caller supplies a standalone accessibility label.
- */
+/** Full-color illustrations accompany larger content. Compact controls use theme-colored symbols. */
 const DELIVERY_OBJECTS = {
   cart: bag,
   coffeeCup,
@@ -27,6 +23,14 @@ const DELIVERY_OBJECTS = {
 };
 
 const MAP = {
+  cart: 'bag-handle-outline',
+  coffeeCup: 'cafe-outline',
+  mealReady: 'restaurant-outline',
+  hotel: 'bed-outline',
+  location: 'location-outline',
+  orderReceipt: 'receipt-outline',
+  deliveryRoute: 'map-outline',
+  breakfast: 'egg-outline',
   dish: 'restaurant-outline',
   pill: 'medkit-outline',
   appearance: 'contrast-outline',
@@ -37,7 +41,7 @@ const MAP = {
   wallet: 'phone-portrait-outline',
   transfer: 'swap-horizontal-outline',
   receipt: 'receipt-outline',
-  bolt: 'flash',
+  bolt: 'flash-outline',
   calendar: 'calendar-outline',
   trash: 'trash-outline',
   warning: 'warning-outline',
@@ -52,9 +56,9 @@ const MAP = {
   walk: 'walk-outline',
   quiet: 'notifications-off-outline',
   compass: 'compass-outline',
-  phone: 'call',
-  chat: 'chatbubble-ellipses',
-  send: 'send',
+  phone: 'call-outline',
+  chat: 'chatbubble-ellipses-outline',
+  send: 'send-outline',
   check: 'checkmark',
   globe: 'globe-outline',
   currency: 'cash-outline',
@@ -104,6 +108,7 @@ const MAP = {
 } as const satisfies Record<string, keyof typeof Ionicons.glyphMap>;
 
 const MATERIAL_GLYPHS = {
+  scooter: 'moped-outline',
   motorbike: 'motorbike',
   tip: 'hand-coin-outline',
   pasta: 'pasta',
@@ -119,7 +124,8 @@ const MATERIAL_GLYPHS = {
 type GlyphName = keyof typeof MAP;
 type DeliveryIconName = keyof typeof DELIVERY_OBJECTS;
 type MaterialIconName = keyof typeof MATERIAL_GLYPHS;
-export type IconName = DeliveryIconName | GlyphName | MaterialIconName;
+export type IconName = GlyphName | MaterialIconName;
+export type IconAppearance = 'auto' | 'symbol' | 'artwork';
 
 function isDeliveryObject(name: IconName): name is DeliveryIconName {
   return name in DELIVERY_OBJECTS;
@@ -132,6 +138,8 @@ function isMaterialGlyph(name: IconName): name is MaterialIconName {
 // Filled variants for icons that have an active state (nav tabs mostly).
 // Only intents with a meaningful "on" state need an entry; others fall back.
 const FILLED_MAP: Partial<Record<GlyphName, keyof typeof Ionicons.glyphMap>> = {
+  cart: 'bag-handle',
+  orderReceipt: 'receipt',
   checkbox: 'checkbox',
   favorite: 'heart',
   rating: 'star',
@@ -155,11 +163,12 @@ type Props = {
   size?: number;
   color?: string;
   active?: boolean;
+  appearance?: IconAppearance;
   /** Provide only when the icon stands alone (no adjacent text label). */
   accessibilityLabel?: string;
 };
 
-export function Icon({ name, size = 18, color, active = false, accessibilityLabel }: Props) {
+export function Icon({ name, size = 18, color, active = false, appearance = 'auto', accessibilityLabel }: Props) {
   const colors = useThemeColors();
   const accessibility: AccessibilityProps = {
     'aria-hidden': !accessibilityLabel,
@@ -169,7 +178,8 @@ export function Icon({ name, size = 18, color, active = false, accessibilityLabe
     accessibilityLabel,
     accessibilityRole: accessibilityLabel ? 'image' : undefined,
   };
-  if (isDeliveryObject(name)) {
+  const useArtwork = appearance === 'artwork' || (appearance === 'auto' && size >= 30);
+  if (useArtwork && isDeliveryObject(name)) {
     return (
       <Image
         source={DELIVERY_OBJECTS[name]}

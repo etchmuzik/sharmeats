@@ -13,9 +13,6 @@ import { makeStyles } from '../themeProvider';
 import { PressableScale } from './PressableScale';
 import { Icon } from './Icon';
 
-// TabBar floats at `bottom: max(insets.bottom, 14)` with a 52px pill height —
-// anchor this banner just above it so the two never overlap.
-const TAB_BAR_HEIGHT = 52;
 const TAB_BAR_GAP = 10;
 
 const TERMINAL: Order['status'][] = ['delivered', 'cancelled', 'rejected'];
@@ -25,7 +22,7 @@ const TERMINAL: Order['status'][] = ['delivered', 'cancelled', 'rejected'];
  * Mounted only inside the tabs layout, so the dedicated tracking screen never
  * shows a duplicate. Best-effort: any load error simply hides the banner.
  */
-export function ActiveOrderBanner({ inline = false }: { inline?: boolean }) {
+export function ActiveOrderBanner({ inline = false, menuHeight = 62 }: { inline?: boolean; menuHeight?: number }) {
   const styles = useStyles();
   const router = useRouter();
   const pathname = usePathname();
@@ -99,7 +96,7 @@ export function ActiveOrderBanner({ inline = false }: { inline?: boolean }) {
       style={[
         styles.wrap,
         dir.row,
-        inline ? styles.inline : { bottom: Math.max(insets.bottom, 14) + TAB_BAR_HEIGHT + TAB_BAR_GAP },
+        inline ? styles.inline : { bottom: Math.max(insets.bottom, 14) + menuHeight + TAB_BAR_GAP },
       ]}>
       <View style={styles.pulse} />
       <View style={{ flex: 1 }}>

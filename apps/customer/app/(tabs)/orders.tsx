@@ -129,7 +129,7 @@ export default function OrdersTab() {
   ];
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1 }}>
       <ThemedStatusBar />
       <View style={[styles.top, { paddingTop: insets.top + 14 }]}>
         <Text style={[styles.title, dir.text]}>{t('tabs.orders')}</Text>
@@ -240,7 +240,7 @@ const useStyles = makeStyles((colors) => ({
     borderRadius: radius.pill,
   },
   reorderBtnBusy: { opacity: 0.6 },
-  reorderText: { color: colors.accentDark, fontSize: font.sizes.lg, fontWeight: font.weights.bold },
+  reorderText: { color: colors.accentText, fontSize: font.sizes.lg, fontWeight: font.weights.bold },
   statusPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill },
   statusText: { fontSize: font.sizes.xs, fontWeight: font.weights.bold, letterSpacing: 0.4, textTransform: 'uppercase' },
 }));

@@ -31,7 +31,7 @@ export default function Saved() {
   const hydrated = useSession(s => s.hydrated);
   const version = useSession(s => s.favoriteIdentityVersion);
   const colors = useThemeColors();
-  if (!hydrated) return <View style={{ flex: 1, justifyContent: 'center', backgroundColor: colors.bg }}><ActivityIndicator color={colors.accent} /></View>;
+  if (!hydrated) return <View style={{ flex: 1, justifyContent: 'center' }}><ActivityIndicator color={colors.accent} /></View>;
   return <SavedLists key={version} />;
 }
 
@@ -119,7 +119,7 @@ function SavedLists() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1 }}>
       <ThemedStatusBar />
       <View style={[styles.head, dir.row, { paddingTop: insets.top + 12 }]}>
         <BackButton />
@@ -263,7 +263,6 @@ const useStyles = makeStyles((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: colors.bg,
   },
   title: {
     fontSize: font.sizes['5xl'],

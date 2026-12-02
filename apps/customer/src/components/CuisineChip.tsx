@@ -4,15 +4,6 @@ import { font, shadow } from '../theme';
 import { makeStyles } from '../themeProvider';
 import { PressableScale } from './PressableScale';
 
-/**
- * App v2 circular category chip — a lighter interpretation of the design's arc
- * category picker. The design's arc structurally caps at ~5 items (hardcoded
- * -46°…46° rotations); the app has 13 cuisines, so a faithful arc would either
- * hide categories or break. This keeps the design's DNA — a large circular
- * icon over a label, coral-on-active — while staying a horizontally scrollable
- * row that holds all 13. Pure presentational; selection semantics are the
- * caller's (same onPress → setCuisine as the old pill).
- */
 type Props = { label: string; cuisine: CuisineChoice; active?: boolean; onPress: () => void };
 
 const SIZE = 56;
@@ -24,11 +15,12 @@ export function CuisineChip({ label, cuisine, active, onPress }: Props) {
       haptic="selection"
       onPress={onPress}
       accessibilityRole="button"
+      aria-pressed={Boolean(active)}
       accessibilityState={{ selected: !!active }}
       accessibilityLabel={label}
       style={styles.wrap}>
       <View style={[styles.circle, active && styles.circleActive]}>
-        <CuisineArtwork cuisine={cuisine} size={32} />
+        <CuisineArtwork cuisine={cuisine} size={24} appearance="symbol" />
       </View>
       <Text numberOfLines={1} style={[styles.label, active && styles.labelActive]}>
         {label}
@@ -52,5 +44,5 @@ const useStyles = makeStyles((colors) => ({
   },
   circleActive: { backgroundColor: colors.accentSoft, borderColor: colors.accent },
   label: { fontSize: font.sizes.sm, fontWeight: font.weights.bold, color: colors.ink2, textAlign: 'center' },
-  labelActive: { color: colors.accent },
+  labelActive: { color: colors.sea },
 }));

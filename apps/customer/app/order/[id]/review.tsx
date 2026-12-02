@@ -117,7 +117,7 @@ export default function Review() {
 
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: colors.bg }}
+      style={{ flex: 1 }}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ThemedStatusBar />
       <View style={[styles.head, { paddingTop: insets.top + 12 }]}>
@@ -155,7 +155,7 @@ export default function Review() {
 }
 
 const useStyles = makeStyles((colors) => ({
-  wrap: { flex: 1, backgroundColor: colors.bg, alignItems: 'center' },
+  wrap: { flex: 1, alignItems: 'center' },
   successMark: {
     width: 68,
     height: 68,
@@ -171,7 +171,6 @@ const useStyles = makeStyles((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: colors.bg,
   },
   title: { fontSize: font.sizes['5xl'], fontWeight: font.weights.extrabold, letterSpacing: -0.4, color: colors.ink },
   block: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: radius.xl, padding: 16, gap: 12 },

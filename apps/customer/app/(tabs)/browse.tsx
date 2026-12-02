@@ -1,5 +1,5 @@
 import { IconLabel } from '../../src/components/IconLabel';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
   Image,
@@ -66,7 +66,7 @@ type SortKey = 'recommended' | 'rating' | 'fee' | 'fastest';
 // 'recommended' keeps the backend's default ordering (rating-weighted).
 const SORTS: { key: SortKey; tKey: string; icon: IconName }[] = [
   { key: 'recommended', tKey: 'browse.sortRecommended', icon: 'recommend' },
-  { key: 'rating', tKey: 'browse.sortRating', icon: 'star' },
+  { key: 'rating', tKey: 'browse.sortRating', icon: 'rating' },
   { key: 'fee', tKey: 'browse.sortFee', icon: 'scooter' },
   { key: 'fastest', tKey: 'browse.sortFastest', icon: 'clock' },
 ];
@@ -85,6 +85,9 @@ export default function BrowseTab() {
     if (filter) setCuisine(filter);
   }, [category]);
   const [query, setQuery] = useState(typeof q === 'string' ? q : '');
+  const searchInput = useRef<TextInput>(null);
+  const [searchFocused, setSearchFocused] = useState(false);
+  const railDirection = dir.isRtl ? 'rtl' : 'ltr';
   const face = useCoastalType();
   useEffect(() => { if (typeof q === 'string') setQuery(q); }, [q]);
   const [all, setAll] = useState<Restaurant[]>([]);
@@ -313,18 +316,21 @@ export default function BrowseTab() {
   const isSearching = trimmedQuery.length > 0 || activeFilterCount > 0;
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1 }}>
       <ThemedStatusBar />
       <View style={[styles.top, { paddingTop: insets.top + 14 }]}>
         <Text accessibilityRole="header" style={[styles.title, dir.text, { fontFamily: face.regular, fontWeight:'400', fontSize:36 }]}>{t('coast.searchTitle')}</Text>
-        <View style={styles.searchBox}>
-          <Icon name="search" size={16} color={colors.ink3} />
+        <View style={[styles.searchBox, dir.row, searchFocused && styles.searchFocused]}>
+          <Icon name="search" size={19} color={colors.ink3} />
           <TextInput
+            ref={searchInput}
+            onFocus={() => setSearchFocused(true)}
+            onBlur={() => setSearchFocused(false)}
             value={query}
             onChangeText={setQuery}
             placeholder={t('home.searchHint')}
             placeholderTextColor={colors.ink3}
-            style={styles.input}
+            style={[styles.input, dir.text]}
             accessibilityLabel={t('home.searchHint')}
             returnKeyType="search"
             onSubmitEditing={() => commitSearch(query)}
@@ -334,28 +340,25 @@ export default function BrowseTab() {
               onPress={() => {
                 tap();
                 setQuery('');
+                searchInput.current?.focus();
               }}
-              hitSlop={10}
+              style={styles.clearSearch}
               accessibilityRole="button"
               accessibilityLabel={t('browse.clearSearch')}>
               <Icon name="close" size={16} color={colors.ink3} />
             </Pressable>
           )}
         </View>
-        {!trimmedQuery && <Pressable style={[styles.budgetPrompt, dir.row]} accessibilityRole="button"
+        {!trimmedQuery && <Pressable style={[styles.budgetPrompt, dir.row, { alignSelf: dir.alignStart }]} accessibilityRole="button"
           onPress={() => setQuery(t('coast.budgetQuery'))}>
           <Icon name="search" size={14} color={colors.sea}/><Text style={styles.budgetText}>{t('coast.budgetQuery')}</Text>
         </Pressable>}
-        {/* [App v2] circular category chips — the arc picker's lighter, all-13
-            interpretation. RTL is mirrored explicitly because this app never
-            engages native forceRTL (see src/lib/direction.ts). */}
+        {/* Set the scroll origin as well as the order so Arabic starts with All. */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={[
-            styles.cuisineRow,
-            { flexDirection: dir.isRtl ? 'row-reverse' : 'row' },
-          ]}>
+          style={{ direction: railDirection }}
+          contentContainerStyle={styles.cuisineRow}>
           {BROWSE_CUISINES.map((c) => (
             <CuisineChip
               key={c}
@@ -369,7 +372,8 @@ export default function BrowseTab() {
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={[styles.flagRow, dir.row]}>
+          style={{ direction: railDirection }}
+          contentContainerStyle={styles.flagRow}>
           <CuisinePill
             label={t('browse.openNow')}
             icon="openStore"
@@ -595,7 +599,6 @@ const useStyles = makeStyles((colors) => ({
   top: {
     paddingHorizontal: 20,
     paddingBottom: 6,
-    backgroundColor: colors.bg,
     borderBottomWidth: 1,
     borderBottomColor: colors.line,
   },
@@ -605,7 +608,7 @@ const useStyles = makeStyles((colors) => ({
     letterSpacing: -0.8,
     color: colors.ink,
   },
-  budgetPrompt: { alignSelf: 'flex-start', alignItems:'center', paddingHorizontal:12, minHeight:40, gap:5, marginTop:5, backgroundColor:colors.seaSoft, borderRadius:20 },
+  budgetPrompt: { alignSelf: 'flex-start', alignItems:'center', paddingHorizontal:12, minHeight:44, gap:5, marginTop:5, backgroundColor:colors.seaSoft, borderRadius:20 },
   budgetText: {color:colors.sea,fontWeight:'600'},
   searchBox: {
     flexDirection: 'row',
@@ -616,10 +619,12 @@ const useStyles = makeStyles((colors) => ({
     borderColor: colors.line,
     borderRadius: radius.lg,
     paddingHorizontal: 14,
-    height: 46,
+    minHeight: 48,
     marginTop: 14,
   },
-  input: { flex: 1, fontSize: font.sizes.lg, color: colors.ink, paddingVertical: 0 },
+  searchFocused: { borderColor: colors.accent },
+  clearSearch: { minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center' },
+  input: { flex: 1, minWidth: 0, minHeight: 44, fontSize: font.sizes.lg, color: colors.ink, paddingVertical: 6 },
   cuisineRow: { gap: 6, paddingTop: 14, paddingBottom: 8, paddingHorizontal: 2 },
   flagRow: { gap: 8, paddingTop: 4, paddingBottom: 14, alignItems: 'center' },
   sortDivider: { width: 1, height: 22, backgroundColor: colors.line2, marginHorizontal: 4 },

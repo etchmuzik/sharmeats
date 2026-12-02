@@ -15,6 +15,7 @@ import { useT } from '../../src/i18n';
 import { formatEgp, formatNumber } from '../../src/lib/format';
 import { isCrossSellEligible } from '../../src/lib/crossSell';
 import { CartConflictSheet } from '../../src/components/CartConflictSheet';
+import { ActiveOrderBanner } from '../../src/components/ActiveOrderBanner';
 import { decideRestore } from '../../src/lib/cartSync';
 import { restoreServerCart, restoreFailureReason } from '../../src/lib/cartRestore';
 import { isBackendLive } from '../../src/data';
@@ -27,7 +28,6 @@ import { useSession, type Locale } from '../../src/store/session';
 import { useDirection } from '../../src/lib/direction';
 
 export default function CartTab() {
-  const colors = useThemeColors();
   const styles = useStyles();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -250,7 +250,7 @@ export default function CartTab() {
   if (lines.length === 0) {
     return (
       <ScrollView
-        style={{ flex: 1, backgroundColor: colors.bg }}
+        style={{ flex: 1 }}
         contentContainerStyle={[styles.emptyWrap, { paddingTop: insets.top + 40 }]}>
         <ThemedStatusBar />
         <View style={styles.emptyVisual} accessible={false}>
@@ -294,7 +294,7 @@ export default function CartTab() {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1 }}>
       {/* ThemedStatusBar, not <StatusBar style="dark" />: the hardcoded variant
           is what dark mode replaced — it renders dark glyphs on a dark canvas. */}
       <ThemedStatusBar />
@@ -318,6 +318,9 @@ export default function CartTab() {
           <IconLabel icon="trash" style={[styles.clear, dir.text]}>{t('cart.clear')}</IconLabel>
         </Pressable>
       </View>
+
+      {/* The floating pill would cover the checkout bar, so a filled cart shows it here. */}
+      <ActiveOrderBanner inline />
 
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 180 }}>
         <View style={styles.card}>

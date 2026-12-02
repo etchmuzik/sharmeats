@@ -101,7 +101,7 @@ export default function RewardsTab() {
 
   if (state.kind === 'loading') {
     return (
-      <View style={[styles.center, { backgroundColor: colors.bg }]}>
+      <View style={styles.center}>
         <ActivityIndicator color={colors.accent} />
       </View>
     );
@@ -109,7 +109,7 @@ export default function RewardsTab() {
 
   if (state.kind === 'error') {
     return (
-      <View style={[styles.center, { backgroundColor: colors.bg, padding: 24 }]}>
+      <View style={[styles.center, { padding: 24 }]}>
         <Text style={{ color: colors.ink2, fontSize: font.sizes.lg }}>{t('rewards.title')}</Text>
         <Pressable
           onPress={() => void load()}
@@ -137,7 +137,7 @@ export default function RewardsTab() {
   const displayTierPct = starterFloorPct(tierPct);
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1 }}>
       <ThemedStatusBar />
       <ScrollView
         contentContainerStyle={{

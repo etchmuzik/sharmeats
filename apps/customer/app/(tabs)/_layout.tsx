@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Slot, usePathname } from 'expo-router';
 import { View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -6,30 +7,33 @@ import { TabBar } from '../../src/components/TabBar';
 import { ActiveOrderBanner } from '../../src/components/ActiveOrderBanner';
 import { TermsConsentGate } from '../../src/components/TermsConsentGate';
 import { useThemeColors } from '../../src/themeProvider';
+import { useCart } from '../../src/store/cart';
+import { showsFloatingOrderBanner } from '../../src/navigation/mainNavigation';
 
 export default function TabsLayout() {
   const pathname = usePathname();
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
+  const [menuHeight, setMenuHeight] = useState(62);
+  const cartLineCount = useCart((s) => s.lines.length);
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1 }}>
       <Slot />
-      {/* Fade the ground behind the floating pill so mid-scroll content dims
-          out instead of running fully opaque under the bar. The 8-digit hex is
-          the bg token with 00 alpha — both palettes use 6-digit hexes. */}
+      {/* Keep scrolling content visible through the menu and soften the home-indicator edge. */}
       <LinearGradient
         pointerEvents="none"
-        colors={[`${colors.bg}00`, colors.bg]}
+        colors={[`${colors.bg}00`, `${colors.bg}26`, `${colors.bg}BD`]}
+        locations={[0, 0.68, 1]}
         style={{
           position: 'absolute',
           left: 0,
           right: 0,
           bottom: 0,
-          height: Math.max(insets.bottom, 14) + 84,
+          height: Math.max(insets.bottom, 14) + menuHeight + 12,
         }}
       />
-      {pathname !== '/home' && <ActiveOrderBanner />}
-      <TabBar />
+      {showsFloatingOrderBanner(pathname, cartLineCount) && <ActiveOrderBanner menuHeight={menuHeight} />}
+      <TabBar onHeightChange={setMenuHeight} />
       {/* Versioned ToS consent checkpoint — overlays the app for a signed-in
           user whose recorded acceptance is missing/stale; no-op otherwise. */}
       <TermsConsentGate />

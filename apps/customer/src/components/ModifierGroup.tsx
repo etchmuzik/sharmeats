@@ -242,9 +242,9 @@ const useSStyles = makeStyles((colors) => ({
   },
   sizePillOn: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
   sizeName: { fontSize: font.sizes.lg, fontWeight: font.weights.bold, color: colors.ink },
-  sizeNameOn: { color: colors.accentDark },
+  sizeNameOn: { color: colors.accentText },
   sizeSub: { fontSize: font.sizes.xs, color: colors.ink3, marginTop: 2 },
-  sizeSubOn: { color: colors.accentDark },
+  sizeSubOn: { color: colors.accentText },
   sizeDelta: { fontSize: font.sizes.sm, color: colors.ink2, marginTop: 3, fontWeight: font.weights.semibold },
 
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },

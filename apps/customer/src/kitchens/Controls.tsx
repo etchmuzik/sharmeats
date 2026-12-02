@@ -47,7 +47,7 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
 }
 
 export const useKitchenStyles = makeStyles((c) => ({
-  page: { flex: 1, backgroundColor: c.bg },
+  page: { flex: 1 },
   content: { paddingHorizontal: 18, paddingTop: 12, gap: 14 },
   header: { flexDirection: 'row', gap: 12, alignItems: 'center' },
   headerText: { flex: 1 },

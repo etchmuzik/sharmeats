@@ -111,7 +111,7 @@ export default function Inbox() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1 }}>
       <ThemedStatusBar />
       <View style={[styles.header, { paddingTop: insets.top + 12 }, dir.row]}>
         <BackButton />

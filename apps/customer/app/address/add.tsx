@@ -146,7 +146,7 @@ export default function AddAddress() {
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={{ flex: 1, backgroundColor: colors.bg }}>
+      style={{ flex: 1 }}>
       <ThemedStatusBar />
       <View style={[styles.head, { paddingTop: insets.top + 12 }]}>
         <BackButton fallback="/address/picker" />
@@ -311,7 +311,6 @@ const useStyles = makeStyles((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: colors.bg,
   },
   title: { fontSize: font.sizes['5xl'], fontWeight: font.weights.extrabold, letterSpacing: -0.4, color: colors.ink },
   label: { fontSize: font.sizes.md, fontWeight: font.weights.bold, color: colors.ink2, textTransform: 'uppercase', letterSpacing: 0.5 },
@@ -344,7 +343,7 @@ const useStyles = makeStyles((colors) => ({
   segBtnActive: { backgroundColor: colors.ink },
   segText: { fontSize: font.sizes.lg, color: colors.ink, fontWeight: font.weights.bold },
   pinNudge: { fontSize: font.sizes.base, color: colors.ink2, marginTop: -6 },
-  saveError: { fontSize: font.sizes.base, color: colors.accentDark, fontWeight: font.weights.medium, marginBottom: 10, textAlign: 'center' },
+  saveError: { fontSize: font.sizes.base, color: colors.accentText, fontWeight: font.weights.medium, marginBottom: 10, textAlign: 'center' },
   bottom: {
     position: 'absolute',
     left: 0,

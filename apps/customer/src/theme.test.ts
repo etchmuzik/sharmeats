@@ -53,3 +53,16 @@ describe('palettes satisfy the same token contract', () => {
     expect(lightColors.onInk).not.toBe(lightColors.ink);
   });
 });
+
+function relativeLuminance(hex: string): number {
+  const channels = [1, 3, 5].map(offset => {
+    const value = parseInt(hex.slice(offset, offset + 2), 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+}
+
+it.each([lightColors, darkColors])('keeps small text legible on tinted promotion and selection surfaces', palette => {
+  const [low, high] = [palette.accentText, palette.accentSoft].map(relativeLuminance).sort((a, b) => a - b);
+  expect((high + 0.05) / (low + 0.05)).toBeGreaterThanOrEqual(4.5);
+});
