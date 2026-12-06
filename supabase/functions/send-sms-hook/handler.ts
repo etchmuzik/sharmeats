@@ -1,33 +1,28 @@
-// Supabase Auth "Send SMS" hook: delivers phone sign-in codes through SMS Misr, an
-// Egyptian gateway with local routes and registered sender names. Egyptian operators
-// filter texts from unregistered senders, which is why the built-in international
-// providers were not used.
+// Supabase Auth "Send SMS" hook: delivers phone sign-in codes on WhatsApp, as an
+// approved authentication template sent through Kapso. Supabase calls this hook for
+// every phone code (sign-in and a guest adding a phone); despite its name, no SMS is sent.
 //
 // Supabase Auth signs each call with Standard Webhooks (SEND_SMS_HOOK_SECRET); an
-// unsigned, tampered or replayed request sends nothing. Only Egyptian mobiles are
-// accepted: SMS Misr is a local gateway, and refusing foreign numbers also blocks SMS
-// pumping fraud. Neither the code, the number nor the credentials are ever logged.
+// unsigned or tampered request, or one signed more than 5 minutes ago, sends nothing.
+// A captured request could be replayed inside that window; it would resend the same
+// code to the same number, nothing more. Only numbers in the country
+// allowlist are accepted, which caps per-message cost and abuse. Neither the code, the
+// number nor the API key is ever logged.
 
 import { Webhook } from "npm:standardwebhooks@1.0.0";
+import { sendKapsoOtp } from "./kapso.ts";
+import { isAllowedCountry, parseCountryList, toWhatsAppNumber } from "./phone.ts";
 
-export const SMSMISR_OTP_URL = "https://smsmisr.com/api/OTP/";
-/** SMS Misr's documented success code for the OTP endpoint. */
-const SMSMISR_OTP_SENT = "4901";
-const PROVIDER_TIMEOUT_MS = 10_000;
+/** Supabase gives the whole hook call 5 s, retries included; leave room for our own work. */
+export const PROVIDER_TIMEOUT_MS = 3_500;
 
 const UNAVAILABLE = "Phone sign-in is temporarily unavailable. Please try again later.";
 
-const REQUIRED_SETTINGS = [
-  "SMSMISR_USERNAME",
-  "SMSMISR_PASSWORD",
-  "SMSMISR_SENDER",
-  "SMSMISR_OTP_TEMPLATE",
-  "SMSMISR_ENVIRONMENT",
-] as const;
+const REQUIRED_SETTINGS = ["KAPSO_API_KEY", "KAPSO_PHONE_NUMBER_ID", "KAPSO_OTP_TEMPLATE"] as const;
 type Setting = typeof REQUIRED_SETTINGS[number];
 
-/** SMS Misr environments: 1 is live, 2 is their test mode. */
-const SMSMISR_ENVIRONMENTS = new Set(["1", "2"]);
+/** Approved template languages when KAPSO_OTP_LANGUAGES is unset; the first is the fallback. */
+const DEFAULT_LANGUAGES = ["en"];
 
 export interface SendSmsDeps {
   getEnv: (name: string) => string | undefined;
@@ -36,33 +31,21 @@ export interface SendSmsDeps {
 }
 
 interface HookPayload {
-  user?: { phone?: string; new_phone?: string };
+  user?: { user_metadata?: { locale?: unknown } };
+  /** Supabase Auth sets phone to the intended destination (the NEW number during a phone change). */
   sms?: { otp?: string; phone?: string };
 }
 
-/**
- * Convert a typed or stored number to SMS Misr's format (20 + 10 digits), or null when
- * it is not an Egyptian mobile (010, 011, 012 or 015).
- */
-export function toEgyptianMobile(raw: string): string | null {
-  let digits = raw.replace(/\D/g, "");
-  if (digits.startsWith("00")) digits = digits.slice(2);
-  if (digits.startsWith("200")) digits = "20" + digits.slice(3);
-  else if (digits.startsWith("0")) digits = "20" + digits.slice(1);
-  return /^201[0125]\d{8}$/.test(digits) ? digits : null;
+interface Config {
+  apiKey: string;
+  phoneNumberId: string;
+  template: string;
+  languages: readonly string[];
+  countries: readonly string[];
 }
 
 function hookError(httpCode: number, message: string): Response {
   return Response.json({ error: { http_code: httpCode, message } }, { status: httpCode });
-}
-
-function readSettings(getEnv: SendSmsDeps["getEnv"]): Record<Setting, string> | Setting[] {
-  const missing = REQUIRED_SETTINGS.filter((name) => !getEnv(name)?.trim());
-  if (missing.length > 0) return missing;
-  return Object.fromEntries(REQUIRED_SETTINGS.map((name) => [name, getEnv(name)!.trim()])) as Record<
-    Setting,
-    string
-  >;
 }
 
 /** The Standard Webhooks key from "v1,whsec_<base64>", or null when it is unset or empty. */
@@ -80,18 +63,34 @@ async function verifiedPayload(req: Request, key: string): Promise<HookPayload |
   }
 }
 
-/** sms.phone is the destination Supabase chose (the new number during a phone change). */
-function destination(payload: HookPayload): string {
-  return payload.sms?.phone || payload.user?.new_phone || payload.user?.phone || "";
+/** Template language codes such as "en", "ar" or "de_DE"; null when any entry is malformed. */
+function parseLanguages(raw: string | undefined): readonly string[] | null {
+  if (!raw?.trim()) return DEFAULT_LANGUAGES;
+  const codes = raw.split(",").map((entry) => entry.trim());
+  return codes.every((code) => /^[a-z]{2,3}(_[A-Z]{2})?$/.test(code)) ? codes : null;
 }
 
-async function providerCode(res: Response): Promise<string> {
-  try {
-    const reply = await res.json() as { Code?: unknown; code?: unknown };
-    return String(reply.Code ?? reply.code ?? `HTTP ${res.status}`);
-  } catch {
-    return `HTTP ${res.status}`;
-  }
+/** A Config, or the problem to log (setting names only, never values). */
+function readConfig(getEnv: SendSmsDeps["getEnv"]): Config | string {
+  const missing = REQUIRED_SETTINGS.filter((name) => !getEnv(name)?.trim());
+  if (missing.length > 0) return `missing settings ${missing.join(", ")}`;
+  const value = (name: Setting) => getEnv(name)!.trim();
+
+  const phoneNumberId = value("KAPSO_PHONE_NUMBER_ID");
+  if (!/^\d+$/.test(phoneNumberId)) return "KAPSO_PHONE_NUMBER_ID must be digits only";
+  const languages = parseLanguages(getEnv("KAPSO_OTP_LANGUAGES"));
+  if (!languages) return "KAPSO_OTP_LANGUAGES must be comma-separated codes such as en,ar";
+  const countries = parseCountryList(getEnv("WHATSAPP_OTP_COUNTRIES"));
+  if (!countries) return "WHATSAPP_OTP_COUNTRIES must be comma-separated calling codes such as 20,44";
+
+  return { apiKey: value("KAPSO_API_KEY"), phoneNumberId, template: value("KAPSO_OTP_TEMPLATE"), languages, countries };
+}
+
+/** The approved template language matching the app language the guest chose, else the first. */
+function templateLanguage(payload: HookPayload, languages: readonly string[]): string {
+  const locale = payload.user?.user_metadata?.locale;
+  const wanted = typeof locale === "string" ? locale.toLowerCase().slice(0, 2) : "";
+  return languages.find((code) => code.split("_")[0] === wanted) ?? languages[0];
 }
 
 export async function handleSendSms(req: Request, deps: SendSmsDeps): Promise<Response> {
@@ -107,53 +106,50 @@ export async function handleSendSms(req: Request, deps: SendSmsDeps): Promise<Re
   const payload = await verifiedPayload(req, key);
   if (!payload) return hookError(401, "Invalid hook signature");
 
-  // Setting names go to the log only; the message reaches the customer's screen.
-  const settings = readSettings(deps.getEnv);
-  if (Array.isArray(settings)) {
-    log(`send-sms-hook: missing settings ${settings.join(", ")}`);
-    return hookError(500, UNAVAILABLE);
-  }
-  if (!SMSMISR_ENVIRONMENTS.has(settings.SMSMISR_ENVIRONMENT)) {
-    log("send-sms-hook: SMSMISR_ENVIRONMENT must be 1 (live) or 2 (test)");
+  const config = readConfig(deps.getEnv);
+  if (typeof config === "string") {
+    log(`send-sms-hook: ${config}`);
     return hookError(500, UNAVAILABLE);
   }
 
+  // Never guess the destination from the user record: during a phone change
+  // user.phone is the OLD number, so a guess could hand the code to someone else.
+  const destination = payload.sms?.phone?.trim() ?? "";
+  if (!destination) {
+    log("send-sms-hook: payload has no sms.phone; nothing sent");
+    return hookError(500, UNAVAILABLE);
+  }
   const otp = payload.sms?.otp ?? "";
-  const mobile = toEgyptianMobile(destination(payload));
-  if (!mobile) {
-    return hookError(400, "Phone sign-in currently supports Egyptian mobile numbers only.");
-  }
   if (!/^\d{4,10}$/.test(otp)) return hookError(400, "Invalid sign-in code");
+  const to = toWhatsAppNumber(destination);
+  if (!to) return hookError(400, "Please enter your full phone number with its country code.");
+  if (!isAllowedCountry(to, config.countries)) {
+    return hookError(400, "Phone sign-in isn't available for this country yet. You can still order as a guest.");
+  }
 
-  const form = new URLSearchParams({
-    environment: settings.SMSMISR_ENVIRONMENT,
-    username: settings.SMSMISR_USERNAME,
-    password: settings.SMSMISR_PASSWORD,
-    sender: settings.SMSMISR_SENDER,
-    template: settings.SMSMISR_OTP_TEMPLATE,
-    mobile,
+  const result = await sendKapsoOtp({
+    apiKey: config.apiKey,
+    phoneNumberId: config.phoneNumberId,
+    template: config.template,
+    language: templateLanguage(payload, config.languages),
+    to,
     otp,
-  });
+    timeoutMs: PROVIDER_TIMEOUT_MS,
+  }, deps.fetch);
 
-  let code: string;
-  try {
-    const res = await deps.fetch(SMSMISR_OTP_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: form.toString(),
-      // The body carries the SMS Misr password; never let a redirect forward it.
-      redirect: "error",
-      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
-    });
-    code = await providerCode(res);
-  } catch (error: unknown) {
-    log(`send-sms-hook: SMS Misr unreachable (${error instanceof Error ? error.name : "unknown"})`);
-    return hookError(502, "The SMS service is unreachable. Please try again.");
+  switch (result.kind) {
+    case "sent":
+      return Response.json({});
+    case "busy":
+      // Not retried automatically (no retry-after): a retry can't fit Supabase's 5 s
+      // budget after the provider wait, and could send the code twice.
+      log(`send-sms-hook: Kapso busy, not retried (${result.detail})`);
+      return hookError(502, "We couldn't send the code right now. Please try again shortly.");
+    case "refused":
+      log(`send-sms-hook: Kapso refused the code (${result.detail})`);
+      return hookError(502, "We couldn't send the code right now. Please try again shortly.");
+    case "unreachable":
+      log(`send-sms-hook: Kapso unreachable (${result.detail})`);
+      return hookError(502, "The WhatsApp service is unreachable. Please try again.");
   }
-
-  if (code !== SMSMISR_OTP_SENT) {
-    log(`send-sms-hook: SMS Misr refused the code (provider code ${code})`);
-    return hookError(502, "We couldn't send the code right now. Please try again shortly.");
-  }
-  return Response.json({});
 }

@@ -1,64 +1,70 @@
-# WhatsApp sign-in codes for non-Egyptian numbers (design)
+# WhatsApp sign-in codes through Kapso (design)
 
-**Status:** proposal, not built. Written 2026-12-06 on `claude/sms-misr-hook`.
-**Builds on:** `supabase/functions/send-sms-hook` (SMS Misr, PR #165). That hook
-has **not been deployed or run live yet**, so this design rests on untested ground.
+**Status:** built on `claude/kapso-whatsapp-otp`, not deployed. Written 2026-12-06.
+**Decision (2026-12-06):** WhatsApp through Kapso is the only channel for phone
+sign-in codes, for every number. **SMS Misr is dropped.** It was a blocker (sender
+registration) and a second provider to run. The earlier draft of this doc routed
+only non-Egyptian numbers to WhatsApp; that split is gone.
+**Replaces:** the SMS Misr version of `supabase/functions/send-sms-hook` (PR #165),
+which was never deployed. Nothing here has run live yet.
 Each claim below is marked **[docs]** (read from vendor docs on 2026-12-06),
 **[code]** (read from this repo) or **[verify]** (must be checked before building).
 
 ## Problem
 
-Phone sign-in codes go only to Egyptian mobiles (010/011/012/015). SMS Misr is a
-local gateway, and the Egypt-only rule is also our SMS-pumping defence **[code]**.
+The SMS Misr hook sent codes only to Egyptian mobiles (010/011/012/015). SMS Misr is a
+local gateway, and the Egypt-only rule was also the SMS-pumping defence **[code]**.
 Most Sharm customers are tourists with UK, German, Italian, Russian, Polish and
 other numbers. They can still order as guests, but they can't verify a phone or
 sign back in on a new device.
 
-Nearly all of them have WhatsApp. Sending their code as a WhatsApp authentication
-template through **Kapso** fixes that without a foreign SMS provider.
+Nearly all of them, and nearly all Egyptians, have WhatsApp. Sending every code as
+a WhatsApp authentication template through **Kapso** fixes that with one provider.
+The trade-off, accepted: someone without WhatsApp can't verify a phone. They can
+still order as a guest.
 
-## Open questions that could change the design
+## Open questions
 
-Answer these first.
-
-1. **Which payload field holds the destination number? [verify]** The handler
-   reads `sms.phone`, then `user.new_phone`, then `user.phone` **[code]**.
-   Supabase's documented schema has only `sms.otp` and `user.phone` **[docs]**.
-   When a guest adds a phone (`updateUser({ phone })`, the main path), the new
-   number is the one that matters, and routing by country depends on it. Before
-   building, enable the hook on staging, trigger **both** flows (guest
-   `phone_change` and plain `signInWithOtp`) and record which fields are present.
-   Record field names only, never the values.
-2. **Can we get a production WhatsApp sender on Kapso? [verify]**
-   - Kapso's sandbox **does not send templates** **[docs]**, so a real number is
-     needed even for testing.
+1. **Which payload field holds the destination number? Answered from source.**
+   Supabase's docs list only `sms.otp`, but Supabase Auth's code
+   (`internal/hooks/v0hooks/v0hooks.go`, `internal/api/phone.go`, read
+   2026-12-06) builds the hook input as `sms: { otp, phone }`, where `phone` is the
+   number the code is going to: the **new** number during `phone_change`, without
+   the `+`. Phone MFA sets it too (`internal/api/mfa.go`). The hook uses **only**
+   `sms.phone` and fails closed without it: during a phone change `user.phone`
+   is the old number, so falling back to it could send the code to someone else.
+   **Before enabling live sends**, confirm the field on hosted staging (runbook
+   §10 step 4): both flows deliver and the log never says `payload has no sms.phone`.
+   The same code shows the client's `channel` option never reaches the hook.
+2. **Production WhatsApp sender on Kapso. Open, and blocking.** Checked
+   2026-12-06 with Kapso's tools: the project has only Kapso's shared **sandbox**
+   number and **no templates**. Kapso's sandbox can't send templates **[docs]**,
+   so nothing can be tested until a production number exists.
    - Kapso's authentication-template page lists a verified Meta business and a
      messaging limit of 2,000+ as prerequisites **[docs]**. Confirm with Kapso
      whether that applies to *creating* the template or only to some variants.
-   - `docs/whatsapp-business-setup.md` picked 360dialog. If we go with Kapso,
-     this doc supersedes that decision for OTP; mark the old doc accordingly.
+   - `docs/whatsapp-business-setup.md` picked 360dialog. For sign-in codes, this
+     doc supersedes that choice.
 
 ## Design
 
-### One hook, routed by country
+### One hook, one channel
 
-Supabase allows a single Send SMS hook, so we extend `send-sms-hook` rather than
-adding a function. The hook URL, the signature check and the
-`SEND_SMS_HOOK_SECRET` all stay the same.
+Supabase allows a single Send SMS hook. `send-sms-hook` keeps its name, URL,
+signature check and `SEND_SMS_HOOK_SECRET`; only the sender changes.
 
-| Destination | Channel | Provider |
-|---|---|---|
-| Egyptian mobile (`201[0125]` + 8 digits) | SMS | SMS Misr (unchanged) |
-| Any other valid E.164 number in the allowed countries | WhatsApp | Kapso |
-| Anything else | refused | — |
+| Destination | Result |
+|---|---|
+| Valid number whose calling code is in the allowlist (Egypt included) | WhatsApp template via Kapso |
+| Valid number outside the allowlist | refused (400) |
+| Malformed number | refused (400) |
 
-This is **routing, not fallback**. Supabase gives the whole hook call a 5-second
-budget, retries included **[docs]**. That leaves no room to try one provider and
-then the other. A customer whose WhatsApp send fails taps *Resend*.
+There is no fallback channel. Supabase gives the whole hook call a 5-second
+budget, retries included **[docs]**, so a failed send ends with the customer
+tapping *Resend* or ordering as a guest.
 
 **No client channel choice.** `signInWithOtp({ options: { channel: 'whatsapp' } })`
-works with Twilio only, and nothing says whether it is honoured with a hook
-enabled **[docs]**. `updateUser({ phone })`, which guests use, has no channel
+works with Twilio only **[docs]**, and Supabase Auth doesn't pass it to the hook. `updateUser({ phone })`, which guests use, has no channel
 option at all **[code]**. The hook decides from the number.
 
 ### Kapso request
@@ -91,16 +97,15 @@ parameters.
 Success is HTTP 200 with `messages[0].id` (a `wamid…`) and a `message_status` of
 `accepted` or `held_for_quality_assessment` **[docs]**. Either one counts as sent.
 
-Same safety rules as the SMS Misr path:
+Same safety rules as the old SMS Misr call:
 - `redirect: "error"`, because the request carries the API key;
 - never log the number, the code or the key (logging the `wamid` is fine);
 - timeout **≤ 3.5 s**, leaving headroom inside Supabase's 5 s budget.
 
-### Fix the timeout that's already there
+### Timeout
 
-`PROVIDER_TIMEOUT_MS = 10_000` in `handler.ts` **[code]** is twice Supabase's
-5-second hook budget **[docs]**. A slow SMS Misr reply makes Auth give up while
-the text might still arrive. Lower it to 3.5 s in the same change, or earlier.
+The SMS Misr version waited up to 10 s for the provider, twice Supabase's 5-second
+hook budget **[docs]**. The Kapso call uses `PROVIDER_TIMEOUT_MS = 3_500`.
 
 ### Language
 
@@ -110,9 +115,10 @@ Guest accounts are created with `user_metadata.locale` set to the app language
 A user created by `signInWithOtp` has no locale.
 
 - Approve the template in each language we support (one name, several languages).
-- Map `en → en`, `ar → ar`, `ru → ru`, `it → it`, `de → de`. Fall back to
-  `KAPSO_OTP_DEFAULT_LANGUAGE` (`en`) when the locale is missing or has no
-  approved translation.
+- `KAPSO_OTP_LANGUAGES` lists the approved languages, fallback first (default
+  `en`). The guest's locale picks the matching entry (`de` matches `de` or
+  `de_DE`); a missing locale, or one without an approved translation, gets the
+  first entry.
 - If Meta approval is slow, launch with English only and add the others later.
 
 ### Expiry
@@ -125,12 +131,13 @@ one place, 1 hour in another), so read the value in the dashboard
 
 ### Abuse and cost
 
-Restricting codes to Egypt was the pumping defence. Opening up to other countries
-needs these replacements:
+Restricting codes to Egypt was the SMS-pumping defence. With every country's
+WhatsApp open, these replace it:
 
-- **Country allowlist.** Add a `WHATSAPP_OTP_COUNTRIES` secret with comma-separated
-  calling codes (e.g. `44,49,39,7,48,380,33,31,34,1`). Numbers outside it are
-  refused. Start with the markets Sharm actually sees, and widen it when ops ask.
+- **Country allowlist.** A built-in default (Egypt, the main tourist markets, the
+  Gulf; see `phone.ts`), overridable with a `WHATSAPP_OTP_COUNTRIES` secret of
+  comma-separated calling codes. Numbers outside it are refused; a malformed
+  value fails closed rather than widening the list.
 - **Auth rate limit.** Authentication → Rate Limits → SMS per hour already caps
   total sends. It applies to WhatsApp too, because every send goes through the
   same hook.
@@ -140,33 +147,50 @@ needs these replacements:
   country. Fetch current rates before launch and set a Kapso billing alert. No
   prices are quoted here because none were checked.
 
+### No automatic retries
+
+Supabase Auth retries a hook answer of 429 or 503 only when it carries
+`retry-after`, up to three times inside the same 5-second budget **[docs]**. The
+hook never asks for that. A Kapso 409/423/429 becomes a 502 instead, for two
+reasons:
+- the Kapso docs read on 2026-12-06 describe no idempotency key for message sends
+  (only `X-Idempotency-Key` on *webhooks* Kapso sends us), so a retry after an
+  ambiguous failure could deliver the code twice;
+- after a provider wait of up to 3.5 s, a retry can't finish inside the budget.
+
+The customer taps *Resend*, which starts a fresh hook call with a fresh budget.
+
 ### What the customer sees
 
-Supabase turns a hook `400` or `403` into a `500` **[docs]**. The current
-"Egyptian mobile numbers only" text may never reach the screen **[verify]**:
-the app shows its own copy via `customerErrorKey` **[code]**. Either way:
+Supabase turns a hook `400` or `403` into a `500` **[docs]**. The hook's own
+messages may never reach the screen **[verify]**: the app shows its own copy via
+`customerErrorKey` **[code]**, now reworded to mention the country code and
+WhatsApp. Either way:
 
 | Case | Hook returns | Customer sees |
 |---|---|---|
-| Sent (SMS or WhatsApp) | 200 `{}` | OTP screen |
+| Sent | 200 `{}` | OTP screen |
 | Country not allowed | 400 + message | generic "couldn't send" copy, *Resend* |
-| Kapso 429 / 423 (rate limit, project under review) | 503 + `retry-after` | Supabase retries, then generic error |
+| Kapso 429 / 423 / 409 (rate limit, project under review, send in flight) | 502, no `retry-after` | generic error; *Resend* |
+| No `sms.phone` in the payload | 500, nothing sent | generic error |
 | Kapso 402 (billing), 401/404 (bad key or number id), Meta 4xx | 502, logs provider code | generic error; ops alerted from logs |
-| Kapso 409 `outbound_in_flight` | 503 + `retry-after` | retried |
 | Timeout / network | 502 | generic error |
 
 The Kapso error shapes (402/409/423) came from a summary of a truncated docs page
-**[verify]**. Confirm them against a real response before writing the parser.
-Parse defensively: read `error.code`, falling back to the HTTP status.
+**[verify]**. The hook therefore decides on the HTTP status alone and logs
+`error.code` (or a top-level `code`) only as a hint.
 
 **Asynchronous failure.** Kapso's `accepted` does not mean delivered. A number
 with no WhatsApp account fails later through the `whatsapp.message.failed`
 webhook **[docs]**, after the hook has already returned 200. The customer waits
 on the OTP screen and nothing arrives.
 
-- **v1:** change the OTP screen copy to "We sent a code by SMS or WhatsApp to …".
-  Add a hint after the resend countdown: "No code? Make sure WhatsApp is installed
-  for this number, or continue as a guest." No webhook.
+- **v1 (built):** the sign-in and OTP screens say the code comes on WhatsApp, and
+  the send-failure message asks for the country code and a WhatsApp number. No
+  webhook.
+- **Deferred:** a hint after the resend countdown ("No code? Make sure this
+  number has WhatsApp, or continue as a guest."). Add it if support sees people
+  stuck on the OTP screen.
 - **v2 (if support load shows it's needed):** a `kapso-webhook` function that
   verifies `X-Webhook-Signature` (HMAC-SHA256 of the raw body, hex) **[docs]**,
   dedupes on `X-Idempotency-Key`, and counts `failed` events for an ops alert.
@@ -175,15 +199,21 @@ on the OTP screen and nothing arrives.
 
 ### Client changes (customer app)
 
-- `app/signin.tsx` prefills `+20 100 ` **[code]**. Tourists have to delete it.
-  Prefill just `+`, or add a country picker that defaults by device locale.
-- `normalizePhone` in `src/data/supabase/auth.ts` only strips spaces **[code]**.
-  Make it produce strict E.164 (strip `-()`, turn a leading `00` into `+`), so the
-  hook's country check sees the same number Supabase stores.
-- In all five locales: `otp.subtitle` and the resend hint should say "SMS or
-  WhatsApp". The `sendOtp` error hints mention SMS providers; make them neutral.
-- These are JS-only changes, so they can ship OTA (`eas update`). The hook change
-  has no native component.
+Built:
+- `app/signin.tsx` prefilled `+20 100 `; it now starts with `+`. A country picker
+  is a possible later improvement.
+- The sign-in screen's formatter moved to `src/lib/phoneInput.ts` (`toE164`).
+  The field starts with a literal `+`, so the leading `+` is ignored when reading
+  intent: `+0044…`/`0044…` become `+44…`, a full Egyptian mobile typed locally
+  (`+010…`/`010…`) gets `+20`, and `+20 0100…` loses its trunk 0. Any other
+  leading 0 is left in place, so the hook refuses it instead of sending a
+  tourist's code to an Egyptian number. The hook itself repairs none of these:
+  Supabase keys the account on the stored number, so the app must send the
+  canonical form.
+- In all five locales, `signin.subtitle`, `otp.subtitle` and
+  `error.otpSendFailed` now name WhatsApp (and the country code).
+- No other app (driver, restaurant, merchant-web, admin-web) uses phone codes.
+- These are JS-only changes, so they can ship OTA (`eas update`).
 
 ### Secrets (function secrets, never the repo or a chat)
 
@@ -192,25 +222,23 @@ on the OTP screen and nothing arrives.
 | `KAPSO_API_KEY` | a **new**, project-scoped key made for this function. Don't reuse the key pasted into chat earlier; revoke that one. |
 | `KAPSO_PHONE_NUMBER_ID` | the production WhatsApp number's id in Kapso |
 | `KAPSO_OTP_TEMPLATE` | approved authentication template name, e.g. `sharmeats_login_code` |
-| `KAPSO_OTP_DEFAULT_LANGUAGE` | `en` |
-| `WHATSAPP_OTP_COUNTRIES` | comma-separated calling codes |
+| `KAPSO_OTP_LANGUAGES` | optional: approved languages, fallback first (default `en`) |
+| `WHATSAPP_OTP_COUNTRIES` | optional: comma-separated calling codes (default list in `phone.ts`) |
 
-If the Kapso secrets are missing, the hook keeps serving Egyptian numbers. It
-refuses only the WhatsApp route and logs `missing settings KAPSO_…`. SMS Misr
-settings stay required for the Egyptian route, as today.
+If a required Kapso secret is missing, every send fails closed with
+`missing settings KAPSO_…` in the log. The `SMSMISR_*` secrets are no longer read.
 
 ## Code layout
 
-Keep the function name, so the hook URL doesn't change:
+Kept the function name, so the hook URL doesn't change:
 
 ```
 supabase/functions/send-sms-hook/
-  index.ts          unchanged wiring
-  handler.ts        verify signature → pick route → call sender → map result
-  route.ts          toEgyptianMobile (moved), toE164, allowedCountry, pickRoute
-  smsMisr.ts        current SMS Misr call, extracted; timeout 3.5 s
-  kapso.ts          WhatsApp template call + error mapping
-  *.test.ts         per module
+  index.ts          wiring (unchanged apart from its comment)
+  handler.ts        verify signature → read config → check number → send → map result
+  phone.ts          toWhatsAppNumber, country allowlist
+  kapso.ts          WhatsApp template call + result classification
+  handler.test.ts, phone.test.ts
 ```
 
 Senders take the same injected `fetch`, `getEnv` and `log` as today, so the tests
@@ -220,24 +248,24 @@ stay pure.
 
 Deno unit tests (`deno test --permit-no-files supabase/functions/`):
 
-- **Routing:** Egyptian formats (`010…`, `+2010…`, `002010…`) → SMS Misr. UK, DE
-  and RU numbers in the allowlist → Kapso. A number outside the allowlist → 400.
-  Malformed input → 400. The destination is the new number during `phone_change`.
+- **Numbers:** Egyptian formats (`010…`, `+2010…`, `002010…`) and allowlisted
+  foreign numbers → Kapso. A number outside the allowlist → 400. Malformed
+  input → 400. The destination is the new number during `phone_change`.
 - **Kapso request:** URL contains the phone number id; `X-API-Key` header; the
   code sits in the body and the button; `to` has no `+`; `redirect: "error"`;
   timeout ≤ 3.5 s.
 - **Language:** a locale in metadata picks it; missing or unknown → default.
 - **Results:** 200 `accepted` and `held_for_quality_assessment` → 200 `{}`.
-  429/423/409 → 503 + `retry-after`. 402/401/404/other → 502. Timeout → 502.
+  429/423/409 → 502 with no `retry-after`. 402/401/404/other → 502. Timeout → 502.
   Unparseable body → 502.
 - **Logging:** no log line contains the number, the code or the key (assert on
-  every captured line, as the SMS Misr tests do).
-- **Partial config:** Kapso secrets missing → Egyptian numbers still send and
-  foreign numbers get refused.
+  every captured line).
+- **Config:** a missing required secret, or a malformed optional one, fails closed
+  and names only the setting in the log.
 - **Signature:** the existing tests still pass unchanged.
 
-Customer app: unit test the new `normalizePhone`. Update the vitest snapshots and
-i18n key tests for the new copy.
+Customer app: `src/lib/phoneInput.test.ts` covers `toE164`; the existing i18n
+tests cover the changed keys.
 
 Live (after the owner prerequisites): a staging sign-in with a non-Egyptian
 WhatsApp number, for both the guest `phone_change` flow and plain sign-in. Then
@@ -249,16 +277,16 @@ check that `phone_confirmed_at` is set.
 - Add troubleshooting rows: `missing settings KAPSO_…`, `Kapso refused (code N)`,
   `Kapso unreachable`, and "country not allowed" (by design, widen
   `WHATSAPP_OTP_COUNTRIES`).
-- Rollback: unset `KAPSO_API_KEY`. Foreign numbers are then refused again and
-  Egyptian SMS is unaffected.
+- Rollback: disable the hook in Authentication → Hooks. Phone sign-in then
+  fails for everyone; guest ordering is unaffected.
 
 ## Owner prerequisites (blockers, in order)
 
-1. SMS Misr path live first (account, `SharmEats` sender, secrets, hook enabled).
-   That also answers open question 1.
-2. Kapso: production WhatsApp number connected to a verified Meta business.
-3. Authentication template (copy-code button) submitted in English, plus the
+1. Kapso: production WhatsApp number connected to a verified Meta business.
+2. Authentication template (copy-code button) submitted in English, plus the
    other four languages if possible, and approved.
-4. A new scoped Kapso API key stored as a function secret. The pasted key revoked.
+3. A new scoped Kapso API key stored as a function secret. The pasted key revoked.
+4. Hook deployed and enabled (OPS-RUNBOOK §10); capture the payload field
+   names on the first staging sends to close open question 1.
 5. Current Meta authentication rates checked for the allowlist countries, and a
    billing alert set.
