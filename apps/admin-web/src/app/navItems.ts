@@ -47,6 +47,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: '/driver-finance', label: 'Driver payouts', icon: 'payout', roles: ['admin'], group: 'Money' },
   { href: '/cash', label: 'Cash', icon: 'cash', roles: ['admin'], group: 'Money' },
   { href: '/founding-rates', label: 'Founding rates', icon: 'rates', roles: ['admin'], group: 'Money' },
+  { href: '/integrations', label: 'Integrations', icon: 'layers', roles: ['admin'], group: 'Operations' },
   // Both roles: securing your own account is never something to withhold, and
   // the page only ever shows the signed-in user their own factors.
   { href: '/security', label: 'Security', icon: 'lock', roles: ['admin', 'dispatcher'], group: 'Operations' },

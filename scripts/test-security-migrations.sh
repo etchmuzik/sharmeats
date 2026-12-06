@@ -107,6 +107,7 @@ test_files=(
   "supabase/tests/20260815044234_enforce_order_modifier_invariants.test.sql"
   "supabase/tests/20260815044240_explicit_data_api_grants.test.sql"
   "supabase/tests/20260815050843_restrict_customer_account_deletion.test.sql"
+  "supabase/tests/267_menyo_integration.test.sql"
 )
 
 # Guard against silent orphaning.
