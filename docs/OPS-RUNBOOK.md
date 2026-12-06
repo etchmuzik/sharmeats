@@ -524,8 +524,12 @@ can't verify a phone; they order as guests.
 3. **Function secrets** (Supabase → Edge Functions → Secrets). Never put them in
    the repo or a chat:
    - `KAPSO_API_KEY`: a project API key created for this function only.
-   - `KAPSO_PHONE_NUMBER_ID`: the production number's phone number id (digits).
-   - `KAPSO_OTP_TEMPLATE`: the template name.
+   - `KAPSO_PHONE_NUMBER_ID`: the production number's phone number id (digits):
+     `1469139156286045` (+1 202-880-8529, "Sharm Eats"). Not the WhatsApp
+     Business Account id `1561631289107955`, which Kapso shows next to it; that
+     one gets HTTP 404 from Kapso.
+   - `KAPSO_OTP_TEMPLATE`: the template name: `sharmeats_login_code` (approved
+     2026-12-06 in `en` and `ar`, 10-minute expiry).
    - `KAPSO_OTP_LANGUAGES` (optional, default `en`): approved languages,
      comma-separated, fallback first, e.g. `en,ar,de`. A guest's app language is
      used when it is in this list.
