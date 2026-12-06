@@ -1,5 +1,5 @@
 // Run: deno test supabase/functions/media-upload/
-import { assert, assertEquals, assertMatch, assertThrows } from "jsr:@std/assert@1";
+import { assert, assertEquals, assertMatch, assertThrows } from "@std/assert";
 import { finalKey, newUploadId, slugify, sniffImageType, stagingKey, UPLOAD_ID_PATTERN } from "./keys.ts";
 
 const PLACE = "7d3c1a2b-0000-4000-8000-000000000001";

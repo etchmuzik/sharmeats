@@ -3,7 +3,7 @@
 // first, which is the worked example in the S3 docs ("Authenticating Requests: Using
 // Query Parameters"). If one of these drifts, the signer is wrong, not the vector.
 // Run: deno test supabase/functions/media-upload/
-import { assertEquals } from "jsr:@std/assert@1";
+import { assertEquals } from "@std/assert";
 import { EMPTY_SHA256, encodePath, presignUrl, signRequest, uriEncode } from "./sigv4.ts";
 
 const CREDS = { accessKeyId: "AKIAIOSFODNN7EXAMPLE", secretAccessKey: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY" };

@@ -1,6 +1,6 @@
 // Tests for media-upload. PostgREST and S3 are faked; nothing leaves the process.
 // Run: deno test supabase/functions/media-upload/
-import { assert, assertEquals, assertFalse, assertMatch } from "jsr:@std/assert@1";
+import { assert, assertEquals, assertFalse, assertMatch } from "@std/assert";
 import { handleMediaUpload, type MediaUploadDeps } from "./handler.ts";
 
 const ITEM = "290b5cd0-26e3-49b4-85e3-8bf33e726c6f";
