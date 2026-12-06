@@ -1,34 +1,40 @@
-// Tests for the Supabase Auth "Send SMS" hook that delivers sign-in codes via SMS Misr.
+// Tests for the Supabase Auth "Send SMS" hook that delivers sign-in codes on WhatsApp via Kapso.
 // Run: deno test supabase/functions/send-sms-hook/
 import { assert, assertEquals, assertFalse } from "jsr:@std/assert@1";
 import { Webhook } from "npm:standardwebhooks@1.0.0";
-import { handleSendSms, SMSMISR_OTP_URL, toEgyptianMobile } from "./handler.ts";
+import { handleSendSms, PROVIDER_TIMEOUT_MS } from "./handler.ts";
 
 const SECRET_B64 = btoa("test-hook-secret-0123456789abcdef");
+const API_KEY = "kapso-key-do-not-leak";
 const ENV: Record<string, string> = {
   SEND_SMS_HOOK_SECRET: `v1,whsec_${SECRET_B64}`,
-  SMSMISR_USERNAME: "misr-user",
-  SMSMISR_PASSWORD: "misr-pass-do-not-leak",
-  SMSMISR_SENDER: "sender-token",
-  SMSMISR_OTP_TEMPLATE: "template-token",
-  SMSMISR_ENVIRONMENT: "1",
+  KAPSO_API_KEY: API_KEY,
+  KAPSO_PHONE_NUMBER_ID: "647015955153740",
+  KAPSO_OTP_TEMPLATE: "sharmeats_login_code",
 };
+const SENT = () =>
+  Response.json({
+    messaging_product: "whatsapp",
+    contacts: [{ input: "x", wa_id: "x" }],
+    messages: [{ id: "wamid.HBgM-test", message_status: "accepted" }],
+  });
 
 interface Call {
   url: string;
-  body: URLSearchParams;
+  init: RequestInit;
+  body: Record<string, unknown>;
 }
 
 function harness(
-  providerReply: () => Response | Promise<Response> = () => Response.json({ Code: "4901" }),
+  providerReply: () => Response | Promise<Response> = SENT,
   env: Record<string, string> = ENV,
 ) {
   const calls: Call[] = [];
   const logs: string[] = [];
   const deps = {
     getEnv: (name: string) => env[name],
-    fetch: async (input: string | URL | Request, init?: RequestInit) => {
-      calls.push({ url: String(input), body: new URLSearchParams(String(init?.body ?? "")) });
+    fetch: async (input: string, init: RequestInit) => {
+      calls.push({ url: input, init, body: JSON.parse(String(init.body ?? "{}")) });
       return await providerReply();
     },
     log: (line: string) => logs.push(line),
@@ -38,7 +44,7 @@ function harness(
 
 function payload(sms: Record<string, unknown>, user: Record<string, unknown> = {}) {
   return JSON.stringify({
-    user: { id: "user-1", phone: "", is_anonymous: false, ...user },
+    user: { id: "user-1", phone: "", is_anonymous: false, user_metadata: {}, ...user },
     sms: { otp: "561166", ...sms },
   });
 }
@@ -58,52 +64,48 @@ function signedRequest(body: string, signedAt = new Date()): Request {
   });
 }
 
-Deno.test("toEgyptianMobile accepts the ways Egyptians write a mobile number", () => {
-  for (
-    const input of [
-      "+201001234567",
-      "201001234567",
-      "01001234567",
-      "+20 100 123 4567",
-      "00201001234567",
-      "+2001001234567",
-    ]
-  ) {
-    assertEquals(toEgyptianMobile(input), "201001234567", input);
-  }
-  assertEquals(toEgyptianMobile("+201112345678"), "201112345678");
-  assertEquals(toEgyptianMobile("+201212345678"), "201212345678");
-  assertEquals(toEgyptianMobile("+201512345678"), "201512345678");
-});
+type Template = {
+  name: string;
+  language: { code: string };
+  components: Array<{ type: string; sub_type?: string; index?: string; parameters: Array<{ text: string }> }>;
+};
 
-Deno.test("toEgyptianMobile rejects foreign, landline and malformed numbers", () => {
-  for (const input of ["+447700900123", "+12025550123", "+20223456789", "+2010012345", "", "abc"]) {
-    assertEquals(toEgyptianMobile(input), null, input);
-  }
-});
-
-Deno.test("a signed request sends the code through the SMS Misr OTP template", async () => {
+Deno.test("a signed request sends the code as a WhatsApp authentication template", async () => {
   const { deps, calls } = harness();
   const res = await handleSendSms(signedRequest(payload({ phone: "201001234567" })), deps);
 
   assertEquals(res.status, 200);
   assertEquals(await res.json(), {});
   assertEquals(calls.length, 1);
-  assertEquals(calls[0].url, SMSMISR_OTP_URL);
-  const sent = Object.fromEntries(calls[0].body);
-  assertEquals(sent, {
-    environment: "1",
-    username: "misr-user",
-    password: "misr-pass-do-not-leak",
-    sender: "sender-token",
-    template: "template-token",
-    mobile: "201001234567",
-    otp: "561166",
+  assertEquals(calls[0].url, "https://api.kapso.ai/meta/whatsapp/v24.0/647015955153740/messages");
+  const headers = new Headers(calls[0].init.headers);
+  assertEquals(headers.get("x-api-key"), API_KEY);
+  assertEquals(headers.get("content-type"), "application/json");
+  assertEquals(calls[0].init.method, "POST");
+  assertEquals(calls[0].body, {
+    messaging_product: "whatsapp",
+    to: "201001234567",
+    type: "template",
+    template: {
+      name: "sharmeats_login_code",
+      language: { code: "en" },
+      components: [
+        { type: "body", parameters: [{ type: "text", text: "561166" }] },
+        { type: "button", sub_type: "otp", index: "0", parameters: [{ type: "text", text: "561166" }] },
+      ],
+    },
   });
 });
 
-Deno.test("a numeric 4901 from SMS Misr also counts as sent", async () => {
-  const { deps } = harness(() => Response.json({ Code: 4901 }));
+Deno.test("tourist numbers in the allowlist go to WhatsApp too", async () => {
+  const { deps, calls } = harness();
+  const res = await handleSendSms(signedRequest(payload({ phone: "+447700900123" })), deps);
+  assertEquals(res.status, 200);
+  assertEquals(calls[0].body.to, "447700900123");
+});
+
+Deno.test("a message held for Meta's quality check still counts as sent", async () => {
+  const { deps } = harness(() => Response.json({ messages: [{ id: "wamid.x", message_status: "held_for_quality_assessment" }] }));
   const res = await handleSendSms(signedRequest(payload({ phone: "201001234567" })), deps);
   assertEquals(res.status, 200);
 });
@@ -114,17 +116,52 @@ Deno.test("the destination comes from sms.phone, which is the NEW number when a 
     signedRequest(payload({ phone: "201112345678" }, { phone: "", new_phone: "201001234567", is_anonymous: true })),
     deps,
   );
-  assertEquals(calls[0].body.get("mobile"), "201112345678");
+  assertEquals(calls[0].body.to, "201112345678");
 });
 
-Deno.test("without sms.phone it falls back to the pending new number, then the account number", async () => {
-  const pending = harness();
-  await handleSendSms(signedRequest(payload({}, { phone: "", new_phone: "201001234567" })), pending.deps);
-  assertEquals(pending.calls[0].body.get("mobile"), "201001234567");
+Deno.test("without sms.phone nothing is sent, even when the account has a number", async () => {
+  // Supabase Auth always sets sms.phone to the intended destination. During a phone
+  // change user.phone is the OLD number, so guessing from it could deliver the code
+  // to the wrong person.
+  for (const user of [{ phone: "201212345678" }, { phone: "201212345678", new_phone: "201001234567" }]) {
+    const { deps, calls, logs } = harness();
+    const res = await handleSendSms(signedRequest(payload({}, user)), deps);
+    assertEquals(res.status, 500, JSON.stringify(user));
+    assertEquals(calls.length, 0);
+    assert(logs.some((line) => line.includes("sms.phone")));
+    assertFalse(logs.join("\n").includes("201212345678"));
+  }
+});
 
-  const existing = harness();
-  await handleSendSms(signedRequest(payload({}, { phone: "201212345678" })), existing.deps);
-  assertEquals(existing.calls[0].body.get("mobile"), "201212345678");
+Deno.test("the template language follows the app language when that translation is approved", async () => {
+  const env = { ...ENV, KAPSO_OTP_LANGUAGES: "en,ar,de_DE" };
+  const ar = harness(undefined, env);
+  await handleSendSms(signedRequest(payload({ phone: "201001234567" }, { user_metadata: { locale: "ar" } })), ar.deps);
+  assertEquals((ar.calls[0].body.template as Template).language.code, "ar");
+
+  const de = harness(undefined, env);
+  await handleSendSms(signedRequest(payload({ phone: "201001234567" }, { user_metadata: { locale: "de" } })), de.deps);
+  assertEquals((de.calls[0].body.template as Template).language.code, "de_DE");
+
+  const ru = harness(undefined, env);
+  await handleSendSms(signedRequest(payload({ phone: "201001234567" }, { user_metadata: { locale: "ru" } })), ru.deps);
+  assertEquals((ru.calls[0].body.template as Template).language.code, "en");
+});
+
+Deno.test("a number outside the country allowlist is refused and costs nothing", async () => {
+  const { deps, calls } = harness(undefined, { ...ENV, WHATSAPP_OTP_COUNTRIES: "20,44" });
+  const res = await handleSendSms(signedRequest(payload({ phone: "4915123456789" })), deps);
+  assertEquals(res.status, 400);
+  const body = await res.json();
+  assertEquals(body.error.http_code, 400);
+  assertEquals(calls.length, 0);
+});
+
+Deno.test("a malformed number or code is refused before calling Kapso", async () => {
+  const bad = harness();
+  assertEquals((await handleSendSms(signedRequest(payload({ phone: "12345" })), bad.deps)).status, 400);
+  assertEquals((await handleSendSms(signedRequest(payload({ phone: "201001234567", otp: "12ab" })), bad.deps)).status, 400);
+  assertEquals(bad.calls.length, 0);
 });
 
 Deno.test("an unsigned or tampered request is refused before anything is sent", async () => {
@@ -135,9 +172,7 @@ Deno.test("an unsigned or tampered request is refused before anything is sent", 
     headers: good.headers,
     body: payload({ phone: "201001234567", otp: "000000" }),
   });
-  const res = await handleSendSms(tampered, deps);
-  assertEquals(res.status, 401);
-  assertEquals(calls.length, 0);
+  assertEquals((await handleSendSms(tampered, deps)).status, 401);
 
   const unsigned = new Request(good.url, { method: "POST", body: payload({ phone: "201001234567" }) });
   assertEquals((await handleSendSms(unsigned, deps)).status, 401);
@@ -147,99 +182,106 @@ Deno.test("an unsigned or tampered request is refused before anything is sent", 
 Deno.test("a replayed request signed ten minutes ago is refused", async () => {
   const { deps, calls } = harness();
   const old = new Date(Date.now() - 10 * 60 * 1000);
-  const res = await handleSendSms(signedRequest(payload({ phone: "201001234567" }), old), deps);
-  assertEquals(res.status, 401);
+  assertEquals((await handleSendSms(signedRequest(payload({ phone: "201001234567" }), old), deps)).status, 401);
   assertEquals(calls.length, 0);
 });
 
-Deno.test("a non-Egyptian number gets a clear refusal and costs nothing", async () => {
-  const { deps, calls } = harness();
-  const res = await handleSendSms(signedRequest(payload({ phone: "447700900123" })), deps);
-  assertEquals(res.status, 400);
-  const body = await res.json();
-  assertEquals(body.error.http_code, 400);
-  assert(/Egyptian mobile/.test(body.error.message));
-  assertEquals(calls.length, 0);
-});
-
-Deno.test("an SMS Misr rejection logs its code but never the credentials, number or code", async () => {
-  const { deps, logs } = harness(() => Response.json({ Code: "4903" }));
+Deno.test("a Kapso rejection logs its status and code but never the key, number or code", async () => {
+  const { deps, logs } = harness(() =>
+    Response.json(
+      { error: { message: "Recipient +201001234567 is not a valid WhatsApp user", code: 131026 } },
+      { status: 400 },
+    )
+  );
   const res = await handleSendSms(signedRequest(payload({ phone: "201001234567" })), deps);
   assertEquals(res.status, 502);
   const body = await res.json();
-  assertEquals(body.error.http_code, 502);
-  assertFalse(body.error.message.includes("4903"));
-  assert(logs.some((line) => line.includes("4903")));
+  assertFalse(body.error.message.includes("131026"));
+  assert(logs.some((line) => line.includes("131026") && line.includes("400")));
   const everything = JSON.stringify(body) + logs.join("\n");
-  assertFalse(everything.includes("misr-pass-do-not-leak"));
+  assertFalse(everything.includes(API_KEY));
   assertFalse(everything.includes("561166"));
   assertFalse(everything.includes("201001234567"));
 });
 
-Deno.test("a network failure or non-JSON reply from SMS Misr is a 502, not a crash", async () => {
+Deno.test("Kapso rate limits and holds are not retried automatically, so no code is sent twice", async () => {
+  // Supabase Auth retries only 429/503 answers that carry retry-after. Kapso documents
+  // no idempotency key for sends, and a retry would not fit the 5 s hook budget after
+  // a 3.5 s provider wait, so the customer taps Resend instead.
+  for (const status of [409, 423, 429]) {
+    const { deps, calls, logs } = harness(() => Response.json({ error: "slow down", code: "x" }, { status }));
+    const res = await handleSendSms(signedRequest(payload({ phone: "201001234567" })), deps);
+    assertEquals(res.status, 502, String(status));
+    assertEquals(res.headers.get("retry-after"), null, String(status));
+    assertEquals(calls.length, 1);
+    assert(logs.some((line) => line.includes(String(status))));
+  }
+});
+
+Deno.test("a 200 without a message id is not treated as sent", async () => {
+  const { deps } = harness(() => Response.json({ messages: [] }));
+  assertEquals((await handleSendSms(signedRequest(payload({ phone: "201001234567" })), deps)).status, 502);
+});
+
+Deno.test("a network failure or non-JSON reply from Kapso is a 502, not a crash", async () => {
   const down = harness(() => Promise.reject(new TypeError("connection reset")));
   assertEquals((await handleSendSms(signedRequest(payload({ phone: "201001234567" })), down.deps)).status, 502);
 
-  const html = harness(() => new Response("<html>maintenance</html>", { status: 503 }));
+  const html = harness(() => new Response("<html>maintenance</html>", { status: 502 }));
   assertEquals((await handleSendSms(signedRequest(payload({ phone: "201001234567" })), html.deps)).status, 502);
 });
 
 Deno.test("missing configuration fails closed; only the log names the setting", async () => {
   const env = { ...ENV };
-  delete env.SMSMISR_OTP_TEMPLATE;
+  delete env.KAPSO_OTP_TEMPLATE;
   const { deps, calls, logs } = harness(undefined, env);
   const res = await handleSendSms(signedRequest(payload({ phone: "201001234567" })), deps);
   assertEquals(res.status, 500);
-  const body = await res.json();
-  assertFalse(JSON.stringify(body).includes("SMSMISR"));
-  assert(logs.some((line) => line.includes("SMSMISR_OTP_TEMPLATE")));
-  assertFalse(logs.join("\n").includes("misr-pass-do-not-leak"));
+  assertFalse(JSON.stringify(await res.json()).includes("KAPSO"));
+  assert(logs.some((line) => line.includes("KAPSO_OTP_TEMPLATE")));
+  assertFalse(logs.join("\n").includes(API_KEY));
   assertEquals(calls.length, 0);
+});
+
+Deno.test("invalid optional settings fail closed instead of widening or guessing", async () => {
+  const invalid: Record<string, string>[] = [
+    { WHATSAPP_OTP_COUNTRIES: "20,UK" },
+    { KAPSO_OTP_LANGUAGES: "en,../x" },
+    { KAPSO_PHONE_NUMBER_ID: "123/../../v1" },
+  ];
+  for (const extra of invalid) {
+    const { deps, calls } = harness(undefined, { ...ENV, ...extra });
+    const res = await handleSendSms(signedRequest(payload({ phone: "201001234567" })), deps);
+    assertEquals(res.status, 500, JSON.stringify(extra));
+    assertEquals(calls.length, 0);
+  }
 });
 
 Deno.test("an unauthenticated caller learns nothing about the configuration", async () => {
   const env = { ...ENV };
-  delete env.SMSMISR_PASSWORD;
+  delete env.KAPSO_API_KEY;
   const { deps } = harness(undefined, env);
-  const unsigned = new Request("http://localhost/send-sms-hook", {
-    method: "POST",
-    body: payload({ phone: "201001234567" }),
-  });
+  const unsigned = new Request("http://localhost/send-sms-hook", { method: "POST", body: payload({ phone: "201001234567" }) });
   const res = await handleSendSms(unsigned, deps);
   assertEquals(res.status, 401);
-  assertFalse(JSON.stringify(await res.json()).includes("SMSMISR"));
+  assertFalse(JSON.stringify(await res.json()).includes("KAPSO"));
 });
 
 Deno.test("a hook secret that is only the prefix is treated as unset, never as an empty key", async () => {
   const { deps, calls } = harness(undefined, { ...ENV, SEND_SMS_HOOK_SECRET: "v1,whsec_" });
-  const res = await handleSendSms(signedRequest(payload({ phone: "201001234567" })), deps);
-  assertEquals(res.status, 500);
+  assertEquals((await handleSendSms(signedRequest(payload({ phone: "201001234567" })), deps)).status, 500);
   assertEquals(calls.length, 0);
 });
 
-Deno.test("the provider call refuses redirects, so the password cannot be forwarded", async () => {
-  let redirect: RequestRedirect | undefined;
-  const { deps } = harness();
-  const spying = {
-    ...deps,
-    fetch: (input: string, init: RequestInit) => {
-      redirect = init.redirect;
-      return deps.fetch(input, init);
-    },
-  };
-  await handleSendSms(signedRequest(payload({ phone: "201001234567" })), spying);
-  assertEquals(redirect, "error");
-});
-
-Deno.test("an environment other than live (1) or test (2) is refused", async () => {
-  const { deps, calls } = harness(undefined, { ...ENV, SMSMISR_ENVIRONMENT: "live" });
-  const res = await handleSendSms(signedRequest(payload({ phone: "201001234567" })), deps);
-  assertEquals(res.status, 500);
-  assertEquals(calls.length, 0);
+Deno.test("the Kapso call refuses redirects and stays inside Supabase's 5 s hook budget", async () => {
+  const { deps, calls } = harness();
+  await handleSendSms(signedRequest(payload({ phone: "201001234567" })), deps);
+  assertEquals(calls[0].init.redirect, "error");
+  assert(calls[0].init.signal instanceof AbortSignal);
+  assert(PROVIDER_TIMEOUT_MS <= 3_500);
 });
 
 Deno.test("only POST is accepted", async () => {
   const { deps } = harness();
-  const res = await handleSendSms(new Request("http://localhost/send-sms-hook"), deps);
-  assertEquals(res.status, 405);
+  assertEquals((await handleSendSms(new Request("http://localhost/send-sms-hook"), deps)).status, 405);
 });

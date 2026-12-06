@@ -207,9 +207,10 @@ export const authRepoSupabase = {
   },
 
   /**
-   * Send an SMS OTP to `phone` (E.164, e.g. +201001234567). Called from the
-   * sign-in screen. Requires a Phone provider (Twilio/MessageBird/Vonage) to be
-   * enabled in the Supabase dashboard (Authentication → Providers → Phone).
+   * Send a sign-in code to `phone` (E.164, e.g. +201001234567). Called from the
+   * sign-in screen. Supabase's Send SMS hook (supabase/functions/send-sms-hook)
+   * delivers it on WhatsApp through Kapso; the Phone provider must be enabled
+   * (Authentication → Providers → Phone).
    *
    * CRITICAL: if the current session is ANONYMOUS (guest checkout), we must
    * LINK the phone to that anon user via updateUser() + verifyOtp(phone_change)
