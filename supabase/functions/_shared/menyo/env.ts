@@ -3,7 +3,7 @@
  * no redeploy). Secrets shorter than 32 characters are treated as unset, so a
  * typo can never become a weak key.
  *
- *   MENYO_BASE_URL              https://menyo.pro (pinned; never from a request)
+ *   MENYO_BASE_URL              https://www.menyo.pro (pinned; the apex redirects and redirects are refused)
  *   MENYO_API_KEY               mny_live_… issued in Menyo admin → SharmEats
  *   MENYO_WEBHOOK_SECRET        signs the order events we send to Menyo
  *   MENYO_INBOUND_SECRET        verifies kitchen steps Menyo sends us

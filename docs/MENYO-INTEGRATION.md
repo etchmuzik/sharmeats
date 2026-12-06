@@ -69,7 +69,7 @@ Attach; `menyo-merchant` (`action: "attach"`, SharmEats admins only) fetches the
 and records it only if Menyo says it was made for that exact restaurant. Neither side can connect
 a venue alone.
 
-## 4. Menyo partner API (`https://menyo.pro/api/partners/sharmeats/v1`)
+## 4. Menyo partner API (`https://www.menyo.pro/api/partners/sharmeats/v1`)
 
 `Authorization: Bearer mny_live_…`. Errors: `{ "error": { "code", "message" } }`.
 
@@ -200,7 +200,7 @@ preparing → ready. Courier steps, recall, items, payment, void and refund are 
 
 1. Apply `supabase/migrations/267_menyo_integration.sql` (dry run in `BEGIN; … ROLLBACK;` first),
    run the Supabase security advisors, then `npm run db:types`.
-2. Secrets: `supabase secrets set MENYO_BASE_URL=https://menyo.pro MENYO_API_KEY=… MENYO_WEBHOOK_SECRET=… MENYO_INBOUND_SECRET=…`
+2. Secrets: `supabase secrets set MENYO_BASE_URL=https://www.menyo.pro MENYO_API_KEY=… MENYO_WEBHOOK_SECRET=… MENYO_INBOUND_SECRET=…`
 3. Deploy:
    `supabase functions deploy menyo-inbound --no-verify-jwt`,
    `supabase functions deploy menyo-dispatch --no-verify-jwt`,

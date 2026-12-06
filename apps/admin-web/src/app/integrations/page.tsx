@@ -59,7 +59,7 @@ const STATUS_CLASS: Record<LinkRow['status'], string> = {
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
 
 const SECRETS = [
-  ['MENYO_BASE_URL', 'https://menyo.pro', 'menyo-merchant, menyo-dispatch'],
+  ['MENYO_BASE_URL', 'https://www.menyo.pro (www: the apex redirects, and redirects are refused)', 'menyo-merchant, menyo-dispatch'],
   ['MENYO_API_KEY', 'Menyo admin → SharmEats → Create key (scopes: links:claim, links:read, menu:read)', 'menyo-merchant, menyo-dispatch'],
   ['MENYO_WEBHOOK_SECRET', '32+ random chars; same value as SHARMEATS_WEBHOOK_SECRET on Menyo', 'menyo-dispatch'],
   ['MENYO_INBOUND_SECRET', '32+ random chars; same value as MENYO_SHARMEATS_SIGNING_SECRET on Menyo', 'menyo-inbound'],
