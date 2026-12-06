@@ -91,7 +91,7 @@ Deno.test("a signed request sends the code as a WhatsApp authentication template
       language: { code: "en" },
       components: [
         { type: "body", parameters: [{ type: "text", text: "561166" }] },
-        { type: "button", sub_type: "otp", index: "0", parameters: [{ type: "text", text: "561166" }] },
+        { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: "561166" }] },
       ],
     },
   });
