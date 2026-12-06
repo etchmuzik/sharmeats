@@ -38,9 +38,11 @@ function templateBody(send: KapsoTemplateSend): string {
       name: send.template,
       language: { code: send.language },
       // Authentication templates take the code twice: in the body and in the copy-code button.
+      // Meta stores a copy-code button as a URL button, so sub_type must be "url". Kapso's
+      // docs show "otp", which Meta rejects (HTTP 400, code 100).
       components: [
         { type: "body", parameters: code },
-        { type: "button", sub_type: "otp", index: "0", parameters: code },
+        { type: "button", sub_type: "url", index: "0", parameters: code },
       ],
     },
   });

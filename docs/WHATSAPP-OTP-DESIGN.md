@@ -83,7 +83,7 @@ Content-Type: application/json
     "language": { "code": "<see Language>" },
     "components": [
       { "type": "body",   "parameters": [{ "type": "text", "text": "<otp>" }] },
-      { "type": "button", "sub_type": "otp", "index": "0",
+      { "type": "button", "sub_type": "url", "index": "0",
         "parameters": [{ "type": "text", "text": "<otp>" }] }
     ]
   }
