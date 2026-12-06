@@ -233,8 +233,8 @@ that makes floods useless rather than harmful:
   401/503 when the secret is set). Only our own DB functions call it.
 - **`send-sms-hook`** — Standard Webhooks signature from Supabase Auth
   (`SEND_SMS_HOOK_SECRET`); unsigned, tampered or >5-minute-old calls get 401 and
-  send nothing. It only texts Egyptian mobiles (010/011/012/015), which blocks
-  SMS-pumping to foreign premium numbers. See §10.
+  send nothing. It only sends to calling codes in its country allowlist
+  (`WHATSAPP_OTP_COUNTRIES`), which caps WhatsApp spend and abuse. See §10.
 
 ### Recommended hardening (owner, when traffic warrants)
 - **Supabase provides platform-level rate limiting** on the API gateway and auth
@@ -372,7 +372,7 @@ Sourcemap upload also remains gated on `SENTRY_AUTH_TOKEN`.
 | `EXPO_PUBLIC_SENTRY_DSN` | EAS production profile (×3 apps) | crash reporting |
 | `ops_alert_webhook_url` | `platform_settings` row | dispatch alerting |
 | `SEND_SMS_HOOK_SECRET` | function secrets (copied from Auth → Hooks) | send-sms-hook caller auth |
-| `SMSMISR_USERNAME`, `SMSMISR_PASSWORD`, `SMSMISR_SENDER`, `SMSMISR_OTP_TEMPLATE`, `SMSMISR_ENVIRONMENT` | function secrets | phone sign-in codes (§10) |
+| `KAPSO_API_KEY`, `KAPSO_PHONE_NUMBER_ID`, `KAPSO_OTP_TEMPLATE` (+ optional `KAPSO_OTP_LANGUAGES`, `WHATSAPP_OTP_COUNTRIES`) | function secrets | phone sign-in codes on WhatsApp (§10) |
 
 Rotating any of these: update the store, then redeploy the function / rebuild the
 app that reads it. A mismatched `PUSH_INTERNAL_SECRET` between Vault and the
@@ -502,46 +502,65 @@ muted and the credential failure that stops every push goes unnoticed.
 
 ---
 
-## 10. Phone sign-in codes (SMS Misr via the Send SMS hook)
+## 10. Phone sign-in codes (WhatsApp via Kapso and the Send SMS hook)
 
-Customer phone sign-in, and a guest adding a phone, send a 6-digit code by SMS.
-Supabase's built-in providers are international; Egyptian operators filter texts
-from unregistered senders, so codes go through **SMS Misr** (local routes,
-registered sender name) using the `send-sms-hook` edge function.
+Customer phone sign-in, and a guest adding a phone, send a 6-digit code. Despite
+the hook's name, no SMS is sent: `send-sms-hook` delivers the code on **WhatsApp**
+as an approved *authentication* template through **Kapso**, to Egyptian and
+tourist numbers alike. Design notes: `docs/WHATSAPP-OTP-DESIGN.md`.
 
 Until all of the steps below are done, phone sign-in fails and **guests can still
-order** (checkout only needs a typed phone number).
+order** (checkout only needs a typed phone number). Customers without WhatsApp
+can't verify a phone; they order as guests.
 
 ### One-time setup (owner)
-1. **SMS Misr account** for the company. Register the sender name (e.g.
-   `SharmEats`) and an **OTP template** (Arabic/English text containing the code).
-   Egyptian operators require a delegation letter and the commercial registration
-   for the sender name. Ask SMS Misr for: username, password, the **sender token**
-   and the **OTP template token**.
-2. **Function secrets** (Supabase → Edge Functions → Secrets). Never put them in
+1. **Production WhatsApp number in Kapso**, connected to the company's verified
+   Meta business. Kapso's shared sandbox number can't send templates, so it can't
+   be used for codes, not even for testing.
+2. **Authentication template** in Kapso (category *Authentication*, copy-code
+   button), e.g. `sharmeats_login_code`. Submit English first; add `ar`, `ru`,
+   `it`, `de` under the same name when possible. Set its code expiry to match
+   Authentication → Providers → Phone → OTP expiry. Wait for Meta's approval.
+3. **Function secrets** (Supabase → Edge Functions → Secrets). Never put them in
    the repo or a chat:
-   `SMSMISR_USERNAME`, `SMSMISR_PASSWORD`, `SMSMISR_SENDER` (sender token),
-   `SMSMISR_OTP_TEMPLATE` (template token), `SMSMISR_ENVIRONMENT` = `2` (SMS Misr
-   test mode) while trying it, then `1` (live) once approved.
-3. **Deploy** from the repo root:
+   - `KAPSO_API_KEY`: a project API key created for this function only.
+   - `KAPSO_PHONE_NUMBER_ID`: the production number's phone number id (digits).
+   - `KAPSO_OTP_TEMPLATE`: the template name.
+   - `KAPSO_OTP_LANGUAGES` (optional, default `en`): approved languages,
+     comma-separated, fallback first, e.g. `en,ar,de`. A guest's app language is
+     used when it is in this list.
+   - `WHATSAPP_OTP_COUNTRIES` (optional): allowed calling codes, comma-separated,
+     e.g. `20,44,49`. Unset means the built-in list in
+     `supabase/functions/send-sms-hook/phone.ts` (Egypt, main tourist markets,
+     the Gulf).
+4. **Staging first.** Do steps 5–7 on the hosted staging project before
+   production. There, sign in with a WhatsApp number, and as a guest add a phone
+   (the `phone_change` path). Each send must arrive, and the function log must
+   **not** contain `payload has no sms.phone`. The hook refuses to guess a
+   destination without that field, so if the line appears, stop: phone sign-in
+   would fail in production too. Only then repeat steps 5–7 on production.
+5. **Deploy** from the repo root:
    `supabase functions deploy send-sms-hook --no-verify-jwt`
-4. **Enable the hook**: Supabase → Authentication → Hooks → *Send SMS hook* →
+6. **Enable the hook**: Supabase → Authentication → Hooks → *Send SMS hook* →
    HTTPS → `https://<project-ref>.supabase.co/functions/v1/send-sms-hook`.
    Generate the secret there and store it as the function secret
    `SEND_SMS_HOOK_SECRET` (the full `v1,whsec_…` value).
-5. **Phone provider on**: Authentication → Sign In / Providers → Phone → enabled.
+7. **Phone provider on**: Authentication → Sign In / Providers → Phone → enabled.
    With the hook on, no Twilio/Vonage credentials are needed.
-6. **Rate limit**: Authentication → Rate Limits → SMS sent per hour. The default
-   (30/hour across the whole project) locks customers out on a busy evening;
-   raise it (e.g. 200) and watch SMS Misr spend.
+8. **Rate limit**: Authentication → Rate Limits → SMS sent per hour (it counts
+   these WhatsApp sends too). The default (30/hour across the whole project) locks
+   customers out on a busy evening; raise it (e.g. 200) and watch Kapso spend.
+9. **Billing alert** in Kapso, and check Meta's current authentication rates for
+   the allowlisted countries.
 
 ### Verify after setup
-- Sign in with a real Egyptian number in the customer app; then
+- Sign in with a real WhatsApp number in the customer app (one Egyptian, one
+  foreign); then
   `select count(*) from auth.users where phone_confirmed_at is not null;`
   must go up.
 - As a guest, add a phone (the `phone_change` path) and confirm the code arrives.
-- Function logs (Edge Functions → send-sms-hook → Logs) show only provider codes,
-  never numbers, codes or credentials.
+- Function logs (Edge Functions → send-sms-hook → Logs) show only HTTP statuses
+  and provider codes, never numbers, codes or the key.
 
 ### When codes stop arriving
 Customers only see a generic message; the cause is in the function log
@@ -549,14 +568,23 @@ Customers only see a generic message; the cause is in the function log
 
 | Log line | Cause |
 |---|---|
-| `missing settings X` | secret X is unset (customer sees "temporarily unavailable") |
-| `SMSMISR_ENVIRONMENT must be 1 (live) or 2 (test)` | wrong environment value |
-| `provider code NNNN` | SMS Misr refused it: balance, sender/template not approved, or wrong environment. Quote the code to SMS Misr support. |
-| `SMS Misr unreachable` | network failure or the 10 s timeout |
+| `missing settings X` | secret X is unset (customer sees "could not send") |
+| `KAPSO_PHONE_NUMBER_ID must be digits only` / `KAPSO_OTP_LANGUAGES must be…` / `WHATSAPP_OTP_COUNTRIES must be…` | malformed secret; fix the value |
+| `Kapso refused the code (HTTP 401/403 …)` | wrong or revoked `KAPSO_API_KEY` |
+| `Kapso refused the code (HTTP 404 …)` | wrong `KAPSO_PHONE_NUMBER_ID` |
+| `Kapso refused the code (HTTP 400, code N)` | Meta refused the send. Common causes: template name or language not approved (check the template in Kapso), or the number isn't a WhatsApp account. Look the code up in Kapso's message log. |
+| `Kapso refused the code (HTTP 402 …)` | Kapso billing |
+| `Kapso busy, not retried (HTTP 429/423/409 …)` | rate limit, project under review, or a send already in flight. Not retried automatically (a retry could send the code twice); the customer taps Resend. Frequent 429s mean Kapso's per-minute limit is too low for the traffic. |
+| `payload has no sms.phone; nothing sent` | Supabase Auth sent no destination. The hook fails closed rather than guessing from the account (during a phone change that would be the old number). Report to Supabase; don't patch around it. |
+| `Kapso unreachable` | network failure or the 3.5 s timeout |
 | 401 responses, no log line | `SEND_SMS_HOOK_SECRET` differs from Auth → Hooks; copy it again |
-| (none) customer sees "Egyptian mobile numbers only" | foreign number, by design |
+| (none) a number is refused | country not in the allowlist (by design; widen `WHATSAPP_OTP_COUNTRIES`) or malformed number |
 
-Abuse: the hook only limits *where* codes go. How *many* go is limited by
+A `200` only means Kapso accepted the message. A number without WhatsApp fails
+afterwards and the customer just never gets the code; Kapso's message log shows
+those as failed.
+
+Abuse: the allowlist limits *where* codes go. How *many* go is limited by
 Authentication → Rate Limits (SMS per hour) and, if bombing appears, enabling
 captcha on sign-in (Authentication → Bot and Abuse Protection).
 

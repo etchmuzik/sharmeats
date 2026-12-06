@@ -1,4 +1,4 @@
-// Supabase Edge Function — Auth "Send SMS" hook (phone sign-in codes via SMS Misr).
+// Supabase Edge Function — Auth "Send SMS" hook (phone sign-in codes on WhatsApp via Kapso).
 //
 // Supabase Auth calls this without a user JWT, so deploy it with --no-verify-jwt.
 // Every call is authenticated by its Standard Webhooks signature instead; see handler.ts.

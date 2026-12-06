@@ -17,12 +17,7 @@ import { db } from '../src/data';
 import { captureError } from '../src/lib/analytics';
 import { customerErrorKey } from '../src/lib/customerError';
 import { LEGAL_URLS, openLegal } from '../src/legal';
-
-/** Normalize a typed phone to E.164-ish: keep a leading +, strip everything else. */
-function toE164(input: string): string {
-  const digits = input.replace(/[^\d]/g, '');
-  return input.trim().startsWith('+') ? `+${digits}` : `+${digits}`;
-}
+import { toE164 } from '../src/lib/phoneInput';
 
 export default function SignIn() {
   const colors = useThemeColors();
@@ -31,7 +26,7 @@ export default function SignIn() {
   const { returnTo } = useLocalSearchParams<{ returnTo?: string }>();
   const fromKitchen = returnTo === 'kitchen-provider';
   const t = useT();
-  const [phone, setPhone] = useState('+20 100 ');
+  const [phone, setPhone] = useState('+');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
