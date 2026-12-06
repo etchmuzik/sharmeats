@@ -62,6 +62,13 @@ its "last used" stops moving.
 3. `menyo-merchant` checks the caller manages the restaurant, then calls
    `POST /links/claim`. Menyo answers with the link; SharmEats records it in `menyo_links`.
 
+Assisted onboarding (super admins): a Menyo super admin links the venue in Menyo admin →
+SharmEats → Link venue (the SharmEats restaurant id is shown in SharmEats admin-web →
+Integrations) and the link id is copied. A SharmEats admin pastes it in admin-web → Integrations →
+Attach; `menyo-merchant` (`action: "attach"`, SharmEats admins only) fetches the link from Menyo
+and records it only if Menyo says it was made for that exact restaurant. Neither side can connect
+a venue alone.
+
 ## 4. Menyo partner API (`https://menyo.pro/api/partners/sharmeats/v1`)
 
 `Authorization: Bearer mny_live_…`. Errors: `{ "error": { "code", "message" } }`.

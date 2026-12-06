@@ -8,17 +8,20 @@
  *   refresh     re-read the venue's toggles        (any staff, admin)
  *   preview     what a menu sync would change      (any staff, admin)
  *   apply       run the menu sync                  (owner/manager, admin)
+ *   attach      confirm a link a Menyo super admin created (SharmEats admin
+ *               only): the Menyo link id is verified against Menyo's API and
+ *               must name this restaurant, so neither side can link alone
  *
  * The caller's identity comes only from the verified JWT, never the body.
  * The Menyo API key never leaves this function.
  */
 import { fail, json } from '../_shared/menyo/http.ts';
-import { isUuid, type MenyoClient } from '../_shared/menyo/client.ts';
+import { isLinkId, isUuid, type MenyoClient } from '../_shared/menyo/client.ts';
 import type { SyncOutcome } from '../_shared/menyo/sync.ts';
 
-export type Action = 'status' | 'connect' | 'disconnect' | 'refresh' | 'preview' | 'apply';
+export type Action = 'status' | 'connect' | 'disconnect' | 'refresh' | 'preview' | 'apply' | 'attach';
 const MANAGER_ACTIONS = new Set<Action>(['connect', 'disconnect', 'apply']);
-const ACTIONS = new Set<Action>(['status', 'connect', 'disconnect', 'refresh', 'preview', 'apply']);
+const ACTIONS = new Set<Action>(['status', 'connect', 'disconnect', 'refresh', 'preview', 'apply', 'attach']);
 
 export interface LinkRow {
   menyo_link_id: string;
@@ -77,6 +80,7 @@ export async function handleMerchant(req: Request, deps: MerchantDeps): Promise<
   const isManager = access.admin || access.staffRole === 'owner' || access.staffRole === 'manager';
   if (!access.admin && !access.staffRole) return fail(403, 'FORBIDDEN', 'You are not staff of this restaurant');
   if (MANAGER_ACTIONS.has(action) && !isManager) return fail(403, 'MANAGER_REQUIRED', 'Only an owner or manager can do this');
+  if (action === 'attach' && !access.admin) return fail(403, 'ADMIN_REQUIRED', 'Only SharmEats admins can attach a Menyo link');
 
   const enabled = await deps.enabled();
   if (action === 'status') {
@@ -110,6 +114,30 @@ export async function handleMerchant(req: Request, deps: MerchantDeps): Promise<
       return fail(500, 'INTERNAL', 'Could not save the connection. Try again with a new code.');
     }
     return json({ ok: true, place: link.place ?? null, link: await deps.link(restaurantId) });
+  }
+
+  if (action === 'attach') {
+    if (!isLinkId(body.linkId)) return fail(422, 'INVALID_LINK', 'Paste the link id shown in Menyo admin → SharmEats');
+    const res = await deps.menyo.getLink(body.linkId);
+    if (!res.ok) return fail(res.status === 404 ? 404 : 502, res.code, res.status === 404 ? 'Menyo has no such link' : res.message);
+    if (res.data.merchantId !== restaurantId) {
+      return fail(409, 'LINK_MERCHANT_MISMATCH', 'That Menyo link was created for a different SharmEats restaurant');
+    }
+    if (res.data.status === 'revoked') return fail(409, 'LINK_REVOKED', 'That Menyo link has been disconnected');
+    const { error } = await deps.rpc('menyo_link_upsert', {
+      p_restaurant_id: restaurantId,
+      p_menyo_link_id: res.data.linkId,
+      p_place_name: res.data.place?.name ?? null,
+      p_place_currency: res.data.place?.currency ?? null,
+      p_orders_enabled: res.data.capabilities?.orders ?? true,
+      p_menu_sharing_enabled: res.data.capabilities?.menu ?? true,
+      p_actor: uid,
+    });
+    if (error) return fail(500, 'INTERNAL', 'Could not save the connection');
+    if (res.data.status === 'paused') {
+      await deps.rpc('menyo_link_apply_update', { p_menyo_link_id: res.data.linkId, p_restaurant_id: restaurantId, p_status: 'paused' });
+    }
+    return json({ ok: true, link: await deps.link(restaurantId) });
   }
 
   const link = await deps.link(restaurantId);

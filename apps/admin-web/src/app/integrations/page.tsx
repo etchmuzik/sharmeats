@@ -72,7 +72,8 @@ export default function IntegrationsPage() {
   const [data, setData] = useState<Overview | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmOff, setConfirmOff] = useState(false);
-
+  const [attachRestaurant, setAttachRestaurant] = useState('');
+  const [attachLink, setAttachLink] = useState('');
   const load = useCallback(async () => {
     const supabase = createSupabaseBrowserClient();
     const { data: overview, error } = await supabase.rpc('admin_menyo_overview');
@@ -148,6 +149,30 @@ export default function IntegrationsPage() {
     } else {
       toast(action === 'apply' ? 'Menu synced from Menyo' : 'Disconnected', 'success');
     }
+    await load();
+  };
+
+  const attach = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy('attach');
+    const { error } = await createSupabaseBrowserClient().functions.invoke('menyo-merchant', {
+      body: { action: 'attach', restaurantId: attachRestaurant.trim(), linkId: attachLink.trim() },
+    });
+    setBusy(null);
+    if (error) {
+      let message = 'Could not attach the link';
+      try {
+        const body = await (error as { context?: Response }).context?.json();
+        if (typeof body?.error?.message === 'string') message = body.error.message;
+      } catch {
+        /* keep the fallback */
+      }
+      toast(message, 'error');
+      return;
+    }
+    toast('Menyo link attached', 'success');
+    setAttachRestaurant('');
+    setAttachLink('');
     await load();
   };
 
@@ -302,6 +327,37 @@ export default function IntegrationsPage() {
             </table>
           </div>
         )}
+      </section>
+
+      <section className="mb-8 rounded-xl border p-4" aria-labelledby="attach-heading">
+        <h2 id="attach-heading" className="text-sm font-extrabold">Attach a link created by Menyo</h2>
+        <p className="mb-3 mt-1 text-xs text-ink2">
+          When a Menyo super admin links a venue for assisted onboarding, confirm it here. SharmEats checks the link with Menyo and
+          refuses it unless it was made for this exact restaurant.
+        </p>
+        <form onSubmit={attach} className="flex flex-col gap-2 sm:flex-row">
+          <input
+            value={attachRestaurant}
+            onChange={(e) => setAttachRestaurant(e.target.value)}
+            placeholder="SharmEats restaurant id (uuid)"
+            aria-label="SharmEats restaurant id"
+            className="flex-1 rounded-lg border px-3 py-2 font-mono text-xs"
+          />
+          <input
+            value={attachLink}
+            onChange={(e) => setAttachLink(e.target.value)}
+            placeholder="Menyo link id"
+            aria-label="Menyo link id"
+            className="flex-1 rounded-lg border px-3 py-2 font-mono text-xs"
+          />
+          <button
+            type="submit"
+            disabled={busy === 'attach' || !data.enabled || !/^[0-9a-f-]{36}$/i.test(attachRestaurant.trim()) || !/^[a-z0-9]{20,40}$/.test(attachLink.trim())}
+            className="rounded-lg bg-ink px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
+          >
+            {busy === 'attach' ? 'Checking with Menyo…' : 'Attach'}
+          </button>
+        </form>
       </section>
 
       <section className="mb-8" aria-labelledby="dead-heading">

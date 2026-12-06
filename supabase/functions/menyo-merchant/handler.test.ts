@@ -70,6 +70,19 @@ Deno.test('the kill switch blocks every action except reading status', async () 
   assertEquals((await handleMerchant(post({ action: 'preview', restaurantId: R }), d)).status, 503);
 });
 
+Deno.test('attach: only admins, and only a Menyo link that names this restaurant', async () => {
+  const manager = deps();
+  assertEquals((await handleMerchant(post({ action: 'attach', restaurantId: R, linkId: 'clinkid0000000000000009' }), manager.d)).status, 403);
+  const admin = deps({}, { admin: true });
+  admin.d.menyo = { ...admin.d.menyo, getLink: () => Promise.resolve({ ok: true as const, status: 200, etag: null, data: { linkId: 'clinkid0000000000000009', merchantId: R, status: 'active' as const, capabilities: { orders: true, menu: true }, place: { name: 'Fares', currency: 'EGP', logoUrl: null } } }) };
+  assertEquals((await handleMerchant(post({ action: 'attach', restaurantId: R, linkId: 'clinkid0000000000000009' }), admin.d)).status, 200);
+  assertEquals(admin.calls.includes('menyo_link_upsert'), true);
+  const other = deps({}, { admin: true });
+  other.d.menyo = { ...other.d.menyo, getLink: () => Promise.resolve({ ok: true as const, status: 200, etag: null, data: { linkId: 'clinkid0000000000000009', merchantId: '22222222-2222-4222-8222-222222222222', status: 'active' as const, capabilities: { orders: true, menu: true } } }) };
+  assertEquals((await handleMerchant(post({ action: 'attach', restaurantId: R, linkId: 'clinkid0000000000000009' }), other.d)).status, 409);
+  assertEquals(other.calls.includes('menyo_link_upsert'), false);
+});
+
 Deno.test('claim errors become friendly messages', async () => {
   const { d } = deps({
     menyo: { ...deps().d.menyo, claim: () => Promise.resolve({ ok: false as const, status: 404, code: 'CODE_INVALID', message: 'x' }) },
