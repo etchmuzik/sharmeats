@@ -283,3 +283,116 @@ jobs:
       # The suite drives the REAL scripts against fixtures in a temp dir.
       - name: Backup and restore-readiness operations
         run: ./scripts/test-backup-operations.sh
+
+  release-secret-scan:
+    name: release secrets (Gitleaks)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.25.7'
+          cache: false
+      - name: Scan commits introduced by this pull request
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          go install github.com/zricethezav/gitleaks/v8@v8.30.0
+          # This repo is public. Never print matches or upload scan artifacts.
+          if ! gitleaks git --redact=100 --no-banner --log-opts="$BASE_SHA..$HEAD_SHA" . >/dev/null 2>&1; then
+            echo "::error::Secret scan failed. Review the findings privately before merging."
+            exit 1
+          fi
+
+  release-dependency-scan:
+    name: release dependencies (OSV)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          path: baseline
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.27.3'
+          cache: false
+      - name: Compare baseline and candidate without publishing reports
+        run: |
+          set -euo pipefail
+          go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.7.1
+          reports="$(mktemp -d)"
+          trap 'rm -rf "$reports"' EXIT
+          for tree in baseline candidate; do
+            rc=0
+            (cd "$tree" && osv-scanner scan source -r --format json --output "$reports/$tree.json" .) \
+              >"$reports/$tree.log" 2>&1 || rc=$?
+            if [[ "$rc" != 0 && "$rc" != 1 ]] || [[ ! -s "$reports/$tree.json" ]]; then
+              echo "::error::Dependency scanner did not produce a usable report."
+              exit 1
+            fi
+          done
+          python3 - "$reports" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          reports = Path(sys.argv[1])
+
+          def findings(tree):
+              root = (Path.cwd() / tree).resolve()
+              report = json.loads((reports / f"{tree}.json").read_text())
+              found = set()
+              for result in report["results"] or []:
+                  path = Path(result["source"]["path"])
+                  path = path.resolve().relative_to(root) if path.is_absolute() else path
+                  for entry in result.get("packages", []):
+                      package = entry["package"]
+                      for advisory in entry.get("vulnerabilities", []):
+                          found.add((str(path), package.get("ecosystem", ""), package["name"], advisory["id"]))
+              return found
+
+          try:
+              added = findings("candidate") - findings("baseline")
+          except (KeyError, OSError, TypeError, ValueError):
+              print("::error::Dependency scan produced an invalid report.")
+              sys.exit(1)
+          if added:
+              print("::error::Pull request adds dependency advisories. Review them privately before merging.")
+              sys.exit(1)
+          PY
+
+  release-check:
+    name: release check (permissions + scans)
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    needs: [database-security-migrations, release-secret-scan, release-dependency-scan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Require database security tests and both scans to pass
+        env:
+          DATABASE_RESULT: ${{ needs.database-security-migrations.result }}
+          SECRET_RESULT: ${{ needs.release-secret-scan.result }}
+          DEPENDENCY_RESULT: ${{ needs.release-dependency-scan.result }}
+        run: |
+          test "$DATABASE_RESULT" = success
+          test "$SECRET_RESULT" = success
+          test "$DEPENDENCY_RESULT" = success
