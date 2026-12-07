@@ -8,10 +8,10 @@
  */
 import type { SupabaseClient } from 'jsr:@supabase/supabase-js@2';
 import { MenyoClient } from './client.ts';
-import { convertMenu, diffMenu, parseMenyoMenu, type MenuDiff, type SyncWarning } from './menu.ts';
+import { convertMenu, diffMenu, menuFingerprint, parseMenyoMenu, type MenuDiff, type SyncWarning } from './menu.ts';
 
 export type SyncOutcome =
-  | { ok: true; mode: 'preview'; currency: string; rate: number; diff: MenuDiff; warnings: SyncWarning[]; placeName: string }
+  | { ok: true; mode: 'preview'; currency: string; rate: number; diff: MenuDiff; warnings: SyncWarning[]; placeName: string; fingerprint: string }
   | { ok: true; mode: 'apply'; summary: Record<string, unknown>; warnings: SyncWarning[]; unchanged?: boolean }
   | { ok: false; code: string; message: string };
 
@@ -42,6 +42,8 @@ export async function runMenuSync(input: {
   mode: 'preview' | 'apply';
   /** Auto-sync sends the last ETag so an unchanged menu costs nothing. */
   useEtag?: boolean;
+  /** Apply only if the menu still matches the preview a person reviewed. */
+  expectedFingerprint?: string;
 }): Promise<SyncOutcome> {
   const { admin, client, restaurantId, mode } = input;
   const { data: link } = await admin
@@ -72,6 +74,7 @@ export async function runMenuSync(input: {
     return failure(fx.error, fx.message);
   }
   const { menu, warnings } = convertMenu(parsed.menu, fx.rate);
+  const fingerprint = await menuFingerprint(menu);
 
   if (mode === 'preview') {
     const [sections, items] = await Promise.all([
@@ -87,7 +90,13 @@ export async function runMenuSync(input: {
       diff: diffMenu(menu, { sections: sections.data ?? [], items: items.data ?? [] }),
       warnings,
       placeName: parsed.menu.place.name,
+      fingerprint,
     };
+  }
+
+  if (input.expectedFingerprint && input.expectedFingerprint !== fingerprint) {
+    // Not a sync error: nothing was applied, the reviewer just needs the new diff.
+    return failure('MENU_CHANGED', "Menyo's menu changed since you reviewed it. Review the new changes, then apply.");
   }
 
   const { data: summary, error } = await admin.rpc('apply_menyo_menu_sync', { p_restaurant_id: restaurantId, p_menu: menu });

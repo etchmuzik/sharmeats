@@ -135,7 +135,7 @@ export default function IntegrationsPage() {
   const merchantAction = async (restaurantId: string, action: 'apply' | 'disconnect') => {
     if (action === 'disconnect' && !window.confirm('Disconnect this restaurant from Menyo? Orders stop flowing to its Menyo screens.')) return;
     setBusy(`${action}:${restaurantId}`);
-    const { error } = await createSupabaseBrowserClient().functions.invoke('menyo-merchant', { body: { action, restaurantId } });
+    const { data: result, error } = await createSupabaseBrowserClient().functions.invoke('menyo-merchant', { body: { action, restaurantId } });
     setBusy(null);
     if (error) {
       let message = action === 'apply' ? 'Sync failed' : 'Could not disconnect';
@@ -147,7 +147,15 @@ export default function IntegrationsPage() {
       }
       toast(message, 'error');
     } else {
-      toast(action === 'apply' ? 'Menu synced from Menyo' : 'Disconnected', 'success');
+      const notified = (result as { menyoNotified?: boolean } | null)?.menyoNotified;
+      toast(
+        action === 'apply'
+          ? 'Menu synced from Menyo'
+          : notified === false
+            ? 'Disconnected here. Menyo could not be told; ask the venue to disconnect on Menyo too.'
+            : 'Disconnected',
+        'success',
+      );
     }
     await load();
   };
@@ -311,9 +319,10 @@ export default function IntegrationsPage() {
                           >
                             {busy === `apply:${l.restaurantId}` ? 'Syncing…' : 'Sync menu'}
                           </button>
+                          {/* Disconnect stays available with the switch off: leaving must always work. */}
                           <button
                             className="ml-2 rounded-lg px-2 py-1 text-xs font-bold text-red-700 disabled:opacity-50"
-                            disabled={!!busy || !data.enabled}
+                            disabled={!!busy}
                             onClick={() => void merchantAction(l.restaurantId, 'disconnect')}
                           >
                             Disconnect

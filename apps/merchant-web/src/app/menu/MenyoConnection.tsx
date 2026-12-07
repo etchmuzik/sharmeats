@@ -16,6 +16,7 @@ import {
   formatPairingInput,
   isCompletePairingCode,
   linkState,
+  menyoErrorCode,
   menyoErrorMessage,
   type LinkState,
   type MenyoDiff,
@@ -41,6 +42,8 @@ interface Preview {
   placeName: string;
   diff: MenyoDiff;
   warnings: { kind: string; message: string }[];
+  /** Identifies exactly the menu reviewed; apply is refused if Menyo changed since. */
+  fingerprint: string;
 }
 
 type Call = { ok: true; data: any } | { ok: false; payload: unknown };
@@ -99,6 +102,7 @@ export function MenyoConnection({
   const { toast } = useToast();
   const call = useMenyo(restaurantId);
   const [status, setStatus] = useState<Status | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [connectOpen, setConnectOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
@@ -106,8 +110,14 @@ export function MenyoConnection({
 
   const load = useCallback(async () => {
     const res = await call('status');
-    if (res.ok) setStatus(res.data as Status);
-    else setStatus({ enabled: false, configured: false, link: null });
+    if (res.ok) {
+      setStatus(res.data as Status);
+      setLoadFailed(false);
+    } else {
+      // Keep what is on screen; with nothing yet, say so rather than vanish
+      // (a connected restaurant would lose its auto-sync and disconnect controls).
+      setLoadFailed(true);
+    }
   }, [call]);
 
   useEffect(() => {
@@ -115,6 +125,26 @@ export function MenyoConnection({
   }, [load]);
 
   if (!status) {
+    if (loadFailed) {
+      return (
+        <section role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-white p-4">
+          <span className="flex items-center gap-3 text-xs text-ink2">
+            <MenyoMark size={28} />
+            {text('Could not load your Menyo connection.', 'تعذر تحميل حالة الربط مع منيو.')}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setLoadFailed(false);
+              void load();
+            }}
+            className="rounded-lg border border-line px-3 py-1.5 text-xs font-bold text-ink transition hover:bg-bg"
+          >
+            {text('Try again', 'حاول مرة أخرى')}
+          </button>
+        </section>
+      );
+    }
     return <div className="mb-4 h-24 animate-pulse rounded-2xl border border-line bg-white" aria-hidden="true" />;
   }
   const state: LinkState = linkState(status.link);
@@ -274,7 +304,17 @@ export function MenyoConnection({
             setConfirmDisconnect(false);
             if (res.ok) {
               await load();
-              toast(text('Disconnected from Menyo', 'تم إلغاء الربط مع منيو'), 'success');
+              if (res.data?.menyoNotified === false) {
+                toast(
+                  text(
+                    'Disconnected here. Menyo could not be told, so ask the venue to disconnect on Menyo too.',
+                    'تم إلغاء الربط هنا. تعذر إبلاغ منيو، لذا اطلب من المطعم إلغاء الربط على منيو أيضًا.',
+                  ),
+                  'success',
+                );
+              } else {
+                toast(text('Disconnected from Menyo', 'تم إلغاء الربط مع منيو'), 'success');
+              }
             } else {
               toast(menyoErrorMessage(res.payload, text('Could not disconnect. Try again.', 'تعذر إلغاء الربط.')), 'error');
             }
@@ -429,6 +469,8 @@ function ReviewDialog({
   const [preview, setPreview] = useState<Preview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [applying, setApplying] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [previewKey, setPreviewKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -441,15 +483,27 @@ function ReviewDialog({
     return () => {
       cancelled = true;
     };
-  }, [call, text]);
+  }, [call, text, previewKey]);
 
   const apply = async () => {
+    if (!preview) return;
     setApplying(true);
     setError(null);
-    const res = await call('apply');
+    const res = await call('apply', { fingerprint: preview.fingerprint });
     setApplying(false);
-    if (res.ok) onApplied((res.data?.summary ?? {}) as Record<string, unknown>);
-    else setError(menyoErrorMessage(res.payload, text('The sync was refused. Nothing changed.', 'تم رفض المزامنة. لم يتغير شيء.')));
+    if (res.ok) {
+      onApplied((res.data?.summary ?? {}) as Record<string, unknown>);
+    } else if (menyoErrorCode(res.payload) === 'MENU_CHANGED') {
+      // Nothing was applied: show the new diff so the manager reviews it first.
+      setNotice(text(
+        "Menyo's menu changed while you were reviewing. Here are the latest changes; nothing was applied yet.",
+        'تغيّرت قائمة منيو أثناء المراجعة. هذه أحدث التغييرات، ولم يُطبَّق شيء بعد.',
+      ));
+      setPreview(null);
+      setPreviewKey((k) => k + 1);
+    } else {
+      setError(menyoErrorMessage(res.payload, text('The sync was refused. Nothing changed.', 'تم رفض المزامنة. لم يتغير شيء.')));
+    }
   };
 
   const diff = preview?.diff;
@@ -464,6 +518,7 @@ function ReviewDialog({
             <span className="sr-only">{text('Reading your Menyo menu', 'جارٍ قراءة قائمتك على منيو')}</span>
           </div>
         )}
+        {notice && <p role="status" className="rounded-lg border-l-2 border-amber bg-amber-50 px-3 py-2 text-xs text-amber">{notice}</p>}
         {error && <p role="alert" className="rounded-lg border-l-2 border-red bg-redsoft px-3 py-2 text-xs text-red">{error}</p>}
         {preview && diff && (
           <>
@@ -490,7 +545,7 @@ function ReviewDialog({
             </DiffGroup>
             <DiffGroup title={text('New dishes', 'أطباق جديدة')} count={diff.added.length} tone="green">
               {diff.added.map((a) => (
-                <li key={`${a.section}-${a.name}`} className="flex justify-between gap-3">
+                <li key={a.key} className="flex justify-between gap-3">
                   <span>{a.name} <span className="text-ink3">· {a.section}</span></span>
                   <span className="tabular-nums">{a.priceEgp} EGP</span>
                 </li>
@@ -498,8 +553,8 @@ function ReviewDialog({
             </DiffGroup>
             <DiffGroup title={text('Price changes', 'تغييرات الأسعار')} count={diff.priceChanged.length} tone="amber">
               {diff.priceChanged.map((p) => (
-                <li key={p.name} className="flex justify-between gap-3">
-                  <span>{p.name}</span>
+                <li key={p.key} className="flex justify-between gap-3">
+                  <span>{p.name} <span className="text-ink3">· {p.section}</span></span>
                   <span className="tabular-nums" dir="ltr">
                     <span className="text-ink3 line-through">{p.from}</span> → <span className={p.to > p.from ? 'font-bold text-red' : 'font-bold text-green'}>{p.to} EGP</span>
                   </span>
@@ -507,18 +562,18 @@ function ReviewDialog({
               ))}
             </DiffGroup>
             <DiffGroup title={text('Linked to dishes you already have', 'سيتم ربطها بأطباق موجودة')} count={diff.linked.length} tone="ink">
-              {diff.linked.map((l) => <li key={`${l.section}-${l.name}`}>{l.name} <span className="text-ink3">· {l.section}</span></li>)}
+              {diff.linked.map((l) => <li key={l.key}>{l.name} <span className="text-ink3">· {l.section}</span></li>)}
             </DiffGroup>
             <DiffGroup title={text('Renamed', 'تمت إعادة تسميتها')} count={diff.renamed.length} tone="ink">
-              {diff.renamed.map((r) => <li key={r.from}>{r.from} → {r.to}</li>)}
+              {diff.renamed.map((r) => <li key={r.key}>{r.from} → {r.to} <span className="text-ink3">· {r.section}</span></li>)}
             </DiffGroup>
             <DiffGroup title={text('Availability', 'التوفر')} count={diff.availability.length} tone="amber">
               {diff.availability.map((a) => (
-                <li key={a.name}>{a.name} · {a.available ? text('back on', 'متاح الآن') : text('sold out', 'نفد')}</li>
+                <li key={a.key}>{a.name} <span className="text-ink3">· {a.section}</span> · {a.available ? text('back on', 'متاح الآن') : text('sold out', 'نفد')}</li>
               ))}
             </DiffGroup>
             <DiffGroup title={text('No longer on Menyo (hidden, not deleted)', 'لم تعد على منيو (ستُخفى ولا تُحذف)')} count={diff.retired.length} tone="red">
-              {diff.retired.map((r) => <li key={r.name}>{r.name}</li>)}
+              {diff.retired.map((r) => <li key={r.key}>{r.name}</li>)}
             </DiffGroup>
             {preview.warnings.length > 0 && (
               <DiffGroup title={text('Notes', 'ملاحظات')} count={preview.warnings.length} tone="amber">

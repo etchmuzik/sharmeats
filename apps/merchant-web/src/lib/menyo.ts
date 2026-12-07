@@ -22,27 +22,30 @@ export function formatPairingInput(raw: string): string {
 
 export const isCompletePairingCode = (formatted: string) => /^MENYO-[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(formatted);
 
+/**
+ * Mirrors `MenuDiff` in supabase/functions/_shared/menyo/menu.ts. `key` is the
+ * dish's identity (Menyo item ref, or `catalog:<id>` for retired dishes):
+ * names repeat across sections, so counting and React keys go by `key`.
+ */
 export interface MenyoDiff {
   newSections: string[];
-  added: { name: string; section: string; priceEgp: number }[];
-  linked: { name: string; section: string }[];
-  priceChanged: { name: string; from: number; to: number }[];
-  renamed: { from: string; to: string }[];
-  availability: { name: string; available: boolean }[];
-  retired: { name: string }[];
+  added: { key: string; name: string; section: string; priceEgp: number }[];
+  linked: { key: string; name: string; section: string }[];
+  priceChanged: { key: string; name: string; section: string; from: number; to: number }[];
+  renamed: { key: string; section: string; from: string; to: string }[];
+  availability: { key: string; name: string; section: string; available: boolean }[];
+  retired: { key: string; name: string }[];
   unchanged: number;
   total: number;
 }
 
-/** Number of item-level changes an apply would make. */
+/** Number of dishes an apply would change; one dish with several changes counts once. */
 export function changeCount(diff: MenyoDiff): number {
   const touched = new Set<string>();
-  for (const a of diff.added) touched.add(`+${a.name}`);
-  for (const p of diff.priceChanged) touched.add(p.name);
-  for (const r of diff.renamed) touched.add(r.to);
-  for (const a of diff.availability) touched.add(a.name);
-  for (const l of diff.linked) touched.add(l.name);
-  return touched.size + diff.retired.length;
+  for (const group of [diff.added, diff.priceChanged, diff.renamed, diff.availability, diff.linked, diff.retired]) {
+    for (const entry of group) touched.add(entry.key);
+  }
+  return touched.size;
 }
 
 export type LinkState = 'live' | 'paused' | 'orders_off' | 'menu_off' | 'revoked' | 'none';
@@ -54,6 +57,12 @@ export function linkState(link: { status: string; orders_enabled: boolean; menu_
   if (!link.menu_sharing_enabled) return 'menu_off';
   if (!link.orders_enabled) return 'orders_off';
   return 'live';
+}
+
+/** Edge-function error envelope → its machine code, if any. */
+export function menyoErrorCode(body: unknown): string | null {
+  const code = (body as { error?: { code?: unknown } } | null)?.error?.code;
+  return typeof code === 'string' ? code : null;
 }
 
 /** Edge-function error envelope → one readable sentence. */

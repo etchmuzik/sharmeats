@@ -181,6 +181,12 @@ preparing → ready. Courier steps, recall, items, payment, void and refund are 
 - Same-named categories from several Menyo menus merge into one section; duplicate names inside a
   section get " (2)".
 - Apply is one transaction (`apply_menyo_menu_sync`): all of it or none of it.
+- Apply is bound to the review: the preview returns a `fingerprint` (SHA-256 of the converted
+  menu), and a merchant's apply must send it back. If Menyo's menu or the FX rate changed in
+  between, apply is refused with 409 `MENU_CHANGED` and nothing is written; the panel shows the new
+  diff. SharmEats admins and auto-sync may apply without one.
+- Disconnect always works, even with the kill switch off or Menyo unreachable: the local link is
+  revoked and Menyo is told when it can be (`menyoNotified` in the response).
 
 ## 7. Deploy runbook
 

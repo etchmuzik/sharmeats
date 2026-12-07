@@ -284,17 +284,40 @@ export interface CatalogItem {
   description: string; external_ref: string | null;
 }
 
+/**
+ * `key` identifies the dish, not its name: the Menyo item ref for incoming
+ * dishes, `catalog:<id>` for retired ones. Names repeat across sections
+ * ("Large pizza" under Pizza and Offers), so counting and listing go by key.
+ */
 export interface MenuDiff {
   newSections: string[];
-  added: { name: string; section: string; priceEgp: number }[];
-  linked: { name: string; section: string }[];
-  priceChanged: { name: string; from: number; to: number }[];
-  renamed: { from: string; to: string }[];
-  availability: { name: string; available: boolean }[];
-  retired: { name: string }[];
+  added: { key: string; name: string; section: string; priceEgp: number }[];
+  linked: { key: string; name: string; section: string }[];
+  priceChanged: { key: string; name: string; section: string; from: number; to: number }[];
+  renamed: { key: string; section: string; from: string; to: string }[];
+  availability: { key: string; name: string; section: string; available: boolean }[];
+  retired: { key: string; name: string }[];
   unchanged: number;
   total: number;
 }
+
+/**
+ * SHA-256 of the converted menu (names, EGP prices after FX, availability,
+ * options). Preview hands it out; apply refuses if Menyo's menu or the FX
+ * rate changed since, so what a manager approved is exactly what is applied.
+ */
+export async function menuFingerprint(menu: NormalizedMenu): Promise<string> {
+  // Image query strings are dropped: a CDN that signs or versions URLs per
+  // request would otherwise make every apply look like a changed menu.
+  const stable = {
+    sections: menu.sections.map((s) => ({ ...s, items: s.items.map((i) => ({ ...i, image: i.image.split('?')[0] })) })),
+  };
+  const bytes = new TextEncoder().encode(JSON.stringify(stable));
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export const isFingerprint = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
 
 export function diffMenu(next: NormalizedMenu, current: { sections: CatalogSection[]; items: CatalogItem[] }): MenuDiff {
   const diff: MenuDiff = { newSections: [], added: [], linked: [], priceChanged: [], renamed: [], availability: [], retired: [], unchanged: 0, total: 0 };
@@ -326,23 +349,23 @@ export function diffMenu(next: NormalizedMenu, current: { sections: CatalogSecti
             i.section_id === existing.id &&
             i.name.trim().toLowerCase() === item.name.toLowerCase(),
         );
-        if (match) diff.linked.push({ name: item.name, section: section.name });
+        if (match) diff.linked.push({ key: item.ref, name: item.name, section: section.name });
       }
       if (!match) {
-        diff.added.push({ name: item.name, section: section.name, priceEgp: item.priceEgp });
+        diff.added.push({ key: item.ref, name: item.name, section: section.name, priceEgp: item.priceEgp });
         continue;
       }
       let changed = false;
       if (match.price_egp !== item.priceEgp) {
-        diff.priceChanged.push({ name: item.name, from: match.price_egp, to: item.priceEgp });
+        diff.priceChanged.push({ key: item.ref, name: item.name, section: section.name, from: match.price_egp, to: item.priceEgp });
         changed = true;
       }
       if (match.name !== item.name) {
-        diff.renamed.push({ from: match.name, to: item.name });
+        diff.renamed.push({ key: item.ref, section: section.name, from: match.name, to: item.name });
         changed = true;
       }
       if (match.is_available !== item.available) {
-        diff.availability.push({ name: item.name, available: item.available });
+        diff.availability.push({ key: item.ref, name: item.name, section: section.name, available: item.available });
         changed = true;
       }
       if (!changed) diff.unchanged += 1;
@@ -351,7 +374,7 @@ export function diffMenu(next: NormalizedMenu, current: { sections: CatalogSecti
   const adopted = new Set(diff.linked.map((l) => l.name.toLowerCase()));
   for (const item of current.items) {
     if (item.external_ref && !seen.has(item.external_ref) && item.is_available && !adopted.has(item.name.trim().toLowerCase())) {
-      diff.retired.push({ name: item.name });
+      diff.retired.push({ key: `catalog:${item.id}`, name: item.name });
     }
   }
   return diff;

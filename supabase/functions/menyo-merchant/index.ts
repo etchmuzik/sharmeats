@@ -48,7 +48,7 @@ Deno.serve(async (req) => {
       return { data, error: error ? { message: error.message } : null };
     },
     menyo,
-    sync: (restaurantId, mode) => runMenuSync({ admin, client: menyo, restaurantId, mode }),
+    sync: (restaurantId, mode, expectedFingerprint) => runMenuSync({ admin, client: menyo, restaurantId, mode, expectedFingerprint }),
   });
   const headers = new Headers(res.headers);
   for (const [k, v] of Object.entries(CORS)) headers.set(k, v);
