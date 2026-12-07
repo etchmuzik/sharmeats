@@ -21,6 +21,7 @@ export type Database = {
           is_active: boolean
           label: string
         }
+        ComputedFields: never
         Insert: {
           code: string
           created_at?: string
@@ -49,6 +50,7 @@ export type Database = {
           source: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           campaign?: string | null
           claimed_at?: string | null
@@ -111,6 +113,7 @@ export type Database = {
           street_text: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           apartment?: string | null
           beach_name?: string | null
@@ -177,6 +180,7 @@ export type Database = {
           same_restaurant: boolean
           zone: string | null
         }
+        ComputedFields: never
         Insert: {
           dropoff_gap_m?: number | null
           id?: string
@@ -230,6 +234,7 @@ export type Database = {
           slug: string
           timezone: string
         }
+        ComputedFields: never
         Insert: {
           country_code?: string
           created_at?: string
@@ -265,6 +270,7 @@ export type Database = {
           ref_order_id: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           actor_id?: string | null
           created_at?: string
@@ -304,19 +310,24 @@ export type Database = {
       }
       customer_carts: {
         Row: {
-          aggregate_allergens: Database["public"]["Enums"]["allergy_key_type"][] | null
+          aggregate_allergens:
+            | Database["public"]["Enums"]["allergy_key_type"][]
+            | null
           expires_at: string
-          items: Json
+          items: NonNullable<Json>
           kitchen_notes: string | null
           restaurant_id: string | null
           updated_at: string
           user_id: string
           version: number
         }
+        ComputedFields: never
         Insert: {
-          aggregate_allergens?: Database["public"]["Enums"]["allergy_key_type"][] | null
+          aggregate_allergens?:
+            | Database["public"]["Enums"]["allergy_key_type"][]
+            | null
           expires_at?: string
-          items?: Json
+          items?: NonNullable<Json>
           kitchen_notes?: string | null
           restaurant_id?: string | null
           updated_at?: string
@@ -324,9 +335,11 @@ export type Database = {
           version?: number
         }
         Update: {
-          aggregate_allergens?: Database["public"]["Enums"]["allergy_key_type"][] | null
+          aggregate_allergens?:
+            | Database["public"]["Enums"]["allergy_key_type"][]
+            | null
           expires_at?: string
-          items?: Json
+          items?: NonNullable<Json>
           kitchen_notes?: string | null
           restaurant_id?: string | null
           updated_at?: string
@@ -363,6 +376,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           balance_egp?: number
           updated_at?: string
@@ -391,6 +405,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           points_balance?: number
           points_rolling_12mo?: number
@@ -415,6 +430,25 @@ export type Database = {
           },
         ]
       }
+      delivery_companies: {
+        Row: {
+          commission_percent: number | null
+          id: string
+          name: string
+        }
+        ComputedFields: never
+        Insert: {
+          commission_percent?: number | null
+          id?: string
+          name: string
+        }
+        Update: {
+          commission_percent?: number | null
+          id?: string
+          name?: string
+        }
+        Relationships: []
+      }
       delivery_customer_pilot_access: {
         Row: {
           expires_at: string | null
@@ -427,6 +461,7 @@ export type Database = {
           status: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           expires_at?: string | null
           granted_at?: string
@@ -478,6 +513,7 @@ export type Database = {
           service_area_id: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           driver_id: string
           expires_at?: string | null
@@ -542,6 +578,7 @@ export type Database = {
           vertical_id: string | null
           zone_id: Database["public"]["Enums"]["zone_type"] | null
         }
+        ComputedFields: never
         Insert: {
           base_fee?: number
           created_at?: string
@@ -588,11 +625,12 @@ export type Database = {
           from_status: string | null
           id: string
           idempotency_key: string
-          metadata: Json
+          metadata: NonNullable<Json>
           occurred_at: string
           reason_code: string | null
           to_status: string | null
         }
+        ComputedFields: never
         Insert: {
           actor_kind: string
           actor_user_id?: string | null
@@ -601,7 +639,7 @@ export type Database = {
           from_status?: string | null
           id?: string
           idempotency_key: string
-          metadata?: Json
+          metadata?: NonNullable<Json>
           occurred_at?: string
           reason_code?: string | null
           to_status?: string | null
@@ -614,7 +652,7 @@ export type Database = {
           from_status?: string | null
           id?: string
           idempotency_key?: string
-          metadata?: Json
+          metadata?: NonNullable<Json>
           occurred_at?: string
           reason_code?: string | null
           to_status?: string | null
@@ -670,6 +708,7 @@ export type Database = {
           version: number
           zero_fee_reason: string | null
         }
+        ComputedFields: never
         Insert: {
           accepted_at?: string | null
           arrived_pickup_at?: string | null
@@ -814,6 +853,7 @@ export type Database = {
           service_area_id: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           expires_at?: string | null
           granted_at?: string
@@ -867,6 +907,7 @@ export type Database = {
           max_weight_kg: number
           policy_version_id: string
         }
+        ComputedFields: never
         Insert: {
           band_code: string
           max_declared_value_egp: number
@@ -895,6 +936,7 @@ export type Database = {
           is_allowed: boolean
           policy_version_id: string
         }
+        ComputedFields: never
         Insert: {
           category: string
           is_allowed: boolean
@@ -925,6 +967,7 @@ export type Database = {
           status: string
           terms_version: string
         }
+        ComputedFields: never
         Insert: {
           approved_at?: string | null
           approved_by?: string | null
@@ -964,6 +1007,7 @@ export type Database = {
           service_area_id: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           active_from?: string | null
           approved_by?: string | null
@@ -1020,6 +1064,7 @@ export type Database = {
           order_id: string
           storage_path: string
         }
+        ComputedFields: never
         Insert: {
           captured_at?: string
           created_at?: string
@@ -1092,6 +1137,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           default_merchant_exposure_limit_egp?: number
           default_merchant_unsettled_job_limit?: number
@@ -1158,6 +1204,7 @@ export type Database = {
           status: string
           vehicle: Database["public"]["Enums"]["vehicle_type"]
         }
+        ComputedFields: never
         Insert: {
           city?: string | null
           created_at?: string
@@ -1213,6 +1260,7 @@ export type Database = {
           reason: string
           request_id: string
         }
+        ComputedFields: never
         Insert: {
           actor_id: string
           amount_egp: number
@@ -1256,6 +1304,7 @@ export type Database = {
       driver_cash_ledger: {
         Row: {
           actor_id: string | null
+          cash_refund_reference: string | null
           created_at: string
           delta_egp: number
           driver_id: string
@@ -1264,8 +1313,10 @@ export type Database = {
           reason: string
           ref_order_id: string | null
         }
+        ComputedFields: never
         Insert: {
           actor_id?: string | null
+          cash_refund_reference?: string | null
           created_at?: string
           delta_egp: number
           driver_id: string
@@ -1276,6 +1327,7 @@ export type Database = {
         }
         Update: {
           actor_id?: string | null
+          cash_refund_reference?: string | null
           created_at?: string
           delta_egp?: number
           driver_id?: string
@@ -1328,6 +1380,7 @@ export type Database = {
           prospective_egp: number
           soft_limit_egp: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           driver_id: string
@@ -1392,6 +1445,7 @@ export type Database = {
           id: string
           reason: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           driver_id: string
@@ -1439,6 +1493,54 @@ export type Database = {
           },
         ]
       }
+      driver_company_history: {
+        Row: {
+          company_id: string | null
+          driver_id: string
+          effective_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          company_id?: string | null
+          driver_id: string
+          effective_at: string
+        }
+        Update: {
+          company_id?: string | null
+          driver_id?: string
+          effective_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "driver_company_history_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "delivery_companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "driver_company_history_driver_id_fkey"
+            columns: ["driver_id"]
+            isOneToOne: false
+            referencedRelation: "driver_cash_balance"
+            referencedColumns: ["driver_id"]
+          },
+          {
+            foreignKeyName: "driver_company_history_driver_id_fkey"
+            columns: ["driver_id"]
+            isOneToOne: false
+            referencedRelation: "drivers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "driver_company_history_driver_id_fkey"
+            columns: ["driver_id"]
+            isOneToOne: false
+            referencedRelation: "public_drivers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       driver_earnings: {
         Row: {
           bonus: number
@@ -1452,6 +1554,7 @@ export type Database = {
           tip: number
           total: number
         }
+        ComputedFields: never
         Insert: {
           bonus?: number
           cod_collected?: number
@@ -1518,6 +1621,7 @@ export type Database = {
           tier: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           acceptance_rate_snapshot?: number
           bonus_per_delivery_egp?: number
@@ -1578,6 +1682,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           cod_collected_egp?: number
           created_at?: string
@@ -1657,6 +1762,7 @@ export type Database = {
           updated_at: string
           vehicle: Database["public"]["Enums"]["vehicle_type"]
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           current_geo?: unknown
@@ -1728,6 +1834,7 @@ export type Database = {
           applied_thru: number
           slice: string
         }
+        ComputedFields: never
         Insert: {
           applied_at?: string
           applied_thru: number
@@ -1747,6 +1854,7 @@ export type Database = {
           restaurant_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           menu_item_id: string
@@ -1782,6 +1890,7 @@ export type Database = {
           restaurant_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           restaurant_id: string
@@ -1831,6 +1940,7 @@ export type Database = {
           stale_after: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           actor_id?: string | null
           base_currency?: string
@@ -1879,6 +1989,7 @@ export type Database = {
           verified: boolean
           zone: Database["public"]["Enums"]["zone_type"]
         }
+        ComputedFields: never
         Insert: {
           brand?: string | null
           created_at?: string
@@ -1923,6 +2034,7 @@ export type Database = {
           updated_at: string
           zone: Database["public"]["Enums"]["zone_type"]
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           created_at?: string
@@ -1976,6 +2088,7 @@ export type Database = {
           subject_id: string
           subject_type: Database["public"]["Enums"]["kyc_subject_type"]
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           doc_type: string
@@ -2023,6 +2136,7 @@ export type Database = {
           user_id: string
           would_send: boolean
         }
+        ComputedFields: never
         Insert: {
           decided_at?: string
           holdout_group: string
@@ -2074,6 +2188,7 @@ export type Database = {
           subject_id: string
           subject_type: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           delta_points: number
@@ -2115,6 +2230,7 @@ export type Database = {
           restaurant_id: string
           source: string
         }
+        ComputedFields: never
         Insert: {
           actor_user_id?: string | null
           changed_at?: string
@@ -2154,6 +2270,8 @@ export type Database = {
           barcode: string | null
           created_at: string
           description: string
+          external_ref: string | null
+          external_source: string | null
           flags: Database["public"]["Enums"]["item_flag_type"][]
           id: string
           image: string
@@ -2161,17 +2279,21 @@ export type Database = {
           name: string
           price_egp: number
           requires_prescription: boolean
-          restock_at: string | null
           restaurant_id: string
+          restock_at: string | null
           section_id: string
           sku: string | null
           sort_order: number
           unit: string | null
+          item_in_stock: boolean | null
         }
+        ComputedFields: "item_in_stock"
         Insert: {
           barcode?: string | null
           created_at?: string
           description?: string
+          external_ref?: string | null
+          external_source?: string | null
           flags?: Database["public"]["Enums"]["item_flag_type"][]
           id?: string
           image?: string
@@ -2179,8 +2301,8 @@ export type Database = {
           name: string
           price_egp: number
           requires_prescription?: boolean
-          restock_at?: string | null
           restaurant_id: string
+          restock_at?: string | null
           section_id: string
           sku?: string | null
           sort_order?: number
@@ -2190,6 +2312,8 @@ export type Database = {
           barcode?: string | null
           created_at?: string
           description?: string
+          external_ref?: string | null
+          external_source?: string | null
           flags?: Database["public"]["Enums"]["item_flag_type"][]
           id?: string
           image?: string
@@ -2197,8 +2321,8 @@ export type Database = {
           name?: string
           price_egp?: number
           requires_prescription?: boolean
-          restock_at?: string | null
           restaurant_id?: string
+          restock_at?: string | null
           section_id?: string
           sku?: string | null
           sort_order?: number
@@ -2230,18 +2354,25 @@ export type Database = {
       }
       menu_sections: {
         Row: {
+          external_ref: string | null
+          external_source: string | null
           id: string
           name: string
           restaurant_id: string
           sort_order: number
         }
+        ComputedFields: never
         Insert: {
+          external_ref?: string | null
+          external_source?: string | null
           id?: string
           name: string
           restaurant_id: string
           sort_order?: number
         }
         Update: {
+          external_ref?: string | null
+          external_source?: string | null
           id?: string
           name?: string
           restaurant_id?: string
@@ -2264,6 +2395,76 @@ export type Database = {
           },
         ]
       }
+      menyo_links: {
+        Row: {
+          auto_sync: boolean
+          connected_at: string
+          connected_by: string | null
+          last_sync_error: string | null
+          last_sync_etag: string | null
+          last_sync_summary: Json | null
+          last_synced_at: string | null
+          menu_sharing_enabled: boolean
+          menyo_link_id: string
+          menyo_place_currency: string | null
+          menyo_place_name: string | null
+          orders_enabled: boolean
+          restaurant_id: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          auto_sync?: boolean
+          connected_at?: string
+          connected_by?: string | null
+          last_sync_error?: string | null
+          last_sync_etag?: string | null
+          last_sync_summary?: Json | null
+          last_synced_at?: string | null
+          menu_sharing_enabled?: boolean
+          menyo_link_id: string
+          menyo_place_currency?: string | null
+          menyo_place_name?: string | null
+          orders_enabled?: boolean
+          restaurant_id: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          auto_sync?: boolean
+          connected_at?: string
+          connected_by?: string | null
+          last_sync_error?: string | null
+          last_sync_etag?: string | null
+          last_sync_summary?: Json | null
+          last_synced_at?: string | null
+          menu_sharing_enabled?: boolean
+          menyo_link_id?: string
+          menyo_place_currency?: string | null
+          menyo_place_name?: string | null
+          orders_enabled?: boolean
+          restaurant_id?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "menyo_links_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: true
+            referencedRelation: "ranking_integrity_audit"
+            referencedColumns: ["restaurant_id"]
+          },
+          {
+            foreignKeyName: "menyo_links_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: true
+            referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       merchant_staff: {
         Row: {
           created_at: string
@@ -2271,6 +2472,7 @@ export type Database = {
           restaurant_id: string
           staff_role: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           profile_id: string
@@ -2317,6 +2519,7 @@ export type Database = {
           reason: string
           restaurant_id: string
         }
+        ComputedFields: never
         Insert: {
           actor_user_id?: string | null
           id?: string
@@ -2340,48 +2543,56 @@ export type Database = {
       modifier_options: {
         Row: {
           adds_flags: Database["public"]["Enums"]["item_flag_type"][] | null
+          external_ref: string | null
+          external_source: string | null
           icon: string | null
           id: string
           image: string | null
           is_available: boolean
           is_default: boolean
+          max_quantity: number
           modifier_id: string
           name: string
           popular: boolean
           price_delta_egp: number
-          max_quantity: number
           restock_at: string | null
           sort_order: number
           subtitle: string | null
+          option_in_stock: boolean | null
         }
+        ComputedFields: "option_in_stock"
         Insert: {
           adds_flags?: Database["public"]["Enums"]["item_flag_type"][] | null
+          external_ref?: string | null
+          external_source?: string | null
           icon?: string | null
           id?: string
           image?: string | null
           is_available?: boolean
           is_default?: boolean
+          max_quantity?: number
           modifier_id: string
           name: string
           popular?: boolean
           price_delta_egp?: number
-          max_quantity?: number
           restock_at?: string | null
           sort_order?: number
           subtitle?: string | null
         }
         Update: {
           adds_flags?: Database["public"]["Enums"]["item_flag_type"][] | null
+          external_ref?: string | null
+          external_source?: string | null
           icon?: string | null
           id?: string
           image?: string | null
           is_available?: boolean
           is_default?: boolean
+          max_quantity?: number
           modifier_id?: string
           name?: string
           popular?: boolean
           price_delta_egp?: number
-          max_quantity?: number
           restock_at?: string | null
           sort_order?: number
           subtitle?: string | null
@@ -2398,6 +2609,8 @@ export type Database = {
       }
       modifiers: {
         Row: {
+          external_ref: string | null
+          external_source: string | null
           id: string
           item_id: string
           max_select: number
@@ -2409,7 +2622,10 @@ export type Database = {
           style: string | null
           subtitle: string | null
         }
+        ComputedFields: never
         Insert: {
+          external_ref?: string | null
+          external_source?: string | null
           id?: string
           item_id: string
           max_select?: number
@@ -2422,6 +2638,8 @@ export type Database = {
           subtitle?: string | null
         }
         Update: {
+          external_ref?: string | null
+          external_source?: string | null
           id?: string
           item_id?: string
           max_select?: number
@@ -2454,6 +2672,7 @@ export type Database = {
           source: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           actor_id?: string | null
           channel: string
@@ -2491,6 +2710,40 @@ export type Database = {
           },
         ]
       }
+      notification_device_receipts: {
+        Row: {
+          message_id: string
+          received_at: string
+          recipient_user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          message_id: string
+          received_at?: string
+          recipient_user_id: string
+        }
+        Update: {
+          message_id?: string
+          received_at?: string
+          recipient_user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notification_device_receipts_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "push_messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notification_device_receipts_recipient_user_id_fkey"
+            columns: ["recipient_user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       notification_prefs: {
         Row: {
           marketing: boolean
@@ -2503,6 +2756,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           marketing?: boolean
           marketing_consent_at?: string | null
@@ -2541,6 +2795,7 @@ export type Database = {
           read_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           message_id: string
           read_at?: string
@@ -2579,6 +2834,7 @@ export type Database = {
           request_id: number | null
           status_code: number | null
         }
+        ComputedFields: never
         Insert: {
           alert_text: string
           checked_at?: string | null
@@ -2613,6 +2869,7 @@ export type Database = {
           responded_at: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           assigned_at?: string
           assigned_by?: string
@@ -2687,6 +2944,7 @@ export type Database = {
           restaurant_id: string
           subtotal_egp: number
         }
+        ComputedFields: never
         Insert: {
           commission_egp: number
           commission_pct: number
@@ -2745,6 +3003,7 @@ export type Database = {
           resolved_at: string | null
           sqlstate: string | null
         }
+        ComputedFields: never
         Insert: {
           failed_at?: string
           message?: string | null
@@ -2776,7 +3035,7 @@ export type Database = {
           created_at: string
           id: string
           line_total: number
-          modifiers_snapshot: Json
+          modifiers_snapshot: NonNullable<Json>
           name_snapshot: string
           notes: string | null
           order_id: string
@@ -2787,13 +3046,14 @@ export type Database = {
           unit_price_snapshot: number
           unit_snapshot: string | null
         }
+        ComputedFields: never
         Insert: {
           barcode_snapshot?: string | null
           catalog_item_id?: string | null
           created_at?: string
           id?: string
           line_total: number
-          modifiers_snapshot?: Json
+          modifiers_snapshot?: NonNullable<Json>
           name_snapshot: string
           notes?: string | null
           order_id: string
@@ -2810,7 +3070,7 @@ export type Database = {
           created_at?: string
           id?: string
           line_total?: number
-          modifiers_snapshot?: Json
+          modifiers_snapshot?: NonNullable<Json>
           name_snapshot?: string
           notes?: string | null
           order_id?: string
@@ -2848,6 +3108,7 @@ export type Database = {
           sender_id: string | null
           sender_role: Database["public"]["Enums"]["app_role"]
         }
+        ComputedFields: never
         Insert: {
           body: string
           created_at?: string
@@ -2896,6 +3157,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           actor_id?: string | null
           amount_egp: number
@@ -2938,6 +3200,7 @@ export type Database = {
           revoked_at: string | null
           token: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by: string
@@ -2979,6 +3242,7 @@ export type Database = {
           order_id: string
           status: Database["public"]["Enums"]["order_status_type"]
         }
+        ComputedFields: never
         Insert: {
           actor_id?: string | null
           actor_role?: Database["public"]["Enums"]["app_role"] | null
@@ -3019,7 +3283,7 @@ export type Database = {
           accepted_at: string | null
           acquisition_touch_id: string | null
           address_id: string | null
-          address_snapshot: Json
+          address_snapshot: NonNullable<Json>
           aggregate_allergens:
             | Database["public"]["Enums"]["allergy_key_type"][]
             | null
@@ -3042,15 +3306,15 @@ export type Database = {
           eta_at: string
           fulfillment_type: string
           handoff_issue_id: string | null
-          history: Json
+          history: NonNullable<Json>
           id: string
           idempotency_key: string | null
           item_recovery_id: string | null
-          items: Json
+          items: NonNullable<Json>
+          kitchen_notes: string | null
           kitchen_prep_minutes: number | null
           kitchen_ready_by: string | null
           kitchen_start_at: string | null
-          kitchen_notes: string | null
           payment_label: string
           payment_method: string
           payment_method_kind: Database["public"]["Enums"]["payment_kind_type"]
@@ -3082,11 +3346,12 @@ export type Database = {
           vertical_id: string
           zone: Database["public"]["Enums"]["zone_type"] | null
         }
+        ComputedFields: never
         Insert: {
           accepted_at?: string | null
           acquisition_touch_id?: string | null
           address_id?: string | null
-          address_snapshot: Json
+          address_snapshot: NonNullable<Json>
           aggregate_allergens?:
             | Database["public"]["Enums"]["allergy_key_type"][]
             | null
@@ -3109,15 +3374,15 @@ export type Database = {
           eta_at: string
           fulfillment_type?: string
           handoff_issue_id?: string | null
-          history?: Json
+          history?: NonNullable<Json>
           id?: string
           idempotency_key?: string | null
           item_recovery_id?: string | null
-          items: Json
+          items: NonNullable<Json>
+          kitchen_notes?: string | null
           kitchen_prep_minutes?: number | null
           kitchen_ready_by?: string | null
           kitchen_start_at?: string | null
-          kitchen_notes?: string | null
           payment_label: string
           payment_method?: string
           payment_method_kind: Database["public"]["Enums"]["payment_kind_type"]
@@ -3153,7 +3418,7 @@ export type Database = {
           accepted_at?: string | null
           acquisition_touch_id?: string | null
           address_id?: string | null
-          address_snapshot?: Json
+          address_snapshot?: NonNullable<Json>
           aggregate_allergens?:
             | Database["public"]["Enums"]["allergy_key_type"][]
             | null
@@ -3176,15 +3441,15 @@ export type Database = {
           eta_at?: string
           fulfillment_type?: string
           handoff_issue_id?: string | null
-          history?: Json
+          history?: NonNullable<Json>
           id?: string
           idempotency_key?: string | null
           item_recovery_id?: string | null
-          items?: Json
+          items?: NonNullable<Json>
+          kitchen_notes?: string | null
           kitchen_prep_minutes?: number | null
           kitchen_ready_by?: string | null
           kitchen_start_at?: string | null
-          kitchen_notes?: string | null
           payment_label?: string
           payment_method?: string
           payment_method_kind?: Database["public"]["Enums"]["payment_kind_type"]
@@ -3300,6 +3565,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           amount_egp: number
           checkout_url?: string | null
@@ -3366,6 +3632,7 @@ export type Database = {
           user_id: string
           vodafone_msisdn: string | null
         }
+        ComputedFields: never
         Insert: {
           card_brand?: string | null
           card_exp?: string | null
@@ -3411,6 +3678,7 @@ export type Database = {
           order_id: string
           reason: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           excluded_by?: string
@@ -3437,17 +3705,18 @@ export type Database = {
         Row: {
           key: string
           updated_at: string
-          value: Json
+          value: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           key: string
           updated_at?: string
-          value: Json
+          value: NonNullable<Json>
         }
         Update: {
           key?: string
           updated_at?: string
-          value?: Json
+          value?: NonNullable<Json>
         }
         Relationships: []
       }
@@ -3467,6 +3736,7 @@ export type Database = {
           valid_to: string | null
           value: number
         }
+        ComputedFields: never
         Insert: {
           code: string
           created_at?: string
@@ -3519,6 +3789,7 @@ export type Database = {
           released_at: string | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           code: string
           created_at?: string
@@ -3570,6 +3841,7 @@ export type Database = {
           attempt_no: number
           claimed_at: string | null
           created_at: string
+          delivery_send_started_at: string | null
           error_code: string | null
           error_detail: string | null
           expo_ticket_id: string | null
@@ -3584,10 +3856,12 @@ export type Database = {
           status: string
           token_snapshot: string
         }
+        ComputedFields: never
         Insert: {
           attempt_no?: number
           claimed_at?: string | null
           created_at?: string
+          delivery_send_started_at?: string | null
           error_code?: string | null
           error_detail?: string | null
           expo_ticket_id?: string | null
@@ -3606,6 +3880,7 @@ export type Database = {
           attempt_no?: number
           claimed_at?: string | null
           created_at?: string
+          delivery_send_started_at?: string | null
           error_code?: string | null
           error_detail?: string | null
           expo_ticket_id?: string | null
@@ -3666,6 +3941,7 @@ export type Database = {
           suppressed_quiet_hours: number | null
           title: string
         }
+        ComputedFields: never
         Insert: {
           body: string
           created_at?: string
@@ -3724,10 +4000,12 @@ export type Database = {
           category: string
           custom_body: string | null
           custom_title: string | null
+          edge_claimed_at: string | null
           event: string
           expires_at: string
           id: string
           idempotency_key: string
+          offer_assignment_id: string | null
           open_count: number
           opened_at: string | null
           order_id: string | null
@@ -3737,18 +4015,22 @@ export type Database = {
           route: string | null
           settled_at: string | null
           status: string
+          status_notice_prepared_at: string | null
           suppression_reason: string | null
           vertical: string | null
         }
+        ComputedFields: never
         Insert: {
           campaign_id?: string | null
           category?: string
           custom_body?: string | null
           custom_title?: string | null
+          edge_claimed_at?: string | null
           event: string
           expires_at?: string
           id?: string
           idempotency_key: string
+          offer_assignment_id?: string | null
           open_count?: number
           opened_at?: string | null
           order_id?: string | null
@@ -3758,6 +4040,7 @@ export type Database = {
           route?: string | null
           settled_at?: string | null
           status?: string
+          status_notice_prepared_at?: string | null
           suppression_reason?: string | null
           vertical?: string | null
         }
@@ -3766,10 +4049,12 @@ export type Database = {
           category?: string
           custom_body?: string | null
           custom_title?: string | null
+          edge_claimed_at?: string | null
           event?: string
           expires_at?: string
           id?: string
           idempotency_key?: string
+          offer_assignment_id?: string | null
           open_count?: number
           opened_at?: string | null
           order_id?: string | null
@@ -3779,10 +4064,18 @@ export type Database = {
           route?: string | null
           settled_at?: string | null
           status?: string
+          status_notice_prepared_at?: string | null
           suppression_reason?: string | null
           vertical?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "push_messages_offer_assignment_id_fkey"
+            columns: ["offer_assignment_id"]
+            isOneToOne: false
+            referencedRelation: "order_assignments"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "push_messages_order_id_fkey"
             columns: ["order_id"]
@@ -3795,18 +4088,19 @@ export type Database = {
       push_tokens: {
         Row: {
           app_surface: string | null
-          expo_project_id: string | null
           created_at: string
+          expo_project_id: string | null
           id: string
           platform: string | null
           token: string
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           app_surface?: string | null
-          expo_project_id?: string | null
           created_at?: string
+          expo_project_id?: string | null
           id?: string
           platform?: string | null
           token: string
@@ -3815,8 +4109,8 @@ export type Database = {
         }
         Update: {
           app_surface?: string | null
-          expo_project_id?: string | null
           created_at?: string
+          expo_project_id?: string | null
           id?: string
           platform?: string | null
           token?: string
@@ -3846,6 +4140,7 @@ export type Database = {
           reward_status: string
           rewarded_at: string | null
         }
+        ComputedFields: never
         Insert: {
           code: string
           created_at?: string
@@ -3902,6 +4197,7 @@ export type Database = {
           tier: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           commission_discount_pct?: number
           orders_rolling_90d?: number
@@ -3951,6 +4247,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           card_sales_egp?: number
           cod_sales_egp?: number
@@ -4055,6 +4352,7 @@ export type Database = {
           website: string | null
           zone: Database["public"]["Enums"]["zone_type"]
         }
+        ComputedFields: never
         Insert: {
           accepts_card?: boolean
           accepts_cash?: boolean
@@ -4187,15 +4485,16 @@ export type Database = {
         Row: {
           created_at: string
           id: string
-          items: Json
+          items: NonNullable<Json>
           name: string
           restaurant_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
-          items: Json
+          items: NonNullable<Json>
           name: string
           restaurant_id: string
           user_id: string
@@ -4203,7 +4502,7 @@ export type Database = {
         Update: {
           created_at?: string
           id?: string
-          items?: Json
+          items?: NonNullable<Json>
           name?: string
           restaurant_id?: string
           user_id?: string
@@ -4242,6 +4541,7 @@ export type Database = {
           name: string
           slug: string
         }
+        ComputedFields: never
         Insert: {
           boundary: unknown
           city_id: string
@@ -4280,6 +4580,7 @@ export type Database = {
           request_id: number | null
           url: string
         }
+        ComputedFields: never
         Insert: {
           alerted?: boolean
           failing_since?: string | null
@@ -4308,6 +4609,7 @@ export type Database = {
           srid: number
           srtext: string | null
         }
+        ComputedFields: never
         Insert: {
           auth_name?: string | null
           auth_srid?: number | null
@@ -4331,15 +4633,16 @@ export type Database = {
           created_at: string
           event: string
           id: string
-          metadata: Json
+          metadata: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           actor_id?: string | null
           case_id: string
           created_at?: string
           event: string
           id?: string
-          metadata?: Json
+          metadata?: NonNullable<Json>
         }
         Update: {
           actor_id?: string | null
@@ -4347,7 +4650,7 @@ export type Database = {
           created_at?: string
           event?: string
           id?: string
-          metadata?: Json
+          metadata?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -4385,6 +4688,7 @@ export type Database = {
           resolved_at: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           assigned_to?: string | null
           closed_at?: string | null
@@ -4457,6 +4761,7 @@ export type Database = {
           read_at: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           author_id?: string | null
           body: string
@@ -4522,6 +4827,7 @@ export type Database = {
           terms_accepted_version: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           allergy_profile?: Database["public"]["Enums"]["allergy_key_type"][]
           created_at?: string
@@ -4584,6 +4890,7 @@ export type Database = {
           slug: string
           vertical_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           display_order?: number
@@ -4623,6 +4930,7 @@ export type Database = {
           reason: string
           vertical_id: string
         }
+        ComputedFields: never
         Insert: {
           actor_user_id?: string | null
           evidence_reference?: string | null
@@ -4672,6 +4980,7 @@ export type Database = {
           user_id: string | null
           vertical_id: string
         }
+        ComputedFields: never
         Insert: {
           cohort?: string | null
           expires_at?: string | null
@@ -4740,6 +5049,7 @@ export type Database = {
           occurred_at: string
           reason: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_user_id?: string | null
@@ -4768,7 +5078,7 @@ export type Database = {
       }
       verticals: {
         Row: {
-          capabilities: Json
+          capabilities: NonNullable<Json>
           copy_namespace: string | null
           created_at: string
           display_order: number
@@ -4780,8 +5090,9 @@ export type Database = {
           name_en: string
           sort_order: number
         }
+        ComputedFields: never
         Insert: {
-          capabilities?: Json
+          capabilities?: NonNullable<Json>
           copy_namespace?: string | null
           created_at?: string
           display_order?: number
@@ -4794,7 +5105,7 @@ export type Database = {
           sort_order?: number
         }
         Update: {
-          capabilities?: Json
+          capabilities?: NonNullable<Json>
           copy_namespace?: string | null
           created_at?: string
           display_order?: number
@@ -4820,6 +5131,7 @@ export type Database = {
           user_agent: string | null
           whatsapp: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email: string
@@ -4854,6 +5166,7 @@ export type Database = {
           name_ar: string
           name_en: string
         }
+        ComputedFields: never
         Insert: {
           boundary?: unknown
           centroid?: unknown
@@ -4885,6 +5198,7 @@ export type Database = {
           lifetime_collected_egp: number | null
           lifetime_handed_in_egp: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
       geography_columns: {
@@ -4897,6 +5211,7 @@ export type Database = {
           srid: number | null
           type: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       geometry_columns: {
@@ -4909,6 +5224,7 @@ export type Database = {
           srid: number | null
           type: string | null
         }
+        ComputedFields: never
         Insert: {
           coord_dimension?: number | null
           f_geometry_column?: unknown
@@ -4937,6 +5253,7 @@ export type Database = {
           rating: number | null
           vehicle: Database["public"]["Enums"]["vehicle_type"] | null
         }
+        ComputedFields: never
         Insert: {
           id?: string | null
           name?: string | null
@@ -4963,6 +5280,7 @@ export type Database = {
           ranking_promise_held: boolean | null
           restaurant_id: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       saved_orders_visible: {
@@ -4975,6 +5293,7 @@ export type Database = {
           restaurant_id: string | null
           user_id: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "saved_orders_restaurant_id_fkey"
@@ -5009,8 +5328,14 @@ export type Database = {
         Args: { col: string; tbl: unknown }
         Returns: unknown
       }
-      _postgis_pgsql_version: { Args: never; Returns: string }
-      _postgis_scripts_pgsql_version: { Args: never; Returns: string }
+      _postgis_pgsql_version: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      _postgis_scripts_pgsql_version: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       _postgis_selectivity: {
         Args: { att_name: string; geom: unknown; mode?: string; tbl: unknown }
         Returns: number
@@ -5090,7 +5415,10 @@ export type Database = {
         Returns: unknown
       }
       _st_within: { Args: { geom1: unknown; geom2: unknown }; Returns: boolean }
-      abandoned_cart_sweep: { Args: never; Returns: number }
+      abandoned_cart_sweep: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       acquisition_report: {
         Args: { p_days?: number }
         Returns: {
@@ -5178,8 +5506,13 @@ export type Database = {
           restaurant_name: string
         }[]
       }
+      admin_menyo_dead_letter: {
+        Args: { p_action: string; p_id: string }
+        Returns: undefined
+      }
+      admin_menyo_overview: { Args: Record<PropertyKey, never>; Returns: Json }
       admin_mfa_posture: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           email: string
           has_factor: boolean
@@ -5208,7 +5541,7 @@ export type Database = {
         }[]
       }
       admin_restaurant_editor_list: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           cover_image: string
           cuisine_label: string
@@ -5252,6 +5585,10 @@ export type Database = {
         }
         Returns: string
       }
+      admin_set_menyo_integration: {
+        Args: { p_enabled: boolean }
+        Returns: undefined
+      }
       admin_set_merchant_type: {
         Args: {
           p_inherit_geo?: boolean
@@ -5265,7 +5602,10 @@ export type Database = {
         Args: { p_featured_manual: boolean; p_id: string }
         Returns: undefined
       }
-      admin_test_ops_alert: { Args: never; Returns: string }
+      admin_test_ops_alert: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       admin_update_restaurant: {
         Args: {
           p_cover_image: string
@@ -5349,7 +5689,10 @@ export type Database = {
           restaurant_name: string
         }[]
       }
-      anonymize_my_account: { Args: never; Returns: undefined }
+      anonymize_my_account: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       append_merchant_menu_item: {
         Args: {
           p_description: string
@@ -5389,6 +5732,10 @@ export type Database = {
         }
         Returns: string
       }
+      apply_menyo_menu_sync: {
+        Args: { p_menu: Json; p_restaurant_id: string }
+        Returns: Json
+      }
       approve_restaurant: {
         Args: { p_decision: string; p_reason?: string; p_restaurant_id: string }
         Returns: undefined
@@ -5417,16 +5764,16 @@ export type Database = {
         Args: { p_driver_id: string; p_order_id: string }
         Returns: undefined
       }
-      auth_aal: { Args: never; Returns: string }
+      auth_aal: { Args: Record<PropertyKey, never>; Returns: string }
       auth_role: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: Database["public"]["Enums"]["app_role"]
       }
-      auto_accept_sweep: { Args: never; Returns: number }
-      auto_advance_sweep: { Args: never; Returns: number }
+      auto_accept_sweep: { Args: Record<PropertyKey, never>; Returns: number }
+      auto_advance_sweep: { Args: Record<PropertyKey, never>; Returns: number }
       auto_assign_order: { Args: { p_order_id: string }; Returns: string }
       batch_candidates: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           dropoff_gap_m: number
           order_a: string
@@ -5438,7 +5785,7 @@ export type Database = {
           zone: string
         }[]
       }
-      batch_shadow_sweep: { Args: never; Returns: number }
+      batch_shadow_sweep: { Args: Record<PropertyKey, never>; Returns: number }
       brand_gate_report: {
         Args: { p_days?: number; p_restaurant_id: string }
         Returns: {
@@ -5464,10 +5811,17 @@ export type Database = {
         }
         Returns: undefined
       }
-      check_ops_alert_deliveries: { Args: never; Returns: number }
+      check_ops_alert_deliveries: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       claim_acquisition_touches: {
         Args: { p_install_id: string }
         Returns: undefined
+      }
+      claim_enqueued_order_push: {
+        Args: { p_event: string; p_id: string; p_order_id: string }
+        Returns: boolean
       }
       claim_push_retries: {
         Args: { p_limit?: number }
@@ -5486,7 +5840,11 @@ export type Database = {
         }[]
       }
       claim_support_case: { Args: { p_case_id: string }; Returns: undefined }
-      clear_my_cart: { Args: never; Returns: undefined }
+      clear_my_cart: { Args: Record<PropertyKey, never>; Returns: undefined }
+      confirm_uploaded_delivery_proof: {
+        Args: { p_order_id: string; p_storage_path: string }
+        Returns: string
+      }
       create_delivery_job: {
         Args: {
           p_dropoff_address: string
@@ -5518,7 +5876,7 @@ export type Database = {
         Returns: undefined
       }
       current_fx_rates: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           effective_at: string
           quote_currency: string
@@ -5528,6 +5886,21 @@ export type Database = {
           stale_after: string
         }[]
       }
+      decide_order_item_recovery: {
+        Args: { p_decision: string; p_proposal_id: string }
+        Returns: Json
+      }
+      delivery_cash_report: {
+        Args: {
+          p_company_id?: string
+          p_driver_id?: string
+          p_end: string
+          p_entries?: string
+          p_offset?: number
+          p_start: string
+        }
+        Returns: Json
+      }
       delivery_feasibility: {
         Args: { p_dropoff: unknown; p_restaurant_id: string }
         Returns: {
@@ -5535,6 +5908,41 @@ export type Database = {
           eta_minutes: number
           in_range: boolean
         }[]
+      }
+      delivery_notice_eligible: {
+        Args: { p_event: string; p_order_id: string; p_user_id: string }
+        Returns: boolean
+      }
+      delivery_operations_deliveries: {
+        Args: {
+          p_company_id?: string
+          p_driver_id?: string
+          p_end: string
+          p_limit?: number
+          p_offset?: number
+          p_start: string
+        }
+        Returns: {
+          company_id: string
+          company_name: string
+          delivered_at: string
+          distance_km: number
+          distance_source: string
+          driver_id: string
+          driver_name: string
+          order_id: string
+          order_reference: string
+        }[]
+      }
+      delivery_operations_report: {
+        Args: {
+          p_company_id?: string
+          p_driver_id?: string
+          p_end: string
+          p_grain: string
+          p_start: string
+        }
+        Returns: Json
       }
       delivery_proof_path_indexed: {
         Args: { p_name: string }
@@ -5544,16 +5952,67 @@ export type Database = {
         Args: { p_dropoff_preference: string }
         Returns: boolean
       }
-      disablelongtransactions: { Args: never; Returns: string }
-      dispatch_churn_watchdog: { Args: never; Returns: number }
+      disablelongtransactions: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      dispatch_churn_watchdog: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      dispatch_delivery_notice_status: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          event: string
+          message_id: string
+          opened_at: string
+          order_code: string
+          queued_at: string
+          received_at: string
+          transport: string
+        }[]
+      }
+      dispatch_offer_at: {
+        Args: { p_scheduled_for: string; p_sla_minutes: number }
+        Returns: string
+      }
       dispatch_offer_driver: {
-        Args: { p_order_id: string; p_driver_id: string; p_previous_offer_id: string | null }
+        Args: {
+          p_driver_id: string
+          p_order_id: string
+          p_previous_offer_id: string
+        }
         Returns: undefined
+      }
+      dispatch_offer_driver_once: {
+        Args: {
+          p_driver_id: string
+          p_order_id: string
+          p_previous_offer_id: string
+          p_request_id: string
+        }
+        Returns: {
+          assignment_id: string
+          driver_id: string
+          order_id: string
+          request_id: string
+          status: string
+        }[]
+      }
+      dispatch_offer_notification_issues: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          deadline: string
+          driver_name: string
+          issue: string
+          offer_id: string
+          order_code: string
+        }[]
       }
       dispatch_push_outbox: { Args: { p_limit?: number }; Returns: number }
       dispatch_push_retries: { Args: { p_limit?: number }; Returns: number }
       dispatch_stuck_report: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           age_minutes: number
           detail: string
@@ -5562,42 +6021,11 @@ export type Database = {
           status: string
         }[]
       }
-      dispatch_offer_driver_once: {
-        Args: { p_request_id: string; p_order_id: string; p_driver_id: string; p_previous_offer_id: string | null }
-        Returns: {
-        request_id: string
-        order_id: string
-        driver_id: string
-        assignment_id: string
-        status: string
-      }[]
+      dispatch_sweep: { Args: Record<PropertyKey, never>; Returns: number }
+      dispatch_watchdog: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
       }
-      get_checkout_delivery_slots: {
-        Args: { p_restaurant_id: string; p_address_id: string; p_times: string[] }
-        Returns: {
-          delivery_at: string
-          available: boolean
-          reason: string
-          prep_start_at: string | null
-          pickup_at: string | null
-        }[]
-      }
-      get_dispatch_offer_receipt: {
-        Args: { p_request_id: string }
-        Returns: {
-        request_id: string
-        order_id: string
-        driver_id: string
-        assignment_id: string
-        status: string
-      }[]
-      }
-      dispatch_offer_at: {
-        Args: { p_scheduled_for: string | null; p_sla_minutes: number }
-        Returns: string | null
-      }
-      dispatch_sweep: { Args: never; Returns: number }
-      dispatch_watchdog: { Args: never; Returns: undefined }
       driver_cod_capacity: {
         Args: { p_driver_id: string; p_order_id?: string }
         Returns: {
@@ -5617,7 +6045,10 @@ export type Database = {
         Args: { p_accept: boolean; p_assignment_id: string }
         Returns: undefined
       }
-      driver_settlement_sweep: { Args: never; Returns: number }
+      driver_settlement_sweep: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       dropgeometrycolumn:
         | {
             Args: {
@@ -5648,7 +6079,14 @@ export type Database = {
           }
         | { Args: { schema_name: string; table_name: string }; Returns: string }
         | { Args: { table_name: string }; Returns: string }
-      enablelongtransactions: { Args: never; Returns: string }
+      enablelongtransactions: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      enqueue_legacy_delivery_notice: {
+        Args: { p_event: string; p_order_id: string; p_recipients?: string[] }
+        Returns: undefined
+      }
       enqueue_push: {
         Args: {
           p_campaign_id?: string
@@ -5674,7 +6112,7 @@ export type Database = {
         Args: { p_limit?: number }
         Returns: number
       }
-      expired_cart_sweep: { Args: never; Returns: number }
+      expired_cart_sweep: { Args: Record<PropertyKey, never>; Returns: number }
       finalize_driver_settlement: {
         Args: { p_settlement_id: string }
         Returns: undefined
@@ -5692,7 +6130,7 @@ export type Database = {
         Returns: undefined
       }
       founding_rate_report: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           commission_pct: number
           days_remaining: number
@@ -5719,13 +6157,22 @@ export type Database = {
         }
         Returns: string
       }
-      fx_rates_health_sweep: { Args: never; Returns: number }
+      fx_rates_health_sweep: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       generate_driver_settlements: {
         Args: { p_period_end: string; p_period_start: string }
         Returns: number
       }
-      generate_order_short_code: { Args: never; Returns: string }
-      generate_referral_code: { Args: never; Returns: string }
+      generate_order_short_code: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      generate_referral_code: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       generate_settlements: {
         Args: { p_period_end: string; p_period_start: string }
         Returns: number
@@ -5828,12 +6275,39 @@ export type Database = {
         Returns: boolean
       }
       geomfromewkt: { Args: { "": string }; Returns: unknown }
+      get_checkout_delivery_slots: {
+        Args: {
+          p_address_id: string
+          p_restaurant_id: string
+          p_times: string[]
+        }
+        Returns: {
+          available: boolean
+          delivery_at: string
+          pickup_at: string
+          prep_start_at: string
+          reason: string
+        }[]
+      }
+      get_dispatch_offer_receipt: {
+        Args: { p_request_id: string }
+        Returns: {
+          assignment_id: string
+          driver_id: string
+          order_id: string
+          request_id: string
+          status: string
+        }[]
+      }
       get_my_order_recovery: {
         Args: { p_order_id: string }
-        Returns: { opened_at: string; stage: string }[]
+        Returns: {
+          opened_at: string
+          stage: string
+        }[]
       }
       get_notification_prefs: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           marketing: boolean
           marketing_consent_at: string | null
@@ -5852,43 +6326,37 @@ export type Database = {
           isSetofReturn: false
         }
       }
-      get_order_handoff_issue: {
+      get_ops_delivery_photo_review: {
         Args: { p_order_id: string }
         Returns: Json
       }
+      get_order_handoff_issue: { Args: { p_order_id: string }; Returns: Json }
+      get_order_item_recovery: { Args: { p_order_id: string }; Returns: Json }
       get_restaurant_availability: {
-        Args: { p_restaurant_ids: string[]; p_at?: string | null }
+        Args: { p_at?: string; p_restaurant_ids: string[] }
         Returns: {
-          restaurant_id: string
-          is_open: boolean
-          reason: string
-          next_open_at: string | null
           evaluated_at: string
-          timezone: string
+          is_open: boolean
+          next_open_at: string
+          paused_until: string
+          reason: string
+          restaurant_id: string
           schedule_configured: boolean
-          paused_until: string | null
+          timezone: string
         }[]
       }
       get_restaurant_availability_slots: {
         Args: { p_restaurant_id: string; p_times: string[] }
         Returns: {
-          restaurant_id: string
-          is_open: boolean
-          reason: string
-          next_open_at: string | null
           evaluated_at: string
-          timezone: string
+          is_open: boolean
+          next_open_at: string
+          paused_until: string
+          reason: string
+          restaurant_id: string
           schedule_configured: boolean
-          paused_until: string | null
+          timezone: string
         }[]
-      }
-      get_restaurant_service_settings: {
-        Args: { p_restaurant_id: string }
-        Returns: Json
-      }
-      set_restaurant_service_settings: {
-        Args: { p_restaurant_id: string; p_weekly_hours: Json; p_paused_until: string | null; p_expected_revision: number }
-        Returns: Json
       }
       get_restaurant_reviews: {
         Args: { p_limit?: number; p_restaurant_id: string }
@@ -5899,6 +6367,10 @@ export type Database = {
           reviewed_at: string
           reviewer: string
         }[]
+      }
+      get_restaurant_service_settings: {
+        Args: { p_restaurant_id: string }
+        Returns: Json
       }
       get_shared_order: {
         Args: { p_token: string }
@@ -5917,7 +6389,7 @@ export type Database = {
           status: string
         }[]
       }
-      gettransactionid: { Args: never; Returns: unknown }
+      gettransactionid: { Args: Record<PropertyKey, never>; Returns: unknown }
       grant_delivery_pilot_access: {
         Args: {
           p_expires_at?: string
@@ -5975,6 +6447,7 @@ export type Database = {
         Returns: boolean
       }
       is_platform_owner: { Args: { p_user_id: string }; Returns: boolean }
+      is_repeatable_order_push: { Args: { p_event: string }; Returns: boolean }
       is_within_service_area: {
         Args: { p_lat: number; p_lng: number }
         Returns: boolean
@@ -5989,7 +6462,16 @@ export type Database = {
         }
         Returns: undefined
       }
-      kitchen_admin_applications: { Args: never; Returns: Json }
+      item_in_stock: {
+        Args: { "": Database["public"]["Tables"]["menu_items"]["Row"] }
+        Returns: {
+          error: true
+        } & "the function public.item_in_stock with parameter or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache"
+      }
+      kitchen_admin_applications: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       kitchen_admin_review: {
         Args: { p_approve: boolean; p_id: string }
         Returns: string
@@ -6004,13 +6486,13 @@ export type Database = {
         }
         Returns: string
       }
-      kitchen_catalog: { Args: never; Returns: Json }
+      kitchen_catalog: { Args: Record<PropertyKey, never>; Returns: Json }
       kitchen_close_batch: { Args: { p_id: string }; Returns: string }
-      kitchen_my_bookings: { Args: never; Returns: Json }
+      kitchen_my_bookings: { Args: Record<PropertyKey, never>; Returns: Json }
       kitchen_publish_batch: { Args: { p_data: Json }; Returns: string }
       kitchen_request_chef: { Args: { p_data: Json }; Returns: string }
       kitchen_request_meal: { Args: { p_data: Json }; Returns: string }
-      kitchen_workspace: { Args: never; Returns: Json }
+      kitchen_workspace: { Args: Record<PropertyKey, never>; Returns: Json }
       kyc_storage_path_indexed: { Args: { p_name: string }; Returns: boolean }
       lifecycle_eligible: {
         Args: { p_event: string; p_subject_id?: string; p_user_id: string }
@@ -6024,7 +6506,7 @@ export type Database = {
         Args: { p_event: string; p_user_id: string }
         Returns: string
       }
-      lifecycle_is_live: { Args: never; Returns: boolean }
+      lifecycle_is_live: { Args: Record<PropertyKey, never>; Returns: boolean }
       lifecycle_record: {
         Args: {
           p_event: string
@@ -6050,8 +6532,11 @@ export type Database = {
         }
         Returns: undefined
       }
-      longtransactionsenabled: { Args: never; Returns: boolean }
-      loyalty_tier_sweep: { Args: never; Returns: number }
+      longtransactionsenabled: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      loyalty_tier_sweep: { Args: Record<PropertyKey, never>; Returns: number }
       manage_order_ops_exception: {
         Args: { p_action: string; p_episode: number; p_order_id: string }
         Returns: undefined
@@ -6062,6 +6547,10 @@ export type Database = {
       }
       mark_driver_settlement_paid: {
         Args: { p_reference: string; p_settlement_id: string }
+        Returns: undefined
+      }
+      mark_my_support_messages_read: {
+        Args: { p_case_id: string; p_message_ids: string[] }
         Returns: undefined
       }
       mark_notification_read: {
@@ -6076,12 +6565,12 @@ export type Database = {
         Args: { p_reference: string; p_settlement_id: string }
         Returns: undefined
       }
-      mark_my_support_messages_read: {
-        Args: { p_case_id: string | null; p_message_ids: string[] }
-        Returns: undefined
-      }
       mark_support_inbox_read: {
-        Args: { p_customer_id: string; p_case_id: string | null; p_message_ids: string[] }
+        Args: {
+          p_case_id: string
+          p_customer_id: string
+          p_message_ids: string[]
+        }
         Returns: undefined
       }
       mark_support_thread_read: {
@@ -6094,7 +6583,7 @@ export type Database = {
         Returns: string
       }
       marketplace_integrity_findings: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           check_name: string
           detail: string
@@ -6102,20 +6591,87 @@ export type Database = {
         }[]
       }
       marketplace_integrity_report: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           check_name: string
           detail: string
           entity_id: string
         }[]
       }
-      marketplace_integrity_sweep: { Args: never; Returns: number }
-      menu_items_staff_writable_columns: { Args: never; Returns: string[] }
+      marketplace_integrity_sweep: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      menu_items_staff_writable_columns: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
+      menyo_advance_order_status: {
+        Args: {
+          p_menyo_link_id: string
+          p_new_status: Database["public"]["Enums"]["order_status_type"]
+          p_note?: string
+          p_order_id: string
+          p_request_id: string
+        }
+        Returns: Json
+      }
+      menyo_link_apply_update: {
+        Args: {
+          p_menu_sharing_enabled?: boolean
+          p_menyo_link_id: string
+          p_orders_enabled?: boolean
+          p_restaurant_id: string
+          p_status: string
+        }
+        Returns: boolean
+      }
+      menyo_link_upsert: {
+        Args: {
+          p_actor: string
+          p_menu_sharing_enabled: boolean
+          p_menyo_link_id: string
+          p_orders_enabled: boolean
+          p_place_currency: string
+          p_place_name: string
+          p_restaurant_id: string
+        }
+        Returns: undefined
+      }
+      menyo_outbox_claim: {
+        Args: { p_limit?: number }
+        Returns: {
+          attempts: number
+          id: string
+          payload: Json
+        }[]
+      }
+      menyo_outbox_complete: {
+        Args: {
+          p_error?: string
+          p_http_status?: number
+          p_id: string
+          p_outcome: string
+        }
+        Returns: undefined
+      }
+      menyo_record_sync: {
+        Args: {
+          p_error: string
+          p_etag: string
+          p_restaurant_id: string
+          p_summary: Json
+        }
+        Returns: undefined
+      }
       merchant_can: {
         Args: { p_capability: string; p_restaurant_id: string }
         Returns: boolean
       }
-      merchant_capability_keys: { Args: never; Returns: string[] }
+      merchant_capability_keys: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
       merchant_role_has: {
         Args: { p_capability: string; p_role: string }
         Returns: boolean
@@ -6134,16 +6690,26 @@ export type Database = {
         Returns: string
       }
       merchant_set_menu_item_available: {
-        Args: { p_available: boolean; p_item_id: string; p_restock_at?: string | null; p_duration_minutes?: number | null }
+        Args: {
+          p_available: boolean
+          p_duration_minutes?: number
+          p_item_id: string
+          p_restock_at?: string
+        }
         Returns: undefined
       }
       merchant_set_modifier_option_available: {
-        Args: { p_available: boolean; p_option_id: string; p_restock_at?: string | null; p_duration_minutes?: number | null }
+        Args: {
+          p_available: boolean
+          p_duration_minutes?: number
+          p_option_id: string
+          p_restock_at?: string
+        }
         Returns: undefined
       }
-      my_cash_balance: { Args: never; Returns: number }
+      my_cash_balance: { Args: Record<PropertyKey, never>; Returns: number }
       my_cod_capacity: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           hard_limit_egp: number
           held_egp: number
@@ -6153,7 +6719,7 @@ export type Database = {
           soft_limit_egp: number
         }[]
       }
-      my_credit_balance: { Args: never; Returns: number }
+      my_credit_balance: { Args: Record<PropertyKey, never>; Returns: number }
       my_driver_settlements: {
         Args: { p_limit?: number }
         Returns: {
@@ -6179,14 +6745,14 @@ export type Database = {
         }
       }
       my_driver_state: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           has_live_job: boolean
           state: string
         }[]
       }
       my_driver_tier: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           acceptance_rate_snapshot: number
           bonus_per_delivery_egp: number
@@ -6197,7 +6763,7 @@ export type Database = {
         }[]
       }
       my_favorite_items: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           created_at: string
           image: string
@@ -6255,7 +6821,7 @@ export type Database = {
         }
       }
       my_loyalty_status: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           points_balance: number
           points_rolling_12mo: number
@@ -6263,7 +6829,7 @@ export type Database = {
         }[]
       }
       my_merchant_capabilities: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           capabilities: string[]
           restaurant_id: string
@@ -6271,7 +6837,7 @@ export type Database = {
           staff_role: string
         }[]
       }
-      my_merchant_ids: { Args: never; Returns: string[] }
+      my_merchant_ids: { Args: Record<PropertyKey, never>; Returns: string[] }
       my_notification_inbox: {
         Args: {
           p_before_id?: string
@@ -6292,8 +6858,20 @@ export type Database = {
           vertical: string
         }[]
       }
-      my_ops_access: { Args: never; Returns: Json }
-      my_referral_code: { Args: never; Returns: string }
+      my_ops_access: { Args: Record<PropertyKey, never>; Returns: Json }
+      my_order_support_cases: {
+        Args: { p_case_id?: string; p_offset?: number; p_order_id?: string }
+        Returns: {
+          id: string
+          last_message_at: string
+          order_code: string
+          order_id: string
+          reason_code: string
+          status: string
+          unread: number
+        }[]
+      }
+      my_referral_code: { Args: Record<PropertyKey, never>; Returns: string }
       my_restaurant_settlements: {
         Args: { p_limit?: number }
         Returns: {
@@ -6320,20 +6898,8 @@ export type Database = {
           isSetofReturn: true
         }
       }
-      my_order_support_cases: {
-        Args: { p_case_id?: string | null; p_order_id?: string | null; p_offset?: number }
-        Returns: {
-          id: string
-          order_id: string
-          order_code: string
-          reason_code: string
-          status: string
-          last_message_at: string
-          unread: number
-        }[]
-      }
       my_restaurant_tier: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           commission_pct: number
           featured: boolean
@@ -6342,7 +6908,7 @@ export type Database = {
         }[]
       }
       my_restaurant_tiers: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           commission_pct: number
           featured: boolean
@@ -6352,13 +6918,37 @@ export type Database = {
         }[]
       }
       my_support_conversation: {
-        Args: { p_case_id?: string | null }
-        Returns: Database["public"]["Tables"]["support_messages"]["Row"][]
-        SetofOptions: { from: "*"; to: "support_messages"; isOneToOne: false; isSetofReturn: true }
+        Args: { p_case_id?: string }
+        Returns: {
+          author_id: string | null
+          body: string
+          case_id: string | null
+          client_request_id: string | null
+          created_at: string
+          from_support: boolean
+          id: string
+          read_at: string | null
+          user_id: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "support_messages"
+          isOneToOne: false
+          isSetofReturn: true
+        }
       }
-      my_support_unread_count: { Args: never; Returns: number }
-      my_unread_message_count: { Args: never; Returns: number }
-      my_unread_notification_count: { Args: never; Returns: number }
+      my_support_unread_count: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      my_unread_message_count: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      my_unread_notification_count: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       nearest_drivers: {
         Args: { p_geo: unknown; p_limit?: number; p_radius_m?: number }
         Returns: {
@@ -6379,15 +6969,7 @@ export type Database = {
       }
       ops_alert: { Args: { p_text: string }; Returns: undefined }
       ops_can: { Args: { p_capability: string }; Returns: boolean }
-      ops_daily_digest: { Args: never; Returns: undefined }
-      get_ops_delivery_photo_review: {
-        Args: { p_order_id: string }
-        Returns: Json
-      }
-      review_delivery_photo_exception: {
-        Args: { p_order_id: string; p_episode: number; p_source: string; p_evidence_reference: string | null }
-        Returns: Json
-      }
+      ops_daily_digest: { Args: Record<PropertyKey, never>; Returns: undefined }
       ops_deliveries_missing_proof: {
         Args: { p_since?: string }
         Returns: {
@@ -6401,38 +6983,29 @@ export type Database = {
         }[]
       }
       ops_stats_text: { Args: { p_scope: string }; Returns: string }
-      decide_order_item_recovery: {
-        Args: { p_proposal_id: string; p_decision: string }
-        Returns: Json
-      }
-      get_order_item_recovery: {
-        Args: { p_order_id: string }
-        Returns: Json
-      }
-      propose_order_item_recovery: {
-        Args: { p_order_id: string; p_line_index: number; p_expected_line: Json; p_replacement_id?: string | null; p_previous_id?: string | null }
-        Returns: Json
-      }
-      item_in_stock: {
-        Args: { "": Database["public"]["Tables"]["menu_items"]["Row"] }
-        Returns: boolean
-      }
       option_in_stock: {
         Args: { "": Database["public"]["Tables"]["modifier_options"]["Row"] }
-        Returns: boolean
+        Returns: {
+          error: true
+        } & "the function public.option_in_stock with parameter or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache"
       }
       order_ops_exception_history: {
         Args: { p_order_id: string }
-        Returns: { actor: string | null; event: string; happened_at: string; source: string }[]
+        Returns: {
+          actor: string
+          event: string
+          happened_at: string
+          source: string
+        }[]
       }
       order_ops_exception_queue: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           admin_override: boolean
           episode: number
           opened_at: string
           order_id: string
-          owner_name: string | null
+          owner_name: string
           ownership: string
           reasons: string[]
           response_due_at: string
@@ -6486,7 +7059,10 @@ export type Database = {
           short_code: string
         }[]
       }
-      payment_reconciliation_sweep: { Args: never; Returns: number }
+      payment_reconciliation_sweep: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       place_order: {
         Args: {
           p_address_id: string
@@ -6528,6 +7104,32 @@ export type Database = {
       populate_geometry_columns:
         | { Args: { tbl_oid: unknown; use_typmod?: boolean }; Returns: number }
         | { Args: { use_typmod?: boolean }; Returns: string }
+      post_order_support_report: {
+        Args: {
+          p_case_id?: string
+          p_message: string
+          p_order_id: string
+          p_reason_code: string
+          p_request_id: string
+        }
+        Returns: {
+          author_id: string | null
+          body: string
+          case_id: string | null
+          client_request_id: string | null
+          created_at: string
+          from_support: boolean
+          id: string
+          read_at: string | null
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "support_messages"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       postgis_constraint_dims: {
         Args: { geomcolumn: string; geomschema: string; geomtable: string }
         Returns: number
@@ -6540,21 +7142,60 @@ export type Database = {
         Args: { geomcolumn: string; geomschema: string; geomtable: string }
         Returns: string
       }
-      postgis_extensions_upgrade: { Args: never; Returns: string }
-      postgis_full_version: { Args: never; Returns: string }
-      postgis_geos_version: { Args: never; Returns: string }
-      postgis_lib_build_date: { Args: never; Returns: string }
-      postgis_lib_revision: { Args: never; Returns: string }
-      postgis_lib_version: { Args: never; Returns: string }
-      postgis_libjson_version: { Args: never; Returns: string }
-      postgis_liblwgeom_version: { Args: never; Returns: string }
-      postgis_libprotobuf_version: { Args: never; Returns: string }
-      postgis_libxml_version: { Args: never; Returns: string }
-      postgis_proj_version: { Args: never; Returns: string }
-      postgis_scripts_build_date: { Args: never; Returns: string }
-      postgis_scripts_installed: { Args: never; Returns: string }
-      postgis_scripts_released: { Args: never; Returns: string }
-      postgis_svn_version: { Args: never; Returns: string }
+      postgis_extensions_upgrade: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      postgis_full_version: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      postgis_geos_version: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      postgis_lib_build_date: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      postgis_lib_revision: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      postgis_lib_version: { Args: Record<PropertyKey, never>; Returns: string }
+      postgis_libjson_version: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      postgis_liblwgeom_version: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      postgis_libprotobuf_version: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      postgis_libxml_version: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      postgis_proj_version: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      postgis_scripts_build_date: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      postgis_scripts_installed: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      postgis_scripts_released: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      postgis_svn_version: { Args: Record<PropertyKey, never>; Returns: string }
       postgis_type_name: {
         Args: {
           coord_dimension: number
@@ -6563,8 +7204,11 @@ export type Database = {
         }
         Returns: string
       }
-      postgis_version: { Args: never; Returns: string }
-      postgis_wagyu_version: { Args: never; Returns: string }
+      postgis_version: { Args: Record<PropertyKey, never>; Returns: string }
+      postgis_wagyu_version: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       prepare_cart: {
         Args: { p_cart: Json; p_restaurant_id: string }
         Returns: {
@@ -6576,6 +7220,65 @@ export type Database = {
           subtotal_egp: number
         }[]
       }
+      prepare_delivery_notice_push: {
+        Args: { p_message_id?: string; p_retry_attempt_ids?: string[] }
+        Returns: {
+          attempt_id: string
+          attempt_no: number
+          event: string
+          expires_at: string
+          message_id: string
+          order_id: string
+          recipient_user_id: string
+          route: string
+          token: string
+          vertical: string
+        }[]
+      }
+      prepare_driver_offer_push: {
+        Args: { p_assignment_id?: string; p_retry_attempt_ids?: string[] }
+        Returns: {
+          assignment_id: string
+          attempt_id: string
+          attempt_no: number
+          event: string
+          message_id: string
+          offer_expires_at: string
+          order_id: string
+          recipient_user_id: string
+          token: string
+        }[]
+      }
+      preview_order_item_recovery: {
+        Args: {
+          p_expected_line: Json
+          p_line_index: number
+          p_order_id: string
+          p_replacement_id: string
+        }
+        Returns: Json
+      }
+      propose_order_item_recovery: {
+        Args: {
+          p_expected_line: Json
+          p_line_index: number
+          p_order_id: string
+          p_previous_id?: string
+          p_replacement_id?: string
+        }
+        Returns: Json
+      }
+      propose_reviewed_order_item_recovery: {
+        Args: {
+          p_expected_line: Json
+          p_expected_preview: Json
+          p_line_index: number
+          p_order_id: string
+          p_previous_id: string
+          p_replacement_id: string
+        }
+        Returns: Json
+      }
       provision_driver: {
         Args: {
           p_name: string
@@ -6586,8 +7289,8 @@ export type Database = {
         }
         Returns: string
       }
-      push_headers: { Args: never; Returns: Json }
-      push_receipt_sweep: { Args: never; Returns: number }
+      push_headers: { Args: Record<PropertyKey, never>; Returns: Json }
+      push_receipt_sweep: { Args: Record<PropertyKey, never>; Returns: number }
       quote_checkout: {
         Args: {
           p_address_id: string
@@ -6664,17 +7367,18 @@ export type Database = {
           isSetofReturn: true
         }
       }
-      reclaim_stuck_push_messages: { Args: never; Returns: number }
-      reconcile_push_campaigns: { Args: never; Returns: number }
-      report_order_handoff_issue: {
-        Args: { p_order_id: string; p_kind: string; p_request_id: string }
-        Returns: Json
+      reclaim_stuck_push_messages: {
+        Args: Record<PropertyKey, never>
+        Returns: number
       }
-      respond_order_handoff_issue: {
-        Args: { p_issue_id: string; p_action: string }
-        Returns: Json
+      reconcile_push_campaigns: {
+        Args: Record<PropertyKey, never>
+        Returns: number
       }
-      reconcile_stale_card_orders: { Args: never; Returns: number }
+      reconcile_stale_card_orders: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       record_acquisition_touch: {
         Args: {
           p_campaign?: string
@@ -6713,12 +7417,22 @@ export type Database = {
         }
         Returns: string
       }
-      confirm_uploaded_delivery_proof: {
-        Args: { p_order_id: string; p_storage_path: string }
-        Returns: string
+      record_delivery_fix: {
+        Args: {
+          p_accuracy_m: number
+          p_at: string
+          p_lat: number
+          p_lng: number
+          p_order_id: string
+        }
+        Returns: undefined
       }
       record_delivery_proof: {
         Args: { p_order_id: string; p_storage_path: string }
+        Returns: string
+      }
+      record_driver_cash_refund: {
+        Args: { p_amount_egp: number; p_order_id: string; p_receipt: string }
         Returns: string
       }
       record_fx_observation: {
@@ -6735,6 +7449,10 @@ export type Database = {
         Args: { p_message_id: string }
         Returns: undefined
       }
+      record_notification_received: {
+        Args: { p_message_id: string }
+        Returns: undefined
+      }
       record_terms_acceptance: {
         Args: { p_version: string }
         Returns: undefined
@@ -6742,34 +7460,25 @@ export type Database = {
       redeem_credit: { Args: { p_amount_egp: number }; Returns: string }
       redeem_points: { Args: { p_points: number }; Returns: string }
       register_app_push_token: {
-        Args: { p_token: string; p_platform: string; p_app_surface: string; p_project_id: string }
+        Args: {
+          p_app_surface: string
+          p_platform: string
+          p_project_id: string
+          p_token: string
+        }
         Returns: undefined
-      }
-      scoped_push_targets: {
-        Args: { p_event: string; p_reference_id: string | null; p_route: string | null; p_user_ids: string[] }
-        Returns: { id: string; token: string; user_id: string; expo_project_id: string | null }[]
-      }
-      scoped_push_retry_targets: {
-        Args: { p_attempt_ids: string[] }
-        Returns: { attempt_id: string; message_id: string; token: string; user_id: string; expo_project_id: string | null }[]
       }
       register_push_token: {
         Args: { p_platform: string; p_token: string }
         Returns: undefined
       }
-      reorder_cadence_sweep: { Args: never; Returns: number }
-      post_order_support_report: {
-        Args: { p_order_id: string; p_reason_code: string; p_message: string; p_request_id: string; p_case_id?: string | null }
-        Returns: Database["public"]["Tables"]["support_messages"]["Row"]
-        SetofOptions: { from: "*"; to: "support_messages"; isOneToOne: true; isSetofReturn: false }
-      }
       release_support_case: {
         Args: { p_case_id: string; p_expected_owner: string }
         Returns: undefined
       }
-      reply_to_support_inbox: {
-        Args: { p_customer_id: string; p_case_id: string | null; p_message: string; p_request_id: string }
-        Returns: string
+      reorder_cadence_sweep: {
+        Args: Record<PropertyKey, never>
+        Returns: number
       }
       reply_support_message: {
         Args: { p_body: string; p_user_id: string }
@@ -6791,7 +7500,20 @@ export type Database = {
           isSetofReturn: false
         }
       }
-      require_admin: { Args: never; Returns: undefined }
+      reply_to_support_inbox: {
+        Args: {
+          p_case_id: string
+          p_customer_id: string
+          p_message: string
+          p_request_id: string
+        }
+        Returns: string
+      }
+      report_order_handoff_issue: {
+        Args: { p_kind: string; p_order_id: string; p_request_id: string }
+        Returns: Json
+      }
+      require_admin: { Args: Record<PropertyKey, never>; Returns: undefined }
       resolve_service_area: { Args: { p_point: unknown }; Returns: string }
       resolve_support_case: {
         Args: { p_case_id: string; p_note?: string; p_resolution_code: string }
@@ -6804,6 +7526,10 @@ export type Database = {
       resolve_zone_nearest: {
         Args: { p_geo: unknown }
         Returns: Database["public"]["Enums"]["zone_type"]
+      }
+      respond_order_handoff_issue: {
+        Args: { p_action: string; p_issue_id: string }
+        Returns: Json
       }
       restaurant_scorecard: {
         Args: { p_days?: number; p_restaurant_id: string }
@@ -6822,6 +7548,15 @@ export type Database = {
           restaurant_id: string
           window_days: number
         }[]
+      }
+      review_delivery_photo_exception: {
+        Args: {
+          p_episode: number
+          p_evidence_reference: string
+          p_order_id: string
+          p_source: string
+        }
+        Returns: Json
       }
       review_kyc_document: {
         Args: { p_approve: boolean; p_document_id: string; p_note?: string }
@@ -6846,6 +7581,34 @@ export type Database = {
         Returns: undefined
       }
       rider_snapshot: { Args: { p_driver_id: string }; Returns: Json }
+      save_delivery_company: {
+        Args: { p_commission_percent: number; p_id?: string; p_name: string }
+        Returns: string
+      }
+      scoped_push_retry_targets: {
+        Args: { p_attempt_ids: string[] }
+        Returns: {
+          attempt_id: string
+          expo_project_id: string
+          message_id: string
+          token: string
+          user_id: string
+        }[]
+      }
+      scoped_push_targets: {
+        Args: {
+          p_event: string
+          p_reference_id: string
+          p_route: string
+          p_user_ids: string[]
+        }
+        Returns: {
+          expo_project_id: string
+          id: string
+          token: string
+          user_id: string
+        }[]
+      }
       search_catalog: {
         Args: {
           p_after_id?: string
@@ -6903,16 +7666,6 @@ export type Database = {
           suppressed_quiet_hours: number
         }[]
       }
-      support_operator_queue: {
-        Args: { p_view: string; p_offset?: number }
-        Returns: {
-          case_id: string | null; customer_id: string; customer_name: string | null; order_code: string | null
-          reason_code: string | null; priority: string | null; status: string | null; owner_id: string | null
-          owner_name: string | null; response_due_at: string | null; resolution_due_at: string | null
-          first_responded_at: string | null; resolution_code: string | null; resolution_note: string | null
-          unread: number; last_body: string | null; last_at: string
-        }[]
-      }
       send_support_message: {
         Args: { p_body: string }
         Returns: {
@@ -6950,6 +7703,14 @@ export type Database = {
         }
         Returns: undefined
       }
+      set_driver_delivery_company: {
+        Args: { p_company_id: string; p_driver_id: string }
+        Returns: undefined
+      }
+      set_menyo_auto_sync: {
+        Args: { p_enabled: boolean; p_restaurant_id: string }
+        Returns: undefined
+      }
       set_notification_prefs: {
         Args: {
           p_clear_quiet_hours?: boolean
@@ -6977,6 +7738,15 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      set_restaurant_service_settings: {
+        Args: {
+          p_expected_revision: number
+          p_paused_until: string
+          p_restaurant_id: string
+          p_weekly_hours: Json
+        }
+        Returns: Json
       }
       set_vertical_launch_stage: {
         Args: {
@@ -7007,8 +7777,11 @@ export type Database = {
         }
         Returns: undefined
       }
-      settlement_sweep: { Args: never; Returns: number }
-      site_health_sweep: { Args: never; Returns: undefined }
+      settlement_sweep: { Args: Record<PropertyKey, never>; Returns: number }
+      site_health_sweep: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       st_3dclosestpoint: {
         Args: { geom1: unknown; geom2: unknown }
         Returns: unknown
@@ -7590,6 +8363,28 @@ export type Database = {
         Args: { geom: unknown; move: number; wrap: number }
         Returns: unknown
       }
+      support_operator_queue: {
+        Args: { p_offset?: number; p_view: string }
+        Returns: {
+          case_id: string
+          customer_id: string
+          customer_name: string
+          first_responded_at: string
+          last_at: string
+          last_body: string
+          order_code: string
+          owner_id: string
+          owner_name: string
+          priority: string
+          reason_code: string
+          resolution_code: string
+          resolution_due_at: string
+          resolution_note: string
+          response_due_at: string
+          status: string
+          unread: number
+        }[]
+      }
       unlockrows: { Args: { "": string }; Returns: number }
       updategeometrysrid: {
         Args: {
@@ -7616,7 +8411,7 @@ export type Database = {
       }
       upsert_my_cart_with_allergens: {
         Args: {
-          p_aggregate_allergens: Database["public"]["Enums"]["allergy_key_type"][] | null
+          p_aggregate_allergens: Database["public"]["Enums"]["allergy_key_type"][]
           p_expected_version: number
           p_items: Json
           p_kitchen_notes: string
