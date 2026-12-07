@@ -3,7 +3,7 @@ import { computeSignature, parseSignatureHeader, signatureHeader, verifySignatur
 
 // Shared contract vectors — the identical table is in menyo-pro
 // src/server/services/sharmeats/__tests__/signature.test.ts.
-const VECTOR_SECRET = 'whsec_test_vector_0123456789abcdef0123456789abcdef';
+const VECTOR_SECRET = 'whsec_test_vector_0123456789abcdef0123456789abcdef'; // gitleaks:allow — public contract test vector, not a credential
 const VECTORS = [
   { timestamp: '1765000000', body: '{"id":"evt_test_1","type":"order.placed"}', hex: '937c7a6cee8ee5c8758a58e56e8b97835d875a5acc24c551646d515a1f4ff732' },
   { timestamp: '1765000300', body: '', hex: 'be4a6f200d252f33439d86c7c5fbb655aa16d4a8b7ca7511175c1cb0ea0c6840' },
