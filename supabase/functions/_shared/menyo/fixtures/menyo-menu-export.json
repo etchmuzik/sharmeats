@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "place": {
+    "name": "Fares Grill",
+    "currency": "EGP"
+  },
+  "menus": [
+    {
+      "id": "cm1menu000000000000000001",
+      "name": "Main",
+      "categories": [
+        {
+          "id": "cm1cat0000000000000000001",
+          "name": "مشويات",
+          "order": 0,
+          "translations": {
+            "en": {
+              "name": "Grill"
+            }
+          },
+          "items": [
+            {
+              "id": "cm1item000000000000000001",
+              "name": "مشكل مشويات",
+              "description": null,
+              "priceMinor": 42000,
+              "imageUrl": "https://cdn.menyo.pro/x.jpg",
+              "isSoldOut": false,
+              "isVegan": false,
+              "spicyLevel": 1,
+              "order": 0,
+              "translations": {
+                "en": {
+                  "name": "Mixed grill",
+                  "description": "Lamb & chicken"
+                }
+              },
+              "modifiers": [
+                {
+                  "id": "cm1mod0000000000000000001",
+                  "name": "Size",
+                  "type": "SINGLE_CHOICE",
+                  "required": true,
+                  "min": 1,
+                  "max": 1,
+                  "order": 0,
+                  "options": [
+                    {
+                      "id": "cm1opt0000000000000000001",
+                      "name": "Large",
+                      "priceMinor": 5000,
+                      "isAvailable": true,
+                      "isDefault": false,
+                      "order": 0
+                    },
+                    {
+                      "id": "cm1opt0000000000000000002",
+                      "name": "No bread",
+                      "priceMinor": -500,
+                      "isAvailable": true,
+                      "isDefault": false,
+                      "order": 1
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "cm1item000000000000000002",
+              "name": "Water",
+              "description": "",
+              "priceMinor": 0,
+              "imageUrl": null,
+              "isSoldOut": false,
+              "isVegan": true,
+              "spicyLevel": 0,
+              "order": 1,
+              "translations": {},
+              "modifiers": []
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "itemCount": 2,
+  "generatedAt": "2026-12-06T12:00:00.000Z"
+}

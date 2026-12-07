@@ -14,6 +14,7 @@ import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { resolveOnboardingPhase, type StaffOnboardingRow } from '@/lib/onboarding';
 import { canEditMenu, staffRoleLabel } from '@/lib/capabilities';
 import { MenuManager } from './MenuManager';
+import { MenyoConnection } from './MenyoConnection';
 import { useMerchantLanguage } from '../MerchantLanguage';
 import { MerchantShell } from '../MerchantShell';
 import { Skeleton } from '../Skeleton';
@@ -29,6 +30,8 @@ export default function MerchantMenuPage() {
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>({ state: 'loading' });
   const [reloadKey, setReloadKey] = useState(0); // [M2] bump to retry the load
+  // Bumped after a Menyo sync so the editor re-reads the catalog it changed.
+  const [menuKey, setMenuKey] = useState(0);
 
   useEffect(() => {
     const supabase = createSupabaseBrowserClient();
@@ -111,7 +114,12 @@ export default function MerchantMenuPage() {
           {text('You can change availability for dishes and choices. An owner or manager can edit prices and menu structure.', 'يمكنك تعديل توفر الأطباق والاختيارات. يمكن للمالك أو المدير تعديل الأسعار وأقسام القائمة.')}
         </p>
       )}
-      <MenuManager restaurantId={phase.restaurantId} editable={phase.editable} />
+      <MenyoConnection
+        restaurantId={phase.restaurantId}
+        canManage={phase.editable}
+        onMenuChanged={() => setMenuKey((k) => k + 1)}
+      />
+      <MenuManager key={menuKey} restaurantId={phase.restaurantId} editable={phase.editable} />
     </MerchantShell>
   );
 }
