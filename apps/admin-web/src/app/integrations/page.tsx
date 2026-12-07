@@ -311,9 +311,10 @@ export default function IntegrationsPage() {
                           >
                             {busy === `apply:${l.restaurantId}` ? 'Syncing…' : 'Sync menu'}
                           </button>
+                          {/* Disconnect stays available with the switch off: leaving must always work. */}
                           <button
                             className="ml-2 rounded-lg px-2 py-1 text-xs font-bold text-red-700 disabled:opacity-50"
-                            disabled={!!busy || !data.enabled}
+                            disabled={!!busy}
                             onClick={() => void merchantAction(l.restaurantId, 'disconnect')}
                           >
                             Disconnect

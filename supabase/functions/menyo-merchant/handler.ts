@@ -17,6 +17,7 @@
  */
 import { fail, json } from '../_shared/menyo/http.ts';
 import { isLinkId, isUuid, type MenyoClient } from '../_shared/menyo/client.ts';
+import { isFingerprint } from '../_shared/menyo/menu.ts';
 import type { SyncOutcome } from '../_shared/menyo/sync.ts';
 
 export type Action = 'status' | 'connect' | 'disconnect' | 'refresh' | 'preview' | 'apply' | 'attach';
@@ -45,7 +46,7 @@ export interface MerchantDeps {
   link: (restaurantId: string) => Promise<LinkRow | null>;
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
   menyo: Pick<MenyoClient, 'claim' | 'getLink' | 'deleteLink' | 'configured'>;
-  sync: (restaurantId: string, mode: 'preview' | 'apply') => Promise<SyncOutcome>;
+  sync: (restaurantId: string, mode: 'preview' | 'apply', expectedFingerprint?: string) => Promise<SyncOutcome>;
 }
 
 const CLAIM_MESSAGES: Record<string, string> = {
@@ -86,8 +87,12 @@ export async function handleMerchant(req: Request, deps: MerchantDeps): Promise<
   if (action === 'status') {
     return json({ ok: true, enabled, configured: deps.menyo.configured, link: await deps.link(restaurantId) });
   }
-  if (!enabled) return fail(503, 'INTEGRATION_DISABLED', 'The Menyo integration is switched off by SharmEats ops');
-  if (!deps.menyo.configured) return fail(503, 'MENYO_NOT_CONFIGURED', 'The Menyo connection is not set up yet');
+  // Leaving is always allowed: the local side is ours to end, even with the
+  // kill switch off or Menyo unreachable (Menyo is told when it can be).
+  if (action !== 'disconnect') {
+    if (!enabled) return fail(503, 'INTEGRATION_DISABLED', 'The Menyo integration is switched off by SharmEats ops');
+    if (!deps.menyo.configured) return fail(503, 'MENYO_NOT_CONFIGURED', 'The Menyo connection is not set up yet');
+  }
 
   if (action === 'connect') {
     const code = typeof body.code === 'string' ? body.code.trim() : '';
@@ -175,7 +180,16 @@ export async function handleMerchant(req: Request, deps: MerchantDeps): Promise<
     return json({ ok: true, link: await deps.link(restaurantId) });
   }
 
-  const outcome = await deps.sync(restaurantId, action === 'preview' ? 'preview' : 'apply');
+  let expected: string | undefined;
+  if (action === 'apply') {
+    if (body.fingerprint !== undefined && !isFingerprint(body.fingerprint)) {
+      return fail(422, 'INVALID_FINGERPRINT', 'Open the review again and apply from there');
+    }
+    expected = body.fingerprint as string | undefined;
+    // Merchants apply only what they reviewed; ops may sync directly.
+    if (!expected && !access.admin) return fail(422, 'REVIEW_REQUIRED', 'Review the menu changes before applying them');
+  }
+  const outcome = await deps.sync(restaurantId, action === 'preview' ? 'preview' : 'apply', expected);
   if (!outcome.ok) return fail(outcome.code === 'SYNC_FAILED' ? 422 : 409, outcome.code, outcome.message);
   return json(outcome);
 }

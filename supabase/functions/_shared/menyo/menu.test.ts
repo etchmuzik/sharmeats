@@ -126,9 +126,36 @@ Deno.test('diff matches by Menyo id first, then adopts an unlinked same-name ite
   });
   assertEquals(diff.newSections, []);
   assertEquals(diff.linked.map((l) => l.name), ['Mixed grill']);
-  assertEquals(diff.priceChanged, [{ name: 'Mixed grill', from: 300, to: 420 }]);
-  assertEquals(diff.renamed, [{ from: 'Mixed Grill', to: 'Mixed grill' }]);
-  assertEquals(diff.availability, [{ name: 'Cola', available: false }]);
+  assertEquals(diff.priceChanged, [{ key: 'item_mixed', name: 'Mixed grill', section: 'Grill', from: 300, to: 420 }]);
+  assertEquals(diff.renamed, [{ key: 'item_mixed', section: 'Grill', from: 'Mixed Grill', to: 'Mixed grill' }]);
+  assertEquals(diff.availability, [{ key: 'item_cola', name: 'Cola', section: 'Grill', available: false }]);
   assertEquals(diff.added.map((a) => a.name), ['cola (2)']);
-  assertEquals(diff.retired, [{ name: 'Gone' }]);
+  assertEquals(diff.retired, [{ key: 'catalog:i2', name: 'Gone' }]);
+});
+
+Deno.test('diff keys dishes by identity, so the same name in two sections stays two dishes', () => {
+  const twoSections = menu({
+    menus: [{
+      id: 'menu_1', name: 'Main', categories: [
+        { id: 'cat_pizza', name: 'Pizza', order: 0, translations: {}, items: [
+          { id: 'item_pizza_l', name: 'Large pizza', description: '', priceMinor: 20000, imageUrl: null, isSoldOut: false, isVegan: false, spicyLevel: 0, order: 0, translations: {}, modifiers: [] },
+        ] },
+        { id: 'cat_offers', name: 'Offers', order: 1, translations: {}, items: [
+          { id: 'item_offer_l', name: 'Large pizza', description: '', priceMinor: 15000, imageUrl: null, isSoldOut: false, isVegan: false, spicyLevel: 0, order: 0, translations: {}, modifiers: [] },
+        ] },
+      ],
+    }],
+  });
+  const { menu: next } = convertMenu(twoSections, 1);
+  const diff = diffMenu(next, {
+    sections: [
+      { id: 's1', name: 'Pizza', external_ref: 'cat_pizza' },
+      { id: 's2', name: 'Offers', external_ref: 'cat_offers' },
+    ],
+    items: [
+      { id: 'i1', section_id: 's1', name: 'Large pizza', price_egp: 180, is_available: true, description: '', external_ref: 'item_pizza_l' },
+      { id: 'i2', section_id: 's2', name: 'Large pizza', price_egp: 140, is_available: true, description: '', external_ref: 'item_offer_l' },
+    ],
+  });
+  assertEquals(diff.priceChanged.map((p) => [p.key, p.section, p.to]), [['item_pizza_l', 'Pizza', 200], ['item_offer_l', 'Offers', 150]]);
 });

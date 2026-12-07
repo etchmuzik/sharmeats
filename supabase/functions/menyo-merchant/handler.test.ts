@@ -2,9 +2,11 @@ import { assertEquals } from 'jsr:@std/assert@1';
 import { handleMerchant, type MerchantDeps } from './handler.ts';
 
 const R = '11111111-1111-4111-8111-111111111111';
+const FP = 'a'.repeat(64);
 
 function deps(over: Partial<MerchantDeps> = {}, role: { admin?: boolean; staffRole?: string | null } = { staffRole: 'manager' }) {
   const calls: string[] = [];
+  const syncs: { mode: string; expected?: string }[] = [];
   const link = { menyo_link_id: 'clinkid0000000000000001', menyo_place_name: 'Fares', menyo_place_currency: 'EGP', status: 'active', orders_enabled: true, menu_sharing_enabled: true, auto_sync: false, last_synced_at: null, last_sync_summary: null, last_sync_error: null, connected_at: '2026-12-06' };
   const d: MerchantDeps = {
     userId: () => Promise.resolve('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
@@ -19,12 +21,12 @@ function deps(over: Partial<MerchantDeps> = {}, role: { admin?: boolean; staffRo
       getLink: () => Promise.resolve({ ok: true as const, status: 200, etag: null, data: { linkId: 'x', merchantId: R, status: 'paused' as const, capabilities: { orders: false, menu: true } } }),
       deleteLink: () => (calls.push('delete'), Promise.resolve({ ok: true as const, status: 200, etag: null, data: { linkId: 'x', status: 'revoked' } })),
     },
-    sync: (_r, mode) => Promise.resolve(mode === 'preview'
-      ? { ok: true as const, mode: 'preview' as const, currency: 'EGP', rate: 1, warnings: [], placeName: 'Fares', diff: { newSections: [], added: [], linked: [], priceChanged: [], renamed: [], availability: [], retired: [], unchanged: 3, total: 3 } }
-      : { ok: true as const, mode: 'apply' as const, summary: {}, warnings: [] }),
+    sync: (_r, mode, expected) => (syncs.push({ mode, expected }), Promise.resolve(mode === 'preview'
+      ? { ok: true as const, mode: 'preview' as const, currency: 'EGP', rate: 1, warnings: [], placeName: 'Fares', fingerprint: FP, diff: { newSections: [], added: [], linked: [], priceChanged: [], renamed: [], availability: [], retired: [], unchanged: 3, total: 3 } }
+      : { ok: true as const, mode: 'apply' as const, summary: {}, warnings: [] })),
     ...over,
   };
-  return { d, calls };
+  return { d, calls, syncs };
 }
 
 const post = (body: unknown, auth = 'Bearer jwt') =>
@@ -64,10 +66,43 @@ Deno.test('admins can act on any restaurant', async () => {
   assertEquals((await handleMerchant(post({ action: 'apply', restaurantId: R }), d)).status, 200);
 });
 
-Deno.test('the kill switch blocks every action except reading status', async () => {
-  const { d } = deps({ enabled: () => Promise.resolve(false) });
+Deno.test('the kill switch blocks every action except reading status and disconnecting', async () => {
+  const { d, calls } = deps({ enabled: () => Promise.resolve(false) });
   assertEquals((await handleMerchant(post({ action: 'status', restaurantId: R }), d)).status, 200);
   assertEquals((await handleMerchant(post({ action: 'preview', restaurantId: R }), d)).status, 503);
+  assertEquals((await handleMerchant(post({ action: 'apply', restaurantId: R, fingerprint: FP }), d)).status, 503);
+  assertEquals((await handleMerchant(post({ action: 'disconnect', restaurantId: R }), d)).status, 200);
+  assertEquals(calls, ['delete', 'menyo_link_apply_update']);
+});
+
+Deno.test('disconnect still ends the local link when Menyo is not configured', async () => {
+  const { d, calls } = deps();
+  d.menyo = {
+    ...d.menyo,
+    configured: false,
+    deleteLink: () => Promise.resolve({ ok: false as const, status: 503, code: 'MENYO_NOT_CONFIGURED', message: 'x' }),
+  };
+  const res = await handleMerchant(post({ action: 'disconnect', restaurantId: R }), d);
+  assertEquals(res.status, 200);
+  assertEquals((await res.json()).menyoNotified, false);
+  assertEquals(calls, ['menyo_link_apply_update']);
+});
+
+Deno.test('a manager applies only the reviewed menu: the preview fingerprint is required and passed on', async () => {
+  const { d, syncs } = deps();
+  const preview = await (await handleMerchant(post({ action: 'preview', restaurantId: R }), d)).json();
+  assertEquals(preview.fingerprint, FP);
+  assertEquals((await handleMerchant(post({ action: 'apply', restaurantId: R }), d)).status, 422);
+  assertEquals((await handleMerchant(post({ action: 'apply', restaurantId: R, fingerprint: 'not-a-hash' }), d)).status, 422);
+  assertEquals((await handleMerchant(post({ action: 'apply', restaurantId: R, fingerprint: FP }), d)).status, 200);
+  assertEquals(syncs.filter((s) => s.mode === 'apply'), [{ mode: 'apply', expected: FP }]);
+});
+
+Deno.test('a menu that changed after review is refused with 409 MENU_CHANGED', async () => {
+  const { d } = deps({ sync: () => Promise.resolve({ ok: false as const, code: 'MENU_CHANGED', message: 'changed' }) });
+  const res = await handleMerchant(post({ action: 'apply', restaurantId: R, fingerprint: FP }), d);
+  assertEquals(res.status, 409);
+  assertEquals((await res.json()).error.code, 'MENU_CHANGED');
 });
 
 Deno.test('attach: only admins, and only a Menyo link that names this restaurant', async () => {
