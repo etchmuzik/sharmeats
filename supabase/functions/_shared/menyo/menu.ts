@@ -307,7 +307,12 @@ export interface MenuDiff {
  * rate changed since, so what a manager approved is exactly what is applied.
  */
 export async function menuFingerprint(menu: NormalizedMenu): Promise<string> {
-  const bytes = new TextEncoder().encode(JSON.stringify(menu));
+  // Image query strings are dropped: a CDN that signs or versions URLs per
+  // request would otherwise make every apply look like a changed menu.
+  const stable = {
+    sections: menu.sections.map((s) => ({ ...s, items: s.items.map((i) => ({ ...i, image: i.image.split('?')[0] })) })),
+  };
+  const bytes = new TextEncoder().encode(JSON.stringify(stable));
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }

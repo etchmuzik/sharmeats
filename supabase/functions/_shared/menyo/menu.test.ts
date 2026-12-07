@@ -1,5 +1,5 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
-import { convertMenu, diffMenu, parseMenyoMenu, toWholeEgp, type MenyoMenu } from './menu.ts';
+import { convertMenu, diffMenu, menuFingerprint, parseMenyoMenu, toWholeEgp, type MenyoMenu } from './menu.ts';
 
 function menu(overrides: Partial<MenyoMenu> = {}): MenyoMenu {
   return {
@@ -158,4 +158,14 @@ Deno.test('diff keys dishes by identity, so the same name in two sections stays 
     ],
   });
   assertEquals(diff.priceChanged.map((p) => [p.key, p.section, p.to]), [['item_pizza_l', 'Pizza', 200], ['item_offer_l', 'Offers', 150]]);
+});
+
+Deno.test('fingerprint changes with what is applied, not with signed image URLs', async () => {
+  const { menu: base } = convertMenu(menu(), 1);
+  const fp = await menuFingerprint(base);
+  assertEquals(fp, await menuFingerprint(convertMenu(menu(), 1).menu));
+  const signed = { sections: base.sections.map((s) => ({ ...s, items: s.items.map((i) => ({ ...i, image: i.image ? `${i.image}?sig=abc&exp=1` : '' })) })) };
+  assertEquals(await menuFingerprint(signed), fp);
+  const repriced = { sections: base.sections.map((s) => ({ ...s, items: s.items.map((i, n) => (n === 0 ? { ...i, priceEgp: i.priceEgp + 1 } : i)) })) };
+  assert((await menuFingerprint(repriced)) !== fp);
 });
