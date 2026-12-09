@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import createConfig from './app.config.js';
 
 const original = {
@@ -6,6 +6,7 @@ const original = {
   platform: process.env.EAS_BUILD_PLATFORM,
   maps: process.env.GOOGLE_MAPS_API_KEY_ANDROID,
   services: process.env.GOOGLE_SERVICES_JSON,
+  fixtures: process.env.SHARMEATS_PRIVATE_QA_FIXTURES,
 };
 
 afterEach(() => {
@@ -14,10 +15,36 @@ afterEach(() => {
     ['EAS_BUILD_PLATFORM', original.platform],
     ['GOOGLE_MAPS_API_KEY_ANDROID', original.maps],
     ['GOOGLE_SERVICES_JSON', original.services],
+    ['SHARMEATS_PRIVATE_QA_FIXTURES', original.fixtures],
   ]) {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
   }
+});
+
+beforeEach(() => {
+  delete process.env.SHARMEATS_PRIVATE_QA_FIXTURES;
+});
+
+describe('customer private fixtures', () => {
+  it('does not opt public artifacts into fixtures', () => {
+    delete process.env.EAS_BUILD_PROFILE;
+    expect(createConfig().expo.extra.privateQaFixtures).toBe(false);
+    expect(createConfig().expo.updates.enabled).not.toBe(false);
+  });
+
+  it('disables updates in an explicitly built disposable fixture app', () => {
+    delete process.env.EAS_BUILD_PROFILE;
+    process.env.SHARMEATS_PRIVATE_QA_FIXTURES = '1';
+    expect(createConfig().expo.extra.privateQaFixtures).toBe(true);
+    expect(createConfig().expo.updates.enabled).toBe(false);
+  });
+
+  it.each(['production', 'preview', 'development'])('rejects fixture artifacts on the %s EAS profile', profile => {
+    process.env.EAS_BUILD_PROFILE = profile;
+    process.env.SHARMEATS_PRIVATE_QA_FIXTURES = '1';
+    expect(() => createConfig()).toThrow('Private QA fixtures cannot be enabled in an EAS build');
+  });
 });
 
 describe('customer production build configuration', () => {

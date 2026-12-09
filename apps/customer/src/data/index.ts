@@ -2,13 +2,11 @@
  * Single data-layer entry point.
  *
  * The whole app calls `db.restaurants.list()`, never the mock/supabase files
- * directly. The active adapter is chosen at import time by the
- * EXPO_PUBLIC_USE_SUPABASE env flag (default: mock).
- *
- * Set EXPO_PUBLIC_USE_SUPABASE=true plus EXPO_PUBLIC_SUPABASE_URL +
- * EXPO_PUBLIC_SUPABASE_ANON_KEY to flip to the live backend. The UI does not
- * change.
+ * directly. Released apps always use the backend, even if an update is
+ * built without the environment flag. Sample data is only available in a
+ * local development runtime or a separately marked, updates-disabled QA build.
  */
+import Constants from 'expo-constants';
 import { authRepo } from './repositories/auth';
 import { cartRepo } from './repositories/cart';
 import { fxRepo } from './repositories/fx';
@@ -39,7 +37,10 @@ import { supportRepoSupabase } from './supabase/support';
 import { userRepoSupabase } from './supabase/user';
 import { verticalsRepoSupabase } from './supabase/verticals';
 
-const useSupabase = process.env.EXPO_PUBLIC_USE_SUPABASE === 'true';
+const localDev = typeof __DEV__ !== 'undefined' && __DEV__;
+const privateQa = Constants.expoConfig?.extra?.privateQaFixtures === true &&
+  Constants.expoConfig?.updates?.enabled === false;
+const useSupabase = process.env.EXPO_PUBLIC_USE_SUPABASE === 'true' || !(localDev || privateQa);
 
 export const db = useSupabase
   ? {

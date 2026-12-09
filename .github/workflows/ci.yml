@@ -91,6 +91,7 @@ jobs:
         env:
           EXPO_NO_DOTENV: '1'
           EXPO_PUBLIC_USE_SUPABASE: 'false'
+          SHARMEATS_PRIVATE_QA_FIXTURES: '1'
         run: node node_modules/expo/bin/cli export --platform ios --no-bytecode --output-dir "$RUNNER_TEMP/customer-ios-fixture"
 
       - name: Retain the customer iOS fixture bundle for simulator testing

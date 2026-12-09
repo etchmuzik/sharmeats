@@ -712,6 +712,7 @@
   "order.paid": "Bezahlt",
   "order.payOnDelivery": "Zahlung bei Lieferung",
   "common.error": "Etwas ist schiefgelaufen. Prüfe deine Verbindung und versuche es erneut.",
+  "common.serviceUnavailable": "Sharm Eats ist vorübergehend nicht verfügbar. Versuche es später noch einmal.",
   "menu.empty": "Gerade ist nichts verfügbar. Bitte schau später noch einmal vorbei.",
   "checkout.contactTitle": "Kontaktnummer",
   "checkout.contactHint": "Dein Fahrer ruft diese Nummer bei Bedarf an",

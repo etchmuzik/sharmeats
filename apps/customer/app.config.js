@@ -26,6 +26,14 @@ module.exports = () => {
   const expo = { ...appJson.expo };
   const googleServicesFile = process.env.GOOGLE_SERVICES_JSON;
   const mapsApiKey = process.env.GOOGLE_MAPS_API_KEY_ANDROID;
+  // This opt-in is limited to disposable local/CI builds, never an EAS profile.
+  const privateQaFixtures = process.env.SHARMEATS_PRIVATE_QA_FIXTURES === '1';
+  if (privateQaFixtures && process.env.EAS_BUILD_PROFILE) {
+    throw new Error('Private QA fixtures cannot be enabled in an EAS build');
+  }
+  if (privateQaFixtures) {
+    expo.updates = { ...expo.updates, enabled: false };
+  }
 
   // Both values are consumed ONLY under expo.android below, so the gate is
   // scoped to an Android production build. Failing an iOS production build on
@@ -65,7 +73,7 @@ module.exports = () => {
   // secrecy, is what protects it.
   // The embedded Android app can render delivery details without constructing
   // the native Google map when a local or preview build omits its credential.
-  expo.extra = { ...expo.extra, androidMapsConfigured: Boolean(mapsApiKey) };
+  expo.extra = { ...expo.extra, androidMapsConfigured: Boolean(mapsApiKey), privateQaFixtures };
   if (mapsApiKey) {
     expo.android = {
       ...expo.android,
