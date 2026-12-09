@@ -10,6 +10,10 @@ export type AppCopy = {
     restaurant: string;
     openOrdering: string;
     link: string;
+    simulateOrder: string;
+    sampleHotel: string;
+    sampleEntrance: string;
+    sampleDropoffZone: string;
   };
   customer: {
     zone: string;
@@ -38,6 +42,8 @@ export type AppCopy = {
     deliveries: string;
     tips: string;
     earnings: string;
+    estimatedEarnings: string;
+    collectCash: string;
     active: string;
     done: string;
     arrived: string;
@@ -64,12 +70,16 @@ export const appCopy: Record<Locale, AppCopy> = {
   en: {
     proto: {
       title: "The app, before it ships",
-      deck: "Tap through the customer, driver and restaurant apps. Same brand, same flows, real screens.",
+      deck: "Browse simulated customer, driver and restaurant screens.",
       note: "Prototype. Nothing here places an order or pays anyone.",
       customer: "Customer",
       driver: "Driver",
       restaurant: "Restaurant",
-      openOrdering: "Order on the site",
+      openOrdering: "See how to order",
+      simulateOrder: "Simulate order",
+      sampleHotel: "Sample hotel",
+      sampleEntrance: "Main entrance",
+      sampleDropoffZone: "Hadaba",
       link: "App design",
     },
     customer: {
@@ -99,6 +109,8 @@ export const appCopy: Record<Locale, AppCopy> = {
       deliveries: "deliveries",
       tips: "tips",
       earnings: "Earnings",
+      estimatedEarnings: "Estimated earnings",
+      collectCash: "Cash to collect",
       active: "Picked up",
       done: "Delivered",
       arrived: "Arrived",
@@ -123,12 +135,16 @@ export const appCopy: Record<Locale, AppCopy> = {
   ar: {
     proto: {
       title: "التطبيق قبل الإطلاق",
-      deck: "تنقّل بين تطبيق العميل والسائق والمطعم. نفس الهوية ونفس المسارات وشاشات حقيقية.",
+      deck: "استكشف شاشات تجريبية للعميل والسائق والمطعم.",
       note: "نموذج تجريبي: لا يتم هنا أي طلب أو دفع.",
       customer: "العميل",
       driver: "السائق",
       restaurant: "المطعم",
-      openOrdering: "اطلب من الموقع",
+      openOrdering: "اعرف طريقة الطلب",
+      simulateOrder: "محاكاة الطلب",
+      sampleHotel: "فندق تجريبي",
+      sampleEntrance: "البوابة الرئيسية",
+      sampleDropoffZone: "الهضبة",
       link: "تصميم التطبيق",
     },
     customer: {
@@ -158,6 +174,8 @@ export const appCopy: Record<Locale, AppCopy> = {
       deliveries: "توصيلات",
       tips: "بقشيش",
       earnings: "الأرباح",
+      estimatedEarnings: "الأرباح المتوقعة",
+      collectCash: "المبلغ المطلوب تحصيله نقداً",
       active: "تم الاستلام",
       done: "تم التسليم",
       arrived: "وصلت",
@@ -182,12 +200,16 @@ export const appCopy: Record<Locale, AppCopy> = {
   ru: {
     proto: {
       title: "Приложение до запуска",
-      deck: "Пройдите по приложениям клиента, водителя и ресторана. Тот же бренд, те же сценарии, реальные экраны.",
+      deck: "Посмотрите демонстрационные экраны клиента, курьера и ресторана.",
       note: "Прототип: здесь ничего не заказывается и не оплачивается.",
       customer: "Клиент",
       driver: "Водитель",
       restaurant: "Ресторан",
-      openOrdering: "Заказать на сайте",
+      openOrdering: "Как сделать заказ",
+      simulateOrder: "Сымитировать заказ",
+      sampleHotel: "Пример отеля",
+      sampleEntrance: "Главный вход",
+      sampleDropoffZone: "Хадаба",
       link: "Дизайн приложения",
     },
     customer: {
@@ -217,6 +239,8 @@ export const appCopy: Record<Locale, AppCopy> = {
       deliveries: "доставок",
       tips: "чаевые",
       earnings: "Доход",
+      estimatedEarnings: "Ожидаемый заработок",
+      collectCash: "Сумма к получению наличными",
       active: "Забрано",
       done: "Доставлено",
       arrived: "На месте",
@@ -241,12 +265,16 @@ export const appCopy: Record<Locale, AppCopy> = {
   it: {
     proto: {
       title: "L'app, prima del lancio",
-      deck: "Attraversa le app cliente, rider e ristorante. Stesso marchio, stessi flussi, schermate reali.",
+      deck: "Esplora le schermate dimostrative per cliente, rider e ristorante.",
       note: "Prototipo: qui non si ordina e non si paga nulla.",
       customer: "Cliente",
       driver: "Rider",
       restaurant: "Ristorante",
-      openOrdering: "Ordina sul sito",
+      openOrdering: "Scopri come ordinare",
+      simulateOrder: "Simula l’ordine",
+      sampleHotel: "Hotel di esempio",
+      sampleEntrance: "Ingresso principale",
+      sampleDropoffZone: "Hadaba",
       link: "Design dell'app",
     },
     customer: {
@@ -276,6 +304,8 @@ export const appCopy: Record<Locale, AppCopy> = {
       deliveries: "consegne",
       tips: "mance",
       earnings: "Guadagni",
+      estimatedEarnings: "Guadagno stimato",
+      collectCash: "Contanti da riscuotere",
       active: "Ritirato",
       done: "Consegnato",
       arrived: "Arrivato",
@@ -300,12 +330,16 @@ export const appCopy: Record<Locale, AppCopy> = {
   de: {
     proto: {
       title: "Die App, vor dem Start",
-      deck: "Tippe dich durch Kunden-, Fahrer- und Restaurant-App. Gleiche Marke, gleiche Abläufe, echte Screens.",
+      deck: "Probiere die Demo-Ansichten für Kunden, Fahrer und Restaurants aus.",
       note: "Prototyp: hier wird nichts bestellt und nichts bezahlt.",
       customer: "Kunde",
       driver: "Fahrer",
       restaurant: "Restaurant",
-      openOrdering: "Auf der Website bestellen",
+      openOrdering: "So bestellst du",
+      simulateOrder: "Bestellung simulieren",
+      sampleHotel: "Beispielhotel",
+      sampleEntrance: "Haupteingang",
+      sampleDropoffZone: "Hadaba",
       link: "App-Design",
     },
     customer: {
@@ -335,6 +369,8 @@ export const appCopy: Record<Locale, AppCopy> = {
       deliveries: "Lieferungen",
       tips: "Trinkgeld",
       earnings: "Verdienst",
+      estimatedEarnings: "Voraussichtlicher Verdienst",
+      collectCash: "Bar zu kassieren",
       active: "Abgeholt",
       done: "Geliefert",
       arrived: "Angekommen",
