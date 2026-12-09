@@ -19,6 +19,8 @@ type RestaurantView = "queue" | "ticket" | "menu";
 type Lane = "new" | "preparing" | "ready";
 
 const DELIVERY_FEE = 25;
+const SAMPLE_DRIVER_EARNINGS_EGP = 38;
+const SAMPLE_DRIVER_CASH_EGP = 590;
 
 function money(locale: Locale, amount: number): string {
   return locale === "ar" ? `${amount} ج.م` : `EGP ${amount}`;
@@ -126,6 +128,8 @@ function AppPrototype({
         .filter((line) => line.dish && line.qty > 0),
     [cart, kitchen.id],
   );
+  const sampleHotelHandoff = `${ac.proto.sampleHotel} · ${ac.proto.sampleEntrance}`;
+  const sampleHotelAddress = `${sampleHotelHandoff} · ${ac.proto.sampleDropoffZone}`;
   const cartCount = cartLines.reduce((total, line) => total + line.qty, 0);
   const subtotal = cartLines.reduce((total, line) => total + line.qty * line.unit, 0);
   const total = subtotal + (subtotal > 0 ? DELIVERY_FEE : 0);
@@ -339,7 +343,7 @@ function AppPrototype({
             </ul>
             <div className="ph-block">
               <p className="ph-block__label">{ot.checkout.dropoff}</p>
-              <p className="ph-block__value">{ot.checkout.hotel} · Hilton 402 · Naama Bay</p>
+              <p className="ph-block__value">{sampleHotelAddress}</p>
             </div>
             <div className="ph-block">
               <p className="ph-block__label">{ot.checkout.payment}</p>
@@ -369,7 +373,7 @@ function AppPrototype({
               }}
               type="button"
             >
-              {ot.checkout.place} →
+              {ac.proto.simulateOrder} <span aria-hidden="true">→</span>
             </button>
           </>
         )}
@@ -426,7 +430,7 @@ function AppPrototype({
         </div>
         <p className="ph-block__label">{ac.customer.addresses}</p>
         <div className="ph-list">
-          <p>Hilton 402 · Naama Bay</p>
+          <p>{sampleHotelAddress}</p>
           <p>Flat 6 · Hadaba</p>
         </div>
         <p className="ph-block__label">{ac.customer.languages}</p>
@@ -462,7 +466,8 @@ function AppPrototype({
             <span className="ph-kicker">{ac.driver.offer}</span>
             <span className="ph-timer">0:24</span>
           </div>
-          <p className="ph-payout">{money(locale, 38)}</p>
+          <p className="ph-block__label">{ac.driver.estimatedEarnings}</p>
+          <p className="ph-payout"><bdi>{money(locale, SAMPLE_DRIVER_EARNINGS_EGP)}</bdi></p>
           <div className="ph-route">
             <span>
               <i className="ph-dot ph-dot--coral" />
@@ -471,11 +476,11 @@ function AppPrototype({
             </span>
             <span>
               <i className="ph-dot" />
-              {ac.driver.dropoff} · Hilton 402
-              <em>Room 402 · 3.4 km</em>
+              {ac.driver.dropoff} · {ac.proto.sampleDropoffZone}
+              <em>3.4 km</em>
             </span>
           </div>
-          <p className="ph-sub">4.6 km · 18 min · {money(locale, 590)}</p>
+          <p className="ph-sub">4.6 km · 18 {ac.restaurant.prep}</p>
           <button className="ph-btn" onClick={() => setDriverStage("active")} type="button">
             {ac.driver.accept}
           </button>
@@ -499,16 +504,15 @@ function AppPrototype({
         <div className="ph-card">
           <div className="ph-row">
             <span className="ph-kicker">{ac.driver.onTheWay}</span>
-            <span className="ph-timer">{money(locale, 38)}</span>
           </div>
           <p className="ph-title ph-title--sm">{ac.driver.pickup} · Fish Market Grill</p>
           <p className="ph-sub">Naama Bay · 2 min</p>
-          <p className="ph-title ph-title--sm">{ac.driver.dropoff} · Hilton 402</p>
-          <p className="ph-sub">Room 402 · {money(locale, 590)} cash</p>
+          <p className="ph-title ph-title--sm">{ac.driver.dropoff} · {sampleHotelHandoff}</p>
+          <p className="ph-sub">{ac.driver.collectCash} · <bdi>{money(locale, SAMPLE_DRIVER_CASH_EGP)}</bdi></p>
           <div className="ph-actions">
             <details className="ph-demo-detail">
               <summary className="ph-btn ph-btn--sm">{ac.driver.navigate}</summary>
-              <p className="ph-sub">{ac.driver.pickup} · Fish Market Grill → {ac.driver.dropoff} · Hilton 402</p>
+              <p className="ph-sub">{ac.driver.pickup} · Fish Market Grill → {ac.driver.dropoff} · {sampleHotelHandoff}</p>
             </details>
             <details className="ph-demo-detail">
               <summary className="ph-btn ph-btn--ghost ph-btn--sm">{ac.driver.chat}</summary>
