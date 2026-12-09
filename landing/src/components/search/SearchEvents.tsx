@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 import { parseRoute, type Lang } from './routes';
 
-type Category = 'home' | 'area' | 'menu' | 'guide' | 'order' | 'prototype';
+type Category = 'home' | 'area' | 'menu' | 'guide' | 'order';
 type Intent = 'area' | 'menu' | 'app_handoff';
 
 function category(pathname: string): Category | undefined {
@@ -12,7 +12,6 @@ function category(pathname: string): Category | undefined {
   if (path === 'delivery-areas' || path.startsWith('areas/')) return 'area';
   if (path === 'restaurants' || path.startsWith('restaurants/')) return 'menu';
   if (path === 'hotel-delivery' || path === 'how-it-works') return 'guide';
-  if (path === 'prototype' || path === 'prototype/order') return 'prototype';
   if (path === 'order') return 'order';
 }
 

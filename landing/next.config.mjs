@@ -67,6 +67,12 @@ const nextConfig = {
         images: { unoptimized: true },
       }
     : {
+        async redirects() {
+          return [
+            { source: '/prototype/:path*', destination: '/order/', permanent: true },
+            { source: '/:lang(ar|ru|it|de)/prototype/:path*', destination: '/:lang/order/', permanent: true },
+          ];
+        },
         async headers() {
           return [
             // Every matching entry is applied and the LAST value for a header

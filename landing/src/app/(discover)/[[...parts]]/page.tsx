@@ -1,8 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import Home from '@/components/search/Home';
-import Prototype from '@/components/search/prototype/Prototype';
-import OrderPreview from '@/components/search/prototype/OrderPreview';
 import { Catalog } from '@/components/search/Catalog';
 import { Guide, GuideFrame } from '@/components/search/Guide';
 import { copy } from '@/components/search/guideData';
@@ -78,8 +76,6 @@ export default async function Page({ params }: { params: Promise<Params> }) {
   const nav = copy[lang].nav;
   let content;
   if (!path) content = <Home lang={lang} />;
-  else if (path === 'prototype') content = <Prototype lang={lang} />;
-  else if (path === 'prototype/order') content = <OrderPreview lang={lang} />;
   else {
     content = (
       <GuideFrame lang={lang} path={path} title={title}>

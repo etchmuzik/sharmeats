@@ -72,5 +72,15 @@ cp public/.htaccess out/.htaccess 2>/dev/null || echo "  (no public/.htaccess fo
 # internal /screenshots and /brand *routes* are excluded via the quarantine
 # step above; only the public asset folders ship.
 
+# Keep the real entry points, and fail if a simulated flow enters the export.
+for locale in "" "ar/" "ru/" "it/" "de/"; do
+  clean="out/${locale}"
+  if [[ ! -f "${clean}index.html" || ! -f "${clean}order/index.html" || -e "${clean}prototype" ]] ||
+    grep -Eq 'href="(/(ar|ru|it|de))?/prototype(/|")' "${clean}index.html" "${clean}order/index.html"; then
+    echo "Unexpected demo link or missing real ordering entry for ${locale:-en/}" >&2
+    exit 1
+  fi
+done
+
 echo "✓ Static site built → ./out"
 echo "  Upload its contents to ~/domains/sharmeats.online/public_html/"

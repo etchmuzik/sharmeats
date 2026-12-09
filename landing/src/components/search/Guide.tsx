@@ -233,7 +233,6 @@ export function Guide({ lang, path }: { lang: Lang; path: string }) {
         </Answer>
         <Answer title={c.order.next}>{c.order.step}</Answer>
         <Answer title={c.order.total}>{c.order.end}</Answer>
-        <a href={localized(lang, 'prototype')}>{c.nav.demo}</a>
       </>
     );
   const slug = path.split('/')[1] as Pilot;

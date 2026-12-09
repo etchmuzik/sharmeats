@@ -47,7 +47,6 @@ export function guideMeta(lang: Lang, path: string) {
     'how-it-works': c.how,
     restaurants: c.restaurants,
     order: c.order,
-    prototype: c.demo,
     'areas/naama-bay': c.naama,
     'areas/nabq-bay': c.nabq,
     'areas/hadaba': c.hadaba,
