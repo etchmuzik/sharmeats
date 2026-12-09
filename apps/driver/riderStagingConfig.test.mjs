@@ -1,8 +1,11 @@
-const assert = require('node:assert/strict');
-const { test } = require('node:test');
-const vm = require('node:vm');
-const appJson = require('./app.json');
-const profiles = require('./eas.json').build;
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import { test } from 'vitest';
+import appJson from './app.json';
+import eas from './eas.json';
+
+const { build: profiles } = eas;
 
 const project = 'pyrncwbdavitwbmnnfds';
 const pkg = 'eg.sharmeats.driver.staging';
@@ -23,9 +26,8 @@ function resolve(override = {}, firebase = validFirebase) {
     RIDER_STAGING_GOOGLE_SERVICES_JSON: '/firebase-staging.json',
     ...override,
   };
-  const fs = require('node:fs');
   const moduleFixture = { exports: {} };
-  vm.runInNewContext(fs.readFileSync(require.resolve('./app.config'), 'utf8'), {
+  vm.runInNewContext(readFileSync(new URL('./app.config.js', import.meta.url), 'utf8'), {
     Buffer,
     process: { env },
     require: (specifier) => {
