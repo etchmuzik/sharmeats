@@ -7,7 +7,6 @@
     "help": "So bestellst du",
     "order": "Essen bestellen",
     "app": "Für iPhone laden",
-    "demo": "App-Demo",
     "languages": "Sprache",
     "related": "Vor der Bestellung",
     "privacy": "Datenschutz",
@@ -60,16 +59,12 @@
     "end": "Prüfe verfügbare Gerichte, Liefergebühr und Endpreis in ägyptischen Pfund vor dem Bestellen.",
     "androidNav": "Speisekarten",
     "androidTitle": "Du nutzt Android?",
-    "androidHelp": "Wähle einen Stadtteil und öffne die Speisekarte auf der Restaurantwebsite, falls sie verlinkt ist. Frag direkt beim Restaurant nach, wie du bestellen kannst und ob es an deine Adresse liefert.",
+    "androidHelp": "Bestellungen über Sharm Eats sind auf Android noch nicht verfügbar. Wähle einen Stadtteil und öffne die Speisekarte auf der Restaurantwebsite, falls sie verlinkt ist. Frag direkt beim Restaurant nach, wie du bestellen kannst und ob es an deine Adresse liefert.",
     "androidMenus": "Speisekarten ansehen"
   },
   "restaurants": {
     "title": "Restaurants in Sharm el Sheikh nach Stadtteil",
     "summary": "Entdecke Restaurants in den Stadtteilen und prüfe mit deiner genauen Adresse in der App, welche Küchen liefern können."
-  },
-  "demo": {
-    "title": "Sharm Eats App-Demo",
-    "summary": "Probiere die Ansichten für Kunden, Fahrer und Restaurants mit Beispieldaten aus."
   },
   "area": {
     "pin": "Wo setze ich den Standort-Pin?",

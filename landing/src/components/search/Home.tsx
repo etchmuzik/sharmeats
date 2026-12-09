@@ -5,7 +5,6 @@ import { homeCopy } from './homeCopy';
 import HomeFilm from './HomeFilm';
 import HomePlatformLink from './HomePlatformLink';
 import { copy } from './guideData';
-import { previewTitle } from './prototype/previewTitle';
 import HomeCoverage from './HomeCoverage';
 import './home-fonts.css';
 import './home.css';
@@ -157,8 +156,7 @@ export default function Home({ lang }: { lang: Locale }) {
     <footer className="home-footer"><div className="home-wrap">
       <div className="home-foot-top"><Brand lang={lang}/><LanguageLinks lang={lang}/></div>
       <div className="home-foot-links">
-        <a href={installUrl}>{c.apple}</a><a href={path('/prototype/')}>{c.demo}</a>
-        <a href={path('/prototype/order/')}>{previewTitle[lang]}</a>
+        <a href={installUrl}>{c.apple}</a>
         <a href={path('/order/')}>{c.order}</a><a href={path('/delivery-areas/')}>{c.checkLocation}</a>
         <a href="https://www.instagram.com/sharmeats/">@sharmeats</a>
       </div>

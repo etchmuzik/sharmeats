@@ -7,7 +7,6 @@
     "help": "Come ordinare",
     "order": "Ordina da mangiare",
     "app": "Scarica per iPhone",
-    "demo": "Anteprima app",
     "languages": "Lingua",
     "related": "Prima di ordinare",
     "privacy": "Privacy",
@@ -60,16 +59,12 @@
     "end": "Verifica i piatti disponibili, la consegna e il totale in sterline egiziane prima di confermare.",
     "androidNav": "Menu",
     "androidTitle": "Usi Android?",
-    "androidHelp": "Scegli una zona e apri il menu sul sito del ristorante, se disponibile. Contatta il ristorante per sapere come ordinare e se consegna al tuo indirizzo.",
+    "androidHelp": "Su Android non è ancora possibile ordinare con Sharm Eats. Scegli una zona e apri il menu sul sito del ristorante, se disponibile. Contatta il ristorante per sapere come ordinare e se consegna al tuo indirizzo.",
     "androidMenus": "Sfoglia i menu dei ristoranti"
   },
   "restaurants": {
     "title": "Ristoranti a Sharm el Sheikh per zona",
     "summary": "Esplora i ristoranti per quartiere e inserisci l’indirizzo esatto nell’app per controllare la disponibilità."
-  },
-  "demo": {
-    "title": "Anteprima dell’app Sharm Eats",
-    "summary": "Prova le schermate di cliente, corriere e ristorante con ordini dimostrativi."
   },
   "area": {
     "pin": "Dove posizionare il segnaposto?",

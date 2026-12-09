@@ -7,7 +7,6 @@
     "help": "How to order",
     "order": "Order food",
     "app": "Get the iPhone app",
-    "demo": "App preview",
     "languages": "Language",
     "related": "Plan your delivery",
     "privacy": "Privacy",
@@ -60,16 +59,12 @@
     "end": "Review available dishes, the delivery fee and total in EGP before you confirm.",
     "androidNav": "Menus",
     "androidTitle": "Using Android?",
-    "androidHelp": "Browse restaurants by area and open a restaurant’s own menu where available. Contact the restaurant directly to check how to order and whether it delivers to your address.",
+    "androidHelp": "Ordering through Sharm Eats on Android is not available yet. Browse restaurants by area and open a restaurant’s own menu where available. Contact the restaurant directly to check how to order and whether it delivers to your address.",
     "androidMenus": "Browse restaurant menus"
   },
   "restaurants": {
     "title": "Restaurants in Sharm El Sheikh",
     "summary": "Browse restaurant listings by neighborhood. Enter your exact address in the customer app to check which kitchens can deliver."
-  },
-  "demo": {
-    "title": "Sharm Eats app preview",
-    "summary": "Try the customer, driver and restaurant screens with example orders. This interactive preview uses sample data."
   },
   "area": {
     "pin": "Where should I put the delivery pin?",

@@ -24,6 +24,11 @@
   RewriteCond %{HTTP_HOST} ^sharmeats\.online(?::[0-9]+)?$ [NC]
   RewriteRule ^go/ios/$ https://apps.apple.com/eg/app/sharm-eats/id6776864451 [R=302,L,QSD]
 
+  # Retire both demo paths before serving any files. The upload intentionally
+  # leaves obsolete files on the host; old demo HTML must never be served.
+  RewriteRule ^(ar|ru|it|de)/prototype(?:/.*)?$ /$1/order/ [R=301,L,QSD]
+  RewriteRule ^prototype(?:/.*)?$ /order/ [R=301,L,QSD]
+
   # Serve existing files/dirs as-is.
   RewriteCond %{REQUEST_FILENAME} -f [OR]
   RewriteCond %{REQUEST_FILENAME} -d
