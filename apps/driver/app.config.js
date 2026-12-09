@@ -15,7 +15,7 @@
 // outright. For local and preview work, omitting the key leaves the resolved
 // config byte-identical to app.json. A production Android driver build is
 // different: it must refuse to build without FCM rather than ship a courier
-// app that cannot receive job offers.
+// app that cannot receive job offers. The privately distributed APK must fail\n// closed in the same way.
 //
 // Setup steps: docs/ANDROID-PUSH-FCM.md
 
@@ -26,12 +26,12 @@ module.exports = () => {
   const googleServicesFile = process.env.GOOGLE_SERVICES_JSON;
 
   if (
-    process.env.EAS_BUILD_PROFILE === 'production' &&
+    ['production', 'rider-private'].includes(process.env.EAS_BUILD_PROFILE) &&
     process.env.EAS_BUILD_PLATFORM === 'android' &&
     !googleServicesFile
   ) {
     throw new Error(
-      'Driver production Android build is missing required EAS environment: GOOGLE_SERVICES_JSON',
+      `Driver ${process.env.EAS_BUILD_PROFILE} Android build is missing GOOGLE_SERVICES_JSON`,
     );
   }
 
