@@ -19,20 +19,35 @@
 //
 // Setup steps: docs/ANDROID-PUSH-FCM.md
 
+const { readFileSync } = require('node:fs');
 const appJson = require('./app.json');
 
 module.exports = () => {
   const expo = { ...appJson.expo };
   const googleServicesFile = process.env.GOOGLE_SERVICES_JSON;
 
-  if (
+  const isDriverRelease =
     ['production', 'rider-private'].includes(process.env.EAS_BUILD_PROFILE) &&
-    process.env.EAS_BUILD_PLATFORM === 'android' &&
-    !googleServicesFile
-  ) {
+    process.env.EAS_BUILD_PLATFORM === 'android';
+  if (isDriverRelease && !googleServicesFile) {
     throw new Error(
       `Driver ${process.env.EAS_BUILD_PROFILE} Android build is missing GOOGLE_SERVICES_JSON`,
     );
+  }
+
+  if (isDriverRelease && googleServicesFile) {
+    let firebase;
+    try {
+      firebase = JSON.parse(readFileSync(googleServicesFile, 'utf8'));
+    } catch {
+      throw new Error('Driver Android build needs a readable Firebase configuration file');
+    }
+    const expectedPackage = expo.android.package;
+    if (!Array.isArray(firebase?.client) || !firebase.client.some(
+      (entry) => entry?.client_info?.android_client_info?.package_name === expectedPackage,
+    )) {
+      throw new Error('Firebase configuration does not include the driver Android package');
+    }
   }
 
   if (googleServicesFile) {
