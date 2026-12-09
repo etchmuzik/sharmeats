@@ -69,7 +69,7 @@ function assertStagingFirebase(file) {
 module.exports = () => {
   const expo = { ...appJson.expo };
   const remoteProfile = process.env.EAS_BUILD_PROFILE;
-  const stageFlag = process.env.SHARMEATS_RIDER_STAGING === '1';
+  const stageFlag = process.env.EXPO_PUBLIC_SHARMEATS_RIDER_STAGING === '1';
   if (remoteProfile && stageFlag !== (remoteProfile === 'rider-staging')) {
     throw new Error('Rider staging build profile and variant flag do not match');
   }

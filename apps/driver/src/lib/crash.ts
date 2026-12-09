@@ -14,7 +14,10 @@
  */
 import * as Sentry from '@sentry/react-native';
 
-const SENTRY_DSN = process.env.EXPO_PUBLIC_SENTRY_DSN;
+// This profile can inherit the preview environment's production DSN. Keep all
+// rider staging telemetry local rather than sending it to that Sentry project.
+const RIDER_STAGING = process.env.EXPO_PUBLIC_SHARMEATS_RIDER_STAGING === '1';
+const SENTRY_DSN = RIDER_STAGING ? undefined : process.env.EXPO_PUBLIC_SENTRY_DSN;
 let initialized = false;
 
 export function initCrashReporting(): void {
@@ -32,7 +35,7 @@ export function initCrashReporting(): void {
   // Make the "silently disabled in prod" trap loud: a release build with no DSN
   // means the driver app ships with no crash reports. Set EXPO_PUBLIC_SENTRY_DSN
   // in the EAS `production` profile (or as an EAS secret) to light it up.
-  if (!__DEV__ && !SENTRY_DSN) {
+  if (!RIDER_STAGING && !__DEV__ && !SENTRY_DSN) {
     console.warn(
       '[crash] Release build booted WITHOUT EXPO_PUBLIC_SENTRY_DSN. ' +
         'Crash reporting is DISABLED. Set it in the EAS production profile.',

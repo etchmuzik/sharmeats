@@ -62,7 +62,7 @@ test('staging refuses other backends, privileged keys, non-Android and wrong or 
   assert.throws(() => resolve({ RIDER_STAGING_SUPABASE_ANON_KEY: key('wrong-project') }), /anon key for the staging project/);
   assert.throws(() => resolve({ RIDER_STAGING_SUPABASE_ANON_KEY: key(project, 'service_role') }), /privileged/);
   assert.throws(() => resolve({ RIDER_STAGING_SUPABASE_ANON_KEY: undefined }), /legacy anon JWT/);
-  assert.throws(() => resolve({ SHARMEATS_RIDER_STAGING: undefined }), /do not match/);
+  assert.throws(() => resolve({ EXPO_PUBLIC_SHARMEATS_RIDER_STAGING: undefined }), /do not match/);
   assert.throws(() => resolve({ EAS_BUILD_PLATFORM: 'ios' }), /Android-only/);
   assert.throws(() => resolve({ RIDER_STAGING_GOOGLE_SERVICES_JSON: undefined }), /requires configured Firebase/);
   assert.throws(() => resolve({ RIDER_STAGING_FIREBASE_PROJECT_ID: 'wrong-project' }), /wrong project/);
@@ -70,7 +70,7 @@ test('staging refuses other backends, privileged keys, non-Android and wrong or 
 });
 
 test('current production profile still uses its existing package and FCM variable', () => {
-  const env = { SHARMEATS_RIDER_STAGING: undefined, EAS_BUILD_PROFILE: 'production' };
+  const env = { EXPO_PUBLIC_SHARMEATS_RIDER_STAGING: undefined, EAS_BUILD_PROFILE: 'production' };
   assert.throws(() => resolve(env), /GOOGLE_SERVICES_JSON/);
   const config = resolve({ ...env, GOOGLE_SERVICES_JSON: '/firebase-production.json' });
   assert.equal(config.android.package, appJson.expo.android.package);
