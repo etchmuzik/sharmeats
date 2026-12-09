@@ -17,6 +17,7 @@ import { verifyChangedDeliveryWindow } from './customer-scheduled-recovery.mjs';
 import { verifyPortionReceipt, verifyPortionRequest, verifyPortionRows } from './order-portion-distribution.mjs';
 import { createOrderRoleBrowser } from './order-role-browser.mjs';
 import { verifyOrderSupport } from './order-support-browser.mjs';
+import { verifySupportAi } from './order-support-ai-browser.mjs';
 
 const loader = createRequire(import.meta.url);
 const { chromium } = loader(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
@@ -274,6 +275,7 @@ async function verifyCustomer(browser, metro, user, result) {
     const caseLinkMs = await verifyOrderSupport({ page, api, orderId, locale });
     responseTimes.push({ role: 'customer', locale, metric: 'case_link_to_visible_conversation_ms', ms: caseLinkMs });
   });
+  await check('support-ai', page => verifySupportAi({ page, metro, fixture, orderId, locale }));
   await check('order-chat', page => verifyChatLink(page, metro, 'customer', result));
   await check('kitchen-decision', page => verifyKitchenDecision({ page, metro, api, fixture, locale, output }));
   await check('saved-recovery', page => verifySavedRecovery({ page, metro, fixture, locale, output }));
