@@ -31,7 +31,7 @@ function assertStagingBackend() {
   }
   let claims;
   try {
-    const key = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || '';
+    const key = process.env.RIDER_STAGING_SUPABASE_ANON_KEY || '';
     const parts = key.split('.');
     if (parts.length !== 3 || parts.some((part) => !part)) throw new Error();
     claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
@@ -41,6 +41,7 @@ function assertStagingBackend() {
   if (claims?.ref !== STAGING_PROJECT || claims.role !== 'anon') {
     throw new Error('Rider staging requires an anon key for the staging project; privileged and other-project keys are not allowed');
   }
+  return process.env.RIDER_STAGING_SUPABASE_ANON_KEY;
 }
 
 function assertStagingFirebase(file) {
@@ -73,7 +74,7 @@ module.exports = () => {
     throw new Error('Rider staging build profile and variant flag do not match');
   }
   if (stageFlag) {
-    assertStagingBackend();
+    const stagingAnonKey = assertStagingBackend();
     if (process.env.EAS_BUILD_PLATFORM && process.env.EAS_BUILD_PLATFORM !== 'android') {
       throw new Error('Rider staging is Android-only');
     }
@@ -86,6 +87,8 @@ module.exports = () => {
     expo.name = 'Sharm Eats Driver Staging';
     expo.scheme = 'sharmeatsdriver-staging';
     expo.updates = { enabled: false };
+    // This is the public, RLS-protected anon JWT, intentionally in the bundle.
+    expo.extra = { ...expo.extra, riderStaging: { url: STAGING_URL, anonKey: stagingAnonKey } };
     expo.android = {
       ...expo.android,
       package: STAGING_PACKAGE,

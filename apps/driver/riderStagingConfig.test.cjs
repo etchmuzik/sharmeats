@@ -18,7 +18,7 @@ function resolve(override = {}, firebase = validFirebase) {
     EAS_BUILD: 'true',
     EAS_BUILD_PROFILE: 'rider-staging',
     EAS_BUILD_PLATFORM: 'android',
-    EXPO_PUBLIC_SUPABASE_ANON_KEY: key(),
+    RIDER_STAGING_SUPABASE_ANON_KEY: key(),
     RIDER_STAGING_FIREBASE_PROJECT_ID: 'sharm-location-staging',
     RIDER_STAGING_GOOGLE_SERVICES_JSON: '/firebase-staging.json',
     ...override,
@@ -43,6 +43,8 @@ test('rider staging APK cannot replace production and keeps GPS/push setup witho
   assert.equal(config.android.package, pkg);
   assert.notEqual(config.scheme, appJson.expo.scheme);
   assert.equal(config.updates.enabled, false);
+  assert.equal(config.extra.riderStaging.url, 'https://' + project + '.supabase.co');
+  assert.equal(resolve({ EXPO_PUBLIC_SUPABASE_ANON_KEY: 'unrelated-preview-value' }).extra.riderStaging.anonKey, key());
   assert.ok(config.android.permissions.includes('android.permission.ACCESS_BACKGROUND_LOCATION'));
   assert.ok(config.plugins.includes('expo-notifications'));
   assert.equal(config.android.googleServicesFile, '/firebase-staging.json');
@@ -55,9 +57,9 @@ test('local Expo credential lookup resolves staging package without a secret fil
 
 test('staging refuses other backends, privileged keys, non-Android and wrong or missing FCM', () => {
   assert.throws(() => resolve({ EXPO_PUBLIC_SUPABASE_URL: 'https://ilqpsebcfbaoaogimhud.supabase.co' }), /exact Supabase staging URL/);
-  assert.throws(() => resolve({ EXPO_PUBLIC_SUPABASE_ANON_KEY: key('wrong-project') }), /anon key for the staging project/);
-  assert.throws(() => resolve({ EXPO_PUBLIC_SUPABASE_ANON_KEY: key(project, 'service_role') }), /privileged/);
-  assert.throws(() => resolve({ EXPO_PUBLIC_SUPABASE_ANON_KEY: undefined }), /legacy anon JWT/);
+  assert.throws(() => resolve({ RIDER_STAGING_SUPABASE_ANON_KEY: key('wrong-project') }), /anon key for the staging project/);
+  assert.throws(() => resolve({ RIDER_STAGING_SUPABASE_ANON_KEY: key(project, 'service_role') }), /privileged/);
+  assert.throws(() => resolve({ RIDER_STAGING_SUPABASE_ANON_KEY: undefined }), /legacy anon JWT/);
   assert.throws(() => resolve({ SHARMEATS_RIDER_STAGING: undefined }), /do not match/);
   assert.throws(() => resolve({ EAS_BUILD_PLATFORM: 'ios' }), /Android-only/);
   assert.throws(() => resolve({ RIDER_STAGING_GOOGLE_SERVICES_JSON: undefined }), /requires configured Firebase/);
