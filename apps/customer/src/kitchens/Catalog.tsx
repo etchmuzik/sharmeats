@@ -6,6 +6,7 @@ import { kitchenPrice } from './price';
 import { Action, KitchenText, useKitchenStyles } from './Controls';
 import { RequestForm } from './RequestForm';
 import { useKitchenCopy } from './copy';
+import { visibleMealBatches } from './visibleMealBatches';
 
 interface Props {
   service: 'meals' | 'chef';
@@ -33,11 +34,7 @@ export function Catalog({ service, providers, batches, requestKey, onSent, refre
     </View>)}</>;
   }
 
-  const cooks = new Map(providers.filter(p => p.offers_meals && p.status === 'approved').map(p => [p.id, p]));
-  const active = batches.flatMap(batch => {
-    const cook = cooks.get(batch.provider_id);
-    return cook && batch.portions_left > 0 && Date.parse(batch.cutoff_at) > Date.now() ? [{ batch, cook }] : [];
-  });
+  const active = visibleMealBatches(providers, batches, Date.now());
   if (!active.length) return <KitchenText>{label('emptyMeals')}</KitchenText>;
   return <>{active.map(({ batch, cook }) => <View key={batch.id} style={s.card}>
     <KitchenText kind="heading">{batch.title}</KitchenText>
