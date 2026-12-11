@@ -46,7 +46,6 @@ import { OfferCard } from '../src/components/OfferCard';
 import { OnlineToggle } from '../src/components/OnlineToggle';
 import { ActiveJobCard } from '../src/components/ActiveJobCard';
 import { EarningsGrid } from '../src/components/EarningsGrid';
-import { DemoShiftLink } from '../src/components/DemoShiftLink';
 import { DriverBrand } from '../src/components/DriverBrand';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AvatarButton } from '../src/components/AvatarButton';
@@ -390,7 +389,6 @@ export default function Home() {
         <Text style={{ color: colors.ink2, textAlign: 'center', writingDirection: direction.writingDirection }}>
           {t('home.notRegisteredBody')}
         </Text>
-        <DemoShiftLink />
         <Pressable onPress={handleSignOut} accessibilityRole="button" style={{ marginTop: spacing.lg, minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.md }}>
           <Text style={{ color: colors.accentText, fontWeight: '600' }}>{t('common.signOut')}</Text>
         </Pressable>

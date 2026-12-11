@@ -175,7 +175,6 @@ function DriverStack() {
         <Stack.Screen name="tier" options={{ title: t('nav.tier') }} />
         <Stack.Screen name="kyc" options={{ title: t('nav.verification') }} />
       </Stack.Protected>
-      <Stack.Screen name="demo" options={{ title: t('demo.title') }} />
     </Stack>
   );
 }
