@@ -34,6 +34,7 @@ jobs:
       EXPO_NO_DOTENV: '1'
       EXPO_NO_TELEMETRY: '1'
       EXPO_PUBLIC_USE_SUPABASE: 'false'
+      SHARMEATS_PRIVATE_QA_FIXTURES: '1'
       SENTRY_DISABLE_AUTO_UPLOAD: 'true'
     steps:
       - uses: actions/checkout@v5

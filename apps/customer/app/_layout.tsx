@@ -1,7 +1,7 @@
 import { CustomerCanvas } from '../src/components/CustomerCanvas';
 import { OrderAlertProvider } from '../src/components/OrderAlert';
 import { useEffect } from 'react';
-import { AppState, Platform } from 'react-native';
+import { AppState, Platform, Text, View } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { Stack } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -16,7 +16,8 @@ import { claimAcquisition, initAcquisition } from '../src/lib/acquisition';
 import { configureNotificationHandler, registerForPush, useNotificationRouting } from '../src/lib/push';
 import { syncFavoriteItemsFromServer, syncFavoriteRestaurantsFromServer, syncFavoritesFromServer } from '../src/lib/favorites';
 import { ScreenErrorBoundary } from '../src/components/ScreenErrorBoundary';
-import { ThemeProvider, useThemeColors } from '../src/themeProvider';
+import { ThemeProvider, ThemedStatusBar, useThemeColors } from '../src/themeProvider';
+import { useT } from '../src/i18n';
 
 // App-wide safety net: any uncaught render error in any route degrades to a
 // friendly retry screen (and is reported) instead of white-screening the app.
@@ -90,7 +91,7 @@ export default function RootLayout() {
     // queries the backend (the server-authority RPCs require auth.uid()).
     // Anonymous sign-in is the zero-friction guest path; failures are logged
     // (not thrown) so the app still renders even if the provider is off.
-    if (isBackendLive) {
+    if (isBackendLive && isSupabaseConfigured()) {
       db.auth
         .ensureSession()
         .then(async () => {
@@ -172,6 +173,17 @@ export default function RootLayout() {
  */
 function RootNavigator() {
   const colors = useThemeColors();
+  const t = useT();
+  if (isBackendLive && !isSupabaseConfigured()) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: colors.bg }}>
+        <ThemedStatusBar />
+        <Text accessibilityRole="alert" style={{ color: colors.ink, fontSize: 18, textAlign: 'center' }}>
+          {t('common.serviceUnavailable')}
+        </Text>
+      </View>
+    );
+  }
   return (
     <Stack
       screenLayout={({ route, children }) => route.name === 'index' ? children : <CustomerCanvas>{children}</CustomerCanvas>}

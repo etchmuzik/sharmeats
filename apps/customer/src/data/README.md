@@ -13,7 +13,7 @@ const restaurants = await db.restaurants.list();
 
 | Mode | Selection | Intended use |
 | --- | --- | --- |
-| Mock | `EXPO_PUBLIC_USE_SUPABASE` is absent or not `true` | Local UI work and deterministic manual smoke tests |
+| Mock | Local development, or an explicit `SHARMEATS_PRIVATE_QA_FIXTURES=1` local/CI build with OTA updates disabled; neither path explicitly enables Supabase | Local UI work and disposable QA; never a public fallback |
 | Supabase | `EXPO_PUBLIC_USE_SUPABASE=true` with both public Supabase values | Staging and production builds |
 
 The rest of the app should not care which mode is active. `isBackendLive` is
