@@ -150,35 +150,36 @@ export default function BrowseTab() {
     };
   }, [activeFlagKey, catalogRefreshGeneration]);
 
-  // Distinguishes "the catalogue is empty" from "the catalogue has not arrived
-  // yet". Without it the list is empty on the very first render, so an empty
-  // state flashes — now telling the user their search matched nothing before a
-  // search has even run.
-  const [loaded, setLoaded] = useState(false);
+  // Only a successful catalog response can confirm there are no matches.
+  // Keep the last successful results, query and filter selections on failure.
+  const [catalogStatus, setCatalogStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const catalogRequestPending = useRef(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (manual: boolean) => {
+    if (catalogRequestPending.current) return;
+    catalogRequestPending.current = true;
+    if (manual) setRefreshing(true);
     try {
       const r = await db.restaurants.list();
       setAll(r);
+      setCatalogStatus('ready');
+    } catch {
+      setCatalogStatus('error');
     } finally {
-      // Set even on failure: a fetch that errored has still finished, and
-      // leaving the screen blank forever is worse than showing the empty state.
-      setLoaded(true);
+      if (manual) {
+        setCatalogRefreshGeneration((generation) => generation + 1);
+        setRefreshing(false);
+      }
+      catalogRequestPending.current = false;
     }
   }, []);
 
   useEffect(() => {
-    load();
+    void load(false);
   }, [load]);
 
-  const onRefresh = useCallback(async () => {
-    setRefreshing(true);
-    setCatalogRefreshGeneration((generation) => generation + 1);
-    try {
-      await load();
-    } finally {
-      setRefreshing(false);
-    }
+  const onRefresh = useCallback(() => {
+    void load(true);
   }, [load]);
 
   // One debounced value drives BOTH the query and the analytics event.
@@ -417,6 +418,23 @@ export default function BrowseTab() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         ListHeaderComponent={
           <View>
+            {catalogStatus === 'error' && (
+              <View testID="browse-catalog-error" accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.catalogError}>
+                <Text style={[styles.catalogErrorText, dir.text]}>{t('common.error')}</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('common.retry')}
+                  accessibilityState={{ disabled: refreshing, busy: refreshing }}
+                  disabled={refreshing}
+                  onPress={onRefresh}
+                  style={styles.retryButton}>
+                  <IconLabel icon="refresh" style={styles.retryText}>
+                    {t(refreshing ? 'common.loading' : 'common.retry')}
+                  </IconLabel>
+                </Pressable>
+              </View>
+            )}
+
             {showRecents && (
               <View style={styles.recentWrap}>
                 <View style={[styles.recentHead, dir.row]}>
@@ -540,11 +558,9 @@ export default function BrowseTab() {
           />
         )}
         ListEmptyComponent={
-          // Nothing at all until the first load resolves: an empty state that
-          // appears before the catalogue arrives says the search matched
-          // nothing when no search has run.
-          !loaded ? null : (
-            <View style={styles.emptyWrap}>
+          // A pending or failed catalog is not an empty set of results.
+          catalogStatus !== 'ready' ? null : (
+            <View testID="browse-catalog-empty" style={styles.emptyWrap}>
               {dietaryFilterFailed ? (
                 // The filter did not exclude everything — it failed. Saying
                 // "nothing matches these filters" would send the user to clear

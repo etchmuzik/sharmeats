@@ -196,6 +196,45 @@ async function readPaidReceipt(page, metro, result) {
 // Independent failures keep their own evidence and fail the workflow. A fresh
 // authenticated context also isolates tabs, persisted carts, permissions and
 // request interception between scenarios that exercise the same customer.
+async function verifyBrowseCatalogRecovery(page, metro, locale) {
+  const labels = JSON.parse(readFileSync(new URL('../../apps/customer/src/i18n/locales/' + locale + '.json', import.meta.url)));
+  const catalogGet = url => url.origin === api.origin && url.pathname === '/rest/v1/restaurants'
+    && url.searchParams.get('is_active') === 'eq.true' && url.searchParams.get('order') === 'rating.desc';
+  let response = 'empty';
+  let failedRequests = 0;
+  const stub = async route => {
+    if (route.request().method() !== 'GET' || response === 'real') return route.fallback();
+    if (response === 'error') failedRequests += 1;
+    await route.fulfill({
+      status: response === 'empty' ? 200 : 503,
+      headers: { 'access-control-allow-origin': '*' },
+      json: response === 'empty' ? [] : { message: 'Disposable catalog unavailable' },
+    });
+  };
+  const empty = page.getByTestId('browse-catalog-empty');
+  const error = page.getByTestId('browse-catalog-error');
+  await page.route(catalogGet, stub);
+  try {
+    await page.goto(metro.url + '/browse', { waitUntil: 'domcontentloaded' });
+    await empty.getByText(labels['browse.empty'], { exact: true }).waitFor();
+    assert.equal(await error.count(), 0, 'A successful empty catalog is not a network error');
+
+    response = 'error';
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await error.waitFor();
+    assert.ok(failedRequests > 0 && await empty.count() === 0, 'A catalog network error is not an empty search');
+    const search = page.getByPlaceholder(labels['home.searchHint'], { exact: true });
+    await search.fill('Handoff Kitchen');
+    response = 'real';
+    await error.getByRole('button', { name: labels['common.retry'], exact: true }).click();
+    await page.getByRole('button', { name: /^Handoff Kitchen,/ }).waitFor();
+    await error.waitFor({ state: 'hidden' });
+    assert.equal(await search.inputValue(), 'Handoff Kitchen');
+  } finally {
+    await page.unroute(catalogGet, stub);
+  }
+}
+
 async function verifyCustomer(browser, metro, user, result) {
   const { locale, orderId } = result;
   const previousFailures = failures.length;
@@ -278,6 +317,7 @@ async function verifyCustomer(browser, metro, user, result) {
   await check('kitchen-decision', page => verifyKitchenDecision({ page, metro, api, fixture, locale, output }));
   await check('saved-recovery', page => verifySavedRecovery({ page, metro, fixture, locale, output }));
   await check('menu-stock', page => verifyCustomerMenuStock({ page, metro, fixture, locale, output }));
+  await check('browse-catalog-recovery', page => verifyBrowseCatalogRecovery(page, metro, locale));
   return previousFailures === failures.length;
 }
 
