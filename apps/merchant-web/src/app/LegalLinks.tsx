@@ -3,14 +3,14 @@
 import { useMerchantLanguage } from './MerchantLanguage';
 
 /**
- * Footer legal links to the live Terms of Service and (restaurant-variant)
+ * Footer legal links to the live Partner Terms and (restaurant-variant)
  * Privacy Policy on the marketing site. Opens in a new tab with
  * rel="noopener noreferrer". Drop into the login page and dashboard footer.
  */
 const LEGAL_BASE = 'https://sharmeats.online';
 
 const LINKS = [
-  { label: 'Terms of Service', ar: 'شروط الخدمة', href: `${LEGAL_BASE}/terms` },
+  { label: 'Partner Terms', ar: 'شروط الشركاء', href: `${LEGAL_BASE}/partner-terms` },
   { label: 'Privacy Policy', ar: 'سياسة الخصوصية', href: `${LEGAL_BASE}/privacy-restaurant` },
 ] as const;
 
