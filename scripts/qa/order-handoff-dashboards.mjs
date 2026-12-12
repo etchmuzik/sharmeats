@@ -31,6 +31,7 @@ assert.ok(Array.isArray(orders), 'Read browser-confirmed checkout orders');
 const root = fileURLToPath(new URL('../../apps/', import.meta.url));
 const checked = [];
 const responseTimes = [];
+const handoffFailures = [];
 const desktopViewport = { width: 1280, height: 900 };
 
 async function startDashboard(surface, port) {
@@ -97,18 +98,58 @@ async function checkOrder(browser, sites, row) {
     const board = ops.page.locator('.dispatch-board');
     assert.ok(row.shortCode, 'Merchant and dispatch must observe the same browser order');
     const opsTicket = board.locator('article').filter({ has: ops.page.getByText(row.shortCode, { exact: true }) }).last();
-    await Promise.all([
+    const navigation = await Promise.allSettled([
       [merchant.page, sites.merchant.origin, 'merchant', ticket.getByText('Handoff meal', { exact: true }).first()],
       [ops.page, sites.ops.origin, 'dispatch', opsTicket.getByText('Handoff Kitchen', { exact: true })],
     ].map(async ([page, origin, surface, target]) => {
       const start = performance.now();
-      await page.goto(origin + '/#order-' + id, { waitUntil: 'domcontentloaded' });
-      await target.waitFor();
-      await page.waitForFunction(orderId => document.activeElement?.id === 'order-' + orderId, id);
-      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1),
-        'Desktop ' + surface + ' must fit the viewport');
-      responseTimes.push({ locale, surface, viewport: desktopViewport, metric: 'navigation_to_visible_order_ms', ms: Math.round(performance.now() - start) });
+      const apiOutcomes = [];
+      const pendingReads = new Set();
+      const observe = response => {
+        const url = new URL(response.url());
+        if (url.origin !== api.origin || response.request().method() !== 'GET') return;
+        if (!['/rest/v1/merchant_staff', '/rest/v1/orders'].includes(url.pathname)) return;
+        const outcome = { route: url.pathname, status: response.status() };
+        apiOutcomes.push(outcome);
+        if (url.pathname !== '/rest/v1/orders' || !response.ok()) return;
+        // Record only the disposable order's presence and status, never response
+        // bodies, credentials, request URLs, or other orders.
+        const read = response.json().then(rows => {
+          if (Array.isArray(rows)) {
+            const order = rows.find(row => row?.id === id);
+            outcome.targetStatus = order ? order.status ?? 'present' : 'absent';
+          }
+        }).catch(() => { outcome.targetStatus = 'unreadable'; });
+        pendingReads.add(read);
+        void read.finally(() => pendingReads.delete(read));
+      };
+      page.on('response', observe);
+      try {
+        await page.goto(origin + '/#order-' + id, { waitUntil: 'domcontentloaded' });
+        await target.waitFor();
+        await page.waitForFunction(orderId => document.activeElement?.id === 'order-' + orderId, id);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1),
+          'Desktop ' + surface + ' must fit the viewport');
+        responseTimes.push({ locale, surface, viewport: desktopViewport, metric: 'navigation_to_visible_order_ms', ms: Math.round(performance.now() - start) });
+      } catch (error) {
+        await Promise.race([Promise.allSettled([...pendingReads]), delay(1000)]);
+        const evidence = {
+          locale, surface, pathname: new URL(page.url()).pathname,
+          renderedTicket: (await page.locator('#order-' + id).count().catch(() => 0)) > 0,
+          targetMatches: await target.count().catch(() => null),
+          apiOutcomes: apiOutcomes.slice(-8),
+        };
+        handoffFailures.push(evidence);
+        console.error('Dashboard handoff failure:', JSON.stringify(evidence));
+        await page.screenshot({ path: join(output, surface + '-' + locale + '-navigation-failure.png'), timeout: 3000,
+          mask: [page.locator('input[type="password"], input[type="email"]')] }).catch(() => {});
+        throw error;
+      } finally {
+        page.off('response', observe);
+      }
     }));
+    const failedNavigation = navigation.filter(result => result.status === 'rejected');
+    if (failedNavigation.length) throw new AggregateError(failedNavigation.map(result => result.reason), locale + ' dashboard navigation failed');
     for (const text of ['Size: Large', 'Extras: 2 × Cheese', arabic ? 'الصوص لوحده' : 'Sauce on the side',
       arabic ? 'بدون: Onion' : 'No: Onion']) await ticket.getByText(text, { exact: false }).first().waitFor();
     await verifyPortionRows(ticket.locator('.ticket-items > div'), arabic ? 'الصوص لوحده' : 'Sauce on the side', false);
@@ -189,7 +230,7 @@ try {
   sites.ops?.stop();
   sites.merchant?.stop();
   await Promise.all([browser.close(), phoneBrowser.close()]);
-  writeFileSync(join(output, 'dashboard-evidence.json'), JSON.stringify({ checked, responseTimes, timingScope: {
+  writeFileSync(join(output, 'dashboard-evidence.json'), JSON.stringify({ checked, responseTimes, handoffFailures, timingScope: {
     build: 'Next.js production static export using npm run build:export',
     serving: 'Directory indexes on loopback HTTP with trailing-slash routes',
     backend: 'Disposable loopback Supabase', samplesPerLocaleAndViewport: 1,

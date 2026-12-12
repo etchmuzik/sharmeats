@@ -15,24 +15,39 @@
 // outright. For local and preview work, omitting the key leaves the resolved
 // config byte-identical to app.json. A production Android driver build is
 // different: it must refuse to build without FCM rather than ship a courier
-// app that cannot receive job offers.
+// app that cannot receive job offers. The privately distributed APK must fail\n// closed in the same way.
 //
 // Setup steps: docs/ANDROID-PUSH-FCM.md
 
+const { readFileSync } = require('node:fs');
 const appJson = require('./app.json');
 
 module.exports = () => {
   const expo = { ...appJson.expo };
   const googleServicesFile = process.env.GOOGLE_SERVICES_JSON;
 
-  if (
-    process.env.EAS_BUILD_PROFILE === 'production' &&
-    process.env.EAS_BUILD_PLATFORM === 'android' &&
-    !googleServicesFile
-  ) {
+  const isDriverRelease =
+    ['production', 'rider-private'].includes(process.env.EAS_BUILD_PROFILE) &&
+    process.env.EAS_BUILD_PLATFORM === 'android';
+  if (isDriverRelease && !googleServicesFile) {
     throw new Error(
-      'Driver production Android build is missing required EAS environment: GOOGLE_SERVICES_JSON',
+      `Driver ${process.env.EAS_BUILD_PROFILE} Android build is missing GOOGLE_SERVICES_JSON`,
     );
+  }
+
+  if (isDriverRelease && googleServicesFile) {
+    let firebase;
+    try {
+      firebase = JSON.parse(readFileSync(googleServicesFile, 'utf8'));
+    } catch {
+      throw new Error('Driver Android build needs a readable Firebase configuration file');
+    }
+    const expectedPackage = expo.android.package;
+    if (!Array.isArray(firebase?.client) || !firebase.client.some(
+      (entry) => entry?.client_info?.android_client_info?.package_name === expectedPackage,
+    )) {
+      throw new Error('Firebase configuration does not include the driver Android package');
+    }
   }
 
   if (googleServicesFile) {

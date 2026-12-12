@@ -18,6 +18,15 @@
         "buildType": "apk"
       }
     },
+    "rider-private": {
+      "extends": "production",
+      "environment": "production",
+      "distribution": "internal",
+      "channel": "rider-private",
+      "android": {
+        "buildType": "apk"
+      }
+    },
     "production": {
       "autoIncrement": true,
       "channel": "production",
