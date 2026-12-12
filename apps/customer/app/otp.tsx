@@ -35,13 +35,24 @@ export default function Otp() {
   const fromKitchen = params.returnTo === 'kitchen-provider';
   const signInRoute = fromKitchen ? '/signin?returnTo=kitchen-provider' : '/signin';
   const signIn = useSession((s) => s.signIn);
-  const phoneDisplay = params.phone ?? '+20 100 123 4567';
+  // No phone means the screen was opened without going through sign-in (a
+  // stale deep link or a restored route). Never fall back to a made-up number:
+  // a code would be sent to, and verified against, someone else's phone.
+  const phoneDisplay = params.phone?.trim() ?? '';
 
   const [code, setCode] = useState('');
   const input = useRef<TextInput>(null);
   const [seconds, setSeconds] = useState(42);
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // `verifying` state is read from the render that scheduled the auto-submit
+  // timeout, so a button tap during the 220 ms delay (or a fast double tap)
+  // still sees false. The ref is shared by every closure.
+  const inFlight = useRef(false);
+
+  useEffect(() => {
+    if (!phoneDisplay) router.replace(signInRoute);
+  }, [phoneDisplay, router, signInRoute]);
 
   useEffect(() => {
     if (seconds <= 0) return;
@@ -63,7 +74,8 @@ export default function Otp() {
   // from before the final digit's setCode — so reading state here would see a
   // 5-digit code and silently bail on the length guard.
   const verify = async (submitted: string = code) => {
-    if (verifying || submitted.length !== LEN) return;
+    if (inFlight.current || !phoneDisplay || submitted.length !== LEN) return;
+    inFlight.current = true;
     setVerifying(true);
     setError(null);
     try {
@@ -87,12 +99,13 @@ export default function Otp() {
       setError(t(customerErrorKey(e, 'verifyOtp')));
       setCode('');
     } finally {
+      inFlight.current = false;
       setVerifying(false);
     }
   };
 
   const resend = async () => {
-    if (seconds > 0) return;
+    if (seconds > 0 || !phoneDisplay) return;
     setError(null);
     try {
       await db.auth.sendOtp(phoneDisplay);
