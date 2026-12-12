@@ -10,6 +10,13 @@ describe('customerErrorKey', () => {
     expect(customerErrorKey(backendError, 'resendOtp')).toBe('error.otpResendFailed');
   });
 
+  it('tells the person when their country is not on the sign-in list', () => {
+    const hookError = new Error("Phone sign-in isn't available for this country yet. You can still order as a guest.");
+    expect(customerErrorKey(hookError, 'sendOtp')).toBe('error.otpCountryUnsupported');
+    expect(customerErrorKey(hookError, 'verifyOtp')).toBe('error.otpInvalid');
+    expect(customerErrorKey(null, 'sendOtp')).toBe('error.otpSendFailed');
+  });
+
   it.each([
     ['EMPTY_CART', 'error.emptyCart'],
     ['MERCHANT_CLOSED', 'error.merchantClosed'],

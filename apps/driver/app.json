@@ -19,7 +19,12 @@
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSLocationWhenInUseUsageDescription": "Sharm Eats uses your location to assign nearby deliveries and share your live position with customers while you deliver.",
-        "NSLocationAlwaysAndWhenInUseUsageDescription": "While you choose to stay online, Sharm Eats uses your location in the background to keep you eligible for nearby offers and to share live progress during active deliveries."
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "While you choose to stay online, Sharm Eats uses your location in the background to keep you eligible for nearby offers and to share live progress during active deliveries.",
+        "CFBundleLocalizations": [
+          "en",
+          "ar"
+        ],
+        "CFBundleDevelopmentRegion": "en"
       }
     },
     "android": {
@@ -28,6 +33,7 @@
         "backgroundColor": "#0e7c91"
       },
       "package": "eg.sharmeats.driver",
+      "allowBackup": false,
       "permissions": [
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION",

@@ -798,6 +798,7 @@
   "error.otpInvalid": "Codice non valido o scaduto.",
   "error.otpResendFailed": "Impossibile reinviare il codice.",
   "error.otpSendFailed": "Impossibile inviare il codice. Controlla che il numero abbia il prefisso internazionale e usi WhatsApp, poi riprova.",
+  "error.otpCountryUnsupported": "L'accesso con il numero di telefono non è ancora disponibile per i numeri di questo paese. Puoi comunque ordinare come ospite.",
   "saved.title": "Salvati",
   "saved.itemsReadFailed": "Non è stato possibile aggiornare i piatti salvati. Riprova per verificarne la disponibilità.",
   "saved.placesReadFailed": "Non è stato possibile aggiornare tutti i locali salvati. Riprova per verificarne gli orari.",

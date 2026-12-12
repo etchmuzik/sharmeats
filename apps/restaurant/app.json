@@ -17,7 +17,12 @@
       "supportsTablet": true,
       "bundleIdentifier": "eg.sharmeats.restaurant",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "CFBundleLocalizations": [
+          "en",
+          "ar"
+        ],
+        "CFBundleDevelopmentRegion": "en"
       }
     },
     "android": {
@@ -25,7 +30,8 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#7a3cff"
       },
-      "package": "eg.sharmeats.restaurant"
+      "package": "eg.sharmeats.restaurant",
+      "allowBackup": false
     },
     "plugins": [
       "expo-router",
