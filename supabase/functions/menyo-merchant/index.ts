@@ -6,7 +6,7 @@ import { CORS } from '../_shared/menyo/http.ts';
 import { menyoEnv } from '../_shared/menyo/env.ts';
 import { MenyoClient } from '../_shared/menyo/client.ts';
 import { runMenuSync } from '../_shared/menyo/sync.ts';
-import { handleMerchant } from './handler.ts';
+import { handleMerchant, hasAdminAssurance } from './handler.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
@@ -15,17 +15,32 @@ Deno.serve(async (req) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const menyo = new MenyoClient(menyoEnv());
+  // The verified token for this request, kept for the admin assurance check.
+  let token: string | null = null;
   const res = await handleMerchant(req, {
     userId: async (authorization) => {
-      const { data, error } = await admin.auth.getUser(authorization.slice('Bearer '.length));
-      return error || !data.user ? null : data.user.id;
+      const candidate = authorization.slice('Bearer '.length);
+      const { data, error } = await admin.auth.getUser(candidate);
+      if (error || !data.user) return null;
+      token = candidate;
+      return data.user.id;
     },
     access: async (userId, restaurantId) => {
       const [{ data: user }, { data: staff }] = await Promise.all([
-        admin.from('users').select('role').eq('id', userId).maybeSingle(),
+        admin.from('users').select('role,is_blocked').eq('id', userId).maybeSingle(),
         admin.from('merchant_staff').select('staff_role').eq('profile_id', userId).eq('restaurant_id', restaurantId).maybeSingle(),
       ]);
-      return { admin: user?.role === 'admin', staffRole: staff?.staff_role ?? null };
+      // A blocked account gets nothing. Admin powers here (attach, apply
+      // without review, any restaurant) need two-step sign-in, the same rule
+      // paymob-refund and the database admin checks use; fail closed if the
+      // assurance level can't be read.
+      if (!user || user.is_blocked) return { admin: false, staffRole: null };
+      let isAdmin = false;
+      if (user.role === 'admin' && token) {
+        const { data: aal, error: aalError } = await admin.auth.mfa.getAuthenticatorAssuranceLevel(token);
+        isAdmin = !aalError && hasAdminAssurance(aal?.currentLevel, aal?.nextLevel);
+      }
+      return { admin: isAdmin, staffRole: staff?.staff_role ?? null };
     },
     enabled: async () => {
       const { data } = await admin.from('platform_settings').select('value').eq('key', 'menyo_integration_enabled').maybeSingle();
