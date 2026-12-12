@@ -18,6 +18,18 @@
         "buildType": "apk"
       }
     },
+    "rider-staging": {
+      "distribution": "internal",
+      "environment": "preview",
+      "env": {
+        "EXPO_PUBLIC_SHARMEATS_RIDER_STAGING": "1",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://pyrncwbdavitwbmnnfds.supabase.co",
+        "SENTRY_DISABLE_AUTO_UPLOAD": "true"
+      },
+      "android": {
+        "buildType": "apk"
+      }
+    },
     "production": {
       "autoIncrement": true,
       "channel": "production",

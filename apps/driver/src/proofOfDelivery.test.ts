@@ -1,10 +1,13 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   PROOF_REQUIRED_PREFERENCES,
   buildProofPath,
   isProofRequired,
   validateProofUpload,
 } from './proofOfDelivery';
+
+// These assertions exercise driver logic in Node, not Expo's native manifest.
+vi.mock('expo-constants', () => ({ default: {} }));
 
 const UID = '50000000-0000-0000-0000-000000000001';
 const ORDER = '52000000-0000-0000-0000-000000000001';
