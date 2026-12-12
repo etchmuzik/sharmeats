@@ -667,6 +667,30 @@ export default function Home() {
               </Text>
               <Icon name={direction === 'rtl' ? 'chevronBack' : 'chevronForward'} size={16} color={colors.ink3} />
             </Pressable>
+            <View style={{ height: 1, backgroundColor: colors.line }} />
+            <Pressable
+              onPress={() => openLegal(LEGAL_URLS.support)}
+              accessibilityRole="link"
+              accessibilityLabel={t('home.support')}
+              style={homeStyles.legalRow}
+            >
+              <Text style={{ flex: 1, color: colors.ink, fontSize: font.sizes.lg, fontWeight: '600' }}>
+                {t('home.support')}
+              </Text>
+              <Icon name={direction === 'rtl' ? 'chevronBack' : 'chevronForward'} size={16} color={colors.ink3} />
+            </Pressable>
+            <View style={{ height: 1, backgroundColor: colors.line }} />
+            <Pressable
+              onPress={() => openLegal(LEGAL_URLS.deleteAccount)}
+              accessibilityRole="link"
+              accessibilityLabel={t('home.deleteAccount')}
+              style={homeStyles.legalRow}
+            >
+              <Text style={{ flex: 1, color: colors.ink, fontSize: font.sizes.lg, fontWeight: '600' }}>
+                {t('home.deleteAccount')}
+              </Text>
+              <Icon name={direction === 'rtl' ? 'chevronBack' : 'chevronForward'} size={16} color={colors.ink3} />
+            </Pressable>
             <Pressable
               onPress={handleSignOut}
               accessibilityRole="button"

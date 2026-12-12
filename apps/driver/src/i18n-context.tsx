@@ -99,6 +99,11 @@ export function LanguageProvider({ children }: PropsWithChildren) {
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
 
+/** Same as useI18n, but null outside LanguageProvider (error screens can mount above it). */
+export function useOptionalI18n(): I18nValue | null {
+  return useContext(I18nContext);
+}
+
 export function useI18n(): I18nValue {
   const value = useContext(I18nContext);
   if (!value) throw new Error('useI18n must be used inside LanguageProvider');

@@ -18,7 +18,15 @@
       "bundleIdentifier": "eg.sharmeats.customer",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "NSLocationWhenInUseUsageDescription": "Sharm Eats uses your location only when you add a delivery address, to drop a precise GPS pin so your driver can find your hotel, apartment, or beach spot. Location is never collected in the background or used for tracking."
+        "NSLocationWhenInUseUsageDescription": "Sharm Eats uses your location only when you add a delivery address, to drop a precise GPS pin so your driver can find your hotel, apartment, or beach spot. Location is never collected in the background or used for tracking.",
+        "CFBundleLocalizations": [
+          "en",
+          "ar",
+          "ru",
+          "it",
+          "de"
+        ],
+        "CFBundleDevelopmentRegion": "en"
       }
     },
     "android": {
@@ -26,7 +34,8 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#28513B"
       },
-      "package": "eg.sharmeats.customer"
+      "package": "eg.sharmeats.customer",
+      "allowBackup": false
     },
     "web": {
       "bundler": "metro",

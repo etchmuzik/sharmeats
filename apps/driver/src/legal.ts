@@ -13,6 +13,9 @@ const LEGAL_BASE = 'https://sharmeats.online';
 export const LEGAL_URLS = {
   terms: `${LEGAL_BASE}/terms`,
   privacy: `${LEGAL_BASE}/privacy-driver`,
+  /** Store listings require an in-app path to account deletion. */
+  deleteAccount: `${LEGAL_BASE}/delete-account-driver`,
+  support: 'mailto:support@sharmeats.online?subject=Driver%20app%20help',
 } as const;
 
 /** Open a legal page in the system browser. Best-effort — never throws. */

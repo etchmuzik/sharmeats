@@ -4,6 +4,8 @@ import { useRouter, type ErrorBoundaryProps } from 'expo-router';
 import { captureError } from '../lib/crash';
 import { font, radius, spacing } from '../theme';
 import { useThemeColors } from '../themeProvider';
+import { translate, type TranslationKey } from '../i18n';
+import { useOptionalI18n } from '../i18n-context';
 
 /** Route-level recovery instead of a white screen during an active delivery. */
 export function ScreenErrorBoundary({ error, retry }: ErrorBoundaryProps) {
@@ -12,6 +14,10 @@ export function ScreenErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   // degradation — a themed error screen is not worth a crash inside a crash.
   const colors = useThemeColors();
   const router = useRouter();
+  // Like the theme, the language provider may sit below this boundary; fall
+  // back to English rather than throwing inside an error screen.
+  const i18n = useOptionalI18n();
+  const t = (key: TranslationKey) => (i18n ? i18n.t(key) : translate('en', key));
   useEffect(() => {
     captureError(error, { where: 'driver.ScreenErrorBoundary' });
   }, [error]);
@@ -28,10 +34,10 @@ export function ScreenErrorBoundary({ error, retry }: ErrorBoundaryProps) {
       }}
     >
       <Text style={{ color: colors.ink, fontSize: font.sizes.xl, fontWeight: '800' }}>
-        Something went wrong
+        {t('error.screenTitle')}
       </Text>
       <Text style={{ color: colors.ink2, textAlign: 'center' }}>
-        Your delivery data is safe. Retry this screen or return home.
+        {t('error.screenBody')}
       </Text>
       <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm }}>
         <Pressable
@@ -44,7 +50,7 @@ export function ScreenErrorBoundary({ error, retry }: ErrorBoundaryProps) {
             paddingVertical: spacing.md,
           }}
         >
-          <Text style={{ color: colors.onAccent, fontWeight: '700' }}>Retry</Text>
+          <Text style={{ color: colors.onAccent, fontWeight: '700' }}>{t('common.retry')}</Text>
         </Pressable>
         <Pressable
           onPress={() => router.replace('/home')}
@@ -57,7 +63,7 @@ export function ScreenErrorBoundary({ error, retry }: ErrorBoundaryProps) {
             paddingVertical: spacing.md,
           }}
         >
-          <Text style={{ color: colors.ink, fontWeight: '700' }}>Home</Text>
+          <Text style={{ color: colors.ink, fontWeight: '700' }}>{t('error.screenHome')}</Text>
         </Pressable>
       </View>
     </View>

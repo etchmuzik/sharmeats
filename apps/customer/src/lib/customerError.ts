@@ -31,6 +31,7 @@ export type CustomerErrorKey =
   | 'error.modifierInvalid'
   | 'error.modifierSelection'
   | 'error.otpSendFailed'
+  | 'error.otpCountryUnsupported'
   | 'error.outOfRange'
   | 'error.placeOrderFailed'
   | 'error.tooManyActiveOrders'
@@ -130,7 +131,10 @@ export function customerErrorKey(
 ): CustomerErrorKey {
   switch (context) {
     case 'sendOtp':
-      return 'error.otpSendFailed';
+      // The sign-in hook refuses numbers outside the WhatsApp country list
+      // with its own sentence. Match it so the person hears the real reason
+      // (and that guest checkout still works) instead of "check WhatsApp".
+      return isUnsupportedCountry(error) ? 'error.otpCountryUnsupported' : 'error.otpSendFailed';
     case 'verifyOtp':
       return 'error.otpInvalid';
     case 'resendOtp':
@@ -140,4 +144,9 @@ export function customerErrorKey(
     case 'screen':
       return 'common.error';
   }
+}
+
+function isUnsupportedCountry(error: unknown): boolean {
+  const message = (error as { message?: unknown } | null)?.message;
+  return typeof message === 'string' && /not available for this country|isn't available for this country|isn’t available for this country/i.test(message);
 }

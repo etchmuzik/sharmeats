@@ -555,6 +555,26 @@ export default function Home() {
           <Text style={{ flex: 1, color: colors.ink, fontSize: font.sizes.lg, fontWeight: '600', textAlign: direction.textAlign }}>{t('common.privacy')}</Text>
           <Icon name={direction.direction === 'rtl' ? 'chevronBack' : 'chevronForward'} size={16} color={colors.ink3} />
         </Pressable>
+        <View style={{ height: 1, backgroundColor: colors.line }} />
+        <Pressable
+          onPress={() => openLegal(LEGAL_URLS.support)}
+          accessibilityRole="link"
+          accessibilityLabel={t('common.support')}
+          style={{ flexDirection: 'row', alignItems: 'center', minHeight: 48 }}
+        >
+          <Text style={{ flex: 1, color: colors.ink, fontSize: font.sizes.lg, fontWeight: '600', textAlign: direction.textAlign }}>{t('common.support')}</Text>
+          <Icon name={direction.direction === 'rtl' ? 'chevronBack' : 'chevronForward'} size={16} color={colors.ink3} />
+        </Pressable>
+        <View style={{ height: 1, backgroundColor: colors.line }} />
+        <Pressable
+          onPress={() => openLegal(LEGAL_URLS.deleteAccount)}
+          accessibilityRole="link"
+          accessibilityLabel={t('common.deleteAccount')}
+          style={{ flexDirection: 'row', alignItems: 'center', minHeight: 48 }}
+        >
+          <Text style={{ flex: 1, color: colors.ink, fontSize: font.sizes.lg, fontWeight: '600', textAlign: direction.textAlign }}>{t('common.deleteAccount')}</Text>
+          <Icon name={direction.direction === 'rtl' ? 'chevronBack' : 'chevronForward'} size={16} color={colors.ink3} />
+        </Pressable>
       </View>
 
       <Pressable
