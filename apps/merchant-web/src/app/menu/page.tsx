@@ -16,6 +16,7 @@ import type { MerchantContext } from '@/lib/types';
 import { canEditMenu, staffRoleLabel } from '@/lib/capabilities';
 import { MenuManager } from './MenuManager';
 import { MenyoConnection } from './MenyoConnection';
+import { menyoVisible } from '@/lib/features';
 import { useMerchantLanguage } from '../MerchantLanguage';
 import { MerchantShell } from '../MerchantShell';
 import { Skeleton } from '../Skeleton';
@@ -92,11 +93,13 @@ export default function MerchantMenuPage() {
           {text('You can change availability for dishes and choices. An owner or manager can edit prices and menu structure.', 'يمكنك تعديل توفر الأطباق والاختيارات. يمكن للمالك أو المدير تعديل الأسعار وأقسام القائمة.')}
         </p>
       )}
-      <MenyoConnection key={ctx.restaurantId}
-        restaurantId={ctx.restaurantId}
-        canManage={editable}
-        onMenuChanged={() => setMenuKey((k) => k + 1)}
-      />
+      {menyoVisible() && (
+        <MenyoConnection key={ctx.restaurantId}
+          restaurantId={ctx.restaurantId}
+          canManage={editable}
+          onMenuChanged={() => setMenuKey((k) => k + 1)}
+        />
+      )}
       <MenuManager key={`${ctx.restaurantId}-${menuKey}`} restaurantId={ctx.restaurantId} editable={editable} />
     </MerchantShell>
   );

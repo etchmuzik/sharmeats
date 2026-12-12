@@ -14,6 +14,7 @@ import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { safeDisplayError } from '@/lib/displayError';
 import { useToast } from '../Toast';
 import { Skeleton } from '../Skeleton';
+import { menyoVisible } from '@/lib/features';
 
 interface LinkRow {
   restaurantId: string;
@@ -66,6 +67,19 @@ const SECRETS = [
 ] as const;
 
 export default function IntegrationsPage() {
+  if (!menyoVisible()) {
+    return (
+      <main className="mx-auto max-w-lg p-6">
+        <h1 className="text-2xl font-extrabold">Integrations</h1>
+        <p className="mt-2 text-sm">Menyo is on hold. Its background jobs are switched off and its screens are hidden in this build.</p>
+        <Link href="/" className="mt-3 inline-block text-sm font-semibold underline">Back to dispatch</Link>
+      </main>
+    );
+  }
+  return <MenyoIntegrations />;
+}
+
+function MenyoIntegrations() {
   const router = useRouter();
   const { toast } = useToast();
   const [phase, setPhase] = useState<Phase>({ state: 'loading' });
