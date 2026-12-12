@@ -1,8 +1,11 @@
 import Link from 'next/link';
+import Image from 'next/image';
 import { dictionaries, locales, localeLabels, type Locale } from '@/i18n/dictionaries';
 import { localized } from './routes';
 import { homeCopy } from './homeCopy';
-import HomeFilm from './HomeFilm';
+import HomeGallery from './HomeGallery';
+import HomeMotion from './HomeMotion';
+import { ZONES } from '@/data/zones';
 import HomePlatformLink from './HomePlatformLink';
 import { copy } from './guideData';
 import HomeCoverage from './HomeCoverage';
@@ -16,7 +19,7 @@ const coastalEditorial = {
   de: ['Nach dem', 'Strand.', 'Küchen in Naama Bay entdecken'],
   ru: ['После', 'пляжа.', 'Посмотреть рестораны Наама-Бей'],
 };
-const dishImages = ['fish', 'koshary', 'burger'] as const;
+const dishImages = ['snapper', 'koshary', 'smash'] as const;
 const legalPaths = ['/terms/', '/privacy/', '/partner-terms/', '/privacy-driver/', '/privacy-restaurant/', '/delete-account/'];
 const legalLabels = {
   en: ['Terms', 'Privacy', 'Partner terms', 'Driver privacy', 'Restaurant privacy', 'Delete account'],
@@ -27,7 +30,6 @@ const legalLabels = {
 };
 const languagesLabel = {en:'Language',ar:'اللغة',ru:'Язык',it:'Lingua',de:'Sprache'};
 const point = { en:'1%', ar:'١٪', ru:'1%', it:'1%', de:'1%' };
-const localizedPlace = { en:'Naama Bay', ar:'خليج نعمة', ru:'Наама-Бей', it:'Naama Bay', de:'Naama Bay' };
 const paymentCopy = {
   en:'Cash in Egyptian pounds is an option. Check your available payment methods before confirming the order.',
   ar:'تقدر تدفع كاش بالجنيه المصري. راجع طرق الدفع المتاحة قبل ما تأكد الطلب.',
@@ -57,13 +59,14 @@ export default function Home({ lang }: { lang: Locale }) {
     [t.faq_q4, t.faq_a4], [t.faq_q5, t.faq_a5], [t.faq_q6, t.faq_a6],
   ];
   return <div className="sharm-home" lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'}>
+    <HomeMotion/>
     <a className="home-skip" href="#kitchens">{c.skip}</a>
     <header className="home-header">
       <div className="home-wrap">
         <Brand lang={lang}/>
         <nav className="home-nav" aria-label="Sharm Eats">
-          <a href={path('/restaurants/')}>{c.menus}</a>
-          <a href={path('/hotel-delivery/')}>{c.hotel}</a>
+          <a href={path('/restaurants/')}>{copy[lang].nav.menus}</a>
+          <a href={path('/hotel-delivery/')}>{copy[lang].nav.hotels}</a>
           <a href="#partners">{t.nav_partner}</a>
         </nav>
         <div className="home-nav-tools">
@@ -71,24 +74,33 @@ export default function Home({ lang }: { lang: Locale }) {
             <summary aria-label={languagesLabel[lang]}>{lang.toUpperCase()} <span aria-hidden="true">⌄</span></summary>
             <LanguageLinks lang={lang}/>
           </details>
-          <HomePlatformLink iphoneHref={installUrl} iphoneLabel={copy[lang].nav.app}
+          <HomePlatformLink iphoneHref={installUrl} iphoneLabel={t.nav_cta}
             androidHref={path('/order/') + '#android'} androidLabel={copy[lang].order.androidNav}/>
         </div>
       </div>
     </header>
     <main>
-      <section className="home-scene" data-film-scene="" aria-labelledby="home-title">
-        <div className="home-sticky">
-          <HomeFilm pin={localizedPlace[lang]}/>
-          <div className="home-hero-shade"/>
-          <div className="home-wrap home-hero-content">
-            <h1 id="home-title">{c.title}<strong>{c.city}</strong></h1>
+      <section className="home-scene" aria-labelledby="home-title">
+        <div className="home-wrap home-stage">
+          <div className="home-hero-content">
+            <h1 id="home-title">
+              {c.title}{' '}
+              <strong>{c.city}
+                <svg aria-hidden="true" viewBox="0 0 410 32" preserveAspectRatio="none">
+                  <path pathLength="1" d="M5 24Q149 -6 404 12Q264 10 97 28"/>
+                </svg>
+              </strong>
+            </h1>
             <p>{c.intro}</p>
             <div className="home-actions">
               <a href={path('/order/')} className="home-btn">{c.order}<b aria-hidden="true">↗</b></a>
               <a href="#coverage" className="home-link">{c.zones}<b aria-hidden="true">↓</b></a>
             </div>
           </div>
+          <HomeGallery lang={lang}/>
+        </div>
+        <div className="home-tide" aria-hidden="true">
+          <div>{ZONES.map(zone => <span key={zone.id}>{lang === 'ar' ? zone.ar : zone.en}</span>)}</div>
         </div>
       </section>
 
@@ -96,17 +108,17 @@ export default function Home({ lang }: { lang: Locale }) {
         <div className="home-wrap">
           <div className="home-duo"><h2 id="kitchens-title">{c.kitchens}</h2>
             <a href={path('/restaurants/')} className="home-link">{c.menus}<b aria-hidden="true">↗</b></a></div>
-          <a className="home-beach" href={path('/restaurants/') + '#naama-bay'}>
-            <img alt="" src="/home-media/after-the-beach.webp" width="1000" height="660" loading="lazy" decoding="async"/>
-            <span className="home-beach-type"><span>{coastalEditorial[lang][0]}</span><em>{coastalEditorial[lang][1]}</em></span>
-            <span className="home-beach-link">{coastalEditorial[lang][2]} <b aria-hidden="true">↗</b></span>
-          </a>
           <div className="home-plates">
             {dishImages.map((file,i) => <figure key={file} className={'home-plate dish-' + file}>
-              <img src={'/home-media/' + file + '.jpg'} alt={c.dishes[i]} loading="lazy" decoding="async" width="540" height="540"/>
+              <Image unoptimized src={'/home-media/coast-' + file + '.webp'} alt={c.dishes[i]} loading="lazy" decoding="async" width="850" height="850"/>
               <figcaption><h3>{c.dishes[i]}</h3><p>{c.notes[i]}</p></figcaption>
             </figure>)}
           </div>
+          <a className="home-beach" href={path('/restaurants/') + '#naama-bay'}>
+            <Image unoptimized alt="" src="/home-media/after-the-beach.webp" width="1000" height="660" loading="lazy" decoding="async"/>
+            <span className="home-beach-type"><span>{coastalEditorial[lang][0]}</span><em>{coastalEditorial[lang][1]}</em></span>
+            <span className="home-beach-link">{coastalEditorial[lang][2]} <b aria-hidden="true">↗</b></span>
+          </a>
         </div>
       </section>
 
@@ -137,7 +149,7 @@ export default function Home({ lang }: { lang: Locale }) {
       <section className="home-band home-partners" id="partners" aria-labelledby="partners-title">
         <div className="home-wrap">
           <div className="home-partner-layout">
-            <img alt="" src="/home-media/courier.jpg" loading="lazy" decoding="async" width="1000" height="1501"/>
+            <Image unoptimized alt="" src="/home-media/coast-rider.webp" loading="lazy" decoding="async" width="850" height="850"/>
             <div><h2 id="partners-title">{c.partners}</h2>
               <div className="home-partner-links">
                 <a href="https://merchant.sharmeats.online/signup" className="home-link">{c.merchant}<b aria-hidden="true">↗</b></a>

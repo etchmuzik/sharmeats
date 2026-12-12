@@ -52,8 +52,8 @@ export default function HomeCoverage({ lang }: { lang: Locale }) {
       </div>
       <div className="home-map">
         <svg viewBox="215 55 535 665" aria-label={c.map} role="img">
-          <path className="water" d="M726 40 C706 150 690 210 660 280 C630 350 560 400 528 470 C500 530 470 590 448 650 C436 700 452 760 470 830 H800 V40Z"/>
-          <path className="coast" d="M726 40 C706 150 690 210 660 280 C630 350 560 400 528 470 C500 530 470 590 448 650 C436 700 452 760 470 830"/>
+          <path className="water" d="M726 40 C706 150 690 210 660 280 C630 350 560 400 528 470 C500 530 470 590 448 650 C436 700 452 760 470 830 H1300 V40Z"/>
+          <path className="coast" pathLength="1" d="M726 40 C706 150 690 210 660 280 C630 350 560 400 528 470 C500 530 470 590 448 650 C436 700 452 760 470 830"/>
           <path className="road" d="M695 55 Q680 167 635 280 T510 471 Q473 547 420 664"/>
           {ZONES.map(zone => {
             const point = pins[zone.id];
