@@ -126,3 +126,11 @@ Deno.test('claim errors become friendly messages', async () => {
   assertEquals(res.status, 409);
   assertEquals((await res.json()).error.message.startsWith('That code is invalid'), true);
 });
+
+Deno.test('admin powers need a finished two-step sign-in', async () => {
+  const { hasAdminAssurance } = await import('./handler.ts');
+  assertEquals(hasAdminAssurance('aal2', 'aal2'), true);
+  assertEquals(hasAdminAssurance('aal1', 'aal2'), false);
+  assertEquals(hasAdminAssurance('aal1', 'aal1'), false);
+  assertEquals(hasAdminAssurance(undefined, undefined), false);
+});

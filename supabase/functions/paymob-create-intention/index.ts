@@ -106,14 +106,17 @@ Deno.serve(async (req: Request) => {
     return json(req, { error: "unauthorized" }, 401);
   }
 
-  // This caller-scoped query intentionally relies on orders RLS for ownership.
+  // Orders RLS also lets restaurant staff, riders and operators read orders,
+  // so RLS alone does not mean "this is the caller's order". Only the
+  // customer who placed it may start a card payment for it.
   const { data: order, error: orderError } = await userClient
     .from("orders")
     .select(
       "id, short_code, total_egp, restaurant_name, payment_method, payment_status",
     )
     .eq("id", orderId)
-    .single();
+    .eq("user_id", userData.user.id)
+    .maybeSingle();
   if (orderError || !order) return json(req, { error: "order_not_found" }, 404);
   if (order.payment_method !== "card") {
     return json(req, { error: "not_a_card_order" }, 409);

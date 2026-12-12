@@ -20,6 +20,11 @@ import { isLinkId, isUuid, type MenyoClient } from '../_shared/menyo/client.ts';
 import { isFingerprint } from '../_shared/menyo/menu.ts';
 import type { SyncOutcome } from '../_shared/menyo/sync.ts';
 
+/** Admin powers need a session that finished two-step sign-in (aal2). */
+export function hasAdminAssurance(currentLevel: string | null | undefined, nextLevel: string | null | undefined): boolean {
+  return currentLevel === 'aal2' && nextLevel === 'aal2';
+}
+
 export type Action = 'status' | 'connect' | 'disconnect' | 'refresh' | 'preview' | 'apply' | 'attach';
 const MANAGER_ACTIONS = new Set<Action>(['connect', 'disconnect', 'apply']);
 const ACTIONS = new Set<Action>(['status', 'connect', 'disconnect', 'refresh', 'preview', 'apply', 'attach']);
