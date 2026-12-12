@@ -97,6 +97,7 @@ function formatWait(totalSeconds: number): string {
 
 type Props = {
   order: RestaurantOrder;
+  now?: number;
   busy: boolean;
   /** Short brand tag ("SMASH") — only rendered in multi-brand kitchens. Text is
    *  the primary signal: colour alone fails on greasy, glare-washed tablets. */
@@ -117,6 +118,7 @@ type Props = {
 
 export function OrderRow({
   order,
+  now,
   busy,
   brandTag,
   onOpenDetail,
@@ -301,7 +303,7 @@ export function OrderRow({
         </View>
       </Pressable>
 
-      <KitchenTargets order={order} />
+      <KitchenTargets order={order} now={now} />
 
       {/* [H-REST3] Live wait timer on an unaccepted ticket. Text, not just hue. */}
       {unacked && waiting !== 'calm' && (

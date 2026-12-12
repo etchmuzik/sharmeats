@@ -1,7 +1,7 @@
 'use client';
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { safeDisplayError } from '@/lib/displayError';
@@ -64,11 +64,22 @@ export default function FinancePage() {
   const [phase, setPhase] = useState<Phase>({ state: 'loading' });
   const [{ start, end }, setPeriod] = useState(lastWeek());
   const [rows, setRows] = useState<Row[]>([]);
+  const [stage, setStage] = useState('all');
+  const [read, setRead] = useState<'loading' | 'failed' | 'ready'>('loading');
+  const revision = useRef(0);
+  const periodKey = start + '/' + end;
+  const activePeriod = useRef(periodKey);
+  const shown = rows.filter(row => stage === 'all' || row.status === stage);
   const [busy, setBusy] = useState(false);
   const [revenue, setRevenue] = useState<RevenueReport | null>(null);
 
   const loadRows = useCallback(async () => {
     const supabase = createSupabaseBrowserClient();
+    if (activePeriod.current !== periodKey) return;
+    const request = ++revision.current;
+    const current = () => request === revision.current && activePeriod.current === periodKey;
+    setRows([]);
+    setRead('loading');
     // Clear the revenue panel up front: a failed reload must never leave the
     // PREVIOUS period's numbers rendered under the new period's header.
     setRevenue(null);
@@ -79,7 +90,9 @@ export default function FinancePage() {
       .eq('period_start', start)
       .eq('period_end', end)
       .order('net_payable_egp', { ascending: false });
+    if (!current()) return;
     if (error) {
+      setRead('failed');
       toast(safeDisplayError(error, { fallback: 'Could not load settlements. Please try again.' }), 'error');
       return;
     }
@@ -87,6 +100,7 @@ export default function FinancePage() {
       const rec = r as RestaurantSettlement & { restaurants: { name: string } | null };
       return { ...rec, restaurant_name: rec.restaurants?.name ?? 'Unknown' };
     });
+    setRead('ready');
     setRows(mapped);
 
     // Platform revenue (mig 126). Settlements alone are now correct but
@@ -96,6 +110,7 @@ export default function FinancePage() {
       p_period_start: start,
       p_period_end: end,
     });
+    if (!current()) return;
     if (revErr) {
       // Only "the function does not exist" means the migration hasn't been
       // applied yet (web deploys independently of the DB) — hide the panel
@@ -108,7 +123,7 @@ export default function FinancePage() {
     }
     const report = (Array.isArray(rev) ? rev[0] : rev) as RevenueReport | undefined;
     setRevenue(report ?? null);
-  }, [start, end, toast]);
+  }, [start, end, toast, periodKey]);
 
   // Customer compensation (mig 130). Accepts an order short code (resolves the
   // customer + links the credit to the order) or a raw user UUID. The paved
@@ -186,6 +201,16 @@ export default function FinancePage() {
       cancelled = true;
     };
   }, [router, loadRows]);
+
+  const changePeriod = (next: { start: string; end: string }) => {
+    if (next.start === start && next.end === end) return;
+    setRead('loading');
+    setRows([]);
+    setRevenue(null);
+    activePeriod.current = next.start + '/' + next.end;
+    setStage('all');
+    setPeriod(next);
+  };
 
   const generate = async () => {
     setBusy(true);
@@ -325,7 +350,7 @@ export default function FinancePage() {
             <input
               type="date"
               value={start}
-              onChange={(e) => setPeriod((p) => ({ ...p, start: e.target.value }))}
+              onChange={(e) => changePeriod({ start: e.target.value, end })}
               className="rounded-lg border border-line px-3 py-2"
             />
           </label>
@@ -334,7 +359,7 @@ export default function FinancePage() {
             <input
               type="date"
               value={end}
-              onChange={(e) => setPeriod((p) => ({ ...p, end: e.target.value }))}
+              onChange={(e) => changePeriod({ start, end: e.target.value })}
               className="rounded-lg border border-line px-3 py-2"
             />
           </label>
@@ -356,13 +381,13 @@ export default function FinancePage() {
             disabled={rows.length === 0}
             className="rounded-lg border border-line px-4 py-2.5 text-sm font-semibold hover:border-accent disabled:opacity-50"
           >
-            Export CSV
+            Export all statements
           </button>
         </section>
 
         {/* Totals */}
         {rows.length > 0 && (
-          <section className="grid grid-cols-3 gap-4">
+          <section className="grid gap-3 sm:grid-cols-3">
             <div className="rounded-2xl border border-line bg-white p-4">
               <div className="text-xs text-ink3">Statements</div>
               <div className="text-2xl font-extrabold">{rows.length}</div>
@@ -490,12 +515,23 @@ export default function FinancePage() {
         </section>
 
         {/* Statement list */}
-        {rows.length === 0 ? (
+        {rows.length > 0 && <div className="flex flex-wrap gap-2" role="group" aria-label="Statement status">
+          {(['all', 'draft', 'finalized', 'paid'] as const).map(status => {
+            const subset = rows.filter(row => status === 'all' || row.status === status);
+            return <button key={status} aria-pressed={stage === status} onClick={() => setStage(status)}
+              className="rounded-xl border border-line bg-white p-3 text-start aria-pressed:bg-ink aria-pressed:text-white">
+              <span className="block text-sm">{status === 'finalized' ? 'Approved, unpaid' : status === 'draft' ? 'Draft' : status === 'paid' ? 'Paid' : 'All statements'} · {subset.length}</span>
+              <strong>{money(subset.reduce((sum, row) => sum + row.net_payable_egp, 0))}</strong>
+            </button>;
+          })}
+        </div>}
+        {read !== 'ready' ? <p role="status">{read === 'loading' ? 'Checking statements…' : 'Could not verify statements. Refresh to try again.'}</p> :
+          shown.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-line bg-white p-10 text-center text-ink3">
-            No statements for this period yet. Set the dates and press “Generate statements”.
+            {rows.length ? 'No statements in this status.' : 'No statements for this period yet.'}
           </div>
         ) : (
-          <div className="overflow-hidden rounded-2xl border border-line bg-white">
+          <div className="overflow-x-auto rounded-2xl border border-line bg-white">
             <table className="w-full text-sm">
               <thead className="border-b border-line bg-bg text-left text-xs uppercase text-ink3">
                 <tr>
@@ -509,7 +545,7 @@ export default function FinancePage() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r) => (
+                {shown.map((r) => (
                   <tr key={r.id} className="border-b border-line last:border-0">
                     <td className="px-4 py-3 font-semibold">{r.restaurant_name}</td>
                     <td className="px-4 py-3 text-right">{r.order_count}</td>

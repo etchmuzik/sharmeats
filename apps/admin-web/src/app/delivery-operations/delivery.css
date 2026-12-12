@@ -66,7 +66,7 @@
 }
 .delivery-kpis {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
   gap: 0.7rem;
   margin-top: 1.5rem;
 }
@@ -113,7 +113,7 @@
 }
 .delivery-scroll table {
   min-width: 100%;
-  text-align: left;
+  text-align: start;
   font-size: 0.9rem;
   border-collapse: separate;
   border-spacing: 0;
@@ -164,3 +164,22 @@
     flex-wrap: wrap;
   }
 }
+.delivery-insights { display:grid; grid-template-columns:minmax(0, 1.35fr) minmax(0, 1fr); gap:12px; }
+.delivery-insights .delivery-actions { gap:6px; margin-block:8px; font-size:14px; }
+.delivery-insights select { min-height:44px; max-width:100%; background:transparent; border:1px solid var(--line); border-radius:8px; }
+.delivery-actions button[aria-pressed=true] { background:var(--deep); color:white; }
+.activity-chart { display:flex; gap:3px; height:150px; overflow-x:auto; border-bottom:1px solid #7a927d; margin-block-start:14px; }
+.activity-chart button { flex:1 0 26px; display:flex; align-items:end; border:0; padding:4px; }
+.activity-chart span { background:#558166; width:100%; border-radius:4px 4px 0 0; }
+.activity-chart button[aria-pressed=true] { background:#f5ebdf; }
+.activity-chart button[aria-pressed=true] span { background:#ab4324; }
+.activity-chart button:focus-visible { outline-offset:-3px; }
+.activity-dates { display:flex; flex-wrap:wrap; justify-content:space-between; color:var(--muted); }
+.driver-positions { position:relative; aspect-ratio:2; background-color:#eef1e6; border-radius:8px;
+  background-image:linear-gradient(#d9e0d4 1px,transparent 1px),linear-gradient(90deg,#d9e0d4 1px,transparent 1px); background-size:10% 20%; }
+.driver-positions button { position:absolute; transform:translate(-50%,-50%); min-height:0; width:20px; height:20px; border-radius:50%; padding:0; border:2px solid white; background:var(--deep); }
+.driver-positions button.stale { background:#9d531d; border-radius:4px; }
+.driver-positions button[aria-pressed=true] { box-shadow:0 0 0 3px var(--deep); z-index:1; }
+
+.delivery-scroll :is(th,td) { text-align:start; }
+@media(max-width:850px) { .delivery-insights { grid-template-columns: minmax(0,1fr); gap:0; } }

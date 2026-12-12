@@ -11,7 +11,8 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
-import { resolveOnboardingPhase, type StaffOnboardingRow } from '@/lib/onboarding';
+import { loadBrands } from '@/lib/brands';
+import type { MerchantContext } from '@/lib/types';
 import { canEditMenu, staffRoleLabel } from '@/lib/capabilities';
 import { MenuManager } from './MenuManager';
 import { MenyoConnection } from './MenyoConnection';
@@ -23,13 +24,14 @@ type Phase =
   | { state: 'loading' }
   | { state: 'blocked' }
   | { state: 'error' } // [M2] transient fetch failure — retry, not "not approved"
-  | { state: 'ready'; restaurantId: string; name: string; role: string; editable: boolean };
+  | { state: 'ready'; brands: MerchantContext[] };
 
 export default function MerchantMenuPage() {
   const { text } = useMerchantLanguage();
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>({ state: 'loading' });
   const [reloadKey, setReloadKey] = useState(0); // [M2] bump to retry the load
+  const [selected, setSelected] = useState('');
   // Bumped after a Menyo sync so the editor re-reads the catalog it changed.
   const [menuKey, setMenuKey] = useState(0);
 
@@ -39,39 +41,11 @@ export default function MerchantMenuPage() {
     (async () => {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) { router.replace('/login'); return; }
-      // Ordered so a multi-brand account (cloud kitchen) resolves the SAME
-      // brand on every load — matches the dashboard's resolution.
-      // staff_role is selected because migration 136 made it authority: the
-      // DB now refuses price/structure writes from the 'staff' tier, so the
-      // editor must know which tier it is rendering for.
-      const { data, error } = await supabase
-        .from('merchant_staff')
-        .select('restaurant_id, staff_role, restaurants(name, is_open, onboarding_status, onboarding_rejection_reason)')
-        .order('restaurant_id', { ascending: true })
-        .limit(1);
-
+      const { brands } = await loadBrands(supabase, session.user.id);
       if (cancelled) return;
-      // [M2] A query failure is NOT the same as "not approved yet". Previously
-      // the error was discarded and staff was undefined → an approved merchant
-      // saw the "unlocks once approved" blocked screen on any network blip.
-      if (error) {
-        setPhase({ state: 'error' });
-        return;
-      }
-
-      const staff = data?.[0] as unknown as (StaffOnboardingRow & { staff_role?: string }) | undefined;
-      if (!staff || resolveOnboardingPhase(staff) !== 'active') {
-        setPhase({ state: 'blocked' });
-        return;
-      }
-      setPhase({
-        state: 'ready',
-        restaurantId: staff.restaurant_id,
-        name: staff.restaurants.name,
-        role: staffRoleLabel(staff.staff_role),
-        editable: canEditMenu(staff.staff_role),
-      });
-    })();
+      setSelected(new URLSearchParams(window.location.search).get('brand') ?? '');
+      setPhase(brands.length ? { state: 'ready', brands } : { state: 'blocked' });
+    })().catch(() => { if (!cancelled) setPhase({ state: 'error' }); });
     return () => {
       cancelled = true;
     };
@@ -106,20 +80,24 @@ export default function MerchantMenuPage() {
       </main>
     );
   }
+  const { brands } = phase;
+  const ctx = brands.find(brand => brand.restaurantId === selected) ?? brands[0];
+  const editable = canEditMenu(ctx.staffRole);
   return (
-    <MerchantShell name={phase.name} role={phase.role} page="menu">
+    <MerchantShell name={ctx.restaurantName} role={staffRoleLabel(ctx.staffRole)} page="menu"
+      brands={brands} selected={ctx.restaurantId} onSelect={setSelected}>
       <div className="merchant-title-row"><h1>{text('Menu','القائمة')}</h1></div>
-      {!phase.editable && (
+      {!editable && (
         <p className="mb-4 rounded-xl border border-line bg-white px-4 py-3 text-sm text-ink2">
           {text('You can change availability for dishes and choices. An owner or manager can edit prices and menu structure.', 'يمكنك تعديل توفر الأطباق والاختيارات. يمكن للمالك أو المدير تعديل الأسعار وأقسام القائمة.')}
         </p>
       )}
-      <MenyoConnection
-        restaurantId={phase.restaurantId}
-        canManage={phase.editable}
+      <MenyoConnection key={ctx.restaurantId}
+        restaurantId={ctx.restaurantId}
+        canManage={editable}
         onMenuChanged={() => setMenuKey((k) => k + 1)}
       />
-      <MenuManager key={menuKey} restaurantId={phase.restaurantId} editable={phase.editable} />
+      <MenuManager key={`${ctx.restaurantId}-${menuKey}`} restaurantId={ctx.restaurantId} editable={editable} />
     </MerchantShell>
   );
 }

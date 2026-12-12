@@ -19,6 +19,7 @@ import { TodayStrip } from './TodayStrip';
 import { LegalLinks } from './LegalLinks';
 import { Wizard } from './onboarding/Wizard';
 import { ApplicationStatus } from './onboarding/ApplicationStatus';
+import { loadBrands } from '@/lib/brands';
 import { resolveOnboardingPhase, type StaffOnboardingRow } from '@/lib/onboarding';
 import {
   canToggleOpen,
@@ -32,7 +33,7 @@ type Phase =
   | { state: 'apply' } // no merchant_staff link yet → onboarding wizard
   | { state: 'pending'; staff: StaffOnboardingRow; sub: 'submitted' | 'rejected' }
   | { state: 'error' } // [H-BIZ1] transient fetch failure — retry, not "no restaurant"
-  | { state: 'ready'; ctx: MerchantContext; initialOrders: MerchantOrder[] };
+  | { state: 'ready'; brands: MerchantContext[]; initialOrders: MerchantOrder[] };
 
 /**
  * Merchant dashboard root — pure client-side (static export, no server).
@@ -46,8 +47,7 @@ export default function DashboardPage() {
   const { text, direction, language } = useMerchantLanguage();
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>({ state: 'loading' });
-  // The manual intake flag is seeded by the merchant lookup and refreshed after each change.
-  const [isOpen, setIsOpen] = useState(false);
+  const [selected, setSelected] = useState('');
   const [reloadKey, setReloadKey] = useState(0); // [H-BIZ1] bump to retry the load
 
   useEffect(() => {
@@ -69,68 +69,21 @@ export default function DashboardPage() {
         return;
       }
 
-      // Resolve which merchant this staffer belongs to (RLS-scoped).
-      // Ordered so a multi-brand account (cloud kitchen) resolves the SAME
-      // brand on every load — bare .limit(1) with no order returned an
-      // arbitrary row that could change between reloads. The kitchen's
-      // combined order queue lives in apps/restaurant; this dashboard
-      // deterministically manages the first brand alphabetically.
-      const { data: staffRows, error: staffErr } = await supabase
-        .from('merchant_staff')
-        .select(
-          'restaurant_id, staff_role, restaurants(name, is_open, onboarding_status, onboarding_rejection_reason)',
-        )
-        .order('restaurant_id', { ascending: true })
-        .limit(1);
-
+      const { brands, first } = await loadBrands(supabase, session.user.id);
       if (cancelled) return;
-      // [H-BIZ1] A query failure is NOT the same as "no restaurant linked".
-      // Previously the error was discarded and staffRows was undefined → the
-      // owner saw "not linked" mid-shift on any network blip. Show a retry.
-      if (staffErr) {
-        setPhase({ state: 'error' });
+      if (!first) { setPhase({ state: 'apply' }); return; }
+      if (!brands.length) {
+        const sub = resolveOnboardingPhase(first);
+        if (sub === 'submitted' || sub === 'rejected') setPhase({ state: 'pending', staff: first, sub });
+        else setPhase({ state: 'error' });
         return;
       }
-
-      // Supabase types a to-one embed as an array; at runtime it's a single
-      // object for merchant_staff→restaurants. Cast via unknown (pre-existing;
-      // tsc flagged the direct cast — routed through unknown to satisfy it).
-      const staff = staffRows?.[0] as unknown as
-        | {
-            restaurant_id: string;
-            staff_role: string;
-            restaurants: {
-              name: string;
-              is_open: boolean;
-              onboarding_status: string;
-              onboarding_rejection_reason: string | null;
-            };
-          }
-        | undefined;
-
-      if (!staff) {
-        setPhase({ state: 'apply' });
-        return;
-      }
-
-      const onboarding = resolveOnboardingPhase(staff as unknown as StaffOnboardingRow);
-      if (onboarding === 'submitted' || onboarding === 'rejected') {
-        setPhase({ state: 'pending', staff: staff as unknown as StaffOnboardingRow, sub: onboarding });
-        return;
-      }
-
-      const ctx: MerchantContext = {
-        restaurantId: staff.restaurant_id,
-        restaurantName: staff.restaurants?.name ?? 'Your restaurant',
-        isOpen: staff.restaurants?.is_open ?? false,
-        staffRole: staff.staff_role,
-      };
 
       // Initial active queue (card orders show once paid; COD shows immediately).
       const { data: orders, error: ordersError } = await supabase
         .from('orders')
         .select('*')
-        .eq('restaurant_id', ctx.restaurantId)
+        .in('restaurant_id', brands.map(brand => brand.restaurantId))
         .or(MERCHANT_QUEUE_FILTER)
         .order('placed_at', { ascending: true });
 
@@ -143,8 +96,8 @@ export default function DashboardPage() {
         setPhase({ state: 'error' });
         return;
       }
-      setIsOpen(ctx.isOpen);
-      setPhase({ state: 'ready', ctx, initialOrders: orderState.orders });
+      setSelected(new URLSearchParams(window.location.search).get('brand') ?? '');
+      setPhase({ state: 'ready', brands, initialOrders: orderState.orders });
     })().catch(() => {
       if (!cancelled) setPhase({ state: 'error' });
     });
@@ -197,31 +150,38 @@ export default function DashboardPage() {
     return <ApplicationStatus staff={phase.staff} phase={phase.sub} />;
   }
 
-  const { ctx, initialOrders } = phase;
-
+  const { brands, initialOrders } = phase;
+  const ctx = brands.find(brand => brand.restaurantId === selected) ?? brands[0];
   const mayToggleOpen = canToggleOpen(ctx.staffRole);
+  const onConfirmed = (isOpen: boolean) => setPhase(current => current.state !== 'ready' ? current : ({
+    ...current, brands: current.brands.map(brand => brand.restaurantId === ctx.restaurantId ? { ...brand, isOpen } : brand),
+  }));
+  const multi = brands.length > 1;
 
   return (
-    <MerchantShell
-      name={ctx.restaurantName}
-      role={staffRoleLabel(ctx.staffRole)}
-      page="orders"
-      action={<ManualIntake key={ctx.restaurantId} restaurantId={ctx.restaurantId} editable={mayToggleOpen} open={isOpen} onConfirmed={setIsOpen} />}
-    >
-      <div dir={direction} className="merchant-title-row">
-        {/* The high-frequency order workflow follows the operator’s language. */}
-        <h1 lang={language}>{text('Order board', 'لوحة الطلبات')}</h1>
-        <TodayStrip restaurantId={ctx.restaurantId} />
+    <MerchantShell name={ctx.restaurantName} role={staffRoleLabel(ctx.staffRole)} page="orders"
+      brands={brands} selected={ctx.restaurantId} onSelect={setSelected}
+      action={<ManualIntake key={ctx.restaurantId} restaurantId={ctx.restaurantId} editable={mayToggleOpen} open={ctx.isOpen} onConfirmed={onConfirmed} />}>
+      <div className="shift-controls" key={ctx.restaurantId}>
+        <BusyPrep restaurantId={ctx.restaurantId} editable={mayToggleOpen} />
+        <ServiceHours restaurantId={ctx.restaurantId} manualOpen={ctx.isOpen} editable={mayToggleOpen} />
+        <a href="#shift-report">{text('Shift report', 'تقرير الوردية')}</a>
       </div>
-      <BusyPrep key={ctx.restaurantId} restaurantId={ctx.restaurantId} editable={mayToggleOpen} />
-      <ServiceHours key={'hours-' + ctx.restaurantId} restaurantId={ctx.restaurantId} manualOpen={isOpen} editable={mayToggleOpen} />
-      <OrderQueue context={ctx} initialOrders={initialOrders} />
+      <h1 className="queue-title">{multi ? text('All restaurants', 'كل المطاعم') : text('Order board', 'لوحة الطلبات')}</h1>
+      <OrderQueue context={brands[0]} brands={brands} initialOrders={initialOrders} />
 
-      <div className="merchant-reports" aria-label="Restaurant reports">
-        <ScorecardCard restaurantId={ctx.restaurantId} />
-        <TierStatusCard />
-        <StatementsCard />
-      </div>
+      <section id="shift-report" key={'report-' + ctx.restaurantId}>
+        <div className="merchant-title-row">
+          <h2 dir="auto">{ctx.restaurantName}</h2>
+          <TodayStrip restaurantId={ctx.restaurantId} />
+          <a href="#workspace">{text('Back to orders','العودة للطلبات')}</a>
+        </div>
+        <div className="merchant-reports">
+          <ScorecardCard restaurantId={ctx.restaurantId} />
+          <TierStatusCard restaurantId={ctx.restaurantId} />
+          {ctx.staffRole === 'owner' && <StatementsCard restaurantId={ctx.restaurantId} />}
+        </div>
+      </section>
 
       <footer className="merchant-footer">
         <LegalLinks />

@@ -14,8 +14,10 @@ import {
   isPingStale,
   lastSeenLabel,
 } from '@/lib/dispatch';
+import { dispatchLane, lanes, type Lane } from '@/lib/dispatchQueue';
 import { Icon, type IconName } from './Icon';
 import { useToast } from './Toast';
+import { OrderHistory } from './OrderHistory';
 import { DispatchExceptions } from './DispatchExceptions';
 import { useOpsLanguage } from '@/lib/opsLanguage';
 import { useDispatchOffers } from './useDispatchOffers';
@@ -44,7 +46,7 @@ type CancelReason = (typeof CANCEL_REASONS)[number];
  * not yet assigned, in preparing/ready/accepted). Right: online drivers.
  * Click an order then a driver to assign_driver. Realtime keeps both live.
  *
- * Self-delivery orders never appear here — they're the merchant's to deliver.
+ * Self-delivery orders are visible for tracking only.
  * When dispatch_mode flips to 'auto', this becomes a monitoring view.
  */
 export function DispatchBoard({
@@ -63,6 +65,7 @@ export function DispatchBoard({
    */
   maxPingAgeSeconds?: number;
 }) {
+  const searchField = useRef<HTMLInputElement>(null);
   const rosterHeading = useRef<HTMLHeadingElement>(null);
   const supabase = createSupabaseBrowserClient();
   const { toast } = useToast();
@@ -210,20 +213,19 @@ export function DispatchBoard({
     };
   }, [supabase, realtimeRetryKey]);
 
-  const { needsDispatch, upcoming } = useMemo(() => {
-    const needsDispatch: OpsOrder[] = [];
-    const upcoming: { order: OpsOrder; opensAt: number }[] = [];
+  const [filter, setFilter] = useState<Lane | 'all'>('all');
+  const [search, setSearch] = useState('');
+  const groups = useMemo(() => {
+    const grouped: Record<Lane, OpsOrder[]> = {
+      needs: [], waiting: [], accepted: [], payment: [], self: [], scheduled: [], review: [],
+    };
     for (const order of orders) {
-      if (order.fulfillment_type !== 'platform' || order.assigned_driver_id ||
-        !['placed', 'accepted', 'preparing', 'ready'].includes(order.status)) continue;
-      const opensAt = dispatchOfferAt(order);
-      if (opensAt !== null && opensAt > nowMs) upcoming.push({ order, opensAt });
-      else needsDispatch.push(order);
+      grouped[dispatchLane(order, nowMs, !!offers.pending[order.id])].push(order);
     }
-    upcoming.sort((a, b) => a.opensAt - b.opensAt);
-    return { needsDispatch, upcoming };
-  }, [orders, nowMs]);
-  const firstUpcoming = upcoming[0]?.opensAt;
+    grouped.scheduled.sort((a, b) => dispatchOfferAt(a)! - dispatchOfferAt(b)!);
+    return grouped;
+  }, [orders, nowMs, offers.pending]);
+  const firstUpcoming = groups.scheduled.length ? dispatchOfferAt(groups.scheduled[0]) : null;
   useEffect(() => {
     if (!firstUpcoming || !Number.isFinite(firstUpcoming)) return;
     const remaining = firstUpcoming - Date.now();
@@ -232,23 +234,27 @@ export function DispatchBoard({
     const timer = window.setTimeout(() => setNowMs(Date.now()), Math.max(0, remaining));
     return () => window.clearTimeout(timer);
   }, [firstUpcoming, nowMs]);
-  const assigned = useMemo(
-    () => orders.filter((o) => o.assigned_driver_id),
-    [orders],
-  );
   const [linkedTicket, setLinkedTicket] = useState('');
   useEffect(() => {
     const readFragment = () => {
       const hash = window.location.hash;
+      if (hash.startsWith('#find=')) {
+        setFilter('all');
+        setSelectedOrder(null);
+        setSearch(new URLSearchParams(hash.slice(1)).get('find') ?? '');
+      }
+      if (hash.startsWith('#order-')) {
+        setFilter('all');
+        setSearch('');
+        setSelectedOrder(null);
+      }
       setLinkedTicket(/^#order-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(hash) ? hash.slice(1).toLowerCase() : '');
     };
     readFragment();
     window.addEventListener('hashchange', readFragment);
     return () => window.removeEventListener('hashchange', readFragment);
   }, []);
-  const linkedQueue = assigned.some(order => 'order-' + order.id === linkedTicket) ? 'assigned'
-    : needsDispatch.some(order => 'order-' + order.id === linkedTicket) ? 'unassigned'
-    : upcoming.some(({ order }) => 'order-' + order.id === linkedTicket) ? 'scheduled' : null;
+  const linkedQueue = lanes.find(lane => groups[lane].some(order => 'order-' + order.id === linkedTicket));
   const lastFocusedTicket = useRef('');
   useEffect(() => {
     if (!linkedQueue) {
@@ -306,10 +312,9 @@ export function DispatchBoard({
 
   const driverName = (id: string | null) => drivers.find((d) => d.id === id)?.name ?? '—';
 
-  const selected = orders.find((order) => order.id === selectedOrder && !offers.pending[order.id] && (dispatchOfferAt(order) ?? 0) <= nowMs &&
-    (previousOffer ? order.assigned_driver_id !== null && !order.rider : !order.assigned_driver_id) &&
+  const selected = previousOffer ? groups.waiting.find((order) => order.id === selectedOrder && order.fulfillment_type === 'platform' && !offers.pending[order.id] && (dispatchOfferAt(order) ?? 0) <= nowMs &&
     (order.payment_method === 'cash_on_delivery' || order.payment_status === 'paid') &&
-    ['placed','accepted','preparing','ready'].includes(order.status));
+    ['placed','accepted','preparing','ready'].includes(order.status)) : groups.needs.find(order => order.id === selectedOrder);
   const roster = [...drivers].sort((a, b) =>
     Number(isDispatchable(b, nowMs, maxPingAgeSeconds)) - Number(isDispatchable(a, nowMs, maxPingAgeSeconds))
     || a.status.localeCompare(b.status) || a.name.localeCompare(b.name)
@@ -333,6 +338,26 @@ export function DispatchBoard({
   }
 
   const pendingOffers = Object.values(offers.pending);
+  const number = (n: number) => Number.isFinite(n) ? n.toLocaleString(arabic ? 'ar-EG' : 'en-GB') : '—';
+  const titles = {
+    all: label('Active orders', 'الطلبات النشطة'),
+    needs: label('Needs a driver', 'تحتاج إلى سائق'),
+    waiting: label('Awaiting driver', 'بانتظار قبول السائق'),
+    accepted: label('Driver accepted', 'قبلها السائق'),
+    payment: label('Payment hold', 'الدفع غير مكتمل'),
+    scheduled: label('Scheduled orders', 'طلبات مجدولة'),
+    self: label('Self-delivery', 'توصيل المطعم'),
+    review: label('Check status', 'مراجعة الحالة'),
+  };
+  const term = search.trim().toLowerCase();
+  const visible = lanes.filter(lane => filter === 'all' || filter === lane).map(lane => ({
+    lane, rows: groups[lane].filter(order => !term || [
+      order.short_code, order.restaurant_name, order.zone, readable(order.zone ?? '', arabic),
+      order.assigned_driver_id && driverName(order.assigned_driver_id),
+    ].some(value => value?.toLowerCase().includes(term))),
+  })).filter(group => group.rows.length);
+  const filters = ['all', ...lanes] as const;
+
 
   return (
     <div className="dispatch-board" dir={arabic ? 'rtl' : 'ltr'} lang={arabic ? 'ar' : 'en'}>
@@ -346,7 +371,10 @@ export function DispatchBoard({
           {realtimeState === 'connected' && <span className="live-label"><i aria-hidden />{label('Live updates','تحديث مباشر')}</span>}
         </div>
         </div>
-        <div className="dispatch-head-photo" aria-hidden="true" />
+        <input ref={searchField} type="search" className="dispatch-search" value={search}
+          aria-label={label('Search active orders', 'ابحث في الطلبات النشطة')}
+          placeholder={label('Order, restaurant, zone or driver', 'رقم الطلب أو المطعم أو المنطقة أو السائق')}
+          onChange={event => { setSearch(event.target.value); setSelectedOrder(null); }} />
       </header>
 
       {realtimeState !== 'connected' && (
@@ -386,77 +414,80 @@ export function DispatchBoard({
         })}
       </section>}
 
-      <dl aria-label={label('Dispatch totals','إجمالي التوزيع')} className="dispatch-totals">
-        <Stat label={label('Needs dispatch','بانتظار التوزيع')} value={needsDispatch.length} icon="clock" emphasis={needsDispatch.length > 0} />
-        <Stat label={label('Assigned / en route','عرض مرسل أو قيد التوصيل')} value={assigned.length} icon="scooter" />
-        <Stat label={label('Drivers online','السائقون المتاحون')} value={onlineDrivers.length} icon="users" />
-        <Stat label={label('Active orders','الطلبات النشطة')} value={orders.length} icon="layers" />
-      </dl>
+      <nav className="dispatch-filters" aria-label={label('Filter active orders', 'تصفية الطلبات النشطة')}>
+        {filters.map(key => {
+          const count = key === 'all' ? orders.length : groups[key].length;
+          if (!count && filter !== key && key !== 'needs' && key !== 'all') return null;
+          return <button key={key} type="button" aria-pressed={filter === key}
+            onClick={() => { setSearch(''); setSelectedOrder(null); setFilter(key); }}>
+            {titles[key]} <b>{number(count)}</b>
+          </button>;
+        })}
+      </nav>
 
       <div className="dispatch-columns">
         <div className="dispatch-orders">
           <DispatchExceptions pendingOffers={offers.pending} orders={orders} driverName={driverName} select={chooseOrder} arabic={arabic} refreshKey={realtimeRetryKey} />
-          <OfferNotificationIssues />
-          <section className="board-panel">
-            <div className="panel-heading">
-              <h2>{label('Needs a driver','تحتاج إلى سائق')}</h2><span className="section-count">{needsDispatch.length}</span>
-            </div>
-            {needsDispatch.length === 0 ? (
-              <EmptyHint icon="check">{label('No orders waiting for a driver.','لا توجد طلبات بانتظار سائق.')}</EmptyHint>
-            ) : needsDispatch.map((order) => (
-              <article id={`order-${order.id}`} tabIndex={-1} key={order.id} className={`order-ticket ${selected?.id === order.id ? 'is-selected' : ''}`}>
-                <div className="ticket-top">
-                  <span className="ticket-code">{order.short_code}</span>
-                  <div className="ticket-state"><ElapsedChip arabic={arabic} placedAt={new Date(Math.max(Date.parse(order.placed_at), dispatchOfferAt(order) ?? 0)).toJSON() ?? order.placed_at} nowMs={nowMs} /><span className="stage-tag">{readable(order.status, arabic)}</span></div>
-                </div>
-                <h3 dir="auto">{order.restaurant_name}</h3>
-                <div className="ticket-meta">
-                  {order.zone && <span><Icon name="location" size={14} />{readable(order.zone, arabic)}</span>}
-                  <span>{order.payment_method === 'cash_on_delivery' ? label('Cash on delivery','الدفع عند الاستلام') : label('Card','بطاقة')}</span>
-                  <strong>{order.total_egp} {label('EGP','ج.م.')}</strong>
-                </div>
-                <div className="ticket-actions">
-                  <button type="button" className="assign-button" onClick={() => chooseOrder(order.id)}
-                    disabled={!!offers.pending[order.id] || (order.payment_method === 'card' && order.payment_status !== 'paid')} aria-pressed={selected?.id === order.id} aria-controls="driver-roster">
-                    {order.payment_method === 'card' && order.payment_status !== 'paid' ? label('Awaiting payment','بانتظار الدفع') : selected?.id === order.id ? label('Choose a driver','اختر سائقًا') : label('Offer to driver','أرسل عرضًا لسائق')} <Icon name="chevronRight" size={15} />
-                  </button>
-                  <button className="cancel-link" onClick={() => setCancelling(order)} aria-label={label(`Cancel order ${order.short_code}`,`إلغاء الطلب ${order.short_code}`)}>{label('Cancel','إلغاء')}</button>
-                </div>
-              </article>
-            ))}
-          </section>
-
-          {assigned.length > 0 && (
-            <section className="board-panel">
-              <div className="panel-heading"><h2>{label('In progress','جارٍ التنفيذ')}</h2><span className="section-count">{assigned.length}</span></div>
-              {assigned.map((order) => (
-                <article id={`order-${order.id}`} tabIndex={-1} className="assigned-ticket" key={order.id}>
-                  <div className="assigned-main"><span className="ticket-code">{order.short_code}</span><h3 dir="auto">{order.restaurant_name}</h3></div>
-                  <div className="assigned-progress"><span className="stage-tag">{readable(order.status, arabic)}</span>
-                    <span className="assigned-rider"><Icon name="scooter" size={15} />{order.rider ? label('Accepted','قَبِل السائق') : label('Awaiting driver','بانتظار قبول السائق')} · {driverName(order.assigned_driver_id)}</span></div>
-                  <button className="cancel-link" onClick={() => setCancelling(order)} aria-label={label(`Cancel order ${order.short_code}`,`إلغاء الطلب ${order.short_code}`)}>{label('Cancel','إلغاء')}</button>
-                </article>
-              ))}
-            </section>
-          )}
-          {upcoming.length > 0 && <section className="board-panel" data-testid="scheduled-dispatch">
-            <div className="panel-heading"><h2>{label('Scheduled orders', 'طلبات مجدولة')}</h2><span className="section-count">{upcoming.length}</span></div>
-            {upcoming.map(({ order, opensAt }) => <article id={`order-${order.id}`} tabIndex={-1} className="assigned-ticket" key={order.id}>
-              <div className="assigned-main"><span className="ticket-code">{order.short_code}</span><h3 dir="auto">{order.restaurant_name}</h3></div>
-              <div className="assigned-progress">
-                {Number.isFinite(opensAt) && order.scheduled_for ? <>
-                  <span>{label('Scheduled for', 'موعد الطلب')} · <time dateTime={order.scheduled_for}>{scheduleTime.format(new Date(order.scheduled_for))}</time></span>
-                  <span>{label('Driver offers from', 'تبدأ عروض التوصيل')} · <time dateTime={new Date(opensAt).toISOString()}>{scheduleTime.format(opensAt)}</time></span>
-                  <span>{label('Cairo time', 'بتوقيت القاهرة')}</span>
-                </> : <span>{label('Schedule unavailable', 'موعد الطلب غير متاح')}</span>}
-              </div>
-              <button className="cancel-link" onClick={() => setCancelling(order)} aria-label={label(`Cancel order ${order.short_code}`,`إلغاء الطلب ${order.short_code}`)}>{label('Cancel','إلغاء')}</button>
-            </article>)}
+          <OfferNotificationIssues onFind={code => {
+            setSearch(code);
+            setFilter('all');
+            setSelectedOrder(null);
+            searchField.current?.focus();
+          }} />
+          {!visible.length && <section className="board-panel">
+            <EmptyHint icon="check">{!orders.length ? label('No active orders.', 'لا توجد طلبات نشطة.') :
+              label('No matching orders.', 'لا توجد طلبات مطابقة.')}</EmptyHint>
           </section>}
+          {visible.map(({lane, rows}) => (
+            <section key={lane} className="board-panel" data-testid={lane === 'scheduled' ? 'scheduled-dispatch' : undefined}>
+              <div className="panel-heading">
+                <h2>{titles[lane]}</h2><span className="section-count">{number(rows.length)}</span>
+              </div>
+              {rows.map(order => {
+                const opensAt = dispatchOfferAt(order);
+                const chosen = selected?.id === order.id;
+                return <article id={`order-${order.id}`} tabIndex={-1} key={order.id}
+                  className={`queue-row order-ticket ${order.assigned_driver_id ? 'assigned-ticket' : ''} ${chosen ? 'is-selected' : ''}`}>
+                  <div className="queue-info">
+                    <div className="ticket-top">
+                      <span className="ticket-code"><bdi>{order.short_code}</bdi></span>
+                      <span className="stage-tag">{readable(order.status, arabic)}</span>
+                      {lane === 'needs' && <ElapsedChip arabic={arabic} placedAt={new Date(Math.max(Date.parse(order.placed_at), opensAt ?? 0)).toJSON() ?? order.placed_at} nowMs={nowMs} />}
+                    </div>
+                    <h3 dir="auto">{order.restaurant_name}</h3>
+                    <div className="ticket-meta">
+                      {order.zone && <span>{readable(order.zone, arabic)}</span>}
+                      <span>{order.payment_method === 'cash_on_delivery' ? label('Cash on delivery','الدفع عند الاستلام') : label('Card','بطاقة')}</span>
+                      <strong>{number(order.total_egp)} {label('EGP','ج.م.')}</strong>
+                    </div>
+                    {order.assigned_driver_id && <span className="assigned-rider"><Icon name="scooter" size={15} />
+                      {order.rider ? label('Accepted','قَبِل السائق') : label('Awaiting driver','بانتظار قبول السائق')} · <bdi>{driverName(order.assigned_driver_id)}</bdi></span>}
+                    {lane === 'payment' && <p className="text-sm text-amber">{order.payment_status === 'failed' ? label('Failed','فشل الدفع') :
+                      order.payment_status === 'refunded' ? label('Refunded','تم رد المبلغ') : label('Awaiting payment','بانتظار الدفع')}</p>}
+                    {lane === 'scheduled' && <div className="assigned-progress text-sm">
+                      {opensAt !== null && Number.isFinite(opensAt) && order.scheduled_for ? <>
+                        <span>{label('Scheduled for', 'موعد الطلب')} · <time dateTime={order.scheduled_for}>{scheduleTime.format(new Date(order.scheduled_for))}</time></span>
+                        <span>{label('Driver offers from', 'تبدأ عروض التوصيل')} · <time dateTime={new Date(opensAt).toISOString()}>{scheduleTime.format(opensAt)}</time></span>
+                        <span>{label('Cairo time', 'بتوقيت القاهرة')}</span>
+                      </> : <span>{label('Schedule unavailable', 'موعد الطلب غير متاح')}</span>}
+                    </div>}
+                  </div>
+                  <div className="ticket-actions">
+                    {lane === 'needs' && <button type="button" className="assign-button" onClick={() => chooseOrder(order.id)}
+                      aria-pressed={chosen} aria-controls="driver-roster">
+                      {chosen ? label('Choose a driver','اختر سائقًا') : label('Offer to driver','أرسل عرضًا لسائق')} <Icon name="chevronRight" size={15} />
+                    </button>}
+                    <OrderHistory id={order.id} code={order.short_code} />
+                    {lane !== 'self' && <button className="cancel-link" onClick={() => setCancelling(order)} aria-label={label(`Cancel order ${order.short_code}`,`إلغاء الطلب ${order.short_code}`)}>{label('Cancel','إلغاء')}</button>}
+                  </div>
+                </article>;
+              })}
+            </section>
+          ))}
         </div>
 
         <section className="board-panel roster" id="driver-roster">
-          <div className="panel-heading"><h2 ref={rosterHeading} tabIndex={-1}>{label('Driver roster','قائمة السائقين')}</h2><span className="section-count">{roster.length}</span></div>
+          <div className="panel-heading"><h2 ref={rosterHeading} tabIndex={-1}>{label('Driver roster','قائمة السائقين')}</h2><span className="section-count">{number(onlineDrivers.length)} / {number(roster.length)} {label('available', 'متاح')}</span></div>
           {selected && <p role="status" className="roster-prompt">{label('Choose an available driver for','اختر سائقًا متاحًا للطلب')} <strong>{selected.short_code}</strong>.</p>}
           {!roster.length && <EmptyHint icon="users">{label('No active drivers on the roster.','لا يوجد سائقون نشطون في القائمة.')}</EmptyHint>}
           {roster.map((driver) => {
@@ -601,8 +632,8 @@ function ElapsedChip({ placedAt, nowMs, arabic }: { placedAt: string; nowMs: num
 
 const arabicLabels: Record<string,string> = {
   placed:'طلب جديد', accepted:'مقبول', preparing:'قيد التجهيز', ready:'جاهز', picked_up:'تم الاستلام',
-  delivered:'تم التسليم', rejected:'مرفوض', cancelled:'ملغي', out_for_delivery:'في الطريق', online:'متاح', offline:'غير متصل', on_job:'في توصيل', car:'سيارة', bicycle:'دراجة',
-  scooter:'سكوتر', motorbike:'دراجة نارية', naama:'خليج نعمة', hadaba:'الهضبة', nabq:'نبق', old_market:'السوق القديم',
+  delivered:'تم التسليم', rejected:'مرفوض', cancelled:'ملغي', out_for_delivery:'في الطريق', online:'متاح', busy:'مشغول', offline:'غير متصل', on_job:'في توصيل', car:'سيارة', bicycle:'دراجة',
+  scooter:'سكوتر', motorbike:'دراجة نارية', naama_bay:'خليج نعمة', naama:'خليج نعمة', hadaba:'الهضبة', nabq:'نبق', old_market:'السوق القديم',
   soho:'سوهو', sharks_bay:'خليج القرش', el_salam:'السلام', mubarak_7:'مبارك ٧', el_rowaisat:'الرويسات',
   hay_el_nour:'حي النور', el_hadaba_residential:'هضبة أم السيد',
   'Restaurant closed':'المطعم مغلق', 'Out of stock':'نفد المخزون', 'Customer request':'طلب العميل',
@@ -612,15 +643,6 @@ function readable(value: string, arabic = false) {
   if (arabic && arabicLabels[value]) return arabicLabels[value];
   const words = value.replaceAll('_', ' ');
   return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
-function Stat({ label, value, icon, emphasis }: { label: string; value: number; icon: IconName; emphasis?: boolean }) {
-  return (
-    <div className={emphasis ? 'needs-attention' : undefined}>
-      <dt><Icon name={icon} size={16} />{label}</dt>
-      <dd>{value}</dd>
-    </div>
-  );
 }
 
 function EmptyHint({ children, icon }: { children: React.ReactNode; icon: IconName }) {

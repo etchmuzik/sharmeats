@@ -85,7 +85,8 @@ export function CaseConversation({ row, ar, actor, revision, refresh, onResolved
     (ar ? 'تعذّر تأكيد الإجراء. تحقّق من اتصالك وحاول مرة أخرى.' : 'The action could not be confirmed. Check your connection and try again.');
   return <div className="space-y-4">
     <header>
-      <h2 className="text-lg font-bold">{label(row.reason_code,ar) || label('general',ar)} {row.order_code && <bdi>#{row.order_code}</bdi>}</h2>
+      <h2 className="text-lg font-bold">{label(row.reason_code,ar) || label('general',ar)} {row.order_code && <a className="underline" href={`/#find=${encodeURIComponent(row.order_code)}`} target="_blank" rel="noreferrer"
+        title={ar ? 'البحث في الطلبات النشطة' : 'Find in active dispatch'}><bdi>#{row.order_code}</bdi></a>}</h2>
       <p className="text-sm text-ink2">{row.customer_name || (ar ? 'العميل' : 'Customer')} {caseId && ' · ' + label(row.status,ar)}</p>
     </header>
     {caseId && <div className="space-y-3 rounded-xl border border-line bg-bg p-3">

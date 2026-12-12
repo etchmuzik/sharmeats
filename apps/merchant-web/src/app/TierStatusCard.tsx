@@ -1,12 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useMerchantLanguage } from './MerchantLanguage';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 
 interface TierStatus {
   tier: 'bronze' | 'silver' | 'gold';
   ordersRolling90d: number;
-  commissionPct: number;
+  commissionPct: number | null;
   featured: boolean;
 }
 
@@ -18,29 +19,21 @@ const TIER_LABEL: Record<TierStatus['tier'], string> = { bronze: 'Bronze', silve
 // (rolling-90d delivered order counts).
 const NEXT_THRESHOLD: Record<TierStatus['tier'], number | null> = { bronze: 50, silver: 200, gold: null };
 
-/**
- * Self-fetching tier status widget for the merchant dashboard, following the
- * merchant-web convention (see OrderCard.tsx) of ad-hoc Tailwind cards — no
- * shared Card component exists in this app.
- *
- * Fetches via the my_restaurant_tier() RPC (046_loyalty_rpcs.sql), which
- * resolves the caller's restaurant from merchant_staff/auth.uid() server-side,
- * so this component takes no props.
- */
-export function TierStatusCard() {
+export function TierStatusCard({ restaurantId }: { restaurantId: string }) {
+  const { text } = useMerchantLanguage();
   const [phase, setPhase] = useState<Phase>({ state: 'loading' });
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       const supabase = createSupabaseBrowserClient();
-      const { data, error } = await supabase.rpc('my_restaurant_tier');
+      const { data, error } = await supabase.rpc('my_restaurant_tiers');
       if (cancelled) return;
-      if (error || !data || (Array.isArray(data) && data.length === 0)) {
+      const row = Array.isArray(data) && data.find(item => item.restaurant_id === restaurantId);
+      if (error || !row) {
         setPhase({ state: 'error' });
         return;
       }
-      const row = Array.isArray(data) ? data[0] : data;
       setPhase({
         state: 'ready',
         status: {
@@ -54,10 +47,10 @@ export function TierStatusCard() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [restaurantId]);
 
   if (phase.state === 'loading') {
-    return <div className="rounded-2xl border border-line bg-white p-4 shadow-sm">Loading tier…</div>;
+    return <div className="rounded-2xl border border-line bg-white p-4 shadow-sm">{text('Loading tier…','جارٍ تحميل المستوى…')}</div>;
   }
   if (phase.state === 'error') {
     return null; // non-critical widget; fail silently rather than block the order queue
@@ -70,16 +63,16 @@ export function TierStatusCard() {
   return (
     <div className="rounded-2xl border border-line bg-white p-4 shadow-sm">
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-ink">{TIER_LABEL[status.tier]} tier</h2>
+        <h2 className="text-sm font-semibold text-ink">{text(TIER_LABEL[status.tier] + ' tier', 'المستوى ' + {bronze:'البرونزي',silver:'الفضي',gold:'الذهبي'}[status.tier])}</h2>
         {status.featured && (
-          <span className="rounded-full bg-accent/10 px-3 py-1 text-xs font-semibold text-accent">Featured</span>
+          <span className="rounded-full bg-accent/10 px-3 py-1 text-xs font-semibold text-accent">{text('Featured','مميز')}</span>
         )}
       </div>
       <p className="mt-2 text-xs text-ink2">
-        {status.ordersRolling90d} orders (90d) · commission {status.commissionPct.toFixed(1)}%
+        {status.ordersRolling90d} {text('orders (90d)', 'طلب خلال ٩٠ يومًا')}{status.commissionPct != null && ` · ${text('commission','العمولة')} ${status.commissionPct.toFixed(1)}%`}
       </p>
       {nextThreshold && (
-        <p className="mt-1 text-xs text-ink3">{ordersToNext} more orders to next tier</p>
+        <p className="mt-1 text-xs text-ink3">{ordersToNext} {text('more orders to next tier','طلب للوصول للمستوى التالي')}</p>
       )}
     </div>
   );

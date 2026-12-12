@@ -148,3 +148,25 @@ it('promotes a linked scheduled ticket exactly when preparation opens without re
     vi.useRealTimers();
   }
 });
+
+it('shows a new order from another linked kitchen while filtered and ignores unrelated live events', async () => {
+  const brands = [{ restaurantId:'one', restaurantName:'One', staffRole:'owner', isOpen:true },
+    { restaurantId:'two', restaurantName:'Two', staffRole:'staff', isOpen:true }];
+  let update!: (event: { new: MerchantOrder }) => void;
+  const channel = { on: (_: string, filter: { filter: string }, callback: typeof update) => {
+    expect(filter.filter).toBe('restaurant_id=in.(one,two)');
+    update = callback;
+    return channel;
+  }, subscribe: () => channel };
+  client.channel.mockReturnValue(channel);
+  const order = { id:'first', short_code:'ONE', restaurant_id:'one', status:'placed', items:[],
+    total_egp:25, payment_method:'cash_on_delivery', placed_at:'2026-12-12T12:00:00Z' } as unknown as MerchantOrder;
+  render(<ToastProvider><OrderQueue brands={brands} context={brands[0]} initialOrders={[order]} /></ToastProvider>);
+  fireEvent.click(screen.getByRole('button', { name:/One · 1/ }));
+  await act(async () => update({ new: { ...order, id:'other', short_code:'OTHER', restaurant_id:'unknown' } }));
+  expect(screen.queryByText('OTHER')).toBeNull();
+  await act(async () => update({ new: { ...order, id:'second', short_code:'TWO', restaurant_id:'two' } }));
+  expect(screen.getByRole('button', { name:/All · 2/ })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('article', { name:'Order TWO' })).toHaveTextContent('Two');
+  expect(screen.getByRole('article', { name:'Order ONE' })).toHaveTextContent('One');
+});

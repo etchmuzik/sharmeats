@@ -13,7 +13,7 @@ import {
   View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { kitchenStartAt, kitchenWorklist } from '@sharmeats/kitchen-queue';
+import { kitchenReadyBy, kitchenStartAt, kitchenWorklist } from '@sharmeats/kitchen-queue';
 import * as Notifications from 'expo-notifications';
 import { useFocusEffect, useIsFocused, useRouter } from 'expo-router';
 import { useKeepAwake } from 'expo-keep-awake';
@@ -441,6 +441,15 @@ export default function Home() {
     [visibleOrders],
   );
   const worklist = useMemo(() => kitchenWorklist(visibleOrders, now), [visibleOrders, now]);
+  const timed = worklist.active.filter(order => kitchenReadyBy(order) !== null);
+  const overdue = timed.filter(order => kitchenReadyBy(order)! < now).length;
+  const hasTargets = timed.length > 0;
+  useEffect(() => {
+    if (!hasTargets) return;
+    setNow(Date.now());
+    const clock = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(clock);
+  }, [hasTargets]);
   const nextStart = worklist.upcoming.length > 0 ? kitchenStartAt(worklist.upcoming[0]) : null;
   useEffect(() => {
     if (nextStart === null) return;
@@ -577,6 +586,9 @@ export default function Home() {
             <EditorialTitle accessibilityRole="header" style={[homeStyles.queueTitle, { writingDirection: direction }]}>
               {t('queue.title')}
             </EditorialTitle>
+            {worklist.active.length > 0 && <Text style={{ color: overdue ? colors.amberText : colors.ink2, fontWeight: '700', writingDirection: direction }}>
+              {t('queue.workload', { count: worklist.active.length, overdue })}
+            </Text>}
           </>
         }
         renderSectionHeader={({ section }) => (
@@ -595,7 +607,7 @@ export default function Home() {
             : needsCashConfirmation(item) ? { label: t('queue.recordCash'), run: () => askCash(item) } : undefined;
           return (
             <View testID={'kitchen-queue-' + section.key + '-' + item.id} style={homeStyles.orderItem}>
-              <OrderRow order={item} busy={loadError || busyIds.has(item.id) || !!phase} brandTag={brandTag} muted={muted}
+              <OrderRow order={item} now={section.key === 'kitchen' ? now : undefined} busy={loadError || busyIds.has(item.id) || !!phase} brandTag={brandTag} muted={muted}
                 warnedIds={warnedIds.current} onOpenDetail={() => router.push(`/order/${item.id}`)}
                 primary={verifying ? undefined : primary}
                 onAccept={!verifying && section.key === 'new' ? () => doAdvance(item, 'accepted') : undefined}

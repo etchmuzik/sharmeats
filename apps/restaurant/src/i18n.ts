@@ -77,6 +77,9 @@ const en = {
   'home.noRestaurantBody':
     "This account isn't linked to a restaurant yet. Ask the Sharm Eats team to add you as staff.",
   'queue.title': 'Order queue',
+  'queue.workload': 'In kitchen · {{count}}   Overdue · {{overdue}}',
+  'order.overdue': '{{minutes}} min overdue',
+  'order.remaining': '{{minutes}} min left',
   'queue.new': 'New orders',
   'queue.inKitchen': 'In kitchen',
   'queue.verifyMessage': 'The order status needs checking. Changes are paused until the kitchen can confirm the latest ticket.',
@@ -375,6 +378,9 @@ const ar: Record<TranslationKey, string> = {
   'home.noRestaurantBody':
     'هذا الحساب غير مرتبط بمطعم بعد. اطلب من فريق شارم إيتس إضافتك كموظف.',
   'queue.title': 'طلبات المطعم',
+  'queue.workload': 'في المطبخ · {{count}}   متأخرة · {{overdue}}',
+  'order.overdue': 'متأخر {{minutes}} د',
+  'order.remaining': 'متبقي {{minutes}} د',
   'queue.new': 'جديد',
   'queue.inKitchen': 'قيد التحضير',
   'queue.verifyMessage': 'نحتاج إلى التحقق من حالة الطلب. تتوقف التغييرات حتى يتمكن المطبخ من تأكيد آخر حالة.',
