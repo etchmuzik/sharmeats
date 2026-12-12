@@ -1,5 +1,18 @@
+import { useOpsLanguage } from '@/lib/opsLanguage';
 import type { ReactNode } from 'react';
 import { cairoTime, rate, type Delivery, type DeliveryReport, type Grain } from '@/lib/deliveryOperations';
+
+const translations: Record<string, string> = {
+  'Driver tracker':'تتبع السائقين', Driver:'السائق', Company:'الشركة', Status:'الحالة', 'Current orders':'الطلبات الحالية',
+  'Last known location':'آخر موقع معروف', 'Last location received (Cairo)':'آخر تحديث للموقع (القاهرة)',
+  'Delivery companies':'شركات التوصيل', Registered:'مسجلون', 'Online now':'متصلون الآن', 'On delivery now':'قيد التوصيل الآن',
+  'Completing drivers':'سائقون أكملوا طلبات', 'Current contract commission':'العمولة الحالية', 'Orders by company':'طلبات الشركات',
+  Placed:'واردة', Completed:'مكتملة', Cancelled:'ملغاة', 'Share of completions':'حصة الطلبات المكتملة', 'Completion rate':'نسبة الإتمام',
+  'Known distance (km)':'المسافة المعروفة (كم)', 'GPS km':'المسافة المقاسة (كم)', 'Estimated km':'المسافة المقدرة (كم)',
+  'Distance unavailable':'بلا مسافة مسجلة', 'Driver totals':'إجماليات السائقين', 'Order activity':'حركة الطلبات',
+  'Period starts (Cairo)':'بداية الفترة (القاهرة)', 'Completed deliveries':'التوصيلات المكتملة', Order:'الطلب',
+  'Delivered (Cairo)':'وقت التسليم (القاهرة)', 'Pickup to drop-off':'من الاستلام للتسليم', 'Distance source':'مصدر المسافة',
+};
 
 export function ReportTable({
   title,
@@ -14,18 +27,20 @@ export function ReportTable({
   count: number;
   note?: string;
 }) {
+  const { arabic, label } = useOpsLanguage();
+  const translate = (value: string) => arabic ? translations[value] ?? value : value;
   return (
     <section className="delivery-section">
-      <h2>{title}</h2>
+      <h2>{translate(title)}</h2>
       {note && <p>{note}</p>}
       {count ? (
-        <div className="delivery-scroll" tabIndex={0} role="region" aria-label={title}>
+        <div className="delivery-scroll" tabIndex={0} role="region" aria-label={translate(title)}>
           <table>
             <thead>
               <tr>
                 {headings.map((h) => (
                   <th key={h} scope="col">
-                    {h}
+                    {translate(h)}
                   </th>
                 ))}
               </tr>
@@ -34,7 +49,7 @@ export function ReportTable({
           </table>
         </div>
       ) : (
-        <p>No matching records.</p>
+        <p>{label('No matching records.', 'لا توجد سجلات مطابقة.')}</p>
       )}
     </section>
   );
@@ -61,6 +76,7 @@ export function ReportTables({
   admin: boolean;
   grain: Grain;
 }) {
+  const { label } = useOpsLanguage();
   return (
     <>
       <ReportTable
@@ -78,9 +94,9 @@ export function ReportTables({
         {r.drivers.map((d) => (
           <tr key={d.id}>
             <th scope="row">{d.name}</th>
-            <td>{d.company_name ?? 'Unassigned'}</td>
+            <td>{d.company_name ?? label('Unassigned','غير محدد')}</td>
             <td>{d.status.replaceAll('_', ' ')}</td>
-            <td>{d.assignments?.map((a) => a.order_reference || a.order_id).join(', ') || 'None'}</td>
+            <td>{d.assignments?.length ? d.assignments.map(a => <a className="me-2" key={a.order_id} href={`/#order-${a.order_id}`}>{a.order_reference || a.order_id}</a>) : label('None','لا يوجد')}</td>
             <td>
               {d.latitude != null && d.longitude != null ? (
                 <a
@@ -96,8 +112,8 @@ export function ReportTables({
               )}
             </td>
             <td>
-              {d.stale && <strong className="delivery-stale">Stale · </strong>}
-              {d.last_ping_at ? cairoTime(d.last_ping_at) : 'No GPS update'}
+              {d.stale && <strong className="delivery-stale">{label('Stale','قديم')} · </strong>}
+              {d.last_ping_at ? cairoTime(d.last_ping_at) : label('No GPS update','لا يوجد تحديث للموقع')}
             </td>
           </tr>
         ))}
@@ -113,7 +129,7 @@ export function ReportTables({
           'Completing drivers',
           ...(admin ? ['Current contract commission'] : []),
         ]}
-        note="Registered, online and on delivery describe the current roster. Completing drivers counts each driver once during the selected period."
+        note={label('Registered, online and on delivery describe the current roster. Completing drivers counts each driver once during the selected period.','تعرض أعداد المسجلين والمتصلين وقيد التوصيل الحالة الحالية. يُحسب كل سائق أكمل طلبًا مرة واحدة خلال الفترة.')}
       >
         {r.companies.map((c) => (
           <tr key={c.company_id || 'none'}>
@@ -138,7 +154,7 @@ export function ReportTables({
         title="Orders by company"
         count={r.companies.length}
         headings={['Company', ...countColumns, 'Share of completions', 'Completion rate', ...distances]}
-        note="Completion rate counts orders placed in the period that were delivered by its end. Distance covers pickup to drop-off for completed deliveries."
+        note={label('Completion rate counts orders placed in the period that were delivered by its end. Distance covers pickup to drop-off for completed deliveries.','نسبة الإتمام تخص الطلبات الواردة خلال الفترة والمسلّمة بنهايتها. تُحسب المسافة من الاستلام حتى التسليم للطلبات المكتملة.')}
       >
         {r.companies.map((c) => (
           <tr key={c.company_id || 'none'}>
@@ -162,8 +178,8 @@ export function ReportTables({
       >
         {r.driver_totals.map((d) => (
           <tr key={`${d.driver_id}-${d.company_id}`}>
-            <th scope="row">{d.driver_name ?? 'Unassigned'}</th>
-            <td>{d.company_name ?? 'Unassigned'}</td>
+            <th scope="row">{d.driver_name ?? label('Unassigned','غير محدد')}</th>
+            <td>{d.company_name ?? label('Unassigned','غير محدد')}</td>
             <td>{d.placed}</td>
             <td>{d.completed}</td>
             <td>{d.cancelled}</td>
@@ -175,7 +191,7 @@ export function ReportTables({
         ))}
       </ReportTable>
       <details className="delivery-details">
-        <summary>Orders by {grain}</summary>
+        <summary>{label(`Orders by ${grain}`, 'الطلبات حسب ' + { hour:'الساعة', day:'اليوم', week:'الأسبوع', month:'الشهر' }[grain])}</summary>
         <ReportTable
           title="Order activity"
           headings={['Period starts (Cairo)', ...countColumns]}
@@ -195,6 +211,7 @@ export function ReportTables({
   );
 }
 export function CompletedDeliveries({ rows }: { rows: Delivery[] }) {
+  const { label } = useOpsLanguage();
   return (
     <ReportTable
       title="Completed deliveries"
@@ -207,12 +224,12 @@ export function CompletedDeliveries({ rows }: { rows: Delivery[] }) {
             {d.order_reference || d.order_id}
           </th>
           <td>{cairoTime(d.delivered_at)}</td>
-          <td>{d.driver_name ?? 'Unassigned'}</td>
-          <td>{d.company_name ?? 'Unassigned'}</td>
-          <td>{d.distance_km == null ? 'Unavailable' : km(d.distance_km) + ' km'}</td>
+          <td>{d.driver_name ?? label('Unassigned','غير محدد')}</td>
+          <td>{d.company_name ?? label('Unassigned','غير محدد')}</td>
+          <td>{d.distance_km == null ? label('Unavailable','غير متاح') : km(d.distance_km) + label(' km',' كم')}</td>
           <td>
             {
-              { gps: 'GPS measured', estimated: 'Straight-line estimate', unavailable: 'Unavailable' }[
+              { gps: label('GPS measured','مقاسة بنظام GPS'), estimated: label('Straight-line estimate','تقدير بخط مستقيم'), unavailable: label('Unavailable','غير متاح') }[
                 d.distance_source
               ]
             }

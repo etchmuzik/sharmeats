@@ -49,18 +49,18 @@ it('keeps the focused page and its draft when the authenticated navigation becom
 it('preserves a draft, hides the old nav after a read outage, and recovers through localized retry', async () => {
   localStorage.setItem('dispatch-language', 'ar');
   workspace();
-  await screen.findByText('Skip to workspace');
+  await screen.findByText('انتقل إلى مساحة العمل');
   const draft = screen.getByRole('textbox') as HTMLInputElement;
   fireEvent.change(draft, { target: { value: 'رد قيد الكتابة' } });
   profile.mockRejectedValueOnce(new Error('Offline'));
   fireEvent(window, new Event('online'));
   const retry = await screen.findByRole('button', { name: 'إعادة المحاولة' });
   expect(retry.closest('[role="alert"]')?.getAttribute('dir')).toBe('rtl');
-  expect(screen.queryByText('Skip to workspace')).toBeNull();
+  expect(screen.queryByText('انتقل إلى مساحة العمل')).toBeNull();
   expect(signOut).not.toHaveBeenCalled();
   expect(router.replace).not.toHaveBeenCalled();
   fireEvent.click(retry);
-  await screen.findByText('Skip to workspace');
+  await screen.findByText('انتقل إلى مساحة العمل');
   expect(screen.getByRole('textbox')).toBe(draft);
   expect(draft.value).toBe('رد قيد الكتابة');
 });

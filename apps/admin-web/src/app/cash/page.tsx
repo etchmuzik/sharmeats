@@ -1,7 +1,7 @@
 'use client';
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { safeDisplayError } from '@/lib/displayError';
@@ -23,19 +23,36 @@ export default function CashPage() {
   const router = useRouter();
   const { toast } = useToast();
   const [phase, setPhase] = useState<Phase>({ state: 'loading' });
-  const [rows, setRows] = useState<DriverCashBalance[]>([]);
+  const [balances, setRows] = useState<DriverCashBalance[]>([]);
+  const [search, setSearch] = useState('');
+  const [scope, setScope] = useState('all');
+  const [snapshot, setSnapshot] = useState<'loading' | 'failed' | Date>('loading');
+  const generation = useRef(0);
+  useEffect(() => { setSearch(new URLSearchParams(window.location.search).get('driver') ?? ''); }, []);
+  const term = search.trim().toLowerCase();
+  const rows = balances.filter(row => {
+    if (term && row.driver_id !== term && !row.driver_name?.toLowerCase().includes(term)) return false;
+    if (scope === 'positive') return (row.balance_egp ?? 0) > 0;
+    if (scope === 'negative') return (row.balance_egp ?? 0) < 0;
+    return true;
+  });
 
   const loadRows = useCallback(async () => {
     const supabase = createSupabaseBrowserClient();
+    const token = ++generation.current;
+    setSnapshot('loading');
     // Biggest cash-on-hand first — that's the reconciliation priority.
     const { data, error } = await supabase
       .from('driver_cash_balance')
       .select('*')
       .order('balance_egp', { ascending: false });
+    if (generation.current !== token) return;
     if (error) {
+      setSnapshot('failed');
       toast(safeDisplayError(error, { fallback: 'Could not load cash collections. Please try again.' }), 'error');
       return;
     }
+    setSnapshot(new Date());
     setRows((data ?? []) as DriverCashBalance[]);
   }, [toast]);
 
@@ -67,7 +84,7 @@ export default function CashPage() {
 
   const recordCash = async (row: DriverCashBalance, reason: CashReason) => {
     const driverId = row.driver_id;
-    if (!driverId || phase.state !== 'ready') return;
+    if (!(snapshot instanceof Date) || !driverId || phase.state !== 'ready') return;
     const key = cashEntryKey(phase.operatorId, driverId, reason);
     const label = reason === 'hand_in' ? 'hand-in' : 'adjustment';
     const driver = row.driver_name ?? 'driver';
@@ -177,7 +194,8 @@ export default function CashPage() {
     );
   }
 
-  const totalOutstanding = rows.reduce((s, r) => s + (r.balance_egp ?? 0), 0);
+  const totalOutstanding = rows.reduce((s, r) => s + Math.max(0, r.balance_egp ?? 0), 0);
+  const negative = rows.reduce((s, r) => s + Math.min(0, r.balance_egp ?? 0), 0);
   const holdingCount = rows.filter((r) => (r.balance_egp ?? 0) > 0).length;
 
   return (
@@ -197,7 +215,14 @@ export default function CashPage() {
           <div className="text-sm text-ink2">
             Cash currently held by drivers, biggest first. Record a hand-in when a driver returns collected COD cash.
           </div>
-          <div className="ml-auto flex gap-3">
+          <input type="search" placeholder="Driver name or ID" aria-label="Driver name or ID" value={search}
+            onChange={e => setSearch(e.target.value)} className="max-w-full rounded-lg border border-line p-2" />
+          <select aria-label="Cash balance" className="rounded-lg border border-line p-2" value={scope} onChange={e => setScope(e.target.value)}>
+            <option value="all">All balances</option>
+            <option value="positive">Holding cash</option>
+            <option value="negative">Negative balances</option>
+          </select>
+          <div className="flex flex-wrap gap-3">
             <button
               onClick={loadRows}
               className="rounded-lg border border-line px-4 py-2.5 text-sm font-semibold hover:border-accent"
@@ -206,17 +231,21 @@ export default function CashPage() {
             </button>
             <button
               onClick={exportCsv}
-              disabled={rows.length === 0}
+              disabled={rows.length === 0 || !(snapshot instanceof Date)}
               className="rounded-lg border border-line px-4 py-2.5 text-sm font-semibold hover:border-accent disabled:opacity-50"
             >
-              Export CSV
+              Export shown rows
             </button>
           </div>
         </section>
 
+        <p role="status" className="text-sm">{snapshot === 'failed' ? 'Could not verify balances. Refresh before recording cash.' :
+          snapshot === 'loading' ? 'Checking balances…' :
+            `Showing ${rows.length} of ${balances.length} drivers · Updated ${snapshot.toLocaleTimeString('en-GB', { timeZone:'Africa/Cairo' })} Cairo`}</p>
+        {snapshot instanceof Date && <>
         {/* Totals */}
         {rows.length > 0 && (
-          <section className="grid grid-cols-3 gap-4">
+          <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-2xl border border-line bg-white p-4">
               <div className="text-xs text-ink3">Drivers</div>
               <div className="text-2xl font-extrabold">{rows.length}</div>
@@ -226,10 +255,14 @@ export default function CashPage() {
               <div className="text-2xl font-extrabold">{holdingCount}</div>
             </div>
             <div className="rounded-2xl border border-line bg-white p-4">
-              <div className="text-xs text-ink3">Total cash outstanding</div>
+              <div className="text-xs text-ink3">Cash held · positive balances</div>
               <div className={'text-2xl font-extrabold ' + (totalOutstanding > 0 ? 'text-accent' : '')}>
                 {money(totalOutstanding)}
               </div>
+            </div>
+            <div className="rounded-2xl border border-line bg-white p-4">
+              <div className="text-xs text-ink3">Negative balances</div>
+              <div className="text-2xl font-extrabold">{money(negative)}</div>
             </div>
           </section>
         )}
@@ -237,10 +270,10 @@ export default function CashPage() {
         {/* Balance list */}
         {rows.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-line bg-white p-10 text-center text-ink3">
-            No driver cash activity yet.
+            {balances.length ? 'No matching drivers.' : 'No driver cash activity yet.'}
           </div>
         ) : (
-          <div className="overflow-hidden rounded-2xl border border-line bg-white">
+          <div className="overflow-x-auto rounded-2xl border border-line bg-white">
             <table className="w-full text-sm">
               <thead className="border-b border-line bg-bg text-left text-xs uppercase text-ink3">
                 <tr>
@@ -248,7 +281,7 @@ export default function CashPage() {
                   <th className="px-4 py-3 text-right">Balance (cash held)</th>
                   <th className="px-4 py-3 text-right">Lifetime collected</th>
                   <th className="px-4 py-3 text-right">Lifetime handed in</th>
-                  <th className="px-4 py-3">Last hand-in</th>
+                  <th className="px-4 py-3">Last hand-in (Cairo)</th>
                   <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>
@@ -269,7 +302,7 @@ export default function CashPage() {
                       <td className="px-4 py-3 text-right">{money(r.lifetime_collected_egp)}</td>
                       <td className="px-4 py-3 text-right">{money(r.lifetime_handed_in_egp)}</td>
                       <td className="px-4 py-3 text-xs text-ink3">
-                        {r.last_handin_at ? new Date(r.last_handin_at).toLocaleString('en-US') : '—'}
+                        {r.last_handin_at ? new Date(r.last_handin_at).toLocaleString('en-GB', { timeZone: 'Africa/Cairo' }) : '—'}
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="flex justify-end gap-2">
@@ -296,6 +329,7 @@ export default function CashPage() {
             </table>
           </div>
         )}
+        </>}
       </div>
     </main>
   );

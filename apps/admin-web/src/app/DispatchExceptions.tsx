@@ -22,7 +22,7 @@ interface OpsIssue {
   restaurant_name: string;
   status: string;
 }
-interface OpsEvent {
+export interface OpsEvent {
   source: 'exception' | 'order' | 'handoff' | 'delivery_photo';
   event: string;
   happened_at: string;
@@ -88,6 +88,10 @@ const states: Record<string, [string, string]> = {
   driver: ['Driver', 'السائق'],
 };
 
+
+export function historyLabel(value: string, arabic: boolean) {
+  return states[value]?.[arabic ? 1 : 0] ?? value;
+}
 
 export function DispatchExceptions({
   pendingOffers = {},
@@ -379,8 +383,8 @@ export function DispatchExceptions({
                           <li key={index}>
                             <time dateTime={event.happened_at}>{time(event.happened_at)}</time>
                             {' · '}
-                            {states[event.event]?.[arabic ? 1 : 0] ?? event.event}
-                            {event.actor && ' · ' + (states[event.actor]?.[arabic ? 1 : 0] ?? event.actor)}
+                            {historyLabel(event.event, arabic)}
+                            {event.actor && ' · ' + (historyLabel(event.actor, arabic))}
                           </li>
                         ))}
                       </ol>

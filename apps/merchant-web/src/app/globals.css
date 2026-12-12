@@ -148,7 +148,7 @@ button.intake-control:hover { box-shadow: inset 0 0 0 1px currentColor; }
   .queue-jumps b { font-variant-numeric: tabular-nums; }
   .queue-live { margin-bottom: 0; }
   .merchant-lanes { grid-template-columns: minmax(0,1fr); gap: 15px; }
-  .merchant-lane { padding: 13px; }
+  .merchant-lane { padding: 10px; }
   .merchant-ticket { padding: 14px; }
   .merchant-mast-inner { flex-wrap: wrap; justify-content: space-between; gap: 0 12px; padding-top: 5px; }
   .merchant-brand img { width: 109px; }
@@ -181,3 +181,49 @@ button.intake-control:hover { box-shadow: inset 0 0 0 1px currentColor; }
 .merchant-application progress { width: 100%; height: 6px; border: 0; border-radius: 4px; background: #e4e7d7; accent-color: var(--clay); }
 .merchant-application progress::-webkit-progress-bar { border-radius: 4px; background: #e4e7d7; }
 .merchant-application progress::-webkit-progress-value { border-radius: 4px; background: var(--clay); }
+
+/* Keep the first ticket close to the service controls, even on a phone. */
+.merchant-identity { padding-block: 10px; }
+.merchant-account > span:last-child { min-width: 0; }
+.brand-select { max-width: 100%; padding: 6px; background: var(--cream); border: 1px solid var(--rule); border-radius: 8px; min-height: 44px; }
+.shift-controls, .queue-brands { display:flex; flex-wrap:wrap; gap:8px; margin-block:10px; align-items:start; }
+.shift-controls > details, .queue-brands button {
+  background:var(--cream); border:1px solid var(--rule); border-radius:9px;
+  font-size:14px; margin:0; padding:0 12px; max-width:100%; overflow-wrap:anywhere;
+}
+.shift-controls summary { padding:11px 0; font-weight:600; cursor:pointer; min-height:44px; }
+.shift-controls details[open] { width:100%; padding-bottom:12px; }
+.shift-controls > a, #shift-report a { font-size:14px; font-weight:600; text-decoration:underline; padding:11px 4px; margin-inline-start:auto; }
+.blocked-alerts { margin-bottom:8px; padding-inline:12px; border-radius:10px; background:#fee4da; color:#8a311e; font-size:14px; }
+.blocked-alerts summary { min-height:44px; padding-block:11px; cursor:pointer; }
+.blocked-alerts p { padding-bottom:10px; }
+.queue-title, #shift-report h2[dir] { font:400 38px/1.12 var(--editorial); margin:10px 0; }
+.queue-brands button { min-height:44px; }
+.queue-brands button[aria-pressed=true] { background:var(--coffee); color:var(--cream); }
+.ticket-brand { display:block; margin-bottom:7px; color:var(--muted); overflow-wrap:anywhere; }
+.ticket-action.accept { background:#244434; }
+.ticket-action.secondary { flex:0 1 auto; min-width:28%; }
+.ticket-action { min-height:44px; }
+#shift-report { margin-block-start:24px; border-top:1px solid var(--rule); }
+#shift-report .merchant-reports { padding-top:0; margin-top:0; border:none; }
+#shift-report .merchant-title-row { padding-block:12px; }
+.merchant-workspace[dir=rtl] :is(h1,h2,.ticket-total) { letter-spacing:normal; line-height:1.35; }
+@media(max-width:760px) {
+  .merchant-mast-inner { gap:0 5px; }
+  .merchant-mast-inner .merchant-brand span { display:none; }
+  .merchant-mast-inner .merchant-signout { padding-inline:4px; }
+  .merchant-mast-inner .merchant-brand img { width:100px; }
+  .shift-controls { gap:5px; margin-block:7px; }
+  .queue-brands { flex-wrap:nowrap; overflow-x:auto; margin-block:6px; }
+  .queue-brands button { flex:none; }
+  .ticket-brand { margin-bottom:3px; font-size:13px; }
+  .merchant-lane-head { margin-bottom:9px; }
+  .shift-controls > details { font-size:13px; padding-inline:10px; }
+  .shift-controls > a { margin-inline-start:0; }
+  .queue-title { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .queue-overview { position:sticky; top:0; z-index:4; background:var(--paper); padding:5px 0; }
+  .queue-jumps { flex-wrap:nowrap; overflow-x:auto; max-width:100%; }
+  .queue-jumps a { flex:none; border-radius:8px; }
+  .merchant-ticket, .merchant-lane, #queue-cash { scroll-margin-top:104px; }
+  .merchant-queue > [role=status], .merchant-alerts { margin-bottom:5px; }
+}

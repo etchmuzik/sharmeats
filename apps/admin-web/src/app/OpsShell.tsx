@@ -17,6 +17,14 @@ import {
   type NavItem,
 } from './navItems';
 
+const arNav: Record<string, string> = {
+  Operations: 'العمليات', Catalogue: 'الكتالوج', Money: 'المالية', Dispatch: 'التوزيع',
+  'Delivery operations': 'عمليات التوصيل', Support: 'الدعم', KYC: 'التحقق من الهوية',
+  Onboarding: 'طلبات الانضمام', 'Cooks and chefs': 'الطهاة', Integrations: 'التكاملات',
+  Security: 'الأمان', Menu: 'القائمة', Campaigns: 'الحملات', Scorecards: 'بطاقات الأداء',
+  Finance: 'الحسابات', 'Driver payouts': 'مستحقات السائقين', Cash: 'النقدية', 'Founding rates': 'نسب التأسيس',
+};
+
 type Access = { path: string; state: 'allowed'; role: 'admin' | 'dispatcher'; name: string }
   | { path: string; state: 'retry' | 'denied' | 'redirecting' };
 
@@ -180,11 +188,11 @@ export function OpsShell({ children }: { children: React.ReactNode }) {
     if (!links.length) return null;
     return (
       <div className="ops-nav-group" key={group}>
-        <h2>{group}</h2>
+        <h2>{label(group, arNav[group])}</h2>
         <ul>
           {links.map((item) => (
             <li key={item.href}>
-              <NavLink item={item} active={item.href === active} onNavigate={() => setMenuPath(null)} />
+              <NavLink item={{ ...item, label: label(item.label, arNav[item.label]) }} active={item.href === active} onNavigate={() => setMenuPath(null)} />
             </li>
           ))}
         </ul>
@@ -197,9 +205,9 @@ export function OpsShell({ children }: { children: React.ReactNode }) {
       <span className="account-initial" aria-hidden>{(name || role || 'O').trim().slice(0, 1).toUpperCase()}</span>
       <div className="min-w-0 flex-1">
         {name && <strong className="block truncate">{name}</strong>}
-        <span className="capitalize">{role}</span>
+        <span className="capitalize">{arabic ? role === 'admin' ? 'مدير' : 'مسؤول توزيع' : role}</span>
       </div>
-      <button type="button" onClick={signOut} aria-label="Sign out" title="Sign out"><Icon name="logout" size={18} /></button>
+      <button type="button" onClick={signOut} aria-label={label('Sign out','تسجيل الخروج')} title={label('Sign out','تسجيل الخروج')}><Icon name="logout" size={18} /></button>
     </div>
   );
 
@@ -207,21 +215,21 @@ export function OpsShell({ children }: { children: React.ReactNode }) {
     <>
       {showNav && (
         <>
-          <a className="skip-ops" href="#ops-content">Skip to workspace</a>
-          <nav aria-label="Ops sections" className="ops-rail">
+          <a className="skip-ops" href="#ops-content">{label('Skip to workspace','انتقل إلى مساحة العمل')}</a>
+          <nav aria-label={label('Ops sections','أقسام العمليات')} dir={arabic ? 'rtl' : 'ltr'} lang={arabic ? 'ar' : 'en'} className="ops-rail">
             <OpsBrand />
             <div className="rail-sections">{sections}</div>
             {account}
           </nav>
-          <div className="ops-mobile">
+          <div dir={arabic ? 'rtl' : 'ltr'} lang={arabic ? 'ar' : 'en'} className="ops-mobile">
             <div className="ops-mobile-bar">
               <OpsBrand />
               <button type="button" aria-expanded={menuOpen} aria-controls="ops-mobile-links"
                 onClick={() => setMenuPath(menuOpen ? null : pathname)}>
-                <Icon name={menuOpen ? 'x' : 'menu'} size={18} /> Sections
+                <Icon name={menuOpen ? 'x' : 'menu'} size={18} /> {label('Sections','الأقسام')}
               </button>
             </div>
-            <nav id="ops-mobile-links" aria-label="Ops sections" hidden={!menuOpen}>
+            <nav id="ops-mobile-links" aria-label={label('Ops sections','أقسام العمليات')} hidden={!menuOpen}>
               {sections}
               {account}
             </nav>
@@ -250,10 +258,11 @@ export function OpsShell({ children }: { children: React.ReactNode }) {
 }
 
 function OpsBrand() {
+  const { label } = useOpsLanguage();
   return (
     <div className="ops-brand">
       <Image className="ops-wordmark" src="/ops/wordmark.svg" alt="Sharm Eats" width={154} height={35} unoptimized priority />
-      <span>Operations</span>
+      <span>{label('Operations','العمليات')}</span>
     </div>
   );
 }

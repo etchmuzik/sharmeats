@@ -30,13 +30,7 @@ const STATUS_LABEL: Record<Statement['status'], string> = {
   draft: 'Pending',
 };
 
-/**
- * Self-fetching payout-statements widget for the merchant dashboard. Mirrors
- * TierStatusCard: no props, fetches via my_restaurant_settlements() (mig 074),
- * which resolves the caller's restaurant server-side. Shows the merchant what
- * they are owed each week (net payable = card food sales minus commission).
- */
-export function StatementsCard() {
+export function StatementsCard({ restaurantId }: { restaurantId: string }) {
   const { text, language } = useMerchantLanguage();
   const money = (egp: number) => `${egp.toLocaleString(language)} ${text('EGP', 'ج.م.')}`;
   const [phase, setPhase] = useState<Phase>({ state: 'loading' });
@@ -45,7 +39,9 @@ export function StatementsCard() {
     let cancelled = false;
     (async () => {
       const supabase = createSupabaseBrowserClient();
-      const { data, error } = await supabase.rpc('my_restaurant_settlements', { p_limit: 8 });
+      const { data, error } = await supabase.from('restaurant_settlements')
+        .select('id,period_start,period_end,order_count,gross_sales_egp,commission_egp,net_payable_egp,status,paid_reference')
+        .eq('restaurant_id', restaurantId).order('period_start', { ascending: false }).limit(8);
       if (cancelled) return;
       if (error) {
         setPhase({ state: 'error' });
@@ -56,13 +52,13 @@ export function StatementsCard() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [restaurantId]);
 
   if (phase.state === 'loading') {
     return <div className="h-24 animate-pulse rounded-2xl border border-line bg-white" />;
   }
   if (phase.state === 'error') {
-    return null; // fail quiet — the dashboard's core is the order queue
+    return <div role="status">{text('Weekly payouts could not be verified.', 'تعذّر التحقق من المستحقات الأسبوعية.')}</div>;
   }
 
   const { statements } = phase;

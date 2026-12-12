@@ -64,7 +64,7 @@ export default function Home() {
   const insets = useSafeAreaInsets();
   const { signOut } = useAuth();
   const { toast } = useToast();
-  const { direction, errorMessage, t } = useI18n();
+  const { direction, errorMessage, t, locale } = useI18n();
 
   const [driver, setDriver] = useState<Awaited<ReturnType<typeof getMyDriver>>>(null);
   const [online, setOnlineState] = useState(false);
@@ -74,6 +74,7 @@ export default function Home() {
   // The assignment whose accept/decline RPC is in flight — locks that card's
   // buttons so a double-tap cannot fire a second driver_respond.
   const [respondingId, setRespondingId] = useState<string | null>(null);
+  const [cashExpanded, setCashExpanded] = useState(false);
   const [unsettled, setUnsettled] = useState<UnsettledDelivery[]>([]);
   const [earnings, setEarnings] = useState<EarningsSummary | null>(null);
   const [unreadMsgs, setUnreadMsgs] = useState(0);
@@ -449,14 +450,6 @@ export default function Home() {
       )}
       <OnlineToggle online={online} verified={driver.is_verified} onToggle={toggleOnline} />
 
-      {unsettled.map((order) => (
-        <Pressable key={order.id} onPress={() => router.push(`/job/${order.id}`)} accessibilityRole="button"
-          style={{ minHeight: 48, padding: spacing.md, justifyContent: 'center', borderRadius: radius.lg, backgroundColor: colors.surface }}>
-          <Text style={{ color: colors.accentText, fontWeight: '700', textAlign: direction.textAlign }}>
-            {t('home.unsettled')} · {order.short_code} · {order.total_egp} {t('common.egp')}
-          </Text>
-        </Pressable>
-      ))}
       {activeJob && (
         <ActiveJobCard
           job={activeJob}
@@ -507,6 +500,29 @@ export default function Home() {
         ))}
       </View>
 
+      {unsettled.length > 0 && <View style={{ marginHorizontal: spacing.xl, marginVertical: spacing.md, gap: spacing.xs }}>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: cashExpanded }}
+          onPress={() => setCashExpanded(value => !value)}
+          style={{ minHeight: 48, justifyContent: 'center', padding: spacing.md, borderRadius: radius.lg, backgroundColor: colors.bgSoft }}>
+          <Text style={{ color: colors.ink, fontSize: font.sizes.lg, fontWeight: '700', textAlign: direction.textAlign }}>
+            {t('home.cashSummary', {
+              count: unsettled.length.toLocaleString(locale === 'ar' ? 'ar-EG' : 'en-EG'),
+              amount: unsettled.reduce((sum, row) => sum + row.total_egp, 0).toLocaleString(locale === 'ar' ? 'ar-EG' : 'en-EG'),
+            })}
+          </Text>
+          <Text style={{ color: colors.accentText, textAlign: direction.textAlign }}>
+            {t(cashExpanded ? 'home.hideCollections' : 'home.reviewCollections')}
+          </Text>
+        </Pressable>
+        {cashExpanded && unsettled.map((order) => (
+          <Pressable key={order.id} onPress={() => router.push(`/job/${order.id}`)} accessibilityRole="button"
+            style={{ minHeight: 48, padding: spacing.md, justifyContent: 'center', borderRadius: radius.lg, backgroundColor: colors.surface }}>
+            <Text style={{ color: colors.accentText, fontWeight: '700', textAlign: direction.textAlign }}>
+              {t('home.unsettled')} · {order.short_code} · {order.total_egp} {t('common.egp')}
+            </Text>
+          </Pressable>
+        ))}
+      </View>}
       {earnings && <EarningsGrid earnings={earnings} />}
       <View style={{ marginHorizontal: spacing.xl, marginTop: spacing.xxl }}>
         <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: font.sizes.xxl, fontWeight: '700', marginBottom: spacing.sm, textAlign: direction.textAlign }}>{t('home.account')}</Text>

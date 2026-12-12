@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 
+import { useOpsLanguage } from '@/lib/opsLanguage';
+
 const reasons = {
   expired_unanswered: 'Offer expired without a response. Check whether this order needs another driver.',
   no_token: 'No registered device. The driver can see the offer in the driver app.',
@@ -20,13 +22,29 @@ const states: Record<string,string> = {
   no_recipient: 'No linked recipient', no_token: 'No registered device', failed: 'Push failed', expired: 'Expired or superseded', opted_out: 'Preference respected',
 };
 type Notice = { message_id: string; order_code: string; event: string; transport: string };
-function audience(event: string) {
-  if (event.endsWith('_merchant')) return 'Merchant order queue';
-  if (event === 'new_offer' || event === 'order_ready_pickup' || event.endsWith('_driver')) return 'Driver app';
-  return 'Customer order tracker';
+const arabicReasons: Record<keyof typeof reasons, string> = {
+  expired_unanswered: 'انتهت مهلة العرض دون رد. تحقّق من حاجة الطلب إلى سائق آخر.',
+  no_token: 'لا يوجد جهاز مسجّل. يمكن للسائق رؤية العرض في التطبيق.',
+  retry_pending: 'تعذّر إرسال التنبيه. ستُعاد المحاولة ما دام العرض متاحًا.',
+  push_failed: 'فشلت محاولات التنبيه. تحقّق من تطبيق السائق أو أعد التوزيع.',
+  push_suppressed: 'لم يُرسل التنبيه. العرض متاح في التطبيق حتى انتهاء المهلة.',
+  unconfirmed: 'لم يتأكد وصول التنبيه. تحقّق من تطبيق السائق قبل انتهاء المهلة.',
+};
+const arabicStates: Record<string, string> = {
+  opened:'فُتح على الجهاز', app_received:'وصل للتطبيق', provider_accepted:'قبله مزود الخدمة', expo_accepted:'قبله Expo',
+  pending:'في الانتظار', unconfirmed:'بانتظار رد المزود', retry_pending:'بانتظار إعادة المحاولة', no_recipient:'لا يوجد مستلم',
+  no_token:'لا يوجد جهاز مسجّل', failed:'فشل الإرسال', expired:'انتهى أو استُبدل', opted_out:'التنبيهات معطلة حسب التفضيلات',
+};
+function audience(event: string, ar: boolean) {
+  if (event.endsWith('_merchant')) return ar ? 'قائمة طلبات المطعم' : 'Merchant order queue';
+  if (event === 'new_offer' || event === 'order_ready_pickup' || event.endsWith('_driver')) return ar ? 'تطبيق السائق' : 'Driver app';
+  return ar ? 'متابعة طلب العميل' : 'Customer order tracker';
 }
 
-export function OfferNotificationIssues() {
+export function OfferNotificationIssues({ onFind }: { onFind: (code: string) => void }) {
+  const { arabic, label } = useOpsLanguage();
+  const transport = (key: string) => (arabic ? arabicStates : states)[key] ?? key;
+  const find = (code: string) => <button className="underline font-semibold" onClick={() => onFind(code)}><bdi>{code}</bdi></button>;
   const [issues, setIssues] = useState<OfferIssue[]>([]);
   const [notices, setNotices] = useState<Notice[]>([]);
   const [failed, setFailed] = useState(false);
@@ -75,29 +93,29 @@ export function OfferNotificationIssues() {
   if (!authorized) return null;
   const unresolved = notices.filter((item) => ['failed','no_token','no_recipient','unconfirmed','retry_pending'].includes(item.transport));
   return (
-    <section id="delivery-notifications" className="board-panel" aria-label="Delivery notifications">
-      <div className="panel-heading"><h2>Delivery notifications</h2></div>
-      {!failed && !loaded && <p>Checking delivery notifications…</p>}
-      {!failed && loaded && issues.length === 0 && notices.length === 0 && <p>No delivery notifications need follow-up.</p>}
-      {failed && <p role="status">Notification status is unavailable. Retrying automatically.</p>}
+    <section id="delivery-notifications" className="board-panel notice-panel" aria-label={label('Delivery notifications','تنبيهات التوصيل')}>
+      {(issues.length > 0 || unresolved.length > 0) && <h2>{label('Delivery notifications','تنبيهات التوصيل')}</h2>}
+      {!failed && !loaded && <p>{label('Checking delivery notifications…','جارٍ فحص التنبيهات…')}</p>}
+      {!failed && loaded && issues.length === 0 && notices.length === 0 && <p>{label('No delivery notifications need follow-up.', 'لا توجد تنبيهات توصيل تحتاج متابعة.')}</p>}
+      {failed && <p role="status">{label('Notification status is unavailable. Retrying automatically.', 'حالة التنبيهات غير متاحة. نعيد المحاولة تلقائيًا.')}</p>}
       {issues.map((item) => (
         <article className="order-ticket" key={item.offer_id}>
-          <span className="ticket-code">{item.order_code}</span>
+          <span className="ticket-code">{find(item.order_code)}</span>
           <h3>{item.driver_name}</h3>
-          <p>{reasons[item.issue]}</p>
+          <p>{(arabic ? arabicReasons : reasons)[item.issue]}</p>
         </article>
       ))}
       {unresolved.filter((item) => item.event !== 'new_offer').map((item) => (
         <article className="order-ticket" key={item.message_id}>
-          <strong>{item.order_code} · {item.event.replaceAll('_',' ')}</strong>
-          <p>{states[item.transport]} · {item.transport === 'no_recipient' ? 'Review order ownership and staffing.' : `In-app fallback: ${audience(item.event)}`}</p>
+          <strong>{find(item.order_code)} · {item.event.replaceAll('_',' ')}</strong>
+          <p>{transport(item.transport)} · {item.transport === 'no_recipient' ? label('Review order ownership and staffing.', 'راجع المسؤولين عن الطلب.') : label('In-app fallback', 'المتابعة داخل التطبيق') + ' · ' + audience(item.event, arabic)}</p>
         </article>
       ))}
       {notices.length > 0 && <details>
-        <summary>Recent notification activity ({notices.length})</summary>
-        <p>Latest 100 messages and unresolved failures from the past 24 hours. A foreground app can confirm receipt. A tap records an open.</p>
+        <summary>{label('Recent notification activity','نشاط التنبيهات الأخير')} ({notices.length})</summary>
+        <p>{label('Latest 100 messages and unresolved failures from the past 24 hours. A foreground app can confirm receipt. A tap records an open.', 'آخر ١٠٠ رسالة وحالات الفشل المعلقة خلال ٢٤ ساعة. يؤكد التطبيق الاستلام عند تشغيله ويُسجّل الفتح عند الضغط.')}</p>
         <ul>{notices.map((item) => <li key={item.message_id}>
-          {item.order_code} · {item.event.replaceAll('_',' ')} · {states[item.transport] ?? item.transport}
+          {find(item.order_code)} · {item.event.replaceAll('_',' ')} · {transport(item.transport)}
         </li>)}</ul>
       </details>}
     </section>

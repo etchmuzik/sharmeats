@@ -4,7 +4,7 @@ import { kitchenStartAt, kitchenWorklist } from '@sharmeats/kitchen-queue';
 import { safeDisplayError } from '@/lib/displayError';
 import { recordQueueSnapshot } from '@/lib/sentry';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import type { MerchantContext, MerchantOrder, OrderStatus } from '@/lib/types';
 import { useMerchantLanguage } from './MerchantLanguage';
@@ -30,9 +30,11 @@ import { realtimeStatusAction, uniqueRealtimeChannelName } from '@/lib/webState'
  */
 export function OrderQueue({
   context,
+  brands,
   initialOrders,
 }: {
   context: MerchantContext;
+  brands?: MerchantContext[];
   initialOrders: MerchantOrder[];
 }) {
   const supabase = createSupabaseBrowserClient();
@@ -41,6 +43,10 @@ export function OrderQueue({
   const latestLanguage = useRef(language);
   latestLanguage.current = language;
   const [orders, setOrders] = useState<MerchantOrder[]>(initialOrders);
+  // Changing intake or the management selector must not tear down live order subscriptions.
+  const scope = brands?.map(brand => brand.restaurantId).join(',') || context.restaurantId;
+  const restaurantIds = useMemo(() => scope.split(','), [scope]);
+  const [brandFilter, setBrandFilter] = useState('');
   const latest = useRef(initialOrders);
   const refreshQueue = useRef<() => Promise<void>>(async () => {});
   const needsReadback = useRef(new Set<string>());
@@ -82,6 +88,7 @@ export function OrderQueue({
       setOrders(rows);
       for (const row of rows) {
         if (row.status !== 'placed' || previousIds.has(row.id)) continue;
+        setBrandFilter(current => current === row.restaurant_id ? current : '');
         playChime();
         void notifyNewOrder(row.id, row.short_code, latestLanguage.current);
         setNewIds(prev => new Set(prev).add(row.id));
@@ -116,8 +123,9 @@ export function OrderQueue({
       // An older in-flight read cannot confirm an action that finished after it started.
       const checking = [...needsReadback.current];
       try {
-        const { data, error } = await supabase.from('orders').select('*')
-          .eq('restaurant_id', context.restaurantId)
+        const query = supabase.from('orders').select('*');
+        const { data, error } = await (restaurantIds.length === 1
+          ? query.eq('restaurant_id', restaurantIds[0]) : query.in('restaurant_id', restaurantIds))
           .or(MERCHANT_QUEUE_FILTER)
           .order('placed_at', { ascending: true });
         if (error || !Array.isArray(data)) throw error ?? new Error('Queue snapshot unavailable');
@@ -139,10 +147,11 @@ export function OrderQueue({
     refreshQueue.current = refresh;
     const name = uniqueRealtimeChannelName(`merchant:${context.restaurantId}:orders`);
     const channel = supabase.channel(name).on('postgres_changes', {
-      event: '*', schema: 'public', table: 'orders', filter: `restaurant_id=eq.${context.restaurantId}`,
+      event: '*', schema: 'public', table: 'orders', filter: restaurantIds.length === 1
+        ? `restaurant_id=eq.${restaurantIds[0]}` : `restaurant_id=in.(${restaurantIds.join(',')})`,
     }, payload => {
       const row = payload.new as MerchantOrder;
-      if (!active || !row?.id) return;
+      if (!active || !row?.id || !restaurantIds.includes(row.restaurant_id)) return;
       if (inFlight) changes.set(row.id, row);
       publish(reconcileTickets(latest.current, [row]));
     }).subscribe(status => {
@@ -187,7 +196,7 @@ export function OrderQueue({
       window.removeEventListener('offline', onOffline);
       void supabase.removeChannel(channel);
     };
-  }, [context.restaurantId, supabase, realtimeRetryKey]);
+  }, [context.restaurantId, restaurantIds, supabase, realtimeRetryKey]);
 
   useEffect(() => {
     void registerNotificationWorker();
@@ -264,8 +273,10 @@ export function OrderQueue({
     }
   }
 
-  function controlsFor(orderId: string) {
+  function controlsFor(order: MerchantOrder) {
+    const orderId = order.id;
     return {
+      brandName: brands && brands.length > 1 ? brands.find(brand => brand.restaurantId === order.restaurant_id)?.restaurantName : undefined,
       busy: busyIds.has(orderId) || realtimeState === 'offline',
       checkTicket: unverified.has(orderId) ? () => { void refreshQueue.current(); } : undefined,
     };
@@ -279,7 +290,11 @@ export function OrderQueue({
 
   const [target, setTarget] = useState('');
   useEffect(() => {
-    const followHash = () => setTarget(window.location.hash.startsWith('#order-') ? window.location.hash.slice(1) : '');
+    const followHash = () => {
+      const orderHash = window.location.hash.startsWith('#order-') ? window.location.hash.slice(1) : '';
+      if (orderHash) setBrandFilter('');
+      setTarget(orderHash);
+    };
     const fromWorker = (event: MessageEvent) => {
       if (event.data?.type !== 'open-order-ticket' || typeof event.data.hash !== 'string') return;
       window.location.hash = event.data.hash;
@@ -294,7 +309,9 @@ export function OrderQueue({
       navigator.serviceWorker?.removeEventListener('message', fromWorker);
     };
   }, []);
-  const { active: inKitchen, upcoming, held } = kitchenWorklist(orders, nowMs);
+  const otherIncoming = brandFilter && orders.some(row => row.status === 'placed' && row.restaurant_id !== brandFilter);
+  const visible = brandFilter ? orders.filter(order => order.restaurant_id === brandFilter) : orders;
+  const { active: inKitchen, upcoming, held } = kitchenWorklist(visible, nowMs);
   const nextStart = upcoming.length ? kitchenStartAt(upcoming[0]) : null;
   useEffect(() => {
     const tick = () => setNowMs(Date.now());
@@ -320,12 +337,21 @@ export function OrderQueue({
     focusedTicket.current = target;
   }, [target, targetAvailable, targetLane]);
 
-  const outstandingCash = orders.filter(needsCashConfirmation);
-  const incoming = orders.filter((o) => o.status === 'placed');
-  const ready = orders.filter((o) => ['ready', 'picked_up', 'out_for_delivery'].includes(o.status));
+  const outstandingCash = visible.filter(needsCashConfirmation);
+  const incoming = visible.filter((o) => o.status === 'placed');
+  const ready = visible.filter((o) => ['ready', 'picked_up', 'out_for_delivery'].includes(o.status));
 
   return (
     <section dir={direction} lang={language} aria-label={text('Active order queue', 'قائمة الطلبات الجارية')} className="merchant-queue">
+      {brands && brands.length > 1 && <nav className="queue-brands" aria-label={text('Filter orders', 'تصفية الطلبات')}>
+        <button aria-pressed={!brandFilter} onClick={() => setBrandFilter('')}>{text('All','الكل')} · {orders.length.toLocaleString(language)}</button>
+        {brands.map(brand => <button key={brand.restaurantId} aria-pressed={brandFilter === brand.restaurantId}
+          onClick={() => setBrandFilter(brand.restaurantId)}>
+          <bdi>{brand.restaurantName}</bdi> · {orders.filter(row => row.restaurant_id === brand.restaurantId).length.toLocaleString(language)}
+        </button>)}
+      </nav>}
+      {otherIncoming && <button type="button" className="mb-2 min-h-11 font-bold text-red underline"
+        onClick={() => setBrandFilter('')}>{text('New orders at other restaurants · Show all','طلبات جديدة لمطاعم أخرى · عرض الكل')}</button>}
       {target && !targetAvailable && (realtimeState === 'connected' || realtimeState === 'polling') && (
         <p role="status" className="mb-3 rounded-lg border border-line p-3">
           {text('This ticket is no longer in the active queue.', 'لم يعد هذا الطلب في قائمة الطلبات الجارية.')}
@@ -370,9 +396,10 @@ export function OrderQueue({
         </div>
       )}
       {notifyPerm === 'denied' && (
-        <div className="mb-4 rounded-xl border border-line bg-redsoft px-4 py-3 text-sm text-red">
-          {text('Order alerts are blocked. Allow notifications for this site in your browser settings.', 'التنبيهات محظورة. اسمح بإشعارات هذا الموقع في إعدادات المتصفح.')}
-        </div>
+        <details className="blocked-alerts">
+          <summary>{text('Order alerts are blocked. How to enable them', 'التنبيهات محظورة. طريقة التفعيل')}</summary>
+          <p>{text('Allow notifications for this site in your browser settings.', 'اسمح بإشعارات هذا الموقع في إعدادات المتصفح.')}</p>
+        </details>
       )}
       <div className="queue-overview">
         <nav className="queue-jumps" aria-label={text('Jump to an order stage', 'انتقل إلى مرحلة الطلب')}>
@@ -380,6 +407,7 @@ export function OrderQueue({
           <a href="#queue-kitchen">{text('In kitchen', 'في المطبخ')} <b>{inKitchen.length.toLocaleString(language)}</b></a>
           {held.length > 0 && <a href="#queue-held">{text('On hold', 'معلّقة')} <b>{held.length.toLocaleString(language)}</b></a>}
           {upcoming.length > 0 && <a href="#queue-scheduled">{text('Scheduled', 'مجدولة')} <b>{upcoming.length.toLocaleString(language)}</b></a>}
+          {outstandingCash.length > 0 && <a href="#queue-cash">{text('Cash','النقدية')} <b>{outstandingCash.length.toLocaleString(language)}</b></a>}
           <a href="#queue-ready">{text('Ready / out', 'جاهزة أو خرجت للتوصيل')} <b>{ready.length.toLocaleString(language)}</b></a>
         </nav>
         {realtimeState === 'connected' && <span className="queue-live"><i aria-hidden />{text('Live updates', 'تحديثات مباشرة')}</span>}
@@ -390,7 +418,7 @@ export function OrderQueue({
             <OrderCard
               key={o.id}
               order={o}
-              {...controlsFor(o.id)}
+              {...controlsFor(o)}
               isNew={newIds.has(o.id)}
               nowMs={nowMs}
               onAccept={() => advance(o.id, 'accepted')}
@@ -404,7 +432,7 @@ export function OrderQueue({
             <OrderCard
               key={o.id}
               order={o}
-              {...controlsFor(o.id)}
+              {...controlsFor(o)}
               nowMs={nowMs}
               onPrimary={
                 o.status === 'accepted'
@@ -420,7 +448,7 @@ export function OrderQueue({
             <OrderCard
               key={o.id}
               order={o}
-              {...controlsFor(o.id)}
+              {...controlsFor(o)}
               onPrimary={
                 // Self-delivery follows the same state machine as driver dispatch:
                 // ready -> picked_up -> out_for_delivery -> delivered. Skipping
@@ -440,17 +468,17 @@ export function OrderQueue({
       </div>
       {held.length > 0 && <div className="mt-4">
         <Column title={text('On hold · review needed', 'طلبات معلّقة للمراجعة')} count={held.length} kind="held">
-          {held.map(order => <OrderCard key={order.id} order={order} {...controlsFor(order.id)} />)}
+          {held.map(order => <OrderCard key={order.id} order={order} {...controlsFor(order)} />)}
         </Column>
       </div>}
       {upcoming.length > 0 && <div className="mt-4">
         <Column title={text('Scheduled preparation', 'مواعيد التحضير القادمة')} count={upcoming.length} kind="scheduled">
-          {upcoming.map(order => <OrderCard key={order.id} order={order} {...controlsFor(order.id)} />)}
+          {upcoming.map(order => <OrderCard key={order.id} order={order} {...controlsFor(order)} />)}
         </Column>
       </div>}
-      {outstandingCash.length > 0 && <section className="mt-4 space-y-2">
+      {outstandingCash.length > 0 && <section id="queue-cash" tabIndex={-1} className="mt-4 space-y-2">
         <h2 className="font-bold">{text('Delivered · cash to confirm', 'تم التسليم · تحصيل بانتظار التأكيد')}</h2>
-        {outstandingCash.map(order => <OrderCard key={order.id} order={order} {...controlsFor(order.id)}
+        {outstandingCash.map(order => <OrderCard key={order.id} order={order} {...controlsFor(order)}
           onCollect={() => runOrderAction(order.id, () => supabase.rpc('mark_cod_collected', { p_order_id: order.id, p_amount: order.total_egp }))} />)}
       </section>}
     </section>

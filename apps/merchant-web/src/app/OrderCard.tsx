@@ -17,6 +17,7 @@ interface PrimaryAction {
 
 export function OrderCard({
   order,
+  brandName,
   isNew,
   busy = false,
   checkTicket,
@@ -27,6 +28,7 @@ export function OrderCard({
   onCollect,
 }: {
   order: MerchantOrder;
+  brandName?: string;
   isNew?: boolean;
   busy?: boolean;
   checkTicket?: () => void;
@@ -74,6 +76,7 @@ export function OrderCard({
         isNew ? 'pulse-new border-accent' : 'border-line'
       }`}
     >
+      {brandName && <strong className="ticket-brand" dir="auto">{brandName}</strong>}
       <div className="ticket-top">
         <div>
           <div className="flex flex-wrap items-center gap-1.5">

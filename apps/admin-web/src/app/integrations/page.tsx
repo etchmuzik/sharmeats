@@ -373,13 +373,13 @@ export default function IntegrationsPage() {
         <h2 id="dead-heading" className="mb-1 text-lg font-extrabold">Dead letters</h2>
         <p className="mb-2 text-xs text-ink2">Order events Menyo refused permanently or that kept failing for 24 hours. Retry once the cause is fixed.</p>
         {data.deadLetters.length === 0 ? (
-          <p className="rounded-xl border p-4 text-sm text-ink2">None. Every event reached Menyo.</p>
+          <p className="rounded-xl border p-4 text-sm text-ink2">No permanently failed events. Check pending and retrying events above.</p>
         ) : (
           <ul className="flex flex-col gap-2">
             {data.deadLetters.map((d) => (
               <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 text-sm">
                 <div className="min-w-0">
-                  <p className="font-bold">{d.restaurantName} · #{d.shortCode} · <code className="text-xs">{d.eventType}</code></p>
+                  <p className="font-bold">{d.restaurantName} · <a className="underline" href={`/#find=${encodeURIComponent(d.shortCode)}`} target="_blank" rel="noreferrer" title="Find in active dispatch">#{d.shortCode}</a> · <code className="text-xs">{d.eventType}</code></p>
                   <p className="text-xs text-ink2">
                     {when(d.createdAt)} · {d.attempts} attempts · HTTP {d.lastHttpStatus ?? '—'}
                     {d.lastError && <span className="block max-w-2xl truncate text-red-700" title={d.lastError}>{d.lastError}</span>}

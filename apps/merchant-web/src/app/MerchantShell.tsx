@@ -1,5 +1,6 @@
 'use client';
 
+import type { MerchantContext } from '@/lib/types';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Icon } from './Icon';
@@ -16,7 +17,10 @@ export function MerchantBrand() {
   );
 }
 
-export function MerchantShell({ name, role, page, children, action }: {
+export function MerchantShell({ name, role, page, children, action, brands, selected, onSelect }: {
+  brands?: MerchantContext[];
+  selected?: string;
+  onSelect?: (id: string) => void;
   name: string;
   role: string;
   page: 'orders' | 'menu';
@@ -34,10 +38,10 @@ export function MerchantShell({ name, role, page, children, action }: {
         <div className="merchant-wrap merchant-mast-inner">
           <MerchantBrand />
           <nav lang={language} dir={direction} aria-label={text("Merchant navigation", "تنقل المطعم")} className="merchant-nav">
-            <Link href="/" aria-current={page === 'orders' ? 'page' : undefined}>
+            <Link href={brands && brands.length > 1 && selected ? `/?brand=${encodeURIComponent(selected)}` : "/"} aria-current={page === 'orders' ? 'page' : undefined}>
               <Icon name="board" /> {text("Order board", "لوحة الطلبات")}
             </Link>
-            <Link href="/menu" aria-current={page === 'menu' ? 'page' : undefined}>
+            <Link href={brands && brands.length > 1 && selected ? `/menu?brand=${encodeURIComponent(selected)}` : "/menu"} aria-current={page === 'menu' ? 'page' : undefined}>
               <Icon name="menu" /> {text("Menu", "القائمة")}
             </Link>
           </nav>
@@ -49,7 +53,11 @@ export function MerchantShell({ name, role, page, children, action }: {
         <div className="merchant-identity">
           <div className="merchant-account">
             <span className="merchant-store"><Icon name="store" size={20} /></span>
-            <span><strong dir="auto">{name}</strong><small dir="auto">{Object.hasOwn(roles, role) ? roles[role] : role}</small></span>
+            <span>{brands && brands.length > 1 && onSelect ?
+              <label><small>{text('Manage restaurant','إدارة المطعم')}</small><select aria-label={text('Manage restaurant', 'إدارة المطعم')} className="brand-select"
+                value={selected} onChange={event => onSelect(event.target.value)}>
+                {brands.map(brand => <option key={brand.restaurantId} value={brand.restaurantId}>{brand.restaurantName}</option>)}
+              </select></label> : <strong dir="auto">{name}</strong>}<small dir="auto">{Object.hasOwn(roles, role) ? roles[role] : role}</small></span>
           </div>
           {action}
         </div>

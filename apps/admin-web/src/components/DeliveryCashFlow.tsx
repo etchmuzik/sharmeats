@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
+import { UNASSIGNED } from '@/lib/deliveryOperations';
 import { safeDisplayError } from '@/lib/displayError';
 
 type Props = {
@@ -275,11 +276,11 @@ function CashReport({ start, end, companyId, driverId, refreshToken }: Props) {
   return (
     <section
       className="space-y-4 rounded-2xl border border-line bg-white p-5"
-      aria-label="Delivery cash flow"
+      id="cash-flow" aria-label="Delivery cash flow"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-bold">Cash flow · EGP</h2>
-        <Link href="/cash" className={button}>
+        <Link href={driverId && driverId !== UNASSIGNED ? `/cash?driver=${encodeURIComponent(driverId)}` : '/cash'} className={button}>
           Record a hand-in or adjustment
         </Link>
       </div>
