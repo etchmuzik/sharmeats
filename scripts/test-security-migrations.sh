@@ -108,6 +108,9 @@ test_files=(
   "supabase/tests/20260815044240_explicit_data_api_grants.test.sql"
   "supabase/tests/20260815050843_restrict_customer_account_deletion.test.sql"
   "supabase/tests/267_menyo_integration.test.sql"
+  "supabase/tests/268_cash_adjustments_admin_only.test.sql"
+  "supabase/tests/269_driver_settlement_exclusivity.test.sql"
+  "supabase/tests/270_menyo_sync_respects_sold_out.test.sql"
 )
 
 # Guard against silent orphaning.
