@@ -10,7 +10,7 @@ type HomeCopy = {
 
 export const homeCopy: Record<Locale, HomeCopy> = {
   en: {
-    title: 'Food delivery in', city: 'Sharm El Sheikh.', intro: 'From the kitchens of Sharm to your hotel, flat or a meeting point by the sea.',
+    title: 'Hungry in', city: 'Sharm?', intro: 'Local food delivery in Sharm El Sheikh. Meet your rider at home, in the hotel lobby or by the beach.',
     order: 'Order food', zones: 'Choose your area', kitchens: 'From the kitchens of Sharm.', menus: 'Explore restaurant menus',
     dishes: ['Grilled Red Sea fish', 'Egyptian koshary', 'The burger'],
     notes: ['Grilled with lemon and herbs.', 'Lentils, pasta and crisp onions.', 'A seared patty in a soft bun.'],
@@ -22,7 +22,7 @@ export const homeCopy: Record<Locale, HomeCopy> = {
     app: 'Open Sharm Eats to check what each kitchen can deliver to your address.',
   },
   ar: {
-    title: 'توصيل أكل في', city: 'شرم الشيخ.', intro: 'من مطابخ شرم لحد فندقك أو بيتك أو نقطة تقابل فيها المندوب على البحر.',
+    title: 'جعان في', city: 'شرم؟', intro: 'اطلب من مطاعم شرم الشيخ لحد فندقك أو بيتك أو مكان تتفق عليه مع المندوب على البحر.',
     order: 'اطلب أكل', zones: 'اختار منطقتك', kitchens: 'من مطابخ شرم.', menus: 'شوف منيوهات المطاعم',
     dishes: ['سمك البحر الأحمر المشوي', 'كشري مصري', 'برجر'],
     notes: ['مشوي بالليمون والأعشاب.', 'عدس ومكرونة وبصل مقرمش.', 'برجر مشوي في عيش طري.'],
@@ -34,7 +34,7 @@ export const homeCopy: Record<Locale, HomeCopy> = {
     app: 'افتح شرم إيتس عشان تشوف إيه المطاعم اللي بتوصل لعنوانك.',
   },
   ru: {
-    title: 'Доставка еды в', city: 'Шарм-эль-Шейхе.', intro: 'Из ресторанов Шарма в отель, к вам домой или к месту встречи у моря.',
+    title: 'Что поесть', city: 'в Шарме?', intro: 'Закажите еду из местных ресторанов Шарм-эль-Шейха в отель, домой или к месту встречи у моря.',
     order: 'Заказать еду', zones: 'Выбрать район', kitchens: 'На кухнях Шарма.', menus: 'Посмотреть меню ресторанов',
     dishes: ['Рыба из Красного моря', 'Египетский кошари', 'Бургер'],
     notes: ['На гриле с лимоном и зеленью.', 'Чечевица, макароны и хрустящий лук.', 'Котлета на гриле в мягкой булочке.'],
@@ -46,7 +46,7 @@ export const homeCopy: Record<Locale, HomeCopy> = {
     app: 'Откройте Sharm Eats, чтобы узнать, какие рестораны доставляют по вашему адресу.',
   },
   it: {
-    title: 'Consegna di cibo a', city: 'Sharm el Sheikh.', intro: 'Dalle cucine di Sharm al tuo hotel, a casa o a un punto d’incontro sul mare.',
+    title: 'Hai fame a', city: 'Sharm?', intro: 'Ordina dai ristoranti di Sharm el Sheikh e ricevi tutto in hotel, a casa o al punto d’incontro in spiaggia.',
     order: 'Ordina da mangiare', zones: 'Scegli la zona', kitchens: 'Dalle cucine di Sharm.', menus: 'Scopri i menu dei ristoranti',
     dishes: ['Pesce del Mar Rosso', 'Koshary egiziano', 'Burger'],
     notes: ['Alla griglia con limone ed erbe.', 'Lenticchie, pasta e cipolle croccanti.', 'Carne alla piastra in un panino morbido.'],
@@ -58,7 +58,7 @@ export const homeCopy: Record<Locale, HomeCopy> = {
     app: 'Apri Sharm Eats per vedere quali ristoranti consegnano al tuo indirizzo.',
   },
   de: {
-    title: 'Essenslieferung in', city: 'Sharm el Sheikh.', intro: 'Aus den Küchen von Sharm in dein Hotel, nach Hause oder zu einem Treffpunkt am Meer.',
+    title: 'Hunger in', city: 'Sharm?', intro: 'Lass dir Essen aus Sharm el Sheikh ins Hotel, nach Hause oder zu einem Treffpunkt am Strand liefern.',
     order: 'Essen bestellen', zones: 'Liefergebiet wählen', kitchens: 'Aus den Küchen von Sharm.', menus: 'Speisekarten entdecken',
     dishes: ['Fisch aus dem Roten Meer', 'Ägyptisches Koshari', 'Burger'],
     notes: ['Gegrillt, mit Zitrone und Kräutern.', 'Linsen, Nudeln und knusprige Zwiebeln.', 'Ein gegrilltes Patty im weichen Brötchen.'],
