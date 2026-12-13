@@ -547,8 +547,15 @@
   color: var(--ink);
   background: var(--sand);
 }
-.home-partner-links {
+.home-application {
   margin-block: 1.5rem;
+  padding-block-start: 1.25rem;
+  border-top: 1px solid #203b2c47;
+  scroll-margin-top: 7rem;
+}
+.sharm-home .home-application p {
+  margin-block: .55rem;
+  max-width: 56ch;
 }
 .home-rider {
   overflow: hidden;

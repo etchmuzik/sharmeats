@@ -132,10 +132,19 @@ export default function Home({ lang }: { lang: Locale }) {
               <Image unoptimized alt="" src="/home-media/coast-rider.webp" loading="lazy" decoding="async" width="850" height="850"/>
             </div>
             <div><h2 id="partners-title">{c.partners}</h2>
-              <div className="home-partner-links">
-                <a href="https://merchant.sharmeats.online/signup" className="home-link">{c.merchant}<b aria-hidden="true">↗</b></a>
-                <a href="https://wa.me/971581232600" className="home-link">{c.ride}<b aria-hidden="true">↗</b></a>
-              </div>
+              <section className="home-application" id="restaurants">
+                <h3>{t.partner_k}</h3>
+                <p>{t.partner_b}</p>
+                <div className="home-partner-links">
+                  <a href={'https://merchant.sharmeats.online/signup/?lang=' + (lang === 'ar' ? 'ar' : 'en')} className="home-link">{t.partner_cta}<b aria-hidden="true">↗</b></a>
+                  <a href="/partner-terms/" hrefLang="en" className="home-link">{t.partner_terms}{lang !== 'en' && ' (EN)'}</a>
+                </div>
+              </section>
+              <section className="home-application" id="drivers">
+                <h3>{t.drv_k}</h3>
+                <p>{t.drv_b}</p>
+                <a href="https://wa.me/971581232600" className="home-link">{t.drv_cta}<b aria-hidden="true">↗</b></a>
+              </section>
               <a className="home-email" href="mailto:hello@sharmeats.online">hello@sharmeats.online</a>
             </div>
           </div>
