@@ -19,6 +19,7 @@ import {
   notifyNewOrder,
 } from './notify';
 import { realtimeStatusAction, uniqueRealtimeChannelName } from '@/lib/webState';
+import { requestScreenWakeLock, shouldRepeatRing, type ScreenWakeLock } from '@/lib/kitchenBell';
 
 /**
  * Live order queue. Server-rendered initial orders are hydrated here, then a
@@ -63,6 +64,11 @@ export function OrderQueue({
   // only in the browser) because AudioContext can't be constructed during SSR
   // and browsers block audio until a user gesture. Reused across chimes.
   const audioCtxRef = useRef<AudioContext | null>(null);
+  // When the bell last rang, so it can repeat while an order still waits.
+  const lastRingRef = useRef<number | null>(null);
+  // Browsers block sound until the page is clicked once. Until then a banner
+  // asks for that click, so the first order of the shift is not silent.
+  const [soundArmed, setSoundArmed] = useState(false);
   // Shared clock for the elapsed-since-placed chips on NEW orders — one 60s
   // interval for the whole list, not one per card.
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -228,6 +234,7 @@ export function OrderQueue({
       if (!Ctor) return;
       const ctx = audioCtxRef.current ?? (audioCtxRef.current = new Ctor());
       if (ctx.state === 'suspended') void ctx.resume();
+      lastRingRef.current = Date.now();
 
       // Two short descending notes (880Hz → 660Hz) — a recognizable "ding-dong".
       const now = ctx.currentTime;
@@ -241,7 +248,7 @@ export function OrderQueue({
         osc.frequency.value = freq;
         // Quick attack, smooth decay so it's a pleasant chime, not a click.
         gain.gain.setValueAtTime(0.0001, now + start);
-        gain.gain.exponentialRampToValueAtTime(0.25, now + start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.6, now + start + 0.02);
         gain.gain.exponentialRampToValueAtTime(0.0001, now + start + dur);
         osc.connect(gain).connect(ctx.destination);
         osc.start(now + start);
@@ -251,6 +258,66 @@ export function OrderQueue({
       /* audio unavailable / blocked until first interaction — best-effort only */
     }
   }
+
+  // Arm the bell on the first click or key press anywhere on the page.
+  useEffect(() => {
+    if (soundArmed) return;
+    const arm = () => {
+      try {
+        const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (Ctor) {
+          const ctx = audioCtxRef.current ?? (audioCtxRef.current = new Ctor());
+          if (ctx.state === 'suspended') void ctx.resume();
+        }
+      } catch {
+        /* best-effort */
+      }
+      setSoundArmed(true);
+    };
+    window.addEventListener('pointerdown', arm, { once: true });
+    window.addEventListener('keydown', arm, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', arm);
+      window.removeEventListener('keydown', arm);
+    };
+  }, [soundArmed]);
+
+  // Repeat the bell while any order still waits for the kitchen to accept it.
+  const waitingCount = orders.filter(row => row.status === 'placed').length;
+  const waitingRef = useRef(waitingCount);
+  waitingRef.current = waitingCount;
+  const playChimeRef = useRef(playChime);
+  playChimeRef.current = playChime;
+  const hasWaiting = waitingCount > 0;
+  useEffect(() => {
+    if (!hasWaiting) return;
+    const timer = setInterval(() => {
+      if (shouldRepeatRing(waitingRef.current, Date.now(), lastRingRef.current)) playChimeRef.current();
+    }, 5_000);
+    return () => clearInterval(timer);
+  }, [hasWaiting]);
+
+  // Keep the screen awake while the queue is open, so a sleeping display does
+  // not pause the page. Browsers drop the lock when the tab is hidden, so it is
+  // asked for again each time the page comes back into view.
+  useEffect(() => {
+    let lock: ScreenWakeLock | null = null;
+    let active = true;
+    const acquire = async () => {
+      if (document.visibilityState !== 'visible') return;
+      const next = await requestScreenWakeLock();
+      if (!active) { void next?.release().catch(() => {}); return; }
+      lock = next;
+    };
+    const onVisible = () => { if (document.visibilityState === 'visible') void acquire(); };
+    void acquire();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', onVisible);
+      void lock?.release().catch(() => {});
+    };
+  }, []);
 
   const pending = useRef(new Set<string>());
   const [busyIds, setBusyIds] = useState(new Set<string>());
@@ -386,6 +453,15 @@ export function OrderQueue({
               {text('Retry', 'إعادة المحاولة')}
             </button>
           )}
+        </div>
+      )}
+      {!soundArmed && (
+        <div className="merchant-alerts">
+          <Icon name="bell" size={19} />
+          <span>{text(
+            'Click anywhere once to turn on the order bell. Keep this page open: new orders ring only while it is open.',
+            'اضغط في أي مكان مرة واحدة لتشغيل جرس الطلبات. أبقِ هذه الصفحة مفتوحة: الطلبات الجديدة ترنّ فقط أثناء فتحها.',
+          )}</span>
         </div>
       )}
       {notifyPerm === 'default' && (
