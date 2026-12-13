@@ -1,4 +1,5 @@
-import { browseChips } from '../../src/lib/discovery';
+import { useDiscoveryLocation } from '../../src/hooks/DiscoveryLocation';
+import { browseChips, discover } from '../../src/lib/discovery';
 import { MenuPhoto } from '../../src/components/MenuPhoto';
 import { dishTerms } from '../../src/lib/catalogSearch';
 import { restaurantMatchesQuery } from '../../src/lib/catalogLanguage';
@@ -67,7 +68,7 @@ const FLAG_FILTERS = [
 
 type SortKey = 'recommended' | 'rating' | 'fee' | 'fastest';
 
-// 'recommended' keeps the backend's default ordering (rating-weighted).
+// Recommended uses proximity when a destination is available.
 const SORTS: { key: SortKey; tKey: string; icon: IconName }[] = [
   { key: 'recommended', tKey: 'browse.sortRecommended', icon: 'recommend' },
   { key: 'rating', tKey: 'browse.sortRating', icon: 'rating' },
@@ -261,9 +262,11 @@ export default function BrowseTab() {
     track('search_performed', { queryLength: q.length });
   }, [debouncedQuery]);
 
+  const { origin, zone } = useDiscoveryLocation();
   const filtered = useMemo(() => {
     const q = query.toLowerCase().trim();
-    const result = all.filter((r) => {
+    const catalog = origin || zone ? discover(all, zone, origin) : all;
+    const result = catalog.filter((r) => {
       if (openNow && !effectiveIsOpen(r)) return false;
       if (cuisine !== 'all' && !r.cuisines.includes(cuisine as Cuisine)) return false;
       // flagResult is null until the index resolves, and is keyed by the filter
@@ -284,7 +287,7 @@ export default function BrowseTab() {
     else if (sort === 'fee') result.sort((a, b) => a.deliveryFeeEgp - b.deliveryFeeEgp);
     else if (sort === 'fastest') result.sort((a, b) => a.prepTimeLow - b.prepTimeLow);
     return result;
-  }, [all, cuisine, query, activeFlags, activeFlagKey, flagResult, openNow, sort, locale]);
+  }, [all, cuisine, query, activeFlags, activeFlagKey, flagResult, openNow, sort, locale, origin, zone]);
 
   const trimmedQuery = query.trim();
 

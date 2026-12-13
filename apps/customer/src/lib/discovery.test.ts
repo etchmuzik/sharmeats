@@ -8,6 +8,39 @@ const receipt = (restaurantId: string, id = restaurantId) => ({
 } as Order);
 
 describe('Home discovery', () => {
+  const origin = { lat: 27.91, lng: 34.33 };
+
+  it('orders open venues by distance from the pin ahead of zone, with closed venues last', () => {
+    const close = Object.freeze({ ...venue('near', true, 'hadaba'), ...origin, lat: 27.911,
+      distanceMeters: 5000, deliveryFeeEgp: 45 });
+    const far = { ...venue('far', true), ...origin, lat: 27.92, distanceMeters: 5 };
+    const closed = { ...venue('closed', false), ...origin };
+    const here = { ...venue('here', true), ...origin };
+    const restaurants = Object.freeze([closed, far, close, venue('no-pin', true), here]);
+    const ranked = discover(restaurants, 'naama', origin);
+    expect(ranked.map(r => [r.id, r.distanceMeters])).toEqual([
+      ['here', 0], ['near', 111], ['far', 1112], ['no-pin', 0], ['closed', 0],
+    ]);
+    expect(ranked[1].deliveryFeeEgp).toBe(45);
+    expect(close.distanceMeters).toBe(5000);
+  });
+
+  it('hides catalog distances for missing or invalid pickup pins and retains stable zone ranking', () => {
+    const venues = [
+      { ...venue('other', true, 'hadaba'), distanceMeters: 110 },
+      { ...venue('first', true), ...origin, lat: NaN, distanceMeters: 250 },
+      { ...venue('second', true), ...origin, lng: 181, distanceMeters: 150 },
+    ];
+    expect(discover(venues, 'naama', origin).map(r => [r.id, r.distanceMeters])).toEqual([
+      ['first', 0], ['second', 0], ['other', 0],
+    ]);
+  });
+
+  it.each([null, undefined, { lat: 91, lng: 34 }])('preserves the catalog without a valid origin (%j)', point => {
+    const merchant = { ...venue('a', true), ...origin, distanceMeters: 550 };
+    expect(discover([merchant], undefined, point)[0]).toBe(merchant);
+  });
+
   it('ranks open kitchens before hotel zone and uses the merchant order for ties', () => {
     const restaurants = [venue('closed', false), venue('further', true, 'other'),
       venue('first', true), venue('second', true),

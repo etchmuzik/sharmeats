@@ -9,14 +9,14 @@ export const metadata: Metadata = {
 };
 
 // Static "last updated" — bump by hand when the policy materially changes.
-const LAST_UPDATED = 'July 30, 2026';
+const LAST_UPDATED = 'December 13, 2026';
 
 /**
  * Privacy Policy for the Sharm Eats apps + site.
  *
  * Mirrors the App Store "App Privacy" answers and the App Review notes: we
- * collect only what an order needs (contact, delivery address + optional GPS
- * pin, basic identifiers), never sell data, and don't use it for cross-app
+ * use optional foreground location for suggestions and delivery pins,
+ * never sell data, and don't use it for cross-app
  * tracking. Keep this in sync with the App Store Connect data-collection
  * questionnaire.
  *
@@ -59,8 +59,7 @@ export default function PrivacyPage() {
               Sharm Eats (&ldquo;we&rdquo;, &ldquo;us&rdquo;) operates a food and
               shop delivery service in Sharm el-Sheikh, Egypt, through our mobile
               app and website. This policy explains what we collect, why, and your
-              choices. We collect only what is needed to take and deliver your
-              order. We do not sell your personal information, and we do not use it
+              choices. We do not sell your personal information, and we do not use it
               to track you across other companies&rsquo; apps or websites.
             </p>
           </section>
@@ -74,9 +73,16 @@ export default function PrivacyPage() {
               </li>
               <li>
                 <strong>Delivery address</strong> — the hotel and room, apartment,
-                or beach location you choose, and an optional precise GPS pin you
-                add so the driver can find you. Location is requested only when you
-                add an address; it is never collected in the background.
+                or beach location you choose, including any map pin you confirm
+                so the driver can find you.
+              </li>
+              <li>
+                <strong>Optional device location</strong> — we ask for permission
+                when you tap <strong>Use my current location</strong>. With permission,
+                the app can check your location once when you open Home without
+                a selected address or when you set a delivery address. You can
+                move or remove the suggested pin. We save it with your address
+                only when you confirm. We never collect your location in the background.
               </li>
               <li>
                 <strong>Order information</strong> — the items you order, notes to
@@ -102,20 +108,23 @@ export default function PrivacyPage() {
           <section>
             <h2 className="text-lg font-semibold text-ink">How we use it</h2>
             <p className="mt-3">
-              To take, prepare, deliver, and support your orders; to send you
-              order-status updates; and to keep the service secure and working.
-              That&rsquo;s it — we don&rsquo;t use your information for
-              advertising or cross-app tracking.
+              We use your information to process and deliver orders, provide
+              support, send order updates and keep the service secure. Your
+              location helps us suggest nearby restaurants, hotels in your area
+              and saved addresses, and place a delivery pin. We don&rsquo;t use
+              your information for advertising or cross-app tracking.
             </p>
           </section>
 
           <section>
             <h2 className="text-lg font-semibold text-ink">Who we share it with</h2>
             <p className="mt-3">
-              Only as needed to fulfill your order: the restaurant or shop and the
-              delivery driver receive the details required to prepare and deliver
-              it. We use one service provider — <strong>Supabase</strong> (secure
-              backend and database) — that processes data on our behalf. We may
+              The restaurant or shop and the delivery driver receive the details
+              needed to prepare and deliver your order. <strong>Supabase</strong>
+              {' '}hosts our backend and database. When a map loads, the map
+              provider may receive requests for the area shown. On mobile,
+              your device&rsquo;s location service may process your coordinates
+              to suggest a street name. We may
               disclose information if required by law. We do not sell your data.
             </p>
           </section>

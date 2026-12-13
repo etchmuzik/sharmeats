@@ -60,8 +60,15 @@ export async function verifyCustomerMapRecovery({ page, metro, orderId, locale, 
       await pinPage.goto(origin + '/address/add?kind=beach_pin', { waitUntil: 'domcontentloaded' });
       const pinFallback = pinPage.getByTestId('street-map-fallback');
       await pinFallback.getByRole('status').filter({ hasText: ar ? /استخدم موقعك الحالي/ : /Use your current location/ }).waitFor();
-      await pinPage.getByRole('button', { name: ar ? 'استخدم موقعي الحالي' : 'Use my current location' }).click();
       const coordinates = pinPage.getByText((ar ? 'تم تحديد الموقع' : 'Location pinned') + ' (27.9107, 34.3305)', { exact: true });
+      // An existing grant should produce a draft even if the street tiles
+      // are down. Removing the suggestion must leave the beach pin unset.
+      await coordinates.waitFor();
+      await pinPage.getByTestId('address-remove-pin').click();
+      await coordinates.waitFor({ state: 'detached' });
+      assert.ok(await pinPage.getByTestId('address-add-save').isDisabled());
+      await context.setGeolocation({ latitude: 27.9107, longitude: 34.3305, accuracy: 8 });
+      await pinPage.getByRole('button', { name: ar ? 'استخدم موقعي الحالي' : 'Use my current location' }).click();
       await coordinates.waitFor();
       const pin = pinPage.getByTestId('address-map-pin');
       const frame = pinPage.locator('.pigeon-overlays');

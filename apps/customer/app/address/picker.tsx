@@ -19,6 +19,8 @@ import type { Address } from '../../src/data/types';
 import { tap } from '../../src/haptics';
 import { radioAccessibilityState } from '../../src/lib/accessibility';
 import { useGoBack } from '../../src/lib/navigation';
+import { useDeliveryLocation, useStartLocatedAddress } from '../../src/hooks/useDeliveryLocation';
+import { hasValidPin, nearestSavedAddress } from '../../src/lib/nearbyAddress';
 
 export default function AddressPicker() {
   const identity = useSession(state => state.phone);
@@ -87,6 +89,12 @@ function AddressList() {
   );
 
   const filtered = addresses.filter((a) => a.kind === active);
+  const startLocatedAddress = useStartLocatedAddress();
+  const location = useDeliveryLocation(addresses.some(hasValidPin) ? 'suggest' : 'off');
+  const nearby = read === 'ready' && location.pin
+    ? nearestSavedAddress(addresses, location.pin.point)
+    : null;
+  const showNearby = nearby && nearby.id !== pendingId && nearby.kind !== active;
 
   const removeAddress = (id: string) => {
     Alert.alert('', t('address.deleteConfirm'), [
@@ -125,6 +133,19 @@ function AddressList() {
         <CheckoutAddressKinds active={active} onChange={setActive} />
       </View>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 140 + insets.bottom, gap: 10 }}>
+        <PrimaryButton testID="address-current" icon="location" label={t('address.locateMe')}
+          variant="secondary" onPress={() => startLocatedAddress(active)} />
+        {showNearby && (
+          <Pressable accessibilityRole="button" testID="address-nearby"
+            style={[styles.suggestion, dir.row]}
+            onPress={() => { tap(); setActive(nearby.kind); }}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.nearby, dir.text]}>{t('address.nearbySaved')}</Text>
+              <Text style={[styles.cardTitle, dir.text]}>{nearby.hotelName || nearby.streetText || nearby.beachName || nearby.label}</Text>
+            </View>
+            <Icon name={dir.isRtl ? 'chevronBack' : 'chevronForward'} size={18} color={colors.sea} />
+          </Pressable>
+        )}
         {read === 'loading' && <Text accessibilityRole="text" style={[styles.cardSub, dir.text]}>{t('common.loading')}</Text>}
         {read === 'failed' && (
           <View testID="address-picker-read-error" accessibilityRole="alert" style={{ gap: 10 }}>
@@ -157,7 +178,7 @@ function AddressList() {
                   setChoice({ base: selectedAddressId, id: a.id });
                 }}
                 accessibilityRole="radio"
-                accessibilityLabel={[primary, description, point && t(point)].filter(Boolean).join(', ')}
+                accessibilityLabel={[primary, description, point && t(point), nearby?.id === a.id && t('address.nearbySaved')].filter(Boolean).join(', ')}
                 accessibilityState={radioAccessibilityState(isSel)}
                 style={[styles.cardBody, dir.row]}>
                 <View style={styles.cardLeft}>
@@ -168,6 +189,7 @@ function AddressList() {
                   />
                 </View>
                 <View style={{ flex: 1 }}>
+                  {nearby?.id === a.id && <Text testID="address-nearby-label" style={[styles.nearby, dir.text]}>{t('address.nearbySaved')}</Text>}
                   <Text style={[styles.cardTitle, dir.text]}>{primary}</Text>
                   <Text style={[styles.cardSub, dir.text]}>{description}</Text>
                   <CheckoutMeetingPoint address={a} />
@@ -222,6 +244,8 @@ const useStyles = makeStyles((colors) => ({
   },
   title: { flexShrink: 1, textAlign: 'center', fontSize: font.sizes['5xl'], fontWeight: font.weights.extrabold, letterSpacing: -0.4, color: colors.ink },
   tabs: { paddingHorizontal: 16 },
+  suggestion: { minHeight: 52, padding: 14, borderRadius: radius.xl, backgroundColor: colors.seaSoft, alignItems: 'center', gap: 10 },
+  nearby: { fontSize: font.sizes.md, fontWeight: font.weights.bold, color: colors.sea, marginBottom: 3 },
   card: {
     backgroundColor: colors.surface,
     borderWidth: 1.5,

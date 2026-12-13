@@ -18,6 +18,9 @@ import { BackButton } from '../../src/components/BackButton';
 import { Icon } from '../../src/components/Icon';
 import { PrimaryButton } from '../../src/components/PrimaryButton';
 import { MapPinPicker, type LatLng } from '../../src/components/MapPinPicker';
+import { useDeliveryLocation, useNearbyArea } from '../../src/hooks/useDeliveryLocation';
+import { useStreetSuggestion } from '../../src/hooks/useStreetSuggestion';
+import { suggestedHotels } from '../../src/lib/deliveryArea';
 import { font, radius } from '../../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../../src/themeProvider';
 import { useT } from '../../src/i18n';
@@ -29,6 +32,11 @@ import { radioAccessibilityState } from '../../src/lib/accessibility';
 import { useGoBack } from '../../src/lib/navigation';
 
 export default function AddAddress() {
+  const owner = useSession(s => s.phone);
+  return <AddressForm key={owner ?? 'anonymous'} />;
+}
+
+function AddressForm() {
   const colors = useThemeColors();
   const styles = useStyles();
   const goBack = useGoBack('/address/picker');
@@ -48,30 +56,32 @@ export default function AddAddress() {
   const [room, setRoom] = useState('');
   const [handoff, setHandoff] = useState<'lobby' | 'reception' | 'poolside'>('lobby');
 
-  const [street, setStreet] = useState('');
+  const [typedStreet, setStreet] = useState('');
+  const [acceptedStreet, setAcceptedStreet] = useState<{ point: LatLng; text: string } | null>(null);
   const [block, setBlock] = useState('');
   const [floor, setFloor] = useState('');
   const [apt, setApt] = useState('');
   const [landmark, setLandmark] = useState('');
 
   const [beachName, setBeachName] = useState('');
-  const [coords, setCoords] = useState<LatLng | null>(null);
+  const location = useDeliveryLocation('draft');
+  const coords = location.pin?.point ?? null;
+  const area = useNearbyArea(coords);
+  const areaName = area ? t('zone.' + area) : undefined;
+  // A suggestion belongs to one pin. Moving it clears that shortcut but
+  // leaves anything the customer typed intact.
+  const street = acceptedStreet?.point === coords ? acceptedStreet.text : typedStreet;
+  const streetSuggestion = useStreetSuggestion(
+    kind === 'street' && !street && location.pin?.accuracy != null ? coords : null,
+  );
+  const localStreet = coords ? streetSuggestion ?? areaName : null;
   // While a finger is on the map, the page must not scroll — otherwise map
   // panning / pin dragging scrolls the form instead.
   const [mapActive, setMapActive] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  const pinLabels = {
-    hint: t('address.pinHint'),
-    pinned: coords
-      ? `${t('address.pinned')} (${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)})`
-      : t('address.pinned'),
-    locateMe: t('address.locateMe'),
-    locating: t('address.locating'),
-    denied: t(Platform.OS === 'web' ? 'address.browserLocationDenied' : 'address.locationDenied'),
-    failed: t('address.locationFailed'),
-  };
+  const shownHotels = suggestedHotels(hotels, area, hotelQuery);
 
   useEffect(() => {
     if (kind !== 'hotel' || pickedHotel || manualHotel) return;
@@ -80,7 +90,7 @@ export default function AddAddress() {
     const timer = setTimeout(() => {
       db.hotels.search(hotelQuery.trim()).then(rows => {
         if (!active) return;
-        setHotels(hotelQuery.trim() ? rows : rows.slice(0, 5));
+        setHotels(rows);
         setHotelState('ready');
       }).catch(() => {
         if (active) setHotelState('failed');
@@ -92,15 +102,19 @@ export default function AddAddress() {
   // A manually entered hotel has no directory location. Require a map pin.
   const hotelName = manualHotel ? hotelQuery.trim() : pickedHotel?.name;
   const pinRequired = kind === 'beach_pin' || (kind === 'hotel' && manualHotel);
-  const canSave =
+  const pinConflict = kind === 'hotel' && pickedHotel && location.pin?.accuracy != null &&
+    area !== pickedHotel.zone;
+  const canSave = !location.requesting && !pinConflict && (
     kind === 'hotel'
       ? !!hotelName && room.trim().length > 0 && (!manualHotel || !!coords)
       : kind === 'street'
         ? street.trim().length > 0
-        : beachName.trim().length > 0 && !!coords;
+        : beachName.trim().length > 0 && !!coords);
 
   const save = async () => {
     if (saving || !canSave) return; // guard against double-tap → duplicate insert
+    location.cancel();
+    const owner = useSession.getState().phone;
     const geo = coords ? { lat: coords.lat, lng: coords.lng } : {};
     let a: Address;
     if (kind === 'hotel' && hotelName) {
@@ -153,6 +167,7 @@ export default function AddAddress() {
       // the local `a-${Date.now()}` id is not the row's id). Selecting the
       // returned id ensures checkout points at the address that was just saved.
       const saved = await db.user.addAddress(a);
+      if (useSession.getState().phone !== owner) return;
       setSelectedAddressId(saved.id);
       success();
       goBack();
@@ -183,9 +198,16 @@ export default function AddAddress() {
           if (next === kind) return;
           setKind(next);
           setMapActive(false);
-          setCoords(null);
+          if (location.pin?.accuracy == null && coords) location.placePin(null);
           setSaveError(null);
         }} />
+        <MapPinPicker
+          location={location}
+          onInteractionChange={setMapActive}
+          pinRequired={pinRequired}
+          areaName={areaName}
+          disabled={saving}
+        />
         {kind === 'hotel' && (
           <>
             <Text style={[styles.label, dir.text]}>{t(manualHotel ? 'address.enterHotel' : 'address.searchHotel')}</Text>
@@ -194,7 +216,7 @@ export default function AddAddress() {
               value={hotelQuery}
               onChangeText={value => {
                 setHotelQuery(value);
-                if (pickedHotel) setCoords(null);
+                if (pickedHotel) location.placePin(null);
                 setPickedHotel(null);
                 setHotelState('loading');
               }}
@@ -214,12 +236,25 @@ export default function AddAddress() {
               {!manualHotel && !pickedHotel && hotelState === 'ready' && !hotels.length && (
                 <Text style={[styles.hotelMeta, dir.text]}>{t('address.noHotels')}</Text>
               )}
-              {(pickedHotel ? [pickedHotel] : manualHotel || hotelState !== 'ready' ? [] : hotels).map((h) => (
+              {!manualHotel && !pickedHotel && hotelState === 'ready' && !hotelQuery.trim() && areaName &&
+                shownHotels[0]?.zone === area && (
+                <Text style={[styles.hotelMeta, dir.text]}>{t('address.areaHotels', { area: areaName })}</Text>
+              )}
+              {pinConflict && coords && (
+                <View style={{ gap: 6 }}>
+                  <Text accessibilityRole="alert" style={[styles.hotelMeta, dir.text]}>{t('address.hotelPinMismatch')}</Text>
+                  <PrimaryButton testID="address-keep-pin" label={t('address.keepPin')} variant="secondary"
+                    onPress={() => location.placePin(coords)} />
+                </View>
+              )}
+              {(pickedHotel ? [pickedHotel] : manualHotel || hotelState !== 'ready' ? [] : shownHotels).map((h) => (
                 <Pressable
                   key={h.id}
                   testID={`address-add-hotel-${h.id}`}
                   onPress={() => {
                     selection();
+                    // A late GPS fix must not attach itself to a chosen hotel.
+                    if (!coords) location.placePin(null);
                     setPickedHotel(h);
                     setHotelQuery(h.name);
                   }}
@@ -246,7 +281,7 @@ export default function AddAddress() {
               ))}
               {!pickedHotel && (
                 <Pressable accessibilityRole="button" style={{ minHeight: 44, justifyContent: 'center' }}
-                  onPress={() => { setManualHotel(!manualHotel); setHotelState('loading'); setCoords(null); }}>
+                  onPress={() => { setManualHotel(!manualHotel); setHotelState('loading'); }}>
                   <IconLabel icon={manualHotel ? 'search' : 'location'} style={[styles.pinNudge, dir.text]}>
                     {t(manualHotel ? 'address.searchHotel' : 'address.manualHotel')}
                   </IconLabel>
@@ -291,7 +326,18 @@ export default function AddAddress() {
         {kind === 'street' && (
           <>
             <Text style={[styles.label, dir.text]}>{t('address.streetText')}</Text>
-            <TextInput value={street} onChangeText={setStreet} style={[styles.input, dir.text]} placeholder={t('address.streetPlaceholder')} placeholderTextColor={colors.ink3} accessibilityLabel={t('address.streetText')} />
+            <TextInput testID="address-add-street" value={street}
+              onChangeText={text => { setAcceptedStreet(null); setStreet(text); }}
+              style={[styles.input, dir.text]} placeholder={t('address.streetPlaceholder')} placeholderTextColor={colors.ink3} accessibilityLabel={t('address.streetText')} />
+            {!street && !!localStreet && coords && (
+              <Pressable testID="address-use-street" accessibilityRole="button"
+                accessibilityLabel={t('address.useStreet', { street: localStreet })}
+                onPress={() => setAcceptedStreet({ point: coords, text: localStreet })} style={[styles.suggestion, dir.row]}>
+                <IconLabel icon="location" style={{ color: colors.sea, fontWeight: font.weights.bold }}>
+                  {t('address.useStreet', { street: localStreet })}
+                </IconLabel>
+              </Pressable>
+            )}
             <View style={[dir.row, { gap: 10 }]}>
               <View style={{ flex: 1, gap: 6 }}>
                 <Text style={[styles.label, dir.text]}>{t('address.block')}</Text>
@@ -325,17 +371,6 @@ export default function AddAddress() {
           </>
         )}
 
-        <Text style={[styles.label, dir.text]}>{t('address.pinTitle')}</Text>
-        {!coords && (
-          <Text style={[styles.pinNudge, dir.text]}>{t(pinRequired ? 'address.pinRequired' : 'address.pinRecommended')}</Text>
-        )}
-        <MapPinPicker
-          key={kind + (manualHotel ? '-manual' : '')}
-          value={coords}
-          onChange={setCoords}
-          onInteractionChange={setMapActive}
-          labels={pinLabels}
-        />
       </ScrollView>
 
       <View style={[styles.bottom, { paddingBottom: 24 + insets.bottom }]}>
@@ -392,6 +427,7 @@ const useStyles = makeStyles((colors) => ({
   segBtnActive: { backgroundColor: colors.ink },
   segText: { fontSize: font.sizes.lg, color: colors.ink, fontWeight: font.weights.bold },
   pinNudge: { fontSize: font.sizes.base, color: colors.ink2, marginTop: -6 },
+  suggestion: { minHeight: 44, marginTop: -10, alignItems: 'center' },
   saveError: { fontSize: font.sizes.base, color: colors.accentText, fontWeight: font.weights.medium, marginBottom: 10, textAlign: 'center' },
   bottom: {
     position: 'absolute',

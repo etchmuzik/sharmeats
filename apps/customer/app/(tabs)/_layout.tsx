@@ -1,3 +1,4 @@
+import { DiscoveryLocation } from '../../src/hooks/DiscoveryLocation';
 import { TabsClearanceContext, TabsScrollContext } from '../../src/navigation/TabsScroll';
 import { tabClearance } from '../../src/navigation/tabScrollState';
 import { useState } from 'react';
@@ -26,7 +27,7 @@ export default function TabsLayout() {
     <View style={{ flex: 1 }}>
       <TabsScrollContext.Provider value={setCompact}>
         <TabsClearanceContext.Provider value={clearance}>
-          <Slot />
+          <DiscoveryLocation><Slot /></DiscoveryLocation>
         </TabsClearanceContext.Provider>
       </TabsScrollContext.Provider>
       {/* Keep scrolling content visible through the menu and soften the home-indicator edge. */}

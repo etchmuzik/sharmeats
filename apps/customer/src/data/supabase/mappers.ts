@@ -1,3 +1,4 @@
+import { hasValidPin } from '../../lib/nearbyAddress';
 import { timestampMs } from '../../lib/timestampMs';
 import type {
   Address,
@@ -89,6 +90,7 @@ export interface RestaurantRow {
   prep_time_high: number;
   delivery_fee_egp: number;
   min_order_egp: number;
+  geo?: unknown;
   distance_meters: number;
   tourist_safe: boolean;
   is_open: boolean;
@@ -122,6 +124,7 @@ export function rowToRestaurant(r: RestaurantRow): Restaurant {
     prepTimeHigh: r.prep_time_high,
     deliveryFeeEgp: r.delivery_fee_egp,
     minOrderEgp: r.min_order_egp,
+    ...parseGeoPoint(r.geo),
     distanceMeters: r.distance_meters,
     touristSafe: r.tourist_safe,
     isOpen: r.is_open,
@@ -173,6 +176,30 @@ interface AddressRow {
   landmark: string | null;
   beach_name: string | null;
   is_default: boolean;
+  geo?: unknown;
+}
+
+/** PostGIS geography(Point,4326). Both wire formats put longitude first. */
+export function parseGeoPoint(geo: unknown): { lat: number; lng: number } | null {
+  if (typeof geo === 'string') {
+    // As in the driver app's parseWkbPoint, require a 2D little-endian
+    // Point with SRID 4326, followed by exactly two float64 coordinates.
+    if (!/^0101000020e6100000[0-9a-f]{32}$/i.test(geo)) return null;
+    const bytes = new Uint8Array(16);
+    for (let i = 0; i < bytes.length; i++) {
+      bytes[i] = parseInt(geo.slice(18 + 2 * i, 20 + 2 * i), 16);
+    }
+    const view = new DataView(bytes.buffer);
+    const point = { lng: view.getFloat64(0, true), lat: view.getFloat64(8, true) };
+    return hasValidPin(point) ? point : null;
+  }
+  if (geo && typeof geo === 'object' && 'type' in geo && geo.type === 'Point'
+    && 'coordinates' in geo && Array.isArray(geo.coordinates) && geo.coordinates.length === 2) {
+    const [lng, lat] = geo.coordinates;
+    const point = { lng, lat };
+    return hasValidPin(point) ? point : null;
+  }
+  return null;
 }
 
 export function rowToAddress(a: AddressRow): Address {
@@ -190,6 +217,7 @@ export function rowToAddress(a: AddressRow): Address {
     landmark: a.landmark ?? undefined,
     beachName: a.beach_name ?? undefined,
     isDefault: a.is_default,
+    ...parseGeoPoint(a.geo),
   };
 }
 

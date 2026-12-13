@@ -1,3 +1,5 @@
+import { useDiscoveryLocation } from '../../src/hooks/DiscoveryLocation';
+import { discover } from '../../src/lib/discovery';
 import { restaurantCuisineLabel } from '../../src/lib/catalogLanguage';
 import { RestaurantThumbnail } from '../../src/components/RestaurantThumbnail';
 import { IconLabel } from '../../src/components/IconLabel';
@@ -275,24 +277,17 @@ export default function CartTab() {
     [menuItems, cartItemIds, restaurantId],
   );
 
-  const [nearby, setNearby] = useState<Restaurant[]>([]);
+  const { origin, zone } = useDiscoveryLocation();
+  const [candidates, setCandidates] = useState<Restaurant[]>([]);
   useEffect(() => {
     if (lines.length > 0) return;
     let cancelled = false;
-    (async () => {
-      const rs = await db.restaurants.list().catch(() => []);
-      // "Near you" — short distance + open. Local-friendly options surface
-      // because the data we have is already zone-tagged to Sharm residential.
-      const candidates = rs
-        .filter(effectiveIsOpen)
-        .sort((a, b) => a.distanceMeters - b.distanceMeters || b.rating - a.rating)
-        .slice(0, 4);
-      if (!cancelled) setNearby(candidates);
-    })();
-    return () => {
-      cancelled = true;
-    };
+    db.restaurants.list().then(rs => {
+      if (!cancelled) setCandidates(rs.filter(effectiveIsOpen));
+    }).catch(() => { if (!cancelled) setCandidates([]); });
+    return () => { cancelled = true; };
   }, [lines.length]);
+  const nearby = useMemo(() => discover(candidates, zone, origin).slice(0, 4), [candidates, zone, origin]);
 
   if (lines.length === 0) {
     return (
@@ -308,7 +303,7 @@ export default function CartTab() {
         {!!restoreNotice && <Text accessibilityLiveRegion="polite" style={[styles.notes, dir.text]}>{restoreNotice}</Text>}
         {nearby.length > 0 && (
           <View style={{ width: '100%', marginTop: 24, paddingHorizontal: 16 }}>
-            <Text style={[styles.nearbyTitle, dir.text]}>{t('cart.nearbyTitle')}</Text>
+            <Text style={[styles.nearbyTitle, dir.text]}>{t(origin || zone ? 'cart.nearbyTitle' : 'journey.explore')}</Text>
             <View style={{ gap: 10, marginTop: 10 }}>
               {nearby.map((r) => (
                 <Pressable

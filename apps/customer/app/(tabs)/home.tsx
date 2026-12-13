@@ -32,11 +32,13 @@ import { discover, mealPeriod, recentMeals } from '../../src/lib/discovery';
 import { effectiveIsOpen } from '../../src/lib/openHours';
 import { MenuPhoto } from '../../src/components/MenuPhoto';
 import { RestaurantThumbnail } from '../../src/components/RestaurantThumbnail';
-import type { Restaurant, Address, Hotel, Order, SavedOrder } from '../../src/data/types';
+import type { Restaurant, Order, SavedOrder } from '../../src/data/types';
 import { useT } from '../../src/i18n';
 import { useDirection } from '../../src/lib/direction';
 import { useSession } from '../../src/store/session';
 import { useReorder } from '../../src/hooks/useReorder';
+import { useStartLocatedAddress } from '../../src/hooks/useDeliveryLocation';
+import { useDiscoveryLocation } from '../../src/hooks/DiscoveryLocation';
 import { formatNumber, formatPrepTime } from '../../src/lib/format';
 import { tap } from '../../src/haptics';
 import { track } from '../../src/lib/analytics';
@@ -69,13 +71,11 @@ function HomeContents() {
   const showAlert = useOrderAlert();
   const locale = useSession((s) => s.locale);
   const dir = useDirection();
-  const selectedAddressId = useSession((s) => s.selectedAddressId);
   const [featured, setFeatured] = useState<Restaurant[]>([]);
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
   const [history, setHistory] = useState<Order[]>([]);
   const favoriteIds = useSession((s) => s.favoriteIds);
-  const [address, setAddress] = useState<Address | null>(null);
-  const [hotel, setHotel] = useState<Hotel | null>(null);
+  const { address, hotel, origin, zone, refreshAddress } = useDiscoveryLocation();
   const [refreshing, setRefreshing] = useState(false);
   const [savedOrders, setSavedOrders] = useState<SavedOrder[]>([]);
   // Nearby list lifecycle: skeletons while loading, error + retry on failure,
@@ -95,7 +95,7 @@ function HomeContents() {
     return () => { current = false; };
   }, [reloadKey]));
 
-  const refresh = () => { setRefreshing(true); setReloadKey(k => k + 1); };
+  const refresh = () => { refreshAddress(); setRefreshing(true); setReloadKey(k => k + 1); };
   useEffect(() => {
     let current = true;
     db.restaurants.listFeatured().then(rows => {
@@ -108,7 +108,9 @@ function HomeContents() {
     return () => { current = false; };
   }, [reloadKey]);
 
-  const ranked = useMemo(() => discover(restaurants, hotel?.zone), [restaurants, hotel]);
+  const hydrated = useSession(s => s.hydrated);
+  const startLocatedAddress = useStartLocatedAddress();
+  const ranked = useMemo(() => discover(restaurants, zone, origin), [restaurants, zone, origin]);
   const offers = ranked.filter(r => !!r.promo && effectiveIsOpen(r));
   const favoriteRail = ranked.filter(r => favoriteIds.includes(r.id));
   const again = recentMeals(history, ranked);
@@ -143,24 +145,6 @@ function HomeContents() {
       },
     ]);
   };
-
-  useEffect(() => {
-    let current = true;
-    setAddress(null);
-    setHotel(null);
-    if (selectedAddressId) {
-      db.user.listAddresses().then(async (rows) => {
-        if (!current) return;
-        const saved = rows.find(a => a.id === selectedAddressId);
-        setAddress(saved ?? null);
-        if (saved?.hotelId) {
-          const details = await db.hotels.get(saved.hotelId);
-          if (current) setHotel(details);
-        }
-      }).catch(() => {});
-    }
-    return () => { current = false; };
-  }, [selectedAddressId, reloadKey]);
 
   const tod = period;
   const featuredKey =
@@ -216,6 +200,21 @@ function HomeContents() {
             <CoastalWordmark compact />
           </View>
 
+          {hydrated && !address && (
+            <Pressable testID="home-location" accessibilityRole="button"
+              style={[styles.locationRow, dir.row]}
+              onPress={() => { tap(); startLocatedAddress('street'); }}>
+              <Text style={[styles.locationText, dir.text, { flex: 1 }]} accessibilityLiveRegion="polite">
+                {origin
+                  ? zone ? t('address.nearArea', { area: t('zone.' + zone) }) : t('address.located')
+                  : t('address.locateMe')}
+              </Text>
+              {origin && <Text style={[styles.locationText, dir.text, { fontWeight: font.weights.bold }]}>
+                {t('address.setPin')}
+              </Text>}
+              <Icon name={dir.isRtl ? 'chevronBack' : 'chevronForward'} color={colors.sea} size={15} />
+            </Pressable>
+          )}
           <Pressable
             onPress={() => router.push({ pathname: '/(tabs)/browse', params: { focus: '1' } })}
             accessibilityRole="search"
@@ -505,6 +504,11 @@ const useStyles = makeStyles((colors) => ({
   },
   addrNameRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   addrName: { fontSize: font.sizes.xl, color: colors.ink, fontWeight: font.weights.semibold, flexShrink: 1 },
+  locationRow: {
+    minHeight: 44, marginTop: 6, paddingHorizontal: 12, paddingVertical: 8, gap: 10,
+    borderRadius: radius.lg, backgroundColor: colors.seaSoft, alignItems: 'center', justifyContent: 'space-between',
+  },
+  locationText: { flexShrink: 1, fontSize: font.sizes.base, fontWeight: font.weights.semibold, color: colors.sea },
   search: {
     marginTop: 8,
     backgroundColor: colors.surface,

@@ -31,14 +31,14 @@ ready (see "Still needed from you").
 > addresses across devices, but it is never required to use or evaluate the
 > app.) Therefore no demo username/password is needed.
 >
-> **3. Which features require the listed permissions.** The app requests
-> **location only once**, and only when the user adds a new delivery address
-> (Address → "Add a precise GPS pin"). The GPS pin is attached to the delivery
-> address so the driver can find the customer's hotel/apartment/beach location.
-> Location is **when-in-use only**, never collected in the background, and never
-> used for tracking or advertising. The purpose string
-> (NSLocationWhenInUseUsageDescription) is included in this build and explains
-> this to the user at the prompt.
+> **3. Which features require the listed permissions.** Location is optional.
+> The permission prompt appears when the customer chooses “Use my current
+> location”. With permission, the app can get a single location fix on Home
+> when no address is selected or when the customer sets a delivery address.
+> This helps suggest nearby restaurants, hotels in the area and saved addresses.
+> The customer can move or remove the suggested pin before confirming the
+> address. Only a confirmed pin is saved with the address. We never collect
+> location in the background or use it for tracking or advertising.
 >
 > **4. External / backend services.** The app uses:
 > • **Supabase** — our hosted backend for the restaurant catalog, menus, and
@@ -48,7 +48,7 @@ ready (see "Still needed from you").
 >   card payments, Fawry, Vodafone Cash, or other wallets, and it does not
 >   collect or store card data.
 > • **Unsplash** — source of placeholder food imagery only.
-> No other third-party SDKs collect user data.
+> • **Maps** — map providers may receive requests for the area displayed.
 >
 > **5. Differences across regions.** There are none functionally. The app is
 > available in five languages (English, Arabic, Russian, Italian, and German),

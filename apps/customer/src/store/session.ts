@@ -291,6 +291,7 @@ export const useSession = create<SessionState>((set, get) => ({
       legacyFavoritesPhone: switchingAccount || wasGuest ? null : state.legacyFavoritesPhone,
       favoriteIdentityVersion: state.favoriteIdentityVersion + 1,
       ...(switchingAccount ? {
+        selectedAddressId: null,
         favoriteIds: [], syncedFavoriteIds: [], pendingFavoriteRemovals: [],
         favoriteItemIds: [], syncedFavoriteItemIds: [], favoriteItemRestaurantIds: {},
         pendingFavoriteItemRemovals: [], favoriteItemsOwner: null,
@@ -308,6 +309,7 @@ export const useSession = create<SessionState>((set, get) => ({
     set({
       isSignedIn: false,
       phone: null,
+      selectedAddressId: null,
       favoriteIds: [],
       syncedFavoriteIds: [],
       pendingFavoriteRemovals: [],
