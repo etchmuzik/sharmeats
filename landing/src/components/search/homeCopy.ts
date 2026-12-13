@@ -4,7 +4,7 @@ type HomeCopy = {
   title: string; city: string; intro: string; order: string; zones: string; kitchens: string;
   menus: string; dishes: readonly [string, string, string];
   checkLocation: string; hotel: string; how: string; map: string; skip: string;
-  help: string; apple: string; partners: string; ride: string; merchant: string; pricing: string;
+  help: string; apple: string; partners: string; pricing: string;
   handoff: string; app: string;
 };
 
@@ -15,7 +15,7 @@ export const homeCopy: Record<Locale, HomeCopy> = {
     dishes: ['Grilled snapper', 'Koshary', 'Smash burger'],
     checkLocation: 'Check your delivery area', hotel: 'Ordering to a hotel', how: 'How ordering works',
     map: 'Illustrated map of delivery areas', skip: 'Skip to the menus', help: 'Customer support', apple: 'Get the iPhone app',
-    partners: 'Join Sharm Eats', ride: 'Apply to deliver', merchant: 'Add your restaurant',
+    partners: 'Join Sharm Eats',
     pricing: 'Choose a restaurant and check its menu, minimum and delivery fee before confirming.',
     handoff: 'At a hotel or resort, check the meeting point with reception and include it in your delivery instructions.',
     app: 'Open Sharm Eats to check what each kitchen can deliver to your address.',
@@ -26,7 +26,7 @@ export const homeCopy: Record<Locale, HomeCopy> = {
     dishes: ['سمك مشوي', 'كشري', 'سماش برجر'],
     checkLocation: 'شوف مناطق التوصيل', hotel: 'التوصيل للفنادق', how: 'إزاي تطلب',
     map: 'خريطة توضيحية لمناطق التوصيل', skip: 'انتقل للمنيوهات', help: 'خدمة العملاء', apple: 'نزّل تطبيق الآيفون',
-    partners: 'انضم لشرم إيتس', ride: 'قدّم كمندوب', merchant: 'سجّل مطعمك',
+    partners: 'انضم لشرم إيتس',
     pricing: 'اختار مطعم وشوف المنيو والحد الأدنى ورسوم التوصيل قبل ما تأكد الطلب.',
     handoff: 'لو في فندق أو منتجع، اسأل الاستقبال هتقابل المندوب فين واكتب المكان في تعليمات التوصيل.',
     app: 'افتح شرم إيتس عشان تشوف إيه المطاعم اللي بتوصل لعنوانك.',
@@ -37,7 +37,7 @@ export const homeCopy: Record<Locale, HomeCopy> = {
     dishes: ['Рыба на гриле', 'Кошари', 'Смеш-бургер'],
     checkLocation: 'Проверить район доставки', hotel: 'Доставка в отель', how: 'Как заказать',
     map: 'Схематическая карта районов доставки', skip: 'Перейти к меню', help: 'Поддержка клиентов', apple: 'Скачать для iPhone',
-    partners: 'Работа с Sharm Eats', ride: 'Стать курьером', merchant: 'Подключить ресторан',
+    partners: 'Работа с Sharm Eats',
     pricing: 'Выберите ресторан и проверьте меню, минимальную сумму и стоимость доставки до подтверждения.',
     handoff: 'В отеле уточните на стойке регистрации, где можно встретить курьера, и укажите это место в заказе.',
     app: 'Откройте Sharm Eats, чтобы узнать, какие рестораны доставляют по вашему адресу.',
@@ -48,7 +48,7 @@ export const homeCopy: Record<Locale, HomeCopy> = {
     dishes: ['Pesce alla griglia', 'Koshary', 'Smash burger'],
     checkLocation: 'Verifica la zona di consegna', hotel: 'Consegne in hotel', how: 'Come ordinare',
     map: 'Mappa illustrata delle zone di consegna', skip: 'Vai ai menu', help: 'Assistenza clienti', apple: 'Scarica l’app per iPhone',
-    partners: 'Unisciti a Sharm Eats', ride: 'Diventa rider', merchant: 'Aggiungi il tuo ristorante',
+    partners: 'Unisciti a Sharm Eats',
     pricing: 'Scegli un ristorante e controlla il menu, l’ordine minimo e le spese di consegna prima di confermare.',
     handoff: 'In hotel, chiedi alla reception dove incontrare il rider e indica quel punto nelle istruzioni di consegna.',
     app: 'Apri Sharm Eats per vedere quali ristoranti consegnano al tuo indirizzo.',
@@ -59,7 +59,7 @@ export const homeCopy: Record<Locale, HomeCopy> = {
     dishes: ['Gegrillter Fisch', 'Koschari', 'Smashburger'],
     checkLocation: 'Liefergebiet prüfen', hotel: 'Lieferung ins Hotel', how: 'So bestellst du',
     map: 'Schematische Karte der Liefergebiete', skip: 'Zu den Speisekarten', help: 'Kundenservice', apple: 'App für iPhone laden',
-    partners: 'Mach mit bei Sharm Eats', ride: 'Als Fahrer bewerben', merchant: 'Restaurant anmelden',
+    partners: 'Mach mit bei Sharm Eats',
     pricing: 'Wähle ein Restaurant und prüfe Speisekarte, Mindestbestellwert und Liefergebühr vor der Bestätigung.',
     handoff: 'Frage im Hotel an der Rezeption nach dem Treffpunkt und gib ihn bei der Bestellung an.',
     app: 'Öffne Sharm Eats, um zu sehen, welche Restaurants an deine Adresse liefern.',
