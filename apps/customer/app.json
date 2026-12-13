@@ -2,7 +2,7 @@
   "expo": {
     "name": "Sharm Eats",
     "slug": "sharmeats-customer",
-    "version": "1.2.2",
+    "version": "1.2.0",
     "orientation": "portrait",
     "scheme": "sharmeats",
     "userInterfaceStyle": "automatic",
@@ -14,7 +14,6 @@
     },
     "icon": "./assets/icon.png",
     "ios": {
-      "icon": "./assets/icon-ios-christmas.png",
       "supportsTablet": true,
       "bundleIdentifier": "eg.sharmeats.customer",
       "infoPlist": {
@@ -63,17 +62,6 @@
       ],
       "expo-localization",
       "expo-notifications",
-      [
-        "expo-widgets",
-        {
-          "bundleIdentifier": "eg.sharmeats.customer.ExpoWidgetsTarget",
-          "groupIdentifier": "group.eg.sharmeats.customer",
-          "enablePushNotifications": false,
-          "frequentUpdates": false,
-          "enableAndroid": false,
-          "widgets": []
-        }
-      ],
       "./plugins/withFmtConstevalFix",
       "./plugins/withLocalizationXcode26Fix",
       "./plugins/withWeakLetFix"
