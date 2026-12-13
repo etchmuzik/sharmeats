@@ -1,3 +1,5 @@
+import { ChristmasBadge } from '../../src/components/ChristmasBadge';
+import { useChristmas } from '../../src/lib/useChristmas';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -44,6 +46,7 @@ export default function RewardsTab() {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const t = useT();
+  const christmas = useChristmas();
   const dir = useDirection();
   const locale = useSession((s) => s.locale);
   const [state, setState] = useState<ViewState>({ kind: 'loading' });
@@ -186,12 +189,19 @@ export default function RewardsTab() {
 
         <View style={styles.balanceCard}>
           <View style={[styles.balanceHead, dir.row]}>
-            <View style={styles.giftCircle}>
-              <Icon name="gift" size={28} color={colors.sea} />
-            </View>
+            {christmas ? <ChristmasBadge name="gift" /> : (
+              <View style={styles.giftCircle}>
+                <Icon name="gift" size={28} color={colors.sea} />
+              </View>
+            )}
             <View style={{ flex: 1 }}>
-              <Text style={styles.balancePoints}>{t('rewards.pointsBalance', { points: status.pointsBalance })}</Text>
-              <Text style={styles.tierLabel}>
+              {christmas && (
+                <Text style={[dir.text, { fontSize: 14, fontWeight: '600', color: colors.green, marginBottom: 3 }]}>
+                  {t('christmas.greeting')}
+                </Text>
+              )}
+              <Text style={[styles.balancePoints, dir.text]}>{t('rewards.pointsBalance', { points: status.pointsBalance })}</Text>
+              <Text style={[styles.tierLabel, dir.text]}>
                 {t('rewards.tier', { tier: t(`rewards.tier${capitalize(status.tier)}`) })}
               </Text>
             </View>
