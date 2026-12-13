@@ -5,7 +5,7 @@ declare
   buyer uuid:=gen_random_uuid(); courier uuid:=gen_random_uuid(); venue uuid:=gen_random_uuid();
   job uuid:=gen_random_uuid(); proposal uuid:=gen_random_uuid(); issue uuid:=gen_random_uuid();
   driver uuid:=gen_random_uuid(); due timestamptz:=now()+interval '5 minutes';
-  msg uuid; retry uuid; turn record; ev text;
+  msg uuid; retry uuid; late_msg uuid; turn record; ev text; stage text;
 begin
   assert not has_function_privilege('authenticated','public.prepare_delivery_notice_push(uuid,uuid[])','execute');
   assert not has_function_privilege('anon','private.notice_deadline(push_messages,uuid)','execute');
@@ -83,5 +83,27 @@ begin
   msg:=enqueue_push('customer_handoff_request',job,array[buyer],'handoff:'||issue||':request');
   assert not exists(select from prepare_delivery_notice_push(msg));
   assert (select suppression_reason='expired' from push_messages where id=msg);
+  -- An assignment may wait behind a transport outage while pickup and
+  -- delivery advance. Check both a delayed first claim and a pending retry.
+  update notification_prefs set transactional=true where user_id=buyer;
+  foreach stage in array array['picked_up','out_for_delivery'] loop
+    job:=gen_random_uuid();
+    insert into orders(id,status,assigned_driver_id,user_id,restaurant_id) values(job,'ready',driver,buyer,venue);
+    msg:=enqueue_push('driver_assigned',job,null,'driver_assigned:'||job||':'||driver);
+    select * into strict turn from prepare_delivery_notice_push(msg);
+    assert turn.token='ExpoPushToken[customer]' and turn.event='driver_assigned';
+    insert into push_attempts(message_id,push_token_id,token_snapshot,recipient_user_id,attempt_no,status,claimed_at)
+      select msg,id,token,buyer,2,'processing',now() from push_tokens where app_surface='customer' returning id into retry;
+    late_msg:=enqueue_push('driver_assigned',job,array[buyer],'evt:driver_assigned|order:'||job||'|to:'||buyer);
+    update orders set status=stage where id=job;
+    assert not exists(select from prepare_delivery_notice_push(late_msg));
+    assert (select status='suppressed' and suppression_reason='expired' from push_messages where id=late_msg);
+    assert not exists(select from push_attempts where message_id=late_msg);
+    assert not exists(select from prepare_delivery_notice_push(null,array[retry]));
+    assert (select status='permanent_failed' and error_code='NOTICE_NO_LONGER_ELIGIBLE'
+      and delivery_send_started_at is null from push_attempts where id=retry);
+    msg:=enqueue_push('order_'||stage,job,null,'order_'||stage||':'||job);
+    assert exists(select from prepare_delivery_notice_push(msg));
+  end loop;
 end $$;
 rollback;

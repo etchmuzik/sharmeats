@@ -1,13 +1,13 @@
 # Sharm Eats notification rollout
 
-This change covers the customer and driver apps, admin web, the push worker and migrations 278–283. Restaurant staff keep the existing order queue and bell. The changes do not enable new automated marketing campaigns.
+This change covers the customer, driver and restaurant apps, admin web, the push worker and migrations 278–283. Restaurant staff keep the existing order queue and bell. The changes do not enable new automated marketing campaigns.
 
 ## Release sequence
 
 1. Compare the target ledger and active function definitions with the current branch, including migrations 241, 242, 266, 274 and the existing retry state machine. Follow the [database runbook](DATABASE-RELEASE-RUNBOOK.md). Rehearse the six new migrations in order on staging. Stop on a definition mismatch and reconcile it before continuing. Verify pg_cron, pg_net and Vault are working.
 2. Apply 278 through 283 in order. Migration 278 schedules the backup sweep immediately. Check the intended ops channel and existing order alert settings before applying it. Regenerate the shared database types against the migrated schema and review them against the signatures in this branch.
 3. Release `expo-push` with its existing internal header authentication. Preserve `verify_jwt = false` and the existing matching secret in Vault and the function environment. Verify that an unauthenticated request is refused. Hold manual promotions until the updated worker and admin have both been verified.
-4. Release the admin site, then install signed customer and driver builds on test devices. Check the existing restaurant app as a recipient, too. Keep a record of the app version, platform, test scenario and each observable result without copying tokens or customer data.
+4. Release the admin site, then test the customer, driver and restaurant apps on signed builds. Publish JavaScript updates only to compatible runtimes. Older customer binaries need the existing compatibility variant without native Live Activities. Keep a record of the app version, platform, test scenario and each observable result without copying tokens or customer data.
 
 ## Defaults and controls
 
@@ -16,6 +16,12 @@ This change covers the customer and driver apps, admin web, the push worker and 
 - **Customer** — Signed-in customers get the inbox by default. Set `EXPO_PUBLIC_INBOX_ENABLED=false` at build time to hide it. Active order tracking remains available. Muting routine updates preserves time-sensitive item and handoff requests, out-for-delivery notices, cancellations and payment alerts. The phone's own permission and sound settings still apply. Review opens the order and requires an explicit decision.
 - **Campaigns** — Draft text is sent as written. The language filter selects recipients. Preview, confirm and review the result in history. The default rolling budget is one manual campaign and three total lifecycle messages per customer in seven days, with a 10% control group per event. Existing platform settings override the defaults. The ledger includes simulated sends from observe mode. Preview spends no budget. A queued campaign reserves budget, even when some devices later become ineligible. An unconfigured transport spends no budget.
 - **Recovery** — An unconfirmed request can still finish. Do not resend based on a timeout. Check the campaign ID, durable message and per-installation attempts. The existing sweep can recover a worker that never wrote attempts after ten minutes. Once attempts exist, retry only those exact installations. The campaign expires after six hours. Partial acceptance means at least one attempt succeeded and others did not. An accepted push does not establish that a phone displayed it.
+
+## Registration checks before taking orders
+
+Open the dispatch board and expand the outcome summary. Check the current registration counts separately from the previous 24 hours. First link staff to each active restaurant and confirm that the assigned drivers are active, verified and linked to their own accounts. Only an authorized operator should change these assignments.
+
+Staff should open the correct app on each shift device and check for a permission, silent-channel or registration warning. Use the recovery action shown, then refresh the counts in dispatch. Never infer the app from a legacy token or copy an installation between roles. Customers who skipped the original permission request can enable phone alerts in Settings without opting in to promotions.
 
 ## Acceptance checks before general release
 

@@ -830,6 +830,8 @@
   "push.primerOffersBody": "Angebote sind separat — die wählst du in den Einstellungen und kannst es jederzeit ändern.",
   "push.primerAllow": "Benachrichtigungen aktivieren",
   "push.primerNotNow": "Jetzt nicht",
+  "push.enableBody": "Erlaube Mitteilungen auf diesem Gerät. Deine Einstellung für Angebote bleibt unverändert.",
+  "push.enableFailed": "Wir konnten die Mitteilungen nicht einrichten. Versuche es noch einmal.",
   "push.blockedTitle": "Benachrichtigungen sind aus",
   "push.blockedBody": "Du hast Benachrichtigungen für Sharm Eats in den Geräteeinstellungen deaktiviert. Dort kannst du sie wieder aktivieren.",
   "push.openSettings": "Geräteeinstellungen öffnen",

@@ -50,7 +50,7 @@ import {
 import { parseRetryAttempts, sendCurrentRetryAttempts, type CurrentRetryTarget } from './retry.ts';
 import { expoProjectBatches, isExpoPushToken } from './projectBatches.ts';
 import { collectAudience, MARKETING_EVENTS, recordPromotionAttempts, settlePromotionChunk } from './marketing.ts';
-import { DELIVERY_NOTICE_EVENTS } from './deliveryNotice.ts';
+import { alertPresentation, DELIVERY_NOTICE_EVENTS } from './deliveryNotice.ts';
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 interface TargetToken { id: string; token: string; user_id: string; expo_project_id: string | null }
@@ -462,6 +462,7 @@ Deno.serve(async (req: Request) => {
       const message: ExpoMessage = {
         to: t.token,
         sound: 'default',
+        ...alertPresentation(body.event),
         ...(campaignExpiry ? { expiration: campaignExpiry } : {}),
         title: customTitle ?? copy.title,
         body: customBody ?? copy.body,

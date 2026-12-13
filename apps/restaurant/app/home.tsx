@@ -24,7 +24,8 @@ import { useToast } from '../src/components/Toast';
 import { Icon } from '../src/components/Icon';
 import { LEGAL_URLS, openLegal } from '../src/legal';
 import { merchantAlertOrderId } from '../src/orderAlert';
-import { registerForPush, unregisterPush } from '../src/push';
+import { unregisterPush } from '../src/push';
+import { KitchenAlertRecovery } from '../src/components/KitchenAlertRecovery';
 import { initChime, playNewOrderChime, releaseChime, setChimeMuted } from '../src/chime';
 import {
   canRejectKitchenOrder,
@@ -82,7 +83,8 @@ export default function Home() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { height, fontScale } = useWindowDimensions();
-  const { signOut } = useAuth();
+  const { signOut, session } = useAuth();
+  const [signingOut, setSigningOut] = useState(false);
   const { toast } = useToast();
   const { direction, t } = useLocale();
 
@@ -168,7 +170,7 @@ export default function Home() {
   useFocusEffect(useCallback(() => {
     const sync = () => { setNow(Date.now()); void load(); };
     sync();
-    const sub = AppState.addEventListener('change', state => { if (state === 'active') { sync(); void registerForPush(false); } });
+    const sub = AppState.addEventListener('change', state => { if (state === 'active') sync(); });
     return () => sub.remove();
   }, [load]));
 
@@ -414,8 +416,11 @@ export default function Home() {
   }, [kitchen, isOpen, togglingOpen, toast, load, mayToggleOpen, t]);
 
   const handleSignOut = useCallback(async () => {
+    if (signingOut) return;
+    setSigningOut(true);
     const result = await runRestaurantSignOut({ unregisterPush, signOut });
     if (!result.authSignedOut) {
+      setSigningOut(false);
       captureError(result.authError, { where: 'restaurant.home.signOut' });
       toast(t('home.updateFailed'), 'error');
       return;
@@ -428,7 +433,7 @@ export default function Home() {
       });
     }
     router.replace('/signin');
-  }, [signOut, router, t, toast]);
+  }, [signOut, signingOut, router, t, toast]);
 
   // The brand filter FILTERS the one list; it never replaces it with per-brand
   // tabs. A ticket in an unselected tab is an invisible ticket.
@@ -583,6 +588,7 @@ export default function Home() {
                 <Text style={{ color: colors.accentText }}>{t('home.retry')}</Text>
               </Pressable>
             </View>}
+            {!signingOut && session && <KitchenAlertRecovery key={session.user.id} staffId={session.user.id} />}
             <EditorialTitle accessibilityRole="header" style={[homeStyles.queueTitle, { writingDirection: direction }]}>
               {t('queue.title')}
             </EditorialTitle>

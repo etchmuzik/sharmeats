@@ -37,6 +37,8 @@ export const ESSENTIAL_EVENTS = new Set<string>([
   'customer_handoff_request',
   'merchant_handoff_request',
   'driver_handoff_update',
+  'driver_pickup_update',
+  'merchant_ticket_update',
   'order_ready_pickup',
   'order_rejected',
   'order_cancelled',

@@ -55,3 +55,18 @@ it('shows disabled Android offer alerts separately from a failed token registrat
   expect(mocks.setChannel).toHaveBeenCalledTimes(2);
   expect(mocks.rpc).toHaveBeenCalledOnce();
 });
+
+it('rebinds a shared phone when its driver changes even if the Expo token is identical', async () => {
+  mocks.getToken.mockResolvedValue({ data: 'ExpoPushToken[shared]' });
+  mocks.getUser
+    .mockResolvedValueOnce({ data: { user: { id: 'first' } } })
+    .mockResolvedValueOnce({ data: { user: null } })
+    .mockResolvedValue({ data: { user: { id: 'second' } } });
+  mocks.rpc.mockResolvedValue({ error: null });
+
+  expect(await registerOfferAlerts(false)).toBe('registered');
+  expect(await registerOfferAlerts(false)).toBe('unavailable');
+  expect(await registerOfferAlerts(false)).toBe('registered');
+  expect(await registerOfferAlerts(false)).toBe('registered');
+  expect(mocks.rpc).toHaveBeenCalledTimes(2);
+});

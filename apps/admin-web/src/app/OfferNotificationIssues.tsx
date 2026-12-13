@@ -101,10 +101,15 @@ type Outcomes = {
   kitchen_cases: number;
   item_decisions_on_time: number;
   item_requests: number;
+  registered_drivers: number;
+  eligible_drivers: number;
+  registered_restaurants: number;
+  active_restaurants: number;
+  restaurants_missing_staff: number;
 };
 
 // Mounted only while the section is expanded. The live board polling loop
-// does not refresh the historical query or restart a pending request.
+// does not refresh these aggregates or restart a pending request.
 function OutcomeSummary() {
   const { arabic, label } = useOpsLanguage();
   const [revision, setRevision] = useState(0);
@@ -115,7 +120,14 @@ function OutcomeSummary() {
       try {
         const { data, error } = await createSupabaseBrowserClient().rpc('dispatch_notification_outcomes');
         const row = data?.[0];
-        if (active) setResult(error || !row || !Number.isFinite(Date.parse(row.as_of)) ? null : row);
+        if (!active) return;
+        // A partial rollout must not turn missing counts into an empty roster.
+        const complete = row && Number.isFinite(Date.parse(row.as_of)) && [
+          row.registered_drivers, row.eligible_drivers, row.registered_restaurants, row.active_restaurants,
+          row.restaurants_missing_staff, row.unanswered_offers, row.kitchen_claimed_60s,
+          row.kitchen_cases, row.item_decisions_on_time, row.item_requests,
+        ].every(n => Number.isSafeInteger(n) && n >= 0);
+        setResult(error || !complete ? null : row);
       } catch {
         if (active) setResult(null);
       }
@@ -126,20 +138,47 @@ function OutcomeSummary() {
   if (result === undefined) return <p role="status">{label('Loading outcomes…', 'جارٍ تحميل النتائج…')}</p>;
   const locale = arabic ? 'ar-EG' : 'en-GB';
   const number = (n: number) => n.toLocaleString(locale);
-  const ratio = (n: number, total: number) => total > 0
+  const ratio = (n: number, total: number, empty = label('No eligible cases', 'لا توجد حالات مؤهلة')) => total > 0
     ? label(number(n) + ' of ' + number(total), number(n) + ' من ' + number(total))
-    : label('No eligible cases', 'لا توجد حالات مؤهلة');
+    : empty;
+  const metrics = (rows: [string, string][]) => <dl className="space-y-1">
+    {rows.map(([name, value]) => <div key={name} className="flex flex-wrap justify-between gap-x-3">
+      <dt>{name}</dt><dd className="font-semibold tabular-nums">{value}</dd>
+    </div>)}
+  </dl>;
   return <>
     {result ? <>
-      <dl className="space-y-1">
-        {[
-          [label('Driver offers that expired unanswered', 'عروض السائقين التي انتهت دون رد'), number(result.unanswered_offers)],
-          [label('Kitchen cases claimed within 60 seconds', 'حالات المطاعم التي استلمها الفريق خلال ٦٠ ثانية'), ratio(result.kitchen_claimed_60s, result.kitchen_cases)],
-          [label('Item requests answered by customers before the deadline', 'قرارات العملاء قبل انتهاء مهلة تعديل الصنف'), ratio(result.item_decisions_on_time, result.item_requests)],
-        ].map(([name, value]) => <div key={name} className="flex flex-wrap justify-between gap-x-3">
-          <dt>{name}</dt><dd className="font-semibold tabular-nums">{value}</dd>
-        </div>)}
-      </dl>
+      <h3 className="mt-2 font-semibold">{label('Current push registrations', 'الأجهزة المسجّلة للتنبيهات حاليًا')}</h3>
+      {metrics([
+        [label('Active, verified drivers', 'السائقون النشطون المعتمدون'),
+          ratio(result.registered_drivers, result.eligible_drivers, label('No active verified drivers with a linked account', 'لا يوجد سائقون نشطون ومعتمدون بحسابات مرتبطة'))],
+        [label('Active restaurants', 'المطاعم النشطة'),
+          ratio(result.registered_restaurants, result.active_restaurants, label('No active restaurants', 'لا توجد مطاعم نشطة'))],
+        [label('Active restaurants without linked, unblocked staff', 'مطاعم نشطة بلا حساب موظف مرتبط وغير محظور'),
+          number(result.restaurants_missing_staff)],
+      ])}
+      <p>{label(
+        'Each driver or restaurant counts once with a device registered in the correct app. Blocked accounts are excluded. Registration does not confirm delivery.',
+        'يُحتسب كل سائق أو مطعم مرة واحدة عند تسجيل جهاز في التطبيق المخصص له. تُستبعد الحسابات المحظورة. التسجيل لا يؤكد وصول التنبيه.',
+      )}</p>
+      {result.eligible_drivers > 0 && result.registered_drivers === 0 && <p className="mt-2 font-semibold">{label(
+        'Ask drivers to sign in to the driver app, allow notifications and check offers in the app.',
+        'اطلب من السائقين تسجيل الدخول إلى تطبيق السائق، والسماح بالتنبيهات ومتابعة العروض داخل التطبيق.',
+      )}</p>}
+      {result.restaurants_missing_staff > 0 && <p className="mt-2 font-semibold">{label(
+        'Link an unblocked staff account to each unstaffed restaurant first.',
+        'اربط أولًا حساب موظف غير محظور بكل مطعم ليس له حساب مرتبط.',
+      )}</p>}
+      {result.active_restaurants > result.restaurants_missing_staff && result.registered_restaurants === 0 && <p className="mt-2 font-semibold">{label(
+        'Ask linked staff to sign in to the restaurant app, allow notifications and monitor the order queue.',
+        'اطلب من الموظفين المرتبطين بالمطاعم تسجيل الدخول إلى تطبيق المطعم، والسماح بالتنبيهات ومتابعة قائمة الطلبات.',
+      )}</p>}
+      <h3 className="mt-3 font-semibold">{label('Outcomes in the last 24 hours', 'النتائج خلال آخر ٢٤ ساعة')}</h3>
+      {metrics([
+        [label('Driver offers that expired unanswered', 'عروض السائقين التي انتهت دون رد'), number(result.unanswered_offers)],
+        [label('Kitchen cases claimed within 60 seconds', 'حالات المطاعم التي استلمها الفريق خلال ٦٠ ثانية'), ratio(result.kitchen_claimed_60s, result.kitchen_cases)],
+        [label('Item requests answered by customers before the deadline', 'قرارات العملاء قبل انتهاء مهلة تعديل الصنف'), ratio(result.item_decisions_on_time, result.item_requests)],
+      ])}
       <p className="mt-2">{label(
         'Kitchen cases count from opening, after 60 seconds. Offers and item requests count by deadline. Requests withdrawn early are excluded.',
         'تُحتسب حالات المطاعم بعد مرور ٦٠ ثانية على فتحها. تُحتسب عروض السائقين وطلبات التعديل حسب موعد انتهاء المهلة، وتُستبعد الطلبات المسحوبة مبكرًا.',
@@ -243,7 +282,7 @@ export function OfferNotificationIssues({ onFind, orders }: { onFind: (code: str
         </article>
       ))}
       <details onToggle={event => setExpanded(event.currentTarget.open)}>
-        <summary>{label('Outcomes in the last 24 hours', 'النتائج خلال آخر ٢٤ ساعة')}</summary>
+        <summary>{label('Device registrations and 24-hour outcomes', 'تسجيل الأجهزة ونتائج آخر ٢٤ ساعة')}</summary>
         {expanded && <OutcomeSummary />}
       </details>
       {notices.length > 0 && <details>

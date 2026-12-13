@@ -26,6 +26,12 @@ begin
                     select from public.merchant_staff s where s.restaurant_id=o.restaurant_id and s.profile_id=recipient)
                   end
             end;
+  elsif m.event = 'driver_assigned' then
+    -- The copy describes a driver heading to pickup. Use the same pre-pickup
+    -- stages as driver_respond (230) on the initial claim and every retry.
+    select m.expires_at into cutoff from public.orders o
+      where o.id=m.order_id and o.user_id=recipient and o.assigned_driver_id is not null
+        and o.status in ('placed','accepted','preparing','ready');
   elsif public.delivery_notice_eligible(m.event,m.order_id,recipient) then
     cutoff:=m.expires_at;
   end if;

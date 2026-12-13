@@ -11,6 +11,11 @@ create function auth.uid() returns uuid language sql stable as $$select nullif(c
 create function public.ops_can(text) returns boolean language sql stable as $$
   select current_setting('test.capability',true)=$1
 $$;
+create table public.users(id uuid primary key,is_blocked boolean);
+create table public.drivers(profile_id uuid unique,is_active boolean,is_verified boolean);
+create table public.restaurants(id uuid primary key,is_active boolean);
+create table public.merchant_staff(restaurant_id uuid,profile_id uuid);
+create table public.push_tokens(user_id uuid,app_surface text,expo_project_id uuid,token text);
 create table public.orders(id uuid primary key,user_id uuid);
 create table public.order_assignments(status text,offer_expires_at timestamptz,responded_at timestamptz);
 create table private.order_ops_events(order_id uuid,episode int,event text,actor_id uuid,reasons text[],created_at timestamptz);
@@ -23,6 +28,11 @@ do $$
 declare
   actor uuid:=gen_random_uuid(); buyer uuid:=gen_random_uuid(); ticket uuid:=gen_random_uuid();
   t timestamptz:=statement_timestamp(); due timestamptz:=t-interval '1 hour'; sent timestamptz:=due-interval '10 minutes';
+  driver uuid:=gen_random_uuid(); staff uuid:=gen_random_uuid(); blocked uuid:=gen_random_uuid();
+  inactive uuid:=gen_random_uuid(); unverified uuid:=gen_random_uuid();
+  restaurant uuid:=gen_random_uuid(); other uuid:=gen_random_uuid();
+  driver_project uuid:='85b2822a-7672-4a68-b7af-364773c5500c';
+  kitchen_project uuid:='b0ee1d33-9c44-4d2a-9711-ec2d4f374eb0';
   kitchen text[]:=array['restaurant_confirmation']; result record;
 begin
   assert not has_function_privilege('anon','public.dispatch_notification_outcomes()','execute');
@@ -37,6 +47,37 @@ begin
   perform set_config('test.capability','dispatch_orders',true);
   select * into strict result from public.dispatch_notification_outcomes();
   assert result.unanswered_offers=0 and result.kitchen_cases=0 and result.item_requests=0;
+  assert result.eligible_drivers=0 and result.active_restaurants=0 and result.restaurants_missing_staff=0;
+  insert into restaurants values(restaurant,true);
+  select * into strict result from public.dispatch_notification_outcomes();
+  assert result.eligible_drivers=0 and result.registered_drivers=0;
+  assert result.registered_restaurants=0 and result.active_restaurants=1 and result.restaurants_missing_staff=1;
+  insert into users values(driver,false),(staff,false),(blocked,true),(actor,false),(buyer,false),
+    (inactive,false),(unverified,false);
+  insert into drivers values(driver,true,true),(staff,true,true),(blocked,true,true),
+    (null,true,true),(inactive,false,true),(unverified,true,false);
+  insert into restaurants values(other,true),(blocked,true),(inactive,false),(buyer,true);
+  insert into merchant_staff values(restaurant,staff),(restaurant,actor),(other,driver),
+    (other,blocked),(blocked,blocked),(inactive,staff);
+  -- Blocked staff, legacy registrations, invalid tokens and another app on
+  -- the same account cannot cover an otherwise eligible driver or restaurant.
+  insert into push_tokens values
+    (blocked,'driver',driver_project,'ExpoPushToken[blocked]'),
+    (blocked,'restaurant',kitchen_project,'ExpoPushToken[blocked-staff]'),
+    (staff,null,null,'ExpoPushToken[legacy]'),
+    (driver,null,null,'ExpoPushToken[legacy2]'),
+    (staff,'driver',driver_project,'invalid'),
+    (driver,'restaurant',kitchen_project,'invalid'),
+    (driver,'customer','d3628b78-b35a-4d15-a48a-c12b9579b682','ExpoPushToken[customer]');
+  select * into strict result from public.dispatch_notification_outcomes();
+  assert result.registered_drivers=0 and result.eligible_drivers=2;
+  assert result.registered_restaurants=0 and result.active_restaurants=4 and result.restaurants_missing_staff=2;
+  insert into push_tokens values
+    (driver,'driver',driver_project,'ExpoPushToken[first]'),
+    (driver,'driver',driver_project,'ExponentPushToken[second]'),
+    (staff,'restaurant',kitchen_project,'ExpoPushToken[staff]'),
+    (staff,'restaurant',kitchen_project,'ExpoPushToken[staff2]'),
+    (actor,'restaurant',kitchen_project,'ExpoPushToken[manager]');
   insert into orders values(ticket,buyer);
   insert into order_assignments values
     ('expired',due,due+interval '1 second'),('expired',null,due),('rejected',due,sent),
@@ -63,6 +104,8 @@ begin
     (ticket,'pending',sent,t+interval '1 minute',null,null),
     (ticket,'pending',sent-interval '1 day',due-interval '1 day',null,null);
   select * into strict result from public.dispatch_notification_outcomes();
+  assert result.registered_drivers=1 and result.eligible_drivers=2;
+  assert result.registered_restaurants=1 and result.active_restaurants=4 and result.restaurants_missing_staff=2;
   assert result.as_of=t and result.unanswered_offers=1;
   assert result.kitchen_claimed_60s=1 and result.kitchen_cases=3;
   assert result.item_decisions_on_time=2 and result.item_requests=5;

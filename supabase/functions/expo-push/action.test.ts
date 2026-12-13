@@ -1,6 +1,6 @@
 import { assert, assertEquals } from 'jsr:@std/assert';
 import { noticeCopy, resolveCopy, SUPPORTED_LOCALES } from './copy.ts';
-import { DELIVERY_NOTICE_EVENTS } from './deliveryNotice.ts';
+import { alertPresentation, DELIVERY_NOTICE_EVENTS } from './deliveryNotice.ts';
 import { recipientsAfterPrefs } from './prefs.ts';
 import { sendRetryAttempts, type RetryAttempt } from './retry.ts';
 
@@ -64,4 +64,18 @@ Deno.test('assignment, collection and travel to the customer have distinct lock-
       if (locale === 'en') assertEquals(titles, ['Driver assigned', 'Order picked up', 'Out for delivery']);
     }
   }
+});
+
+Deno.test('operational alerts use the matching Android channel even when customer progress is muted', () => {
+  for (const [channelId, events] of [
+    ['orders', ['order_placed_merchant', 'merchant_handoff_request', 'merchant_ticket_update']],
+    ['offers', ['new_offer', 'driver_pickup_update', 'driver_handoff_update']],
+    ['default', ['customer_handoff_request', 'order_item_decision']],
+  ] as const) {
+    for (const event of events) {
+      assertEquals(alertPresentation(event), { channelId, priority: 'high' });
+      assertEquals(recipientsAfterPrefs(event, ['staff'], [{ user_id: 'staff', transactional: false }]), ['staff']);
+    }
+  }
+  for (const event of ['campaign', 'order_ready', 'new_message']) assertEquals(alertPresentation(event), {});
 });

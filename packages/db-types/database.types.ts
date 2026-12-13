@@ -6153,11 +6153,16 @@ export type Database = {
       dispatch_notification_outcomes: {
         Args: Record<PropertyKey, never>
         Returns: {
+          active_restaurants: number
           as_of: string
+          eligible_drivers: number
           item_decisions_on_time: number
           item_requests: number
           kitchen_cases: number
           kitchen_claimed_60s: number
+          registered_drivers: number
+          registered_restaurants: number
+          restaurants_missing_staff: number
           unanswered_offers: number
         }[]
       }

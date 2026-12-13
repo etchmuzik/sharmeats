@@ -830,6 +830,8 @@
   "push.primerOffersBody": "Offers are separate — you choose those in Settings, and you can change your mind any time.",
   "push.primerAllow": "Turn on notifications",
   "push.primerNotNow": "Not now",
+  "push.enableBody": "Allow alerts on this device. Your choice about promotions stays the same.",
+  "push.enableFailed": "We couldn’t finish setting up notifications. Please try again.",
   "push.blockedTitle": "Notifications are off",
   "push.blockedBody": "You've turned off notifications for Sharm Eats in your device settings. You can turn them back on there.",
   "push.openSettings": "Open device settings",

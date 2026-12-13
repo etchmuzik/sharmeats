@@ -24,6 +24,7 @@ import { captureError } from './lib/crash';
 import { revokePushIdentity } from './pushTokenLifecycle';
 
 let lastToken: string | null = null;
+let lastOwner: string | null = null;
 const PUSH_TOKEN_STORAGE_KEY = '@sharmeats/driver/push-token';
 
 function easProjectId(): string | undefined {
@@ -110,13 +111,14 @@ async function registerDevice(requestPermission: boolean): Promise<OfferAlertSta
       { projectId },
     );
     if (!token) return 'unavailable';
-    if (token === lastToken) return registered;
 
     const sb = getSupabase();
     const {
       data: { user },
     } = await sb.auth.getUser();
     if (!user) return 'unavailable'; // not signed in yet; home screen re-runs this after auth
+    // A shared phone can change accounts without changing Expo tokens.
+    if (token === lastToken && lastOwner === user.id) return registered;
     // The RPC transfers this physical device token away from any prior account.
     // A direct (user_id, token) upsert leaves the same token on both accounts.
     const { error } = await sb.rpc('register_app_push_token', {
@@ -131,6 +133,7 @@ async function registerDevice(requestPermission: boolean): Promise<OfferAlertSta
       return 'unavailable';
     }
     lastToken = token;
+    lastOwner = user.id;
     await AsyncStorage.setItem(PUSH_TOKEN_STORAGE_KEY, token).catch((storageError) => {
       captureError(storageError, { where: 'driver.registerForPush.persistToken' });
     });
@@ -150,6 +153,7 @@ export async function unregisterPush(): Promise<boolean> {
   // because the token "looks the same" — that leaves the device mapped to the
   // departing account.
   lastToken = null;
+  lastOwner = null;
   return revokePushIdentity({
     inMemoryToken,
     readStoredToken: () => AsyncStorage.getItem(PUSH_TOKEN_STORAGE_KEY),

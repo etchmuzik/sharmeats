@@ -1,5 +1,6 @@
 import { expoProjectBatches, isExpoPushToken } from './projectBatches.ts';
 import { type Locale, noticeCopy } from './copy.ts';
+import { alertPresentation } from './deliveryNotice.ts';
 import { isRetryable } from './outbox.ts';
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
@@ -45,7 +46,7 @@ interface ExpoMessage {
   to: string;
   sound: 'default';
   expiration?: number;
-  channelId?: 'offers' | 'orders';
+  channelId?: 'offers' | 'orders' | 'default';
   priority?: 'high';
   title: string;
   body: string;
@@ -139,15 +140,10 @@ function expoMessage(
   return {
     to: attempt.token,
     sound: 'default',
-    ...(['order_item_decision','customer_handoff_request','merchant_handoff_request','driver_handoff_update','order_placed_merchant'].includes(attempt.event)
-      ? { priority: 'high' as const } : {}),
-    ...(['order_placed_merchant','order_cancelled_merchant','merchant_handoff_request'].includes(attempt.event)
-      ? { channelId: 'orders' as const } : {}),
-    ...(['order_ready_pickup','order_cancelled_driver','driver_handoff_update'].includes(attempt.event)
-      ? { channelId: 'offers' as const } : {}),
+    ...alertPresentation(attempt.event),
     ...(attempt.expiresAt ? { expiration: Math.floor(Date.parse(attempt.expiresAt) / 1000) } : {}),
     ...(attempt.event === 'new_offer' && attempt.offerExpiresAt
-      ? { channelId: 'offers' as const, priority: 'high' as const, expiration: Math.floor(Date.parse(attempt.offerExpiresAt) / 1000) }
+      ? { expiration: Math.floor(Date.parse(attempt.offerExpiresAt) / 1000) }
       : {}),
     title: attempt.customTitle ?? copy.title,
     body: attempt.customBody ?? copy.body,
