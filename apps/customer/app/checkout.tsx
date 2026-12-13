@@ -13,7 +13,7 @@ import { AllergyChipRow } from '../src/components/AllergyChipRow';
 import { KitchenBriefing } from '../src/components/KitchenBriefing';
 import { CheckoutStepper } from '../src/components/CheckoutStepper';
 import { CheckoutPromiseCard } from '../src/components/CheckoutPromiseCard';
-import { DropoffPreferenceCard } from '../src/components/DropoffPreferenceCard';
+import { DropoffPreferenceCard, getVisibleChips } from '../src/components/DropoffPreferenceCard';
 import { Icon, type IconName } from '../src/components/Icon';
 import { font, radius, shadow } from '../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../src/themeProvider';
@@ -45,6 +45,8 @@ import {
   composeDriverDropoffNote,
   type CashTender,
 } from '../src/lib/cashChange';
+import { phoneDigits, toLatinDigits } from '../src/lib/phoneInput';
+import { EMPTY_DROPOFF_DRAFT, dropoffForAddress, editDropoff, type DropoffDraft } from '../src/lib/dropoffDraft';
 
 // A session phone is only worth prefilling when it looks like a real number:
 // starts with + or a digit and carries at least 8 digits (same bar as the
@@ -54,7 +56,7 @@ import {
 function isPrefillablePhone(phone: string | null): phone is string {
   if (!phone) return false;
   if (!/^[+\d]/.test(phone.trim())) return false;
-  return phone.replace(/\D/g, '').length >= 8;
+  return phoneDigits(phone).length >= 8;
 }
 
 export default function Checkout() {
@@ -104,9 +106,20 @@ export default function Checkout() {
   const orderWideAllergens = useCart(s => s.aggregateAllergens);
   const allergyReviewRequired = useCart(s => s.allergyReviewRequired);
   const setKitchenDraft = useCart(s => s.setKitchenDraft);
-  const [dropoffPreference, setDropoffPreference] = useState<DropoffPreference | null>(null);
-  // Free-text driver note (gate code, "ring twice"), threaded to db.orders.create().
-  const [dropoffNote, setDropoffNote] = useState('');
+  // Drop-off chip and free-text driver note (gate code, "ring twice"), threaded to
+  // db.orders.create(). Both belong to the address they were written for, so
+  // switching addresses starts them empty instead of sending the old ones along.
+  const [dropoffDraft, setDropoffDraft] = useState<DropoffDraft>(EMPTY_DROPOFF_DRAFT);
+  const dropoffAddressId = selectedAddressId ?? null;
+  const { preference: dropoffPreference, note: dropoffNote } = dropoffForAddress(
+    dropoffDraft,
+    dropoffAddressId,
+    getVisibleChips(address?.kind).map(chip => chip.value),
+  );
+  const setDropoffPreference = (preference: DropoffPreference | null) =>
+    setDropoffDraft(draft => editDropoff(draft, dropoffAddressId, { preference }));
+  const setDropoffNote = (note: string) =>
+    setDropoffDraft(draft => editDropoff(draft, dropoffAddressId, { note }));
   const [cashTenderInput, setCashTenderInput] = useState('');
   const [editedContactPhone, setEditedContactPhone] = useState<string | null>(null);
   const [scheduledFor, setScheduledFor] = useState<number | null>(null);
@@ -152,7 +165,7 @@ export default function Checkout() {
   }, []);
 
   // A usable contact number needs at least 8 digits (handles +20 / spaces).
-  const phoneValid = contactPhone.replace(/\D/g, '').length >= 8;
+  const phoneValid = phoneDigits(contactPhone).length >= 8;
 
   const openNow = !!restaurant && effectiveIsOpen(restaurant);
   const asapSelected = openNow && scheduledFor === null;
@@ -403,7 +416,7 @@ export default function Checkout() {
         aggregateAllergens: alerts.length ? alerts : undefined,
         scheduledFor: effectiveScheduledFor ?? undefined,
         promoCode: promoApplied?.code,
-        customerPhone: contactPhone.trim(),
+        customerPhone: toLatinDigits(contactPhone.trim()),
         idempotencyKey,
       });
       placedOrderId = order.id;

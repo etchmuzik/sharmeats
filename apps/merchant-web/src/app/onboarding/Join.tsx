@@ -127,7 +127,7 @@ function ClaimSearch({ onPick, onNotListed }: {
   return (
     <MerchantApplication signOut>
       <h1 className="text-2xl font-extrabold text-ink">Find your restaurant</h1>
-      <label htmlFor="claim-search" className="text-sm font-medium text-ink2">Restaurant name or street</label>
+      <label htmlFor="claim-search" className="text-sm font-medium text-ink2">Restaurant name, street or area</label>
       <input id="claim-search" type="search" className={field} value={query} autoComplete="off"
         placeholder="e.g. Fish Mart" onChange={(e) => setQuery(e.target.value)} />
       {error && <p role="alert" className="rounded-lg bg-redsoft px-3 py-2 text-sm text-red">{error}</p>}

@@ -17,7 +17,7 @@ import { db } from '../src/data';
 import { captureError } from '../src/lib/analytics';
 import { customerErrorKey } from '../src/lib/customerError';
 import { LEGAL_URLS, openLegal } from '../src/legal';
-import { toE164 } from '../src/lib/phoneInput';
+import { phoneDigits, toE164 } from '../src/lib/phoneInput';
 
 export default function SignIn() {
   const colors = useThemeColors();
@@ -30,7 +30,7 @@ export default function SignIn() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const canSend = phone.replace(/\D/g, '').length >= 8 && !sending;
+  const canSend = phoneDigits(phone).length >= 8 && !sending;
 
   const send = async () => {
     const e164 = toE164(phone);
