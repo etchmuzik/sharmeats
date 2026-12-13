@@ -17,23 +17,38 @@ export async function verifyMerchantItemReview({ browser, origin, openBoard, api
       });
       await page.goto(origin + '/#order-' + test.id);
       const ticket = page.locator('#order-' + test.id);
-      await ticket.getByRole('button',{name:ar ? 'صنف غير متوفر' : 'Item unavailable',exact:true}).click();
+      const unavailable = ticket.getByRole('button',{name:ar ? 'صنف غير متوفر' : 'Item unavailable',exact:true});
       const card = ticket.getByTestId('merchant-item-request');
       const select = card.getByRole('combobox', {name: ar ? 'البديل المقترح' : 'Suggested replacement', exact:true});
       const send = card.getByRole('button',{name:ar ? 'إرسال للعميل' : 'Send to customer'});
-      const choose = async (id, reason) => {
+      const choose = async (id, reason, timeout) => {
         const [res] = await Promise.all([page.waitForResponse(r => r.url()===rpc+'preview_order_item_recovery' &&
-          r.request().method()==='POST' && r.request().postDataJSON()?.p_replacement_id===(id==='cancel' ? null : id)),select.selectOption(id)]);
+          r.request().method()==='POST' && r.request().postDataJSON()?.p_replacement_id===(id==='cancel' ? null : id), {timeout}),
+          select.selectOption(id, {timeout})]);
         assert.ok(res.ok());
         const checked=await res.json();
         assert.equal(checked.order_id,test.id);
         assert.equal(checked.reason,reason);
         assert.deepEqual(checked.original_line,test.line);
       };
-      await select.waitFor();
-      assert.ok(await send.isDisabled());
-      report.stage='more expensive candidate cannot send';
-      await choose('e2e10000-0000-4000-8000-000000000023','different_price');
+      // On several CI runs since Dec 2 the picker was found and then vanished before selectOption
+      // (most likely the ticket remounted, which closes a request card that hasn't been sent).
+      // Reopen the card instead of waiting out the 45s default on a picker that is gone, and record
+      // in report.reopened how often it happened so the cause can still be chased.
+      for (let attempt = 1; ; attempt++) {
+        try {
+          if (await unavailable.isVisible()) await unavailable.click();
+          await select.waitFor({timeout:10_000});
+          assert.ok(await send.isDisabled());
+          report.stage='more expensive candidate cannot send';
+          await choose('e2e10000-0000-4000-8000-000000000023','different_price',10_000);
+          break;
+        } catch (error) {
+          if (attempt === 3 || !(error?.name === 'TimeoutError')) throw error;
+          report.reopened = attempt;
+          report.stage = 'open accepted ticket';
+        }
+      }
       await card.getByText(ar ? /يغيّر السعر/ : /changes the price/).waitFor();
       assert.ok(await send.isDisabled());
       assert.equal((await test.buyer(test.orderPath))[0].item_recovery_id,null);

@@ -90,6 +90,9 @@ jobs:
         run: |
           for app in customer restaurant driver; do (cd "apps/$app" && npm ci --no-audit --no-fund); done
           npm install --prefix "$RUNNER_TEMP/handoff-browser" --no-audit --no-fund playwright@1.58.2
+          # Playwright's --with-deps runs apt-get update. The runner's preinstalled Microsoft package
+          # source has answered 403, which failed this job on Dec 12. Chromium needs nothing from it.
+          sudo grep -rl 'packages.microsoft.com' /etc/apt/sources.list.d | xargs -r sudo rm -f
           "$RUNNER_TEMP/handoff-browser/node_modules/.bin/playwright" install --with-deps chromium
       - name: Verify driver photo persistence and retirement in Chromium
         if: ${{ !cancelled() && steps.browser_deps.outcome == 'success' }}
