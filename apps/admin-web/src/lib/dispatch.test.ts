@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  reservedDriverIds,
   dispatchOfferAt,
   isPingStale,
   lastSeenLabel,
@@ -150,5 +151,20 @@ describe('dispatch snapshot recovery', () => {
   it('keeps the faster retry after a failed snapshot or a disconnected socket', () => {
     expect(dispatchSnapshotDue(true, null, NOW)).toBe(true);
     expect(dispatchSnapshotDue(false, NOW, NOW + 15_000)).toBe(true);
+  });
+});
+
+describe('reservedDriverIds', () => {
+  it('covers active offers and unresolved receipts across the whole roster', () => {
+    expect(reservedDriverIds([
+      { status: 'ready', assigned_driver_id: 'offered' },
+      { status: 'picked_up', assigned_driver_id: 'busy' },
+      { status: 'placed', assigned_driver_id: null },
+      { status: 'delivered', assigned_driver_id: 'done' },
+      { status: 'cancelled', assigned_driver_id: 'released' },
+    ], [{ attempt: { driverId: 'checking' } }])).toEqual(new Set(['offered', 'busy', 'checking']));
+  });
+  it('makes the rider available when the server removes the offer', () => {
+    expect(reservedDriverIds([{ status: 'ready', assigned_driver_id: null }], [])).toEqual(new Set());
   });
 });
