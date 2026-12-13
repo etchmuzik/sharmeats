@@ -2,7 +2,7 @@
   "expo": {
     "name": "Sharm Eats",
     "slug": "sharmeats-customer",
-    "version": "1.2.0",
+    "version": "1.2.1",
     "orientation": "portrait",
     "scheme": "sharmeats",
     "userInterfaceStyle": "automatic",
@@ -14,6 +14,7 @@
     },
     "icon": "./assets/icon.png",
     "ios": {
+      "icon": "./assets/icon-ios-christmas.png",
       "supportsTablet": true,
       "bundleIdentifier": "eg.sharmeats.customer",
       "infoPlist": {
