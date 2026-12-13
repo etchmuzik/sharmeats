@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { OpsEntry } from '../OpsEntry';
 import { useRouter } from 'next/navigation';
+import { reviewFragment } from '@/lib/dispatchReview';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { safeDisplayError } from '@/lib/displayError';
 import { LegalLinks } from '../LegalLinks';
@@ -61,13 +62,13 @@ export default function LoginPage() {
     }
     if (gate === 'enrollment_required') {
       setBusy(false);
-      router.replace('/security');
+      router.replace('/security' + reviewFragment(window.location.hash));
       router.refresh();
       return;
     }
     if (gate === 'not_enrolled' || gate === 'satisfied') {
       setBusy(false);
-      router.replace('/');
+      router.replace('/' + reviewFragment(window.location.hash));
       router.refresh();
       return;
     }
@@ -107,7 +108,7 @@ export default function LoginPage() {
       setTotpCode('');
       return setError(describeMfaError(verifyError.message));
     }
-    router.replace('/');
+    router.replace('/' + reviewFragment(window.location.hash));
     router.refresh();
   }
 

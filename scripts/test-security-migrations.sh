@@ -115,6 +115,12 @@ test_files=(
   "supabase/tests/274_kitchen_unaccepted_nudge.test.sql"
   "supabase/tests/275_claim_search_no_guests.test.sql"
   "supabase/tests/276_277_customer_rewards_and_meal_groups.test.sql"
+  "supabase/tests/278_kitchen_escalation.test.sql"
+  "supabase/tests/279_driver_offer_retry.test.sql"
+  "supabase/tests/280_action_notifications.test.sql"
+  "supabase/tests/281_targeted_campaigns.test.sql"
+  "supabase/tests/282_notification_outcomes.test.sql"
+  "supabase/tests/283_promotion_settlement.test.sql"
 )
 
 # Guard against silent orphaning.

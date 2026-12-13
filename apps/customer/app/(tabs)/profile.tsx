@@ -13,6 +13,7 @@ import { tap, warn } from '../../src/haptics';
 import { db } from '../../src/data';
 import { PrimaryButton } from '../../src/components/PrimaryButton';
 import { LegalRows } from '../../src/components/LegalRows';
+import { useInboxBadge } from '../../src/hooks/useInboxBadge';
 import { useUnreadBadges } from '../../src/hooks/useUnreadBadges';
 import type { User } from '../../src/data/types';
 import { transitionIdentity } from '../../src/lib/identityTeardown';
@@ -42,6 +43,7 @@ export default function ProfileTab() {
   const [profile, setProfile] = useState<{ owner: string | null; user: User } | null>(null);
   const me = profile?.owner === phone ? profile.user : null;
   const unread = useUnreadBadges();
+  const inbox = useInboxBadge();
 
   useFocusEffect(useCallback(() => {
     let current = true;
@@ -56,6 +58,7 @@ export default function ProfileTab() {
   const profilePhone = guest ? null : phone;
 
   const account: Row[] = [
+    ...(inbox.enabled ? [{ icon: 'bell' as const, label: t('inbox.title'), badge: inbox.count, onPress: () => router.push('/inbox') }] : []),
     { icon: 'edit', label: t('profile.editProfile'), onPress: () => router.push('/edit-profile') },
     { icon: 'location', label: t('profile.addresses'), onPress: () => router.push('/address/picker') },
     { icon: 'warning', label: t('profile.allergies'), onPress: () => router.push('/settings/allergies') },
@@ -141,7 +144,7 @@ export default function ProfileTab() {
                 r.onPress();
               }}
               accessibilityRole="button"
-              accessibilityLabel={r.value ? `${r.label}, ${r.value}` : r.label}
+              accessibilityLabel={r.badge ? r.label + ', ' + t('profile.unread', { count: r.badge }) : r.value ? `${r.label}, ${r.value}` : r.label}
               style={({ pressed }) => [
                 styles.row,
                 dir.row,

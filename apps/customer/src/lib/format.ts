@@ -43,10 +43,12 @@ function formatUnit(
   }).format(value);
 }
 
-/** A coarse age for a notification's enqueue time. */
+/** Display minutes and hours while orders are in flight. */
 export function formatInboxAge(queuedAt: string, locale: Locale, now = Date.now()): string {
   const elapsed = now - Date.parse(queuedAt);
   if (!Number.isFinite(elapsed)) return '';
+  if (elapsed >= 0 && elapsed < 3_600_000) return formatMinutes(Math.floor(elapsed / 60_000), locale);
+  if (elapsed >= 0 && elapsed < 86_400_000) return formatUnit(Math.floor(elapsed / 3_600_000), 'hour', locale);
   const days = Math.max(0, Math.floor(elapsed / 86_400_000));
   return locale === 'en' ? `${days}d` : formatUnit(days, 'day', locale);
 }

@@ -39,9 +39,9 @@ afterEach(() => {
 });
 
 describe('isInboxEnabled', () => {
-  it('is OFF by default — the transport gate is unmet, so a blank inbox must not ship on', () => {
+  it('shows current requests by default even without push history', () => {
     delete process.env.EXPO_PUBLIC_INBOX_ENABLED;
-    expect(isInboxEnabled()).toBe(false);
+    expect(isInboxEnabled()).toBe(true);
   });
 
   it('is on only for the exact string "true"', () => {
@@ -50,7 +50,7 @@ describe('isInboxEnabled', () => {
   });
 
   it('a typo leaves it dark rather than half-enabled', () => {
-    for (const v of ['TRUE', '1', 'yes', 'on', '']) {
+    for (const v of ['false', 'TRUE', '1', 'yes', 'on', '']) {
       process.env.EXPO_PUBLIC_INBOX_ENABLED = v;
       expect(isInboxEnabled()).toBe(false);
     }
@@ -63,6 +63,10 @@ describe('inboxRoute reuses the Slice F allow-list', () => {
     expect(inboxRoute(msg({route,orderId:UUID,event:'support_reply'}))).toBe(route);
     expect(inboxRoute(msg({orderId:UUID,event:'support_reply'}))).toBe('/support');
   });
+  it('opens chat for a message even if the legacy push provided only the order ID', () => {
+    expect(inboxRoute(msg({event:'new_message',orderId:UUID}))).toBe(`/order/${UUID}/chat`);
+  });
+
   it('allows a listed route', () => {
     expect(inboxRoute(msg({ route: '/(tabs)/rewards' }))).toBe('/(tabs)/rewards');
   });
@@ -116,6 +120,13 @@ describe('degrading safely', () => {
 });
 
 describe('inboxCopyKeys', () => {
+  it('distinguishes order history from current requests and hides stray promotional text', () => {
+    expect(inboxCopyKeys(msg({event:'order_item_decision'})).detailKey).toBe('substitution.title');
+    expect(inboxCopyKeys(msg({event:'customer_handoff_request'})).detailKey).toBe('inbox.driverRequest');
+    expect(inboxCopyKeys(msg({event:'order_picked_up'})).detailKey).toBe('status.picked_up');
+    expect(inboxCopyKeys(msg({event:'order_delivered', customBody:'test'})).literalBody).toBeUndefined();
+  });
+
   it('gives an order event the order label', () => {
     expect(inboxCopyKeys(msg({ event: 'order_delivered' })).titleKey).toBe('inbox.labelOrder');
   });

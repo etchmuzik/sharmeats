@@ -9,7 +9,7 @@ const client = vi.hoisted(() => ({ channel: vi.fn(), removeChannel: vi.fn(), fro
 vi.mock('@/lib/supabase/client', () => ({ createSupabaseBrowserClient: () => client }));
 vi.mock('./DispatchExceptions', () => ({ DispatchExceptions: () => null }));
 
-it('keeps a deep-linked ticket focused as its offer moves between queues and respects subsequent keyboard focus', async () => {
+it('keeps a linked code visible as alerts load and respects scrolling and subsequent keyboard focus', async () => {
   const id = 'd0ef99d0-aee1-4a5e-96eb-ab10416d24c9';
   const order = { id, short_code: 'FOCUS', status: 'ready', restaurant_name: 'Focus kitchen',
     fulfillment_type: 'platform', assigned_driver_id: null, payment_method: 'cash_on_delivery', total_egp: 90,
@@ -32,6 +32,19 @@ it('keeps a deep-linked ticket focused as its offer moves between queues and res
     await act(async () => {});
     const ticket = () => document.getElementById('order-' + id);
     expect(document.activeElement).toBe(ticket());
+    const column = ticket()!.closest('.dispatch-orders')!;
+    const code = ticket()!.querySelector<HTMLElement>('.ticket-code')!;
+    code.scrollIntoView = vi.fn();
+    const alerts = document.createElement('section');
+    await act(async () => { column.prepend(alerts); });
+    expect(code.scrollIntoView).not.toHaveBeenCalled();
+    // The asynchronously loaded review queue pushes the code below the fold.
+    code.getBoundingClientRect = () => new DOMRect(0, window.innerHeight + 50, 100, 24);
+    await act(async () => { alerts.append('Review needed'); });
+    expect(code.scrollIntoView).toHaveBeenCalledWith({ block: 'center', inline: 'nearest' });
+    window.dispatchEvent(new WheelEvent('wheel'));
+    await act(async () => { alerts.remove(); });
+    expect(code.scrollIntoView).toHaveBeenCalledOnce();
     expect(updateOrder).toBeTypeOf('function');
     const assigned = { ...order, assigned_driver_id: 'another-driver' };
     await act(async () => updateOrder?.({ eventType: 'UPDATE', new: assigned }));

@@ -21,8 +21,7 @@ import {
 } from '../src/lib/notificationPrefs';
 import { syncLocaleToProfile } from '../src/lib/localeSync';
 import { getReleaseInfo, formatReleaseLine } from '../src/lib/release';
-import { getPermissionDecision } from '../src/lib/push';
-import type { PermissionDecision } from '../src/lib/pushPermission';
+import { usePushSettings } from '../src/hooks/usePushSettings';
 import { radioAccessibilityState } from '../src/lib/accessibility';
 import { useDirection } from '../src/lib/direction';
 
@@ -55,13 +54,7 @@ export default function Settings() {
   const [prefs, setPrefs] = useState<NotificationPrefs>(DEFAULT_PREFS);
   const [prefsBusy, setPrefsBusy] = useState(false);
   const [copied, setCopied] = useState(false);
-  // OS-level permission state. When the customer has turned notifications off
-  // in device settings, every in-app switch below is inert -- saying so is the
-  // difference between a working control and a fake one.
-  const [pushDecision, setPushDecision] = useState<PermissionDecision | null>(null);
-  useEffect(() => {
-    void getPermissionDecision().then(setPushDecision);
-  }, []);
+  const push = usePushSettings();
 
   // Release identity is fixed for the lifetime of the process — resolve once.
   const release = useMemo(() => getReleaseInfo(), []);
@@ -252,11 +245,7 @@ export default function Settings() {
         <View style={styles.card}>
           <IconLabel icon="bell" size={20} style={styles.cardTitle}>{t('profile.notifications')}</IconLabel>
 
-          {/* If the OS is blocking notifications, the switches below cannot do
-              anything. Show that plainly and point at the only place that can
-              fix it, rather than re-prompting -- the OS would not show a dialog
-              anyway (package 03 slice B). */}
-          {pushDecision === 'settings_only' ? (
+          {push.notice === 'blocked' ? (
             <View style={styles.blockedBox}>
               <Text style={[styles.blockedTitle, dir.text]}>{t('push.blockedTitle')}</Text>
               <Text style={[styles.prefHint, dir.text]}>{t('push.blockedBody')}</Text>
@@ -270,8 +259,26 @@ export default function Settings() {
                 <IconLabel icon="settings" style={styles.blockedLink}>{t('push.openSettings')}</IconLabel>
               </Pressable>
             </View>
+          ) : push.notice ? (
+            <View style={styles.blockedBox}>
+              <Text style={[styles.prefHint, dir.text]} accessibilityLiveRegion="polite">
+                {t(push.notice === 'retry' ? 'push.enableFailed' : 'push.enableBody')}
+              </Text>
+              <Pressable
+                testID="settings-enable-notifications"
+                onPress={push.enable}
+                disabled={push.busy}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: push.busy, busy: push.busy }}
+              >
+                <IconLabel icon={push.notice === 'retry' ? 'refresh' : 'bell'} style={styles.blockedLink}>
+                  {t(push.notice === 'retry' ? 'common.retry' : 'push.primerAllow')}
+                </IconLabel>
+              </Pressable>
+            </View>
           ) : null}
 
+          <Text style={[styles.prefHint, dir.text]}>{t('profile.notificationsEssential')}</Text>
           <View style={[styles.prefRow, dir.row, { marginTop: 10 }]}>
             <View style={styles.prefLabel}>
               <Text style={[styles.rowText, dir.text]}>{t('profile.notificationsOrderUpdates')}</Text>

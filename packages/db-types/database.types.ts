@@ -3925,6 +3925,7 @@ export type Database = {
           created_at: string
           delivery_detail: string | null
           delivery_status: string
+          destination: string
           id: string
           idempotency_key: string | null
           net_request_id: number | null
@@ -3934,11 +3935,15 @@ export type Database = {
           segment_size: number | null
           sent_by: string | null
           settled_at: string | null
+          suppressed_active_order: number
           suppressed_blocked: number
+          suppressed_cap: number
           suppressed_count: number
+          suppressed_holdout: number
           suppressed_no_consent: number | null
           suppressed_no_token: number | null
           suppressed_quiet_hours: number | null
+          target_locale: string | null
           title: string
         }
         ComputedFields: never
@@ -3947,6 +3952,7 @@ export type Database = {
           created_at?: string
           delivery_detail?: string | null
           delivery_status?: string
+          destination?: string
           id?: string
           idempotency_key?: string | null
           net_request_id?: number | null
@@ -3956,11 +3962,15 @@ export type Database = {
           segment_size?: number | null
           sent_by?: string | null
           settled_at?: string | null
+          suppressed_active_order?: number
           suppressed_blocked?: number
+          suppressed_cap?: number
           suppressed_count?: number
+          suppressed_holdout?: number
           suppressed_no_consent?: number | null
           suppressed_no_token?: number | null
           suppressed_quiet_hours?: number | null
+          target_locale?: string | null
           title: string
         }
         Update: {
@@ -3968,6 +3978,7 @@ export type Database = {
           created_at?: string
           delivery_detail?: string | null
           delivery_status?: string
+          destination?: string
           id?: string
           idempotency_key?: string | null
           net_request_id?: number | null
@@ -3977,11 +3988,15 @@ export type Database = {
           segment_size?: number | null
           sent_by?: string | null
           settled_at?: string | null
+          suppressed_active_order?: number
           suppressed_blocked?: number
+          suppressed_cap?: number
           suppressed_count?: number
+          suppressed_holdout?: number
           suppressed_no_consent?: number | null
           suppressed_no_token?: number | null
           suppressed_quiet_hours?: number | null
+          target_locale?: string | null
           title?: string
         }
         Relationships: [
@@ -5931,6 +5946,30 @@ export type Database = {
         Args: { p_install_id: string }
         Returns: undefined
       }
+      claim_campaign_push: {
+        Args: { p_campaign_id: string; p_id: string }
+        Returns: {
+          custom_body: string
+          custom_title: string
+          expires_at: string
+          recipient_user_ids: string[]
+          route: string
+        }[]
+      }
+      claim_driver_offer_retries: {
+        Args: { p_attempt_ids: string[] }
+        Returns: {
+          assignment_id: string
+          attempt_id: string
+          attempt_no: number
+          event: string
+          message_id: string
+          offer_expires_at: string
+          order_id: string
+          recipient_user_id: string
+          token: string
+        }[]
+      }
       claim_enqueued_order_push: {
         Args: { p_event: string; p_id: string; p_order_id: string }
         Returns: boolean
@@ -6109,6 +6148,22 @@ export type Database = {
           order_id: string
           request_id: string
           status: string
+        }[]
+      }
+      dispatch_notification_outcomes: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          active_restaurants: number
+          as_of: string
+          eligible_drivers: number
+          item_decisions_on_time: number
+          item_requests: number
+          kitchen_cases: number
+          kitchen_claimed_60s: number
+          registered_drivers: number
+          registered_restaurants: number
+          restaurants_missing_staff: number
+          unanswered_offers: number
         }[]
       }
       dispatch_offer_notification_issues: {
@@ -7496,6 +7551,7 @@ export type Database = {
           created_at: string
           delivery_detail: string | null
           delivery_status: string
+          destination: string
           id: string
           idempotency_key: string | null
           net_request_id: number | null
@@ -7505,11 +7561,15 @@ export type Database = {
           segment_size: number | null
           sent_by: string | null
           settled_at: string | null
+          suppressed_active_order: number
           suppressed_blocked: number
+          suppressed_cap: number
           suppressed_count: number
+          suppressed_holdout: number
           suppressed_no_consent: number | null
           suppressed_no_token: number | null
           suppressed_quiet_hours: number | null
+          target_locale: string | null
           title: string
         }[]
         SetofOptions: {
@@ -7752,6 +7812,8 @@ export type Database = {
         Args: { p_attempt_ids: string[] }
         Returns: {
           attempt_id: string
+          campaign_id: string
+          expires_at: string
           expo_project_id: string
           message_id: string
           token: string
@@ -7813,8 +7875,10 @@ export type Database = {
       send_push_campaign: {
         Args: {
           p_body: string
+          p_destination?: string
           p_dry_run?: boolean
           p_idempotency_key?: string
+          p_locale?: string
           p_segment: string
           p_segment_param?: string
           p_title: string
@@ -7824,6 +7888,9 @@ export type Database = {
           dry_run: boolean
           recipients: number
           segment_size: number
+          suppressed_active_order: number
+          suppressed_cap: number
+          suppressed_holdout: number
           suppressed_no_consent: number
           suppressed_no_token: number
           suppressed_quiet_hours: number
@@ -7929,6 +7996,10 @@ export type Database = {
           p_provider_txn_id: string
         }
         Returns: Json
+      }
+      settle_promotion_attempts: {
+        Args: { p_message_id: string; p_outcomes: Json }
+        Returns: undefined
       }
       settle_push_attempt: {
         Args: {

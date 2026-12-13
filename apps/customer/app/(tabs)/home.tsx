@@ -33,7 +33,8 @@ import { effectiveIsOpen } from '../../src/lib/openHours';
 import { MenuPhoto } from '../../src/components/MenuPhoto';
 import { RestaurantThumbnail } from '../../src/components/RestaurantThumbnail';
 import type { Restaurant, Order, SavedOrder } from '../../src/data/types';
-import { useT } from '../../src/i18n';
+import { formatLocalizedNumber, useT } from '../../src/i18n';
+import { useInboxBadge } from '../../src/hooks/useInboxBadge';
 import { useDirection } from '../../src/lib/direction';
 import { useSession } from '../../src/store/session';
 import { useReorder } from '../../src/hooks/useReorder';
@@ -69,6 +70,7 @@ function HomeContents() {
   const clearance = useTabsClearance();
   const t = useT();
   const showAlert = useOrderAlert();
+  const inbox = useInboxBadge();
   const locale = useSession((s) => s.locale);
   const dir = useDirection();
   const [featured, setFeatured] = useState<Restaurant[]>([]);
@@ -215,14 +217,26 @@ function HomeContents() {
               <Icon name={dir.isRtl ? 'chevronBack' : 'chevronForward'} color={colors.sea} size={15} />
             </Pressable>
           )}
-          <Pressable
-            onPress={() => router.push({ pathname: '/(tabs)/browse', params: { focus: '1' } })}
-            accessibilityRole="search"
-            accessibilityLabel={t('home.searchHint')}
-            style={[styles.search, dir.row]}>
-            <Icon name="search" size={16} color={colors.ink3} />
-            <Text style={[styles.searchText, dir.text]}>{t('home.searchHint')}</Text>
-          </Pressable>
+          <View style={[styles.searchRow, dir.row]}>
+            <Pressable
+              onPress={() => router.push({ pathname: '/(tabs)/browse', params: { focus: '1' } })}
+              accessibilityRole="search"
+              accessibilityLabel={t('home.searchHint')}
+              style={[styles.search, dir.row]}>
+              <Icon name="search" size={16} color={colors.ink3} />
+              <Text style={[styles.searchText, dir.text]}>{t('home.searchHint')}</Text>
+            </Pressable>
+            {inbox.enabled && (
+              <Pressable testID="home-inbox" style={styles.bell} accessibilityRole="button"
+                accessibilityLabel={inbox.count ? t('inbox.title') + ', ' + t('profile.unread', { count: inbox.count }) : t('inbox.title')}
+                onPress={() => { tap(); router.push('/inbox'); }}>
+                <Icon name="bell" size={22} color={colors.ink} />
+                {inbox.count > 0 && <View style={[styles.badge, dir.isRtl ? { left: -4 } : { right: -4 }]}>
+                  <Text style={styles.badgeText}>{formatLocalizedNumber(Math.min(inbox.count, 99), locale)}{inbox.count > 99 ? '+' : ''}</Text>
+                </View>}
+              </Pressable>
+            )}
+          </View>
         </View>
 
 
@@ -509,8 +523,18 @@ const useStyles = makeStyles((colors) => ({
     borderRadius: radius.lg, backgroundColor: colors.seaSoft, alignItems: 'center', justifyContent: 'space-between',
   },
   locationText: { flexShrink: 1, fontSize: font.sizes.base, fontWeight: font.weights.semibold, color: colors.sea },
+  searchRow: { marginTop: 8, gap: 8, alignItems: 'center' },
+  bell: {
+    width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: radius.lg,
+    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, ...shadow.soft,
+  },
+  badge: {
+    position: 'absolute', top: -4, minWidth: 18, paddingHorizontal: 4, paddingVertical: 2,
+    borderRadius: 12, backgroundColor: colors.accent, alignItems: 'center',
+  },
+  badgeText: { color: colors.onAccent, fontSize: font.sizes.xs, fontWeight: font.weights.bold },
   search: {
-    marginTop: 8,
+    flex: 1, minHeight: 48,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.line,

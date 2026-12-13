@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { reviewFragment } from '@/lib/dispatchReview';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import type { OpsDriver, OpsOrder } from '@/lib/types';
 import { DispatchBoard } from './DispatchBoard';
@@ -49,7 +50,7 @@ export default function OpsPage() {
         return;
       }
       if (!session) {
-        router.replace('/login');
+        router.replace('/login' + reviewFragment(window.location.hash));
         return;
       }
 
