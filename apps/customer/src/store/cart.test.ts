@@ -52,7 +52,7 @@ vi.mock('../data', () => ({
 
 vi.mock('../lib/analytics', () => ({ track: vi.fn() }));
 
-import { useCart } from './cart';
+import { useCart, wouldReplaceBasket } from './cart';
 
 const STORAGE_KEY = '@sharmeats:cart:v1';
 
@@ -361,7 +361,7 @@ describe('basket-scoped kitchen briefing', () => {
     let resolveRead!: (raw: string) => void;
     vi.mocked(storage.getItem).mockImplementationOnce(() => new Promise(resolve => { resolveRead = resolve; }));
     const reading = old.hydrate();
-    old.add({ ...LINE, restaurantId: 'other' });
+    old.add({ ...LINE, restaurantId: 'other' }, { replaceBasket: true });
     resolveRead(JSON.stringify(old));
     await reading;
     old.setKitchenDraft(old.lines, { kitchenNotes: 'late' });
@@ -391,5 +391,43 @@ describe('basket-scoped kitchen briefing', () => {
     expect(db.cart.upsert).toHaveBeenLastCalledWith(expect.objectContaining({ aggregateAllergens:['nuts'] }));
     restored.clear();
     expect(useCart.getState()).toMatchObject({ restaurantId:null, kitchenNotes:'', aggregateAllergens:[], allergyReviewRequired:false });
+  });
+});
+
+describe('adding from another restaurant', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    useCart.getState().clear();
+  });
+
+  it('leaves the basket alone and asks first when it holds another restaurant\'s lines', () => {
+    expect(useCart.getState().add(LINE)).toBe('added');
+    const before = useCart.getState();
+    expect(useCart.getState().add({ ...LINE, itemId: 'i2', restaurantId: 'r2', restaurantName: 'Other' })).toBe('needs_replace');
+    const after = useCart.getState();
+    expect(after.restaurantId).toBe('r1');
+    expect(after.lines).toBe(before.lines);
+    expect(after.restaurantName).toBe('Test');
+  });
+
+  it('replaces the basket once the customer confirms', () => {
+    useCart.getState().add(LINE);
+    expect(useCart.getState().add({ ...LINE, itemId: 'i2', restaurantId: 'r2', restaurantName: 'Other' }, { replaceBasket: true })).toBe('added');
+    const cart = useCart.getState();
+    expect(cart.restaurantId).toBe('r2');
+    expect(cart.restaurantName).toBe('Other');
+    expect(cart.lines.map(l => l.itemId)).toEqual(['i2']);
+  });
+
+  it('needs no confirmation for an empty basket or the same restaurant', () => {
+    expect(useCart.getState().add({ ...LINE, restaurantId: 'r2' })).toBe('added');
+    expect(useCart.getState().add({ ...LINE, itemId: 'i3', restaurantId: 'r2' })).toBe('added');
+    expect(useCart.getState().lines).toHaveLength(2);
+  });
+
+  it('wouldReplaceBasket only flags a non-empty basket from a different restaurant', () => {
+    expect(wouldReplaceBasket({ restaurantId: null, lines: [] }, 'r1')).toBe(false);
+    expect(wouldReplaceBasket({ restaurantId: 'r1', lines: [{ ...LINE, lineId: 'a' }] }, 'r1')).toBe(false);
+    expect(wouldReplaceBasket({ restaurantId: 'r1', lines: [{ ...LINE, lineId: 'a' }] }, 'r2')).toBe(true);
   });
 });

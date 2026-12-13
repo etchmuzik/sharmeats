@@ -36,7 +36,7 @@ interface CartState extends KitchenDraft {
     notes?: string;
     customerNote?: string;
     allergens?: AllergyKey[];
-  }) => void;
+  }, options?: { replaceBasket?: boolean }) => AddResult;
   updateLine: (
     lineId: string,
     patch: {
@@ -94,6 +94,21 @@ interface CartState extends KitchenDraft {
   }) => void;
   /** Record a server version without changing the basket (in-sync case). */
   setServerVersion: (version: number) => void;
+}
+
+/**
+ * `needs_replace` means the item belongs to another restaurant and the basket still
+ * holds lines: nothing changed. Ask the customer first, then call `add` again with
+ * `{ replaceBasket: true }`.
+ */
+export type AddResult = 'added' | 'needs_replace';
+
+/** True when adding from `restaurantId` would throw away the basket's current lines. */
+export function wouldReplaceBasket(
+  cart: Pick<CartState, 'restaurantId' | 'lines'>,
+  restaurantId: string,
+): boolean {
+  return cart.lines.length > 0 && cart.restaurantId !== restaurantId;
 }
 
 type StoredCart = KitchenDraft & Pick<CartState, 'restaurantId' | 'restaurantName' | 'lines' | 'checkoutKey'>;
@@ -212,9 +227,11 @@ export const useCart = create<CartState>((set, get) => ({
     set({ hydrated: true });
   },
 
-  add: (item) => {
+  add: (item, options) => {
     const current = get();
-    // Single-restaurant cart. If different restaurant, replace.
+    // Single-restaurant cart. Another restaurant's item replaces the basket only
+    // once the customer has said so, so their picks are never dropped silently.
+    if (wouldReplaceBasket(current, item.restaurantId) && !options?.replaceBasket) return 'needs_replace';
     const sameRestaurant = current.restaurantId === item.restaurantId;
     const baseLines = sameRestaurant ? current.lines : [];
 
@@ -271,6 +288,7 @@ export const useCart = create<CartState>((set, get) => ({
     set(next);
     persist();
     get().syncToServer();
+    return 'added';
   },
 
   loadFromOrder: (input) => {
