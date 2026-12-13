@@ -18,6 +18,19 @@
         "buildType": "apk"
       }
     },
+    "direct": {
+      "extends": "production",
+      "environment": "production",
+      "distribution": "internal",
+      "channel": "direct",
+      "credentialsSource": "local",
+      "env": {
+        "SHARMEATS_DISTRIBUTION": "direct"
+      },
+      "android": {
+        "buildType": "apk"
+      }
+    },
     "production": {
       "autoIncrement": true,
       "channel": "production",

@@ -52,6 +52,13 @@ apps/*/android/
 **/.env
 **/.env.local
 **/credentials/
+credentials.json
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
 *.p8
 *service-account*.json
 # The FCM signing key — Firebase names it "<project>-firebase-adminsdk-<id>.json",

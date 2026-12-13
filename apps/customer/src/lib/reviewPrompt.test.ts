@@ -1,5 +1,6 @@
 /** Review-prompt frequency policy (Package 05 Slice F). */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import Constants from 'expo-constants';
 
 const storage = new Map<string, string>();
 vi.mock('@react-native-async-storage/async-storage', () => ({
@@ -15,6 +16,16 @@ import { recordReviewPrompt, reviewPromptEligibility } from './reviewPrompt';
 beforeEach(() => storage.clear());
 
 describe('reviewPromptEligibility', () => {
+  it('skips Play Store prompts for the website APK', async () => {
+    const original = Constants.expoConfig;
+    try {
+      Constants.expoConfig = { ...original!, android: { package: 'eg.sharmeats.customer.direct' } };
+      expect(await reviewPromptEligibility()).toEqual({ eligible: false, reason: 'direct' });
+    } finally {
+      Constants.expoConfig = original;
+    }
+  });
+
   it('a fresh install is eligible', async () => {
     expect(await reviewPromptEligibility()).toEqual({ eligible: true });
   });
