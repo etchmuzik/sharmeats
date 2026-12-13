@@ -26,32 +26,25 @@ it('keeps a linked code visible as alerts load and respects scrolling and subseq
       order: async () => ({ data: table === 'orders' ? [order] : [], error: null }) };
     return query;
   });
-  let resize!: () => void;
-  const observe = vi.fn();
-  const disconnect = vi.fn();
-  vi.stubGlobal('ResizeObserver', class {
-    constructor(callback: () => void) { resize = callback; }
-    observe = observe;
-    disconnect = disconnect;
-  });
   history.replaceState(null, '', '#order-' + id);
   const view = render(<ToastProvider><DispatchBoard operatorId="operator-test" initialOrders={[order]} initialDrivers={[]} /></ToastProvider>);
   try {
     await act(async () => {});
     const ticket = () => document.getElementById('order-' + id);
     expect(document.activeElement).toBe(ticket());
-    expect(observe).toHaveBeenCalledWith(ticket()!.closest('.dispatch-orders'));
+    const column = ticket()!.closest('.dispatch-orders')!;
     const code = ticket()!.querySelector<HTMLElement>('.ticket-code')!;
     code.scrollIntoView = vi.fn();
-    resize();
+    const alerts = document.createElement('section');
+    await act(async () => { column.prepend(alerts); });
     expect(code.scrollIntoView).not.toHaveBeenCalled();
     // The asynchronously loaded review queue pushes the code below the fold.
     code.getBoundingClientRect = () => new DOMRect(0, window.innerHeight + 50, 100, 24);
-    resize();
+    await act(async () => { alerts.append('Review needed'); });
     expect(code.scrollIntoView).toHaveBeenCalledWith({ block: 'center', inline: 'nearest' });
-    disconnect.mockClear();
     window.dispatchEvent(new WheelEvent('wheel'));
-    expect(disconnect).toHaveBeenCalledOnce();
+    await act(async () => { alerts.remove(); });
+    expect(code.scrollIntoView).toHaveBeenCalledOnce();
     expect(updateOrder).toBeTypeOf('function');
     const assigned = { ...order, assigned_driver_id: 'another-driver' };
     await act(async () => updateOrder?.({ eventType: 'UPDATE', new: assigned }));
@@ -63,7 +56,6 @@ it('keeps a linked code visible as alerts load and respects scrolling and subseq
     expect(document.activeElement).toBe(language);
   } finally {
     view.unmount();
-    vi.unstubAllGlobals();
     history.replaceState(null, '', '/');
   }
 });

@@ -48,20 +48,20 @@ function focusLinkedTicket(ticket: HTMLElement) {
   if (!code || !column) return;
   const center = () => code.scrollIntoView?.({ block: 'center', inline: 'nearest' });
   center();
-  if (typeof ResizeObserver === 'undefined') return;
   const reveal = () => {
     if (document.activeElement !== ticket) return;
     const box = code.getBoundingClientRect();
     if (box.top < 0 || box.bottom > window.innerHeight) center();
   };
-  const observer = new ResizeObserver(reveal);
+  const observer = new MutationObserver(reveal);
   const gestures = ['pointerdown', 'wheel', 'touchstart', 'keydown'];
   const stop = () => {
     observer.disconnect();
     ticket.removeEventListener('blur', stop);
     for (const event of gestures) window.removeEventListener(event, stop, true);
   };
-  observer.observe(column);
+  // React inserts panel rows between frames. Correct the scroll before the next paint.
+  observer.observe(column, { childList: true, subtree: true });
   ticket.addEventListener('blur', stop);
   for (const event of gestures) window.addEventListener(event, stop, { capture: true, passive: true });
   return stop;
