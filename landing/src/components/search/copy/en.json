@@ -60,7 +60,23 @@
     "androidNav": "Menus",
     "androidTitle": "Using Android?",
     "androidHelp": "Ordering through Sharm Eats on Android is not available yet. Browse restaurants by area and open a restaurant’s own menu where available. Contact the restaurant directly to check how to order and whether it delivers to your address.",
-    "androidMenus": "Browse restaurant menus"
+    "androidMenus": "Browse restaurant menus",
+    "android": {
+      "summary": "Get Sharm Eats for iPhone or Android. Set your delivery address in the app to see available restaurants and place an order.",
+      "app": "Get the Android app",
+      "title": "Sharm Eats for Android",
+      "source": "Download the official APK directly from Sharm Eats. Google Play is still in closed testing.",
+      "download": "Download APK",
+      "steps": [
+        "Open the downloaded APK on your phone.",
+        "If Android asks, allow installs from this browser, then tap Install. Keep Play Protect on.",
+        "Turn off the browser’s install permission afterwards. Open Sharm Eats Direct and enter your delivery address."
+      ],
+      "updates": "For updates, download the latest APK here and install it over this version. If you already use the Google Play test version, update it through Google Play.",
+      "details": "Check the APK and signing certificate",
+      "package": "Package name",
+      "signer": "Signing certificate"
+    }
   },
   "restaurants": {
     "title": "Restaurants in Sharm El Sheikh",

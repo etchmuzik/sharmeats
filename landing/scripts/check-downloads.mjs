@@ -1,0 +1,66 @@
+// Run after the static export, or with --live after publishing to Hostinger.
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+
+const local = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
+const { release } = JSON.parse(await local('src/data/android-release.json'));
+const live = process.argv.includes('--live');
+const apk = release && `/app/sharm-eats-${release.version}-${release.build}.apk`;
+
+async function get(path) {
+  const response = await fetch('https://sharmeats.online' + path, {
+    redirect: 'error', signal: AbortSignal.timeout(180_000),
+  });
+  assert.equal(response.status, 200, path);
+  return response;
+}
+
+async function page(path) {
+  const html = live ? await (await get(path)).text() : await local('out' + path + 'index.html');
+  // Inspect actual HTML links, never the serialized React props.
+  return html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
+}
+
+for (const lang of ['en', 'ar', 'ru', 'it', 'de']) {
+  const root = lang === 'en' ? '/' : '/' + lang + '/';
+  const { order } = JSON.parse(await local(`src/components/search/copy/${lang}.json`));
+  const [home, menu, guide] = await Promise.all(
+    [root, root + 'restaurants/', root + 'order/'].map(page),
+  );
+  for (const html of [home, menu, guide]) {
+    assert.ok(html.includes(`href="/go/ios/?lang=${lang}&amp;from=`), lang + ' iPhone link');
+    assert.doesNotMatch(html, /href="[^"]*play\.google\.com/i);
+  }
+  assert.ok(home.includes(`href="https://merchant.sharmeats.online/signup/?lang=${lang === 'ar' ? 'ar' : 'en'}"`), lang + ' partner signup');
+  assert.match(home, /href="\/partner-terms\/"/);
+  assert.match(home, /href="https:\/\/wa\.me\/971581232600"/);
+  assert.match(guide, /id="android"/);
+  const links = Array.from(guide.matchAll(/href="([^"]+\.apk)"/g), match => match[1]);
+  assert.deepEqual(links, apk ? [apk] : [], lang + ' APK');
+  assert.equal(guide.includes(order.androidHelp), !release, lang + ' menu fallback');
+  for (const html of [home, menu]) {
+    assert.equal(html.includes(`href="${root}order/#android"`), !!release, lang + ' Android link');
+  }
+  if (release) {
+    for (const text of [order.android.download, ...order.android.steps, release.sha256, release.signerSha256, release.packageId]) {
+      assert.ok(guide.includes(text), lang + ' missing ' + text);
+    }
+  }
+  console.log(`${lang} · iPhone, partners and ${apk ?? 'menu fallback'} OK`);
+}
+
+if (live && apk) {
+  const response = await get(apk);
+  assert.match(response.headers.get('content-type') ?? '', /^application\/vnd\.android\.package-archive\b/i);
+  assert.match(response.headers.get('content-disposition') ?? '', /^attachment\b/i);
+  const digest = createHash('sha256');
+  let bytes = 0;
+  for await (const chunk of response.body) {
+    bytes += chunk.length;
+    digest.update(chunk);
+  }
+  assert.equal(bytes, release.bytes);
+  assert.equal(digest.digest('hex'), release.sha256);
+  console.log(`${apk} · MIME type, attachment, ${bytes} bytes and SHA-256 verified`);
+}

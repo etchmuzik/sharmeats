@@ -1,5 +1,7 @@
 import { notFound } from 'next/navigation';
 import { ZONES } from '@/data/zones';
+import { androidRelease } from '@/data/androidRelease';
+import { copy as guideText } from './guideData';
 import { localized, type Lang } from './routes';
 import { catalogAreas, publishedDeliveryMenus, referenceDate, restaurantMenuLinks, restaurantReferences } from './catalogData';
 import { venueGuides } from './venueGuides';
@@ -69,6 +71,10 @@ function dateLabel(day: string, locale: string) {
 export function Catalog({ lang, slug }: { lang: Lang; slug?: string }) {
   const t = copy[lang];
   const iosUrl = '/go/ios/?lang=' + lang + '&from=restaurants';
+  const appLinks = <>
+    <a className={styles.app} href={iosUrl}>{t.app}</a>
+    {androidRelease && <a className={styles.app} href={localized(lang, 'order') + '#android'}>{guideText[lang].order.android.app}</a>}
+  </>;
   if (slug) {
     const menu = publishedDeliveryMenus.find(item => item.slug === slug);
     const guide = Object.hasOwn(venueGuides, slug) ? venueGuides[slug] : undefined;
@@ -86,7 +92,7 @@ export function Catalog({ lang, slug }: { lang: Lang; slug?: string }) {
         </section>
         <section className={styles.guide}>
           <h2>{wording.delivery}</h2><p>{wording.check}</p>
-          <div className={styles.actions}><a className={styles.app} href={iosUrl}>{t.app}</a><a href={localized(lang,'areas/'+guide.section)}>{t.guide}</a></div>
+          <div className={styles.actions}>{appLinks}<a href={localized(lang,'areas/'+guide.section)}>{t.guide}</a></div>
         </section>
       </article>;
     }
@@ -99,7 +105,7 @@ export function Catalog({ lang, slug }: { lang: Lang; slug?: string }) {
         {menu.dishes.map(dish => <li key={dish.name.en}><span>{dish.name[lang]}</span> <bdi>{new Intl.NumberFormat(t.datesLocale).format(dish.priceEgp)} {t.unit}</bdi></li>)}
       </ul>
       <p>{t.updated} <time dateTime={menu.verifiedOn}>{dateLabel(menu.verifiedOn, t.datesLocale)}</time>. <a href={menu.sourceUrl}>{t.source}</a></p>
-      <a className={styles.app} href={iosUrl}>{t.app}</a>
+      <div className={styles.actions}>{appLinks}</div>
     </article>;
   }
   const areas = catalogAreas.map(area => {
@@ -111,7 +117,7 @@ export function Catalog({ lang, slug }: { lang: Lang; slug?: string }) {
       <h1>{t.title}</h1>
       <p>{t.intro}</p>
       <div className={styles.actions}>
-        <a className={styles.app} href={iosUrl}>{t.app}</a>
+        {appLinks}
         <a href={localized(lang,'delivery-areas')}>{t.coverage}</a>
       </div>
     </header>

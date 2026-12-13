@@ -6,6 +6,7 @@ import { homeCopy } from './homeCopy';
 import HomeGallery from './HomeGallery';
 import HomePlatformLink from './HomePlatformLink';
 import { copy } from './guideData';
+import { androidRelease } from '@/data/androidRelease';
 import HomeCoverage from './HomeCoverage';
 import './home-fonts.css';
 import './home.css';
@@ -51,6 +52,8 @@ export default function Home({ lang }: { lang: Locale }) {
   const t = dictionaries[lang];
   const c = homeCopy[lang];
   const path = (url: string) => localized(lang, url);
+  const androidHref = path('/order/') + '#android';
+  const order = copy[lang].order;
   const faqs = [
     [t.faq_q1, c.app], [t.faq_q2, paymentCopy[lang]], [t.faq_q3, t.faq_a3],
     [t.faq_q4, t.faq_a4], [t.faq_q5, t.faq_a5], [t.faq_q6, t.faq_a6],
@@ -71,7 +74,7 @@ export default function Home({ lang }: { lang: Locale }) {
             <LanguageLinks lang={lang}/>
           </details>
           <HomePlatformLink iphoneHref={installUrl} iphoneLabel={t.nav_cta}
-            androidHref={path('/order/') + '#android'} androidLabel={copy[lang].order.androidNav}/>
+            androidHref={androidHref} androidLabel={androidRelease ? t.nav_cta : order.androidNav}/>
         </div>
       </div>
     </header>
@@ -89,7 +92,8 @@ export default function Home({ lang }: { lang: Locale }) {
             </h1>
             <p>{c.intro}</p>
             <HomePlatformLink badge={lang} iphoneHref={installUrl} iphoneLabel={c.apple}
-              androidHref={path('/restaurants/')} androidLabel={c.menus}/>
+              androidHref={androidRelease ? androidHref : path('/restaurants/')}
+              androidLabel={androidRelease ? order.android.app : c.menus} offerAndroid={!!androidRelease}/>
             <div className="home-actions">
               <a href={path('/order/')} className="home-link">{c.order}<b aria-hidden="true">↗</b></a>
               <a href="#coverage" className="home-link">{c.zones}<b aria-hidden="true">↓</b></a>
@@ -184,6 +188,7 @@ export default function Home({ lang }: { lang: Locale }) {
       <div className="home-foot-top"><Brand lang={lang}/><LanguageLinks lang={lang}/></div>
       <div className="home-foot-links">
         <a href={installUrl}>{c.apple}</a>
+        {androidRelease && <a href={androidHref}>{order.android.app}</a>}
         <a href={path('/order/')}>{c.order}</a>
         <a href={path('/how-it-works/')}>{c.how}</a>
         <a href={path('/hotel-delivery/')}>{c.hotel}</a><a href={path('/delivery-areas/')}>{c.checkLocation}</a>
