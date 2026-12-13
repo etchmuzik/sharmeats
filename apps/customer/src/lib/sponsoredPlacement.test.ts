@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Restaurant, SponsoredPlacement } from '../data/types';
+import { discover } from './discovery';
 import { effectiveIsOpen } from './openHours';
 import { halfVisible, refreshClosedSponsor, splitSponsor, watchPlacement } from './sponsoredPlacement';
 
@@ -7,6 +8,19 @@ const venue = (id: string) => ({ id, isOpen: true, verticalId: 'food' } as Resta
 const placement = { id: 'booking', restaurantId: 'b', remainingSeconds: 90 };
 
 describe('sponsored discovery', () => {
+  it('keeps nearby ordering and hides distances on all cards for approximate locations', () => {
+    const origin = { lat: 27.91, lng: 34.33 };
+    const ranked = discover([
+      { ...venue('far'), ...origin, lat: 27.95 },
+      { ...venue('b'), ...origin, lat: 27.93 },
+      { ...venue('near'), ...origin, lat: 27.911 },
+    ], undefined, origin, true);
+
+    const { sponsor, regular } = splitSponsor(ranked, placement);
+    expect(sponsor?.restaurant).toMatchObject({ id: 'b', distanceMeters: 0 });
+    expect(regular.map(r => [r.id, r.distanceMeters])).toEqual([['near', 0], ['far', 0]]);
+  });
+
   it('rechecks a reopened kitchen once, even when Open now excluded it, without bypassing other filters', async () => {
     const catalog = [venue('a'), { ...venue('b'), isOpen: false }, venue('c')];
     const read = vi.fn().mockResolvedValue(venue('b'));
