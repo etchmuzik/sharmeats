@@ -17,7 +17,11 @@ export async function verifyMerchantItemReview({ browser, origin, openBoard, api
       });
       await page.goto(origin + '/#order-' + test.id);
       const ticket = page.locator('#order-' + test.id);
-      await ticket.getByRole('button',{name:ar ? 'صنف غير متوفر' : 'Item unavailable',exact:true}).click();
+      // The first render precedes the subscription's fresh order snapshot.
+      // Open the editor on the synced kitchen ticket, then follow it across lanes.
+      await page.locator('.merchant-queue .queue-live').waitFor();
+      await page.locator('#queue-kitchen #order-' + test.id)
+        .getByRole('button',{name:ar ? 'صنف غير متوفر' : 'Item unavailable',exact:true}).click();
       const card = ticket.getByTestId('merchant-item-request');
       const select = card.getByRole('combobox', {name: ar ? 'البديل المقترح' : 'Suggested replacement', exact:true});
       const send = card.getByRole('button',{name:ar ? 'إرسال للعميل' : 'Send to customer'});
@@ -30,10 +34,12 @@ export async function verifyMerchantItemReview({ browser, origin, openBoard, api
         assert.equal(checked.reason,reason);
         assert.deepEqual(checked.original_line,test.line);
       };
-      await select.waitFor();
+      const expensive = 'e2e10000-0000-4000-8000-000000000023';
+      await select.locator(`option[value="${expensive}"]`).waitFor({state:'attached'});
+      assert.equal(await select.inputValue(),'');
       assert.ok(await send.isDisabled());
       report.stage='more expensive candidate cannot send';
-      await choose('e2e10000-0000-4000-8000-000000000023','different_price');
+      await choose(expensive,'different_price');
       await card.getByText(ar ? /يغيّر السعر/ : /changes the price/).waitFor();
       assert.ok(await send.isDisabled());
       assert.equal((await test.buyer(test.orderPath))[0].item_recovery_id,null);
