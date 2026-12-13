@@ -24,6 +24,12 @@ vi.mock('./analytics', () => ({ setAnalyticsContext: vi.fn() }));
 import { parseAcquisitionParams } from './acquisition';
 
 describe('parseAcquisitionParams', () => {
+  it('accepts the dedicated Direct scheme on an existing customer route', () => {
+    expect(parseAcquisitionParams('sharmeats-direct:///orders?src=hotel_qr')).toEqual({
+      source: 'hotel_qr', campaign: null, partner: null, path: '/orders',
+    });
+  });
+
   it('extracts a full partner QR payload', () => {
     const p = parseAcquisitionParams('sharmeats://open?src=hotel_qr&campaign=hilton-lobby&partner=HILTON1');
     expect(p).toEqual({ source: 'hotel_qr', campaign: 'hilton-lobby', partner: 'HILTON1', path: '/open' });
