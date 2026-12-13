@@ -1,7 +1,7 @@
 import { MENUS } from '../mock/menus';
 import { PUBLIC_RESTAURANTS } from '../mock/restaurants';
 import type { ItemFlag, MenuItem, MenuSection } from '../types';
-import { itemMatchesEveryFlag } from '../../lib/catalogSearch';
+import { itemMatchesEveryFlag, matchesDish, type SearchFilter } from '../../lib/catalogSearch';
 
 const delay = <T>(value: T, ms = 60): Promise<T> =>
   new Promise((resolve) => setTimeout(() => resolve(value), ms));
@@ -24,15 +24,15 @@ export const menusRepo = {
     return delay(restaurantIds);
   },
 
-  async searchPriced(term: string, amount: number, inclusive: boolean): Promise<MenuItem[]> {
+  async searchPriced(term: string, amount: number, inclusive: boolean, filter?: SearchFilter, limit = 24): Promise<MenuItem[]> {
     const matches = Object.values(MENUS).flatMap(menu => menu.items).filter(item =>
-      publicRestaurantIds.has(item.restaurantId) && item.isAvailable &&
+      publicRestaurantIds.has(item.restaurantId) && matchesDish(item, filter) &&
       item.name.toLowerCase().includes(term.toLowerCase()) &&
       (inclusive ? item.priceEgp <= amount : item.priceEgp < amount));
-    return delay(matches.sort((a,b) => a.priceEgp - b.priceEgp || a.id.localeCompare(b.id)).slice(0,24));
+    return delay(matches.sort((a,b) => a.priceEgp - b.priceEgp || a.id.localeCompare(b.id)).slice(0, limit));
   },
 
-  async search(query: string, limit = 12): Promise<MenuItem[]> {
+  async search(query: string, limit = 12, filter?: SearchFilter): Promise<MenuItem[]> {
     const normalized = query.trim().toLowerCase();
     if (normalized.length < 2 || limit <= 0) return delay([]);
 
@@ -41,7 +41,7 @@ export const menusRepo = {
       .filter(
         (item) =>
           publicRestaurantIds.has(item.restaurantId) &&
-          item.isAvailable &&
+          matchesDish(item, filter) &&
           item.name.toLowerCase().includes(normalized),
       )
       .slice(0, limit);

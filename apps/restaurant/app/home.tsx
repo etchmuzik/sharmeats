@@ -620,7 +620,7 @@ export default function Home() {
         ListEmptyComponent={
           <View style={homeStyles.emptyQueue}>
             <View style={homeStyles.emptyIcon}>
-              <Icon name="receipt" size={28} color={colors.accentText} accessibilityLabel={t('queue.noOrdersA11y')} />
+              <Icon name="receipt" appearance="artwork" size={34} color={colors.accentText} accessibilityLabel={t('queue.noOrdersA11y')} />
             </View>
             <Text style={{ fontSize: font.sizes.lg, fontWeight: '700', color: colors.ink }}>
               {t('queue.emptyTitle')}

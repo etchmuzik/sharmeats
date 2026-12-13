@@ -2,29 +2,27 @@ import { restaurantCuisineLabel, restaurantPromotionLabel } from '../../src/lib/
 import { IconLabel } from '../../src/components/IconLabel';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Animated,
-  FlatList,
-  Image,
+  TextInput,
   Pressable,
   ScrollView,
   Text,
   View,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackButton } from '../../src/components/BackButton';
 import { GlassActionDock, GlassControl } from '../../src/components/GlassSurface';
 import { FlagBadge } from '../../src/components/FlagBadge';
 import { RxBadge } from '../../src/components/RxBadge';
 import { OwnBrandBadge } from '../../src/components/OwnBrandBadge';
-import { PrimaryButton } from '../../src/components/PrimaryButton';
+import { MenuPhoto } from '../../src/components/MenuPhoto';
+import { menuGroups } from '../../src/lib/menuDiscovery';
 import { font, radius, shadow } from '../../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../../src/themeProvider';
 import { Icon } from '../../src/components/Icon';
-import { LinearGradient } from 'expo-linear-gradient';
 import { db } from '../../src/data';
 import { useMenuStockRefresh } from '../../src/lib/useMenuStockRefresh';
+import { useKeyboardVisible } from '../../src/lib/useKeyboardVisible';
 import { nextMenuStockRead } from '../../src/lib/menuStockRefresh';
 import type { MenuItem, MenuSection, Restaurant, Review } from '../../src/data/types';
 import { formatEgp, formatNumber, formatPrepTime } from '../../src/lib/format';
@@ -43,6 +41,8 @@ export default function RestaurantDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const keyboardVisible = useKeyboardVisible();
+  const [cartBarHeight, setCartBarHeight] = useState(60);
   const t = useT();
   const dir = useDirection();
   const locale = useSession((s) => s.locale);
@@ -59,7 +59,11 @@ export default function RestaurantDetail() {
   const cartSubtotal = useCart((s) => s.subtotal());
   const cartRestaurantId = useCart((s) => s.restaurantId);
 
-  const scrollY = useRef(new Animated.Value(0)).current;
+  const [query, setQuery] = useState('');
+  const [reviewsOpen, setReviewsOpen] = useState(false);
+  const [menuReady, setMenuReady] = useState(false);
+  const railHeight = useRef(0);
+  const menuTop = useRef(0);
   // Scroll-to-section: the sticky tabs jump the list to a section's measured Y.
   const scrollRef = useRef<ScrollView>(null);
   const sectionY = useRef<Record<string, number>>({});
@@ -68,7 +72,7 @@ export default function RestaurantDetail() {
     tap();
     setActiveSection(sectionId);
     const y = sectionY.current[sectionId];
-    if (y != null) scrollRef.current?.scrollTo({ y: Math.max(0, y - 8), animated: true });
+    if (y != null) scrollRef.current?.scrollTo({ y: Math.max(0, menuTop.current + y - railHeight.current), animated: true });
   };
 
   useEffect(() => {
@@ -79,6 +83,9 @@ export default function RestaurantDetail() {
       setItems([]);
       setActiveSection('');
       setReviews([]);
+      setReviewsOpen(false);
+      setQuery('');
+      setMenuReady(false);
     }
     track('restaurant_viewed', { restaurantId: id });
     setLoadError(false);
@@ -101,18 +108,20 @@ export default function RestaurantDetail() {
   const [stockStale, setStockStale] = useState(false);
   useMenuStockRefresh(id, reloadKey, () => db.menus.forRestaurant(id), menu => {
     setStockStale(false);
+    setMenuReady(true);
     setSections(menu.sections);
     setItems(menu.items);
     setActiveSection(current => menu.sections.some(s => s.id === current) ? current : menu.sections[0]?.id ?? '');
     return nextMenuStockRead(menu.items, Date.now());
   }, () => setStockStale(true));
 
-  const itemsBySection = useMemo(() => {
-    const map = new Map<string, MenuItem[]>();
-    for (const s of sections) map.set(s.id, []);
-    for (const i of items) map.get(i.sectionId)?.push(i);
-    return map;
-  }, [sections, items]);
+  const groups = useMemo(() => menuGroups(sections, items, query), [sections, items, query]);
+  const shownSection = groups.some(g => g.section.id === activeSection) ? activeSection : groups[0]?.section.id;
+  const search = (value: string) => {
+    setQuery(value);
+    setActiveSection('');
+    scrollRef.current?.scrollTo({ y: value ? Math.max(0, menuTop.current - railHeight.current) : 0, animated: false });
+  };
 
   if (loadError && restaurant?.id !== id) {
     return (
@@ -160,126 +169,150 @@ export default function RestaurantDetail() {
 
   return (
     <View style={{ flex: 1 }}>
-      <StatusBar style="light" />
-
-      <Animated.ScrollView
-        ref={scrollRef as never}
-        showsVerticalScrollIndicator={false}
-        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
-          useNativeDriver: true,
-        })}
-        scrollEventThrottle={16}
-        contentContainerStyle={{ paddingBottom: showCartBar ? 120 : 40 + insets.bottom }}>
-        <View style={styles.hero}>
-          <Image source={{ uri: restaurant.coverImage }} style={styles.heroImg} />
-          <LinearGradient
-            pointerEvents="none"
-            colors={['rgba(0,0,0,0.45)', 'rgba(0,0,0,0)']}
-            style={styles.heroFade}
-          />
+      <ThemedStatusBar />
+      <View style={[styles.toolbar, dir.row, { paddingTop: insets.top + 6 }]}>
+        <BackButton size={44} material="toolbar" />
+        <View style={[styles.search, dir.row]}>
+          <Icon name="search" size={18} color={colors.ink3} />
+          <TextInput value={query} onChangeText={search} returnKeyType="search"
+            placeholderTextColor={colors.ink3} placeholder={t('menu.searchWithin')}
+            accessibilityLabel={t('menu.searchWithin')} style={[styles.input, dir.text]} />
+          {!!query && <Pressable accessibilityLabel={t('browse.clearSearch')} accessibilityRole="button"
+            hitSlop={8} onPress={() => search('')}><Icon name="close" size={19} /></Pressable>}
         </View>
-
-        <View style={styles.info}>
-          <Text style={styles.name}>{restaurant.name}</Text>
-          <View style={styles.subRow}>
-            <Text style={styles.sub}>{restaurantCuisineLabel(restaurant, locale)}</Text>
-            {restaurant.isOwnBrand && <OwnBrandBadge />}
-          </View>
-
-          <View style={styles.stats}>
-            <View style={styles.stat}>
-              <IconLabel icon="star" size={17} style={styles.statV}>{formatNumber(restaurant.rating, locale)}</IconLabel>
-              <Text style={styles.statL}>
-                {t('restaurant.ratings', { count: restaurant.ratingCount })}
-              </Text>
+        <GlassControl
+          onPress={() => {
+            selection();
+            toggleFav();
+          }}
+          haptic="none"
+          size={44}
+          role="toolbar"
+          accessibilityState={{ selected: isFav }}
+          accessibilityLabel={isFav ? t('fav.remove') : t('fav.add')}
+        >
+          <Icon name="favorite" active={isFav} size={22} color={isFav ? colors.red : colors.ink} />
+        </GlassControl>
+      </View>
+      <ScrollView ref={scrollRef} stickyHeaderIndices={[1]} keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+        keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}
+        onScroll={({ nativeEvent }) => {
+          const y = nativeEvent.contentOffset.y + railHeight.current - menuTop.current + 10;
+          const section = groups.reduce((current, group) =>
+            sectionY.current[group.section.id] <= y ? group.section.id : current, groups[0]?.section.id);
+          if (section && section !== shownSection) setActiveSection(section);
+        }}
+        scrollEventThrottle={64}
+        contentContainerStyle={{ paddingBottom: keyboardVisible ? 20 : (showCartBar ? cartBarHeight + 44 : 40) + insets.bottom }}>
+        <View>
+          <MenuPhoto uri={restaurant.coverImage} restaurant={restaurant} size={90} cover style={styles.hero} />
+          <View style={styles.info}>
+            <Text accessibilityRole="header" style={[styles.name, dir.text]}>{restaurant.name}</Text>
+            <View style={[styles.subRow, dir.row]}>
+              <Text style={styles.sub}>{restaurantCuisineLabel(restaurant, locale)}</Text>
+              {restaurant.isOwnBrand && <OwnBrandBadge />}
             </View>
-            <View style={[styles.stat, styles.statDivider]}>
-              <Text style={styles.statV}>{formatPrepTime(restaurant.prepTimeLow, restaurant.prepTimeHigh, locale)}</Text>
-              <Text style={styles.statL}>{t('restaurant.toYourHotel')}</Text>
+
+            <View style={[styles.stats, dir.row]}>
+              <Pressable style={styles.stat} disabled={!reviews.length} onPress={() => setReviewsOpen(v => !v)}
+                accessibilityRole={reviews.length ? 'button' : 'text'}
+                accessibilityState={reviews.length ? { expanded: reviewsOpen } : undefined}>
+                <IconLabel icon="star" size={17} style={styles.statV}>{formatNumber(restaurant.rating, locale)}</IconLabel>
+                <View style={[dir.row, { alignItems: 'center' }]}>
+                  <Text style={[styles.statL, { flexShrink: 1 }]}>{t('restaurant.ratings', { count: restaurant.ratingCount })}</Text>
+                  {!!reviews.length && <Icon name={reviewsOpen ? 'remove' : 'chevronDown'} size={14} />}
+                </View>
+              </Pressable>
+              <View style={[styles.stat, styles.statDivider]}>
+                <Text style={styles.statV}>{formatPrepTime(restaurant.prepTimeLow, restaurant.prepTimeHigh, locale)}</Text>
+                <Text style={styles.statL}>{t('menu.prepTime')}</Text>
+              </View>
+              <View style={[styles.stat, styles.statDivider]}>
+                <Text style={styles.statV}>{formatEgp(restaurant.deliveryFeeEgp, locale)}</Text>
+                <Text style={styles.statL}>{t('menu.deliveryEstimate')}</Text>
+              </View>
             </View>
-            <View style={[styles.stat, styles.statDivider]}>
-              <Text style={styles.statV}>{formatEgp(restaurant.deliveryFeeEgp, locale)}</Text>
-              <Text style={styles.statL}>{t('restaurant.delivery')}</Text>
-            </View>
-          </View>
 
-          {promotion && (
-            <View style={styles.promoBanner}>
-              <IconLabel icon="promo" style={styles.promoText} numberOfLines={2}>{promotion}</IconLabel>
-            </View>
-          )}
+            {promotion && (
+              <View style={styles.promoBanner}>
+                <IconLabel icon="promo" style={styles.promoText} numberOfLines={2}>{promotion}</IconLabel>
+              </View>
+            )}
 
-          <Text style={styles.descr}>{restaurant.description}</Text>
+            {restaurant.minOrderEgp > 0 && <Text style={[styles.descr, dir.text]}>{t('menu.minimum', { amount: formatEgp(restaurant.minOrderEgp, locale) })}</Text>}
+            {!!restaurant.description && <Text style={[styles.descr, dir.text]}>{restaurant.description}</Text>}
 
-          {!open && (
-            <View style={styles.closedBanner} accessibilityRole="alert">
-              <Text style={styles.closedTitle}>
-                {t(availabilityLabel(restaurant))}
-              </Text>
-              <Text style={styles.closedBody}>{restaurant.availability?.nextOpenAt
-                ? t('restaurant.reopensAt', { time: cairoTime(restaurant.availability.nextOpenAt, locale, true) })
-                : t(restaurant.availability === null ? 'restaurant.availabilityRetry' : 'restaurant.closedBanner')}</Text>
-              {restaurant.availability === null && <Pressable accessibilityRole="button" onPress={() => setReloadKey(n => n + 1)}>
-                <IconLabel icon="refresh" style={styles.closedTitle}>{t('common.retry')}</IconLabel>
-              </Pressable>}
-            </View>
-          )}
+            {!open && (
+              <View style={styles.closedBanner} accessibilityRole="alert">
+                <Text style={styles.closedTitle}>
+                  {t(availabilityLabel(restaurant))}
+                </Text>
+                <Text style={styles.closedBody}>{restaurant.availability?.nextOpenAt
+                  ? t('restaurant.reopensAt', { time: cairoTime(restaurant.availability.nextOpenAt, locale, true) })
+                  : t(restaurant.availability === null ? 'restaurant.availabilityRetry' : 'restaurant.closedBanner')}</Text>
+                {restaurant.availability === null && <Pressable accessibilityRole="button" onPress={() => setReloadKey(n => n + 1)}>
+                  <IconLabel icon="refresh" style={styles.closedTitle}>{t('common.retry')}</IconLabel>
+                </Pressable>}
+              </View>
+            )}
 
-          {/* Restaurant contact (phone/address) is intentionally NOT shown here:
-              customers should order through the platform, not call the venue
-              directly while browsing. The contact card lives on the order
-              tracking screen, available only once an order has been placed. */}
+            {/* Restaurant contact (phone/address) is intentionally NOT shown here:
+                customers should order through the platform, not call the venue
+                directly while browsing. The contact card lives on the order
+                tracking screen, available only once an order has been placed. */}
 
-          {reviews.length > 0 && (
-            <View style={{ marginTop: 16 }}>
-              <Text style={styles.reviewsTitle}>{t('restaurant.reviews')}</Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={{ gap: 10, paddingTop: 10 }}>
-                {reviews.map((rv, i) => (
-                  <View key={`${rv.reviewer}-${rv.reviewedAt}-${i}`} style={styles.reviewCard}>
-                    <View style={styles.reviewHead}>
-                      <View accessible accessibilityLabel={t('review.ratingValue', { label: t('review.food'), value: formatNumber(rv.ratingFood, locale) })} style={[styles.reviewStars, dir.row]}>
-                        {Array.from({ length: Math.max(1, Math.min(5, rv.ratingFood)) }, (_, index) =>
-                          <Icon key={index} name="star" size={14} color={colors.star} />)}
+            {reviewsOpen && reviews.length > 0 && (
+              <View style={{ marginTop: 16 }}>
+                <Text style={styles.reviewsTitle}>{t('restaurant.reviews')}</Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ gap: 10, paddingTop: 10 }}>
+                  {reviews.map((rv, i) => (
+                    <View key={`${rv.reviewer}-${rv.reviewedAt}-${i}`} style={styles.reviewCard}>
+                      <View style={styles.reviewHead}>
+                        <View accessible accessibilityLabel={t('review.ratingValue', { label: t('review.food'), value: formatNumber(rv.ratingFood, locale) })} style={[styles.reviewStars, dir.row]}>
+                          {Array.from({ length: Math.max(1, Math.min(5, rv.ratingFood)) }, (_, index) =>
+                            <Icon key={index} name="star" size={14} color={colors.star} />)}
+                        </View>
+                        <Text style={styles.reviewName} numberOfLines={1}>
+                          {rv.reviewer === 'Guest' ? t('profile.guest') : rv.reviewer}
+                        </Text>
                       </View>
-                      <Text style={styles.reviewName} numberOfLines={1}>
-                        {rv.reviewer === 'Guest' ? t('profile.guest') : rv.reviewer}
-                      </Text>
+                      {rv.comment ? (
+                        <Text style={styles.reviewBody} numberOfLines={3}>
+                          {rv.comment}
+                        </Text>
+                      ) : (
+                        <IconLabel icon="star" size={14} style={[styles.reviewBody, { color: colors.ink3 }]}>
+                          {formatNumber(rv.ratingFood, locale)}/{formatNumber(5, locale)}
+                        </IconLabel>
+                      )}
                     </View>
-                    {rv.comment ? (
-                      <Text style={styles.reviewBody} numberOfLines={3}>
-                        {rv.comment}
-                      </Text>
-                    ) : (
-                      <IconLabel icon="star" size={14} style={[styles.reviewBody, { color: colors.ink3 }]}>
-                        {formatNumber(rv.ratingFood, locale)}/{formatNumber(5, locale)}
-                      </IconLabel>
-                    )}
-                  </View>
-                ))}
-              </ScrollView>
-            </View>
-          )}
-        </View>
+                  ))}
+                </ScrollView>
+              </View>
+            )}
+          </View>
 
-        {stockStale && <Pressable accessibilityRole="button" onPress={() => setReloadKey(key => key + 1)} style={styles.retryBtn}>
-          <IconLabel icon="refresh" style={styles.retryText}>{t('common.error')} · {t('common.retry')}</IconLabel>
-        </Pressable>}
-        <View style={styles.menuNav}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[dir.row, { gap: 18, paddingHorizontal: 20 }]}>
-            {sections.map((s) => (
+          {stockStale && <Pressable accessibilityRole="button" onPress={() => setReloadKey(key => key + 1)} style={styles.retryBtn}>
+            <IconLabel icon="refresh" style={styles.retryText}>{t('common.error')} · {t('common.retry')}</IconLabel>
+          </Pressable>}
+        </View>
+        <View style={styles.menuNav} onLayout={e => { railHeight.current = e.nativeEvent.layout.height; }}>
+          <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}
+            style={{ direction: dir.isRtl ? 'rtl' : 'ltr' }} contentContainerStyle={{ gap: 18, paddingHorizontal: 20 }}>
+            {groups.map(({ section: s }) => (
               <Pressable
                 key={s.id}
                 onPress={() => goToSection(s.id)}
                 accessibilityRole="tab"
-                accessibilityState={{ selected: activeSection === s.id }}
+                accessibilityState={{ selected: shownSection === s.id }}
                 accessibilityLabel={s.name}
                 style={styles.navTabWrap}>
-                <IconLabel icon={activeSection === s.id ? 'radioOn' : 'radioOff'} size={15}
-                  style={[styles.navTab, activeSection === s.id && styles.navTabActive]}>{s.name}</IconLabel>
-                {activeSection === s.id && <View style={styles.navUnderline} />}
+                <Text style={[styles.navTab, shownSection === s.id && styles.navTabActive]}>{s.name}</Text>
+                {shownSection === s.id && <View style={styles.navUnderline} />}
               </Pressable>
             ))}
           </ScrollView>
@@ -288,33 +321,30 @@ export default function RestaurantDetail() {
         <View
           style={{ paddingHorizontal: 20, paddingTop: 12 }}
           onLayout={(e) => {
-            sectionY.current.__container = e.nativeEvent.layout.y;
+            menuTop.current = e.nativeEvent.layout.y;
           }}>
-          {items.length === 0 && (
+          {!groups.length && !stockStale && (
             <View style={styles.menuEmpty}>
-              <Text style={styles.menuEmptyText}>{t('menu.empty')}</Text>
+              <Text style={styles.menuEmptyText}>{!menuReady ? t('common.loading') : query.trim() ? t('browse.emptyQuery', { query }) : t('menu.empty')}</Text>
             </View>
           )}
-          {sections.map((sec) => (
+          {groups.map(({ section: sec, items: dishes }) => (
             <View
               key={sec.id}
               onLayout={(e) => {
-                // Section Y is relative to its container; add the container's
-                // offset to get the absolute scroll position.
-                const containerTop = sectionY.current.__container ?? 0;
-                sectionY.current[sec.id] = containerTop + e.nativeEvent.layout.y;
+                sectionY.current[sec.id] = e.nativeEvent.layout.y;
               }}
               style={{ marginBottom: 18 }}>
-              <Text style={styles.sectionH}>{sec.name}</Text>
-              {(itemsBySection.get(sec.id) ?? []).map((it) => (
+              <Text style={[styles.sectionH, dir.text]}>{sec.name}</Text>
+              {dishes.map((it) => (
                 <Pressable
                   key={it.id}
                   onPress={() => router.push(`/item/${it.id}` as never)}
                   accessibilityRole="button"
                   style={({ pressed }) => [styles.item, dir.row, pressed && { opacity: 0.93 }]}>
                   <View style={{ flex: 1, marginEnd: 12 }}>
-                    <Text style={styles.itemName}>{it.name}</Text>
-                    <Text style={styles.itemDesc} numberOfLines={2}>
+                    <Text style={[styles.itemName, dir.text]}>{it.name}</Text>
+                    <Text style={[styles.itemDesc, dir.text]} numberOfLines={2}>
                       {it.description}
                     </Text>
                     <View style={styles.itemMeta}>
@@ -330,16 +360,10 @@ export default function RestaurantDetail() {
                     </View>
                   </View>
                   <View style={[styles.itemPh, !open && { opacity: 0.5 }]}>
-                    {it.image ? (
-                      <Image source={{ uri: it.image }} style={{ width: '100%', height: '100%' }} />
-                    ) : (
-                      <View style={styles.itemPhEmpty}>
-                        <Icon name={restaurant.verticalId === 'pharmacy' ? 'pill' : restaurant.verticalId === 'grocery' ? 'basket' : 'mealReady'} size={26} color={colors.ink3} />
-                      </View>
-                    )}
+                    <MenuPhoto uri={it.image} restaurant={restaurant} size={40} style={{ width: '100%', height: '100%' }} />
                     {open && (
                       <View style={styles.addCircle}>
-                        <Icon name="add" size={19} color={colors.ink} />
+                        <Icon name={dir.isRtl ? 'chevronBack' : 'chevronForward'} size={17} color={colors.ink} />
                       </View>
                     )}
                   </View>
@@ -348,73 +372,46 @@ export default function RestaurantDetail() {
             </View>
           ))}
         </View>
-      </Animated.ScrollView>
-
-      <View style={[styles.heroNav, { top: insets.top + 6 }]}>
-        <BackButton tint="light" material="glass" />
-      </View>
-      <GlassControl
-        onPress={() => {
-          selection();
-          toggleFav();
-        }}
-        haptic="none"
-        size={38}
-        tone="dark"
-        accessibilityState={{ selected: isFav }}
-        accessibilityLabel={isFav ? t('fav.remove') : t('fav.add')}
-        style={[styles.heroFav, { top: insets.top + 6 }]}>
-        <Icon name="favorite" active={isFav} size={22} color={colors.onAccent} />
-      </GlassControl>
-
-      {showCartBar && (() => {
-        const shortBy = Math.max(0, (restaurant?.minOrderEgp ?? 0) - cartSubtotal);
-        const belowMin = shortBy > 0;
-        const cartLabel = belowMin
-          ? t('checkout.minOrderShort', { amount: formatEgp(shortBy, locale) })
-          : t('restaurant.viewCart');
-        const cartContent = (
-          <View style={[styles.ctaContent, dir.row]}>
-            <View style={[styles.ctaPrimary, dir.row]}>
-              <View style={[styles.ctaCount, belowMin ? styles.ctaCountWarning : styles.ctaCountGlass]}>
-                <Text style={[styles.ctaCountText, !belowMin && styles.ctaGlassText]}>
-                  {formatNumber(cartCount, locale)}
-                </Text>
-              </View>
-              <IconLabel icon={belowMin ? 'warning' : 'cart'} size={22}
-                style={[styles.ctaLabel, !belowMin && styles.ctaGlassText]}>{cartLabel}</IconLabel>
-            </View>
-            <Text style={[styles.ctaPrice, !belowMin && styles.ctaGlassText, dir.text]}>{formatEgp(cartSubtotal, locale)}</Text>
-          </View>
-        );
-
-        if (!belowMin) {
-          return (
-            <GlassActionDock
-              testID="restaurant-view-cart"
-              onPress={() => router.push('/(tabs)/cart')}
-              accessibilityLabel={`${cartLabel}, ${formatEgp(cartSubtotal, locale)}`}
-              accessibilityValue={{ text: `${formatNumber(cartCount, locale)} · ${formatEgp(cartSubtotal, locale)}` }}
-              style={[styles.cta, { bottom: 24 + insets.bottom }]}>
-              {cartContent}
-            </GlassActionDock>
-          );
-        }
-
-        return (
-          <Pressable
-            testID="restaurant-view-cart"
-            onPress={() => router.push('/(tabs)/cart')}
-            accessibilityRole="button"
-            accessibilityLabel={`${cartLabel}, ${formatEgp(cartSubtotal, locale)}`}
-            accessibilityValue={{ text: `${formatNumber(cartCount, locale)} · ${formatEgp(cartSubtotal, locale)}` }}
-            style={[styles.cta, styles.ctaWarn, { bottom: 24 + insets.bottom }]}>
-            {cartContent}
-          </Pressable>
-        );
-      })()}
+        {showCartBar && keyboardVisible && renderCartBar()}
+      </ScrollView>
+      {showCartBar && !keyboardVisible && renderCartBar()}
     </View>
   );
+
+  function renderCartBar() {
+    const placement = keyboardVisible ? styles.inlineCart : [styles.fixedCart, { bottom: 24 + insets.bottom }];
+    const shortBy = Math.max(0, (restaurant?.minOrderEgp ?? 0) - cartSubtotal);
+    const label = t('restaurant.viewCart');
+    const price = formatEgp(cartSubtotal, locale);
+    const count = formatNumber(cartCount, locale);
+    const hint = shortBy > 0 ? t('checkout.minOrderShort', { amount: formatEgp(shortBy, locale) }) : '';
+    return (
+      <View style={placement} onLayout={e => setCartBarHeight(e.nativeEvent.layout.height)}>
+        {hint !== '' && (
+          <View style={styles.minimum}>
+            <IconLabel icon="warning" size={17} style={styles.minimumText}>{hint}</IconLabel>
+          </View>
+        )}
+        <GlassActionDock
+          testID="restaurant-view-cart"
+          onPress={() => router.push('/(tabs)/cart')}
+          accessibilityLabel={label}
+          accessibilityHint={hint || undefined}
+          accessibilityValue={{ text: `${count} · ${price}` }}
+          style={styles.cta}>
+          <View style={[styles.ctaContent, dir.row]}>
+            <View style={[styles.ctaPrimary, dir.row]}>
+              <View style={styles.ctaCount}>
+                <Text style={styles.ctaCountText}>{count}</Text>
+              </View>
+              <IconLabel icon="cart" size={22} style={styles.ctaLabel}>{label}</IconLabel>
+            </View>
+            <Text style={[styles.ctaPrice, dir.text]}>{price}</Text>
+          </View>
+        </GlassActionDock>
+      </View>
+    );
+  }
 }
 
 const useStyles = makeStyles((colors) => ({
@@ -428,19 +425,10 @@ const useStyles = makeStyles((colors) => ({
     backgroundColor: colors.ink,
   },
   retryText: { color: colors.onInk, fontSize: font.sizes.lg, fontWeight: font.weights.bold },
-  // Branded teal base so an unloaded/failed cover reads as an intentional tile
-  // (the white BackButton + fade stay legible) rather than a dark void.
-  hero: { height: 240, backgroundColor: colors.sea, position: 'relative' },
-  heroImg: { width: '100%', height: '100%' },
-  heroFade: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 0,
-    height: 120,
-  },
-  heroNav: { position: 'absolute', left: 14, zIndex: 10 },
-  heroFav: { position: 'absolute', right: 14, zIndex: 10 },
+  toolbar: { backgroundColor: colors.surface, paddingBottom: 8, paddingHorizontal: 12, gap: 10, alignItems: 'center' },
+  search: { flex: 1, borderRadius: radius.pill, paddingHorizontal: 12, gap: 8, backgroundColor: colors.bgSoft, alignItems: 'center' },
+  input: { flex: 1, minHeight: 44, color: colors.ink, fontSize: font.sizes.lg },
+  hero: { height: 130, width: '100%' },
   reviewsTitle: {
     fontSize: font.sizes.sm,
     color: colors.ink2,
@@ -460,10 +448,10 @@ const useStyles = makeStyles((colors) => ({
   reviewStars: { alignItems: 'center', gap: 1 },
   reviewName: { color: colors.ink2, fontSize: font.sizes.sm, fontWeight: font.weights.semibold, flexShrink: 1 },
   reviewBody: { marginTop: 6, color: colors.ink, fontSize: font.sizes.md, lineHeight: 18 },
-  info: { padding: 20, paddingTop: 18 },
-  name: { fontSize: 28, fontWeight: font.weights.extrabold, letterSpacing: -0.5, color: colors.ink },
+  info: { paddingHorizontal: 18, paddingVertical: 12 },
+  name: { fontSize: 25, fontWeight: font.weights.extrabold, letterSpacing: -0.5, color: colors.ink },
   subRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
-  sub: { color: colors.ink2, fontSize: font.sizes.lg },
+  sub: { flexShrink: 1, color: colors.ink2, fontSize: font.sizes.lg },
   stats: {
     marginTop: 14,
     backgroundColor: colors.sand,
@@ -475,9 +463,9 @@ const useStyles = makeStyles((colors) => ({
   },
   stat: { flex: 1, alignItems: 'center' },
   statDivider: { borderLeftWidth: 1, borderLeftColor: 'rgba(0,0,0,0.06)' },
-  statV: { fontSize: font.sizes['2xl'], fontWeight: font.weights.extrabold, color: colors.ink },
-  statL: { fontSize: font.sizes.xs, color: colors.ink2, marginTop: 2, textTransform: 'uppercase', fontWeight: font.weights.bold, letterSpacing: 0.5 },
-  descr: { fontSize: font.sizes.lg, color: colors.ink2, lineHeight: 20, marginTop: 14 },
+  statV: { fontSize: font.sizes.lg, fontWeight: font.weights.extrabold, color: colors.ink },
+  statL: { textAlign: 'center', fontSize: font.sizes.xs, color: colors.ink2, marginTop: 2, textTransform: 'uppercase', fontWeight: font.weights.bold, letterSpacing: 0.5 },
+  descr: { fontSize: font.sizes.md, color: colors.ink2, lineHeight: 18, marginTop: 6 },
   promoBanner: {
     marginTop: 12,
     paddingHorizontal: 14,
@@ -503,10 +491,9 @@ const useStyles = makeStyles((colors) => ({
     borderTopWidth: 1,
     borderBottomWidth: 1,
     borderColor: colors.line,
-    paddingVertical: 12,
     backgroundColor: colors.surface,
   },
-  navTabWrap: { paddingBottom: 6 },
+  navTabWrap: { minHeight: 46, paddingTop: 11 },
   navTab: { fontSize: font.sizes.lg, fontWeight: font.weights.bold, color: colors.ink3 },
   navTabActive: { color: colors.ink },
   navUnderline: { height: 2, backgroundColor: colors.accent, marginTop: 6, borderRadius: 1 },
@@ -525,7 +512,6 @@ const useStyles = makeStyles((colors) => ({
   itemPrice: { fontSize: font.sizes.xl, fontWeight: font.weights.bold, color: colors.ink },
   itemUnit: { fontSize: font.sizes.md, color: colors.ink3, marginLeft: -2 },
   itemPh: { width: 84, height: 84, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.bgSoft, position: 'relative' },
-  itemPhEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   addCircle: {
     position: 'absolute',
     bottom: 6,
@@ -540,11 +526,10 @@ const useStyles = makeStyles((colors) => ({
     justifyContent: 'center',
     ...shadow.soft,
   },
+  fixedCart: { position: 'absolute', left: 16, right: 16 },
+  inlineCart: { marginHorizontal: 16 },
   cta: {
-    position: 'absolute',
-    left: 16,
-    right: 16,
-    borderRadius: radius.xxl,
+    borderRadius: radius.pill,
     overflow: 'hidden',
     ...shadow.card,
   },
@@ -552,23 +537,22 @@ const useStyles = makeStyles((colors) => ({
     minHeight: 56,
     paddingHorizontal: 18,
     paddingVertical: 14,
-    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  ctaPrimary: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  ctaWarn: { backgroundColor: colors.amber },
-  ctaCount: {
-    width: 26,
-    height: 26,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
+  ctaPrimary: { flexShrink: 1, alignItems: 'center', gap: 10 },
+  minimum: {
+    backgroundColor: colors.amberSoft, alignSelf: 'center', borderRadius: radius.lg,
+    paddingHorizontal: 14, paddingVertical: 9, marginBottom: 8, ...shadow.soft,
   },
-  ctaCountWarning: { backgroundColor: colors.onInkOverlay },
-  ctaCountGlass: { backgroundColor: 'rgba(255,253,250,0.18)' },
-  ctaCountText: { color: colors.onInk, fontWeight: font.weights.bold, fontSize: font.sizes.base },
-  ctaLabel: { flexShrink: 1, color: colors.onInk, fontWeight: font.weights.bold, fontSize: font.sizes.xl },
-  ctaPrice: { color: colors.onInk, fontWeight: font.weights.extrabold, fontSize: font.sizes['2xl'] },
-  ctaGlassText: { color: colors.white },
+  minimumText: { color: colors.ink, fontSize: font.sizes.md, fontWeight: font.weights.semibold },
+  ctaCount: {
+    minWidth: 26, minHeight: 26, paddingHorizontal: 5, borderRadius: 8,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,253,250,0.18)',
+  },
+  ctaCountText: { color: colors.white, fontWeight: font.weights.bold, fontSize: font.sizes.base },
+  ctaLabel: { flexShrink: 1, color: colors.white, fontWeight: font.weights.bold, fontSize: font.sizes.xl },
+  ctaPrice: { color: colors.white, fontWeight: font.weights.extrabold, fontSize: font.sizes['2xl'] },
 }));

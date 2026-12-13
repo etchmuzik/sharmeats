@@ -20,7 +20,7 @@ export function CuisineChip({ label, cuisine, active, onPress }: Props) {
       accessibilityLabel={label}
       style={styles.wrap}>
       <View style={[styles.circle, active && styles.circleActive]}>
-        <CuisineArtwork cuisine={cuisine} size={24} appearance="symbol" />
+        <CuisineArtwork cuisine={cuisine} size={44} />
       </View>
       <Text numberOfLines={1} style={[styles.label, active && styles.labelActive]}>
         {label}
@@ -30,7 +30,7 @@ export function CuisineChip({ label, cuisine, active, onPress }: Props) {
 }
 
 const useStyles = makeStyles((colors) => ({
-  wrap: { alignItems: 'center', width: 68, gap: 6 },
+  wrap: { alignItems: 'center', minWidth: 72, gap: 6 },
   circle: {
     width: SIZE,
     height: SIZE,
@@ -42,7 +42,7 @@ const useStyles = makeStyles((colors) => ({
     justifyContent: 'center',
     ...shadow.soft,
   },
-  circleActive: { backgroundColor: colors.accentSoft, borderColor: colors.accent },
+  circleActive: { backgroundColor: colors.seaSoft, borderColor: colors.sea, borderWidth: 2 },
   label: { fontSize: font.sizes.sm, fontWeight: font.weights.bold, color: colors.ink2, textAlign: 'center' },
   labelActive: { color: colors.sea },
 }));

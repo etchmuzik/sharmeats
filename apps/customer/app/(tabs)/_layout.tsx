@@ -1,3 +1,5 @@
+import { TabsClearanceContext, TabsScrollContext } from '../../src/navigation/TabsScroll';
+import { tabClearance } from '../../src/navigation/tabScrollState';
 import { useState } from 'react';
 import { Slot, usePathname } from 'expo-router';
 import { View } from 'react-native';
@@ -15,10 +17,18 @@ export default function TabsLayout() {
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
   const [menuHeight, setMenuHeight] = useState(62);
+  const [compact, setCompact] = useState(false);
+  const [bannerHeight, setBannerHeight] = useState(0);
   const cartLineCount = useCart((s) => s.lines.length);
+  const floating = showsFloatingOrderBanner(pathname, cartLineCount);
+  const clearance = tabClearance(insets.bottom, menuHeight, floating ? bannerHeight : 0);
   return (
     <View style={{ flex: 1 }}>
-      <Slot />
+      <TabsScrollContext.Provider value={setCompact}>
+        <TabsClearanceContext.Provider value={clearance}>
+          <Slot />
+        </TabsClearanceContext.Provider>
+      </TabsScrollContext.Provider>
       {/* Keep scrolling content visible through the menu and soften the home-indicator edge. */}
       <LinearGradient
         pointerEvents="none"
@@ -32,8 +42,8 @@ export default function TabsLayout() {
           height: Math.max(insets.bottom, 14) + menuHeight + 12,
         }}
       />
-      {showsFloatingOrderBanner(pathname, cartLineCount) && <ActiveOrderBanner menuHeight={menuHeight} />}
-      <TabBar onHeightChange={setMenuHeight} />
+      {floating && <ActiveOrderBanner menuHeight={menuHeight} onHeightChange={setBannerHeight} />}
+      <TabBar compact={compact} onHeightChange={setMenuHeight} />
       {/* Versioned ToS consent checkpoint — overlays the app for a signed-in
           user whose recorded acceptance is missing/stale; no-op otherwise. */}
       <TermsConsentGate />

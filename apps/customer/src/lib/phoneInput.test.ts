@@ -56,5 +56,12 @@ describe('Arabic digits', () => {
     expect(toLatinDigits('٠١٢٣٤٥٦٧٨٩')).toBe('0123456789');
     expect(toLatinDigits('۰۱۲۳۴۵۶۷۸۹')).toBe('0123456789');
     expect(toLatinDigits('رقم ٥')).toBe('رقم 5');
+    expect(toLatinDigits('+٢٠ ۱۰۰ ۱۲۳ ۴۵۶۷')).toBe('+20 100 123 4567');
+  });
+
+  it('handles pasted codes in both scripts without dropping leading zeroes', () => {
+    expect(phoneDigits('٠١٢ ۳۴۵')).toBe('012345');
+    expect(phoneDigits('٠١٢٣٤٥٦٧٨٩')).toBe('0123456789');
+    expect(phoneDigits('۰۱۲۳۴۵۶۷۸۹')).toBe('0123456789');
   });
 });

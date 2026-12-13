@@ -85,7 +85,7 @@ export function OrderCelebration({ visible, etaText, paymentMethodKind, onDone }
       accessibilityHint={message}>
       <Animated.View style={[styles.card, cardStyle]}>
         <View style={styles.statusMark}>
-          <Icon name="check" size={24} color={styles.statusIcon.color} />
+          <Icon name="verified" size={38} appearance="artwork" />
         </View>
         <Text style={styles.title}>{t('order.statusPlaced')}</Text>
         <Text style={styles.sub}>
@@ -100,7 +100,6 @@ const useStyles = makeStyles((colors) => ({
   scrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(19,19,19,0.55)', alignItems: 'center', justifyContent: 'center', zIndex: 100 },
   card: { alignItems: 'center', backgroundColor: colors.surface, borderRadius: radius.xxxl, paddingVertical: spacing.xxxl, paddingHorizontal: spacing.xxl, gap: spacing.sm, ...shadow.card },
   statusMark: { width: 48, height: 48, borderRadius: radius.pill, backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center' },
-  statusIcon: { color: colors.green },
   title: { fontSize: font.sizes['7xl'], fontWeight: font.weights.black, color: colors.ink, marginTop: spacing.xs },
   sub: { fontSize: font.sizes.xl, color: colors.ink2, textAlign: 'center', maxWidth: 240, lineHeight: 20 },
 }));

@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
+vi.mock('react-native-reanimated', () => ({ default: {} }));
+vi.mock('react-native-worklets', () => ({ scheduleOnRN: vi.fn() }));
 vi.mock('react-native', () => ({
   Animated: {
     Value: class {
@@ -41,7 +43,7 @@ vi.mock('./GlassSurface', () => ({ GlassSurface: 'GlassSurface' }));
 vi.mock('./Icon', () => ({ Icon: 'Icon' }));
 vi.mock('./PressableScale', () => ({ PressableScale: 'PressableScale' }));
 
-import { CART_BADGE_FEEDBACK, LTR_RAIL, shouldAnimateCartBadge, selectedTabOffset, tabMenuMetrics } from './TabBar';
+import { canCompactTabs, CART_BADGE_FEEDBACK, LTR_RAIL, shouldAnimateCartBadge, selectedTabOffset, tabMenuMetrics, tabCapsuleX, shouldSlideTab } from './TabBar';
 
 describe('tab rail direction', () => {
   // React Native Web strips `direction` from a stylesheet and logs a development
@@ -102,5 +104,55 @@ describe('floating tab menu geometry', () => {
     expect(selectedTabOffset(2, true, 100, 300)).toBe(100);
     expect(selectedTabOffset(4, true, 100, 300)).toBe(0);
     expect(selectedTabOffset(4, false, 100, 300)).toBe(200);
+  });
+});
+
+describe('sliding tab capsule', () => {
+  const home = { index: 0, rtl: false, tabWidth: 71.2, innerWidth: 356 };
+  const orders = { ...home, index: 3 };
+
+  it('positions the capsule in the same physical column as all five buttons in both directions', () => {
+    for (const width of [44, home.tabWidth, 147]) {
+      for (let i = 0; i < 5; i++) {
+        expect(tabCapsuleX(i, false, width)).toBeCloseTo(i * width);
+        expect(tabCapsuleX(i, true, width)).toBeCloseTo((4 - i) * width);
+      }
+    }
+  });
+
+  it('keeps an enlarged selected tab inside the viewport after a focused scroll', () => {
+    for (const rtl of [false, true]) {
+      for (let i = 0; i < 5; i++) {
+        const width = 151;
+        const viewport = 280;
+        const visibleX = tabCapsuleX(i, rtl, width) - selectedTabOffset(i, rtl, width, viewport);
+        expect(visibleX).toBeGreaterThanOrEqual(0);
+        expect(visibleX + width).toBeLessThanOrEqual(viewport);
+      }
+    }
+  });
+
+  it('animates navigation only, snapping for initial mount, reduced motion and new layout geometry', () => {
+    expect(shouldSlideTab(home, orders, false)).toBe(true);
+    expect(shouldSlideTab({ ...orders, rtl: true }, { ...home, rtl: true }, false)).toBe(true);
+    expect(shouldSlideTab(home, orders, true)).toBe(false);
+    expect(shouldSlideTab(home, home, false)).toBe(false);
+    expect(shouldSlideTab({ ...home, index: -1 }, orders, false)).toBe(false);
+    expect(shouldSlideTab(home, { ...orders, index: -1 }, false)).toBe(false);
+    expect(shouldSlideTab(home, { ...orders, tabWidth: 144 }, false)).toBe(false);
+    expect(shouldSlideTab(home, { ...orders, innerWidth: 326 }, false)).toBe(false);
+    expect(shouldSlideTab(home, { ...orders, rtl: true }, false)).toBe(false);
+  });
+});
+
+describe('compact navigation', () => {
+  it('keeps labels with large type, assistive technology, reduced motion and long translations', () => {
+    expect(canCompactTabs('ios', 1, false, false, false)).toBe(true);
+    expect(canCompactTabs('ios', 1.3, false, false, false)).toBe(false);
+    expect(canCompactTabs('ios', 1, true, false, false)).toBe(false);
+    expect(canCompactTabs('ios', 1, false, true, false)).toBe(false);
+    expect(canCompactTabs('ios', 1, false, false, true)).toBe(false);
+    expect(canCompactTabs('android', 1, false, false, false)).toBe(false);
+    expect(canCompactTabs('web', 1, false, false, false)).toBe(false);
   });
 });

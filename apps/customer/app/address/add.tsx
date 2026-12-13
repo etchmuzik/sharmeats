@@ -1,3 +1,6 @@
+import { CheckoutAddressKinds } from '../../src/components/CheckoutAddressKinds';
+import { addressKind } from '../../src/lib/checkoutDetails';
+import { useDirection } from '../../src/lib/direction';
 import { IconLabel } from '../../src/components/IconLabel';
 import { useEffect, useState } from 'react';
 import {
@@ -32,10 +35,14 @@ export default function AddAddress() {
   const insets = useSafeAreaInsets();
   const t = useT();
   const { kind: kindParam } = useLocalSearchParams<{ kind?: string }>();
-  const kind: AddressKind = (kindParam as AddressKind) ?? 'hotel';
+  const dir = useDirection();
+  const [kind, setKind] = useState<AddressKind>(() => addressKind(kindParam));
   const setSelectedAddressId = useSession((s) => s.setSelectedAddressId);
 
   const [hotelQuery, setHotelQuery] = useState('');
+  const [hotelState, setHotelState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [hotelRevision, setHotelRevision] = useState(0);
+  const [manualHotel, setManualHotel] = useState(false);
   const [hotels, setHotels] = useState<Hotel[]>([]);
   const [pickedHotel, setPickedHotel] = useState<Hotel | null>(null);
   const [room, setRoom] = useState('');
@@ -67,29 +74,42 @@ export default function AddAddress() {
   };
 
   useEffect(() => {
-    if (kind === 'hotel') db.hotels.search(hotelQuery).then(setHotels);
-  }, [hotelQuery, kind]);
+    if (kind !== 'hotel' || pickedHotel || manualHotel) return;
+    let active = true;
+    setHotelState('loading');
+    const timer = setTimeout(() => {
+      db.hotels.search(hotelQuery.trim()).then(rows => {
+        if (!active) return;
+        setHotels(hotelQuery.trim() ? rows : rows.slice(0, 5));
+        setHotelState('ready');
+      }).catch(() => {
+        if (active) setHotelState('failed');
+      });
+    }, hotelQuery ? 220 : 0);
+    return () => { active = false; clearTimeout(timer); };
+  }, [hotelQuery, kind, hotelRevision, pickedHotel, manualHotel]);
 
-  // A beach pin must have a location; hotels/street are saveable without one
-  // (the pin is recommended, not required, since they have structured fields).
+  // A manually entered hotel has no directory location. Require a map pin.
+  const hotelName = manualHotel ? hotelQuery.trim() : pickedHotel?.name;
+  const pinRequired = kind === 'beach_pin' || (kind === 'hotel' && manualHotel);
   const canSave =
     kind === 'hotel'
-      ? !!pickedHotel && room.trim().length > 0
+      ? !!hotelName && room.trim().length > 0 && (!manualHotel || !!coords)
       : kind === 'street'
         ? street.trim().length > 0
         : beachName.trim().length > 0 && !!coords;
 
   const save = async () => {
-    if (saving) return; // guard against double-tap → duplicate insert
+    if (saving || !canSave) return; // guard against double-tap → duplicate insert
     const geo = coords ? { lat: coords.lat, lng: coords.lng } : {};
     let a: Address;
-    if (kind === 'hotel' && pickedHotel) {
+    if (kind === 'hotel' && hotelName) {
       a = {
         id: `a-${Date.now()}`,
         kind: 'hotel',
-        label: pickedHotel.name,
-        hotelId: pickedHotel.id,
-        hotelName: pickedHotel.name,
+        label: hotelName,
+        hotelId: pickedHotel?.id,
+        hotelName,
         roomNumber: room.trim(),
         handoff,
         ...geo,
@@ -148,7 +168,7 @@ export default function AddAddress() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       style={{ flex: 1 }}>
       <ThemedStatusBar />
-      <View style={[styles.head, { paddingTop: insets.top + 12 }]}>
+      <View style={[styles.head, dir.row, { paddingTop: insets.top + 12 }]}>
         <BackButton fallback="/address/picker" />
         <Text style={styles.title}>{t('address.add')}</Text>
         <View style={{ width: 38 }} />
@@ -159,38 +179,61 @@ export default function AddAddress() {
         keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: 20, paddingBottom: 140 + insets.bottom, gap: 16 }}>
+        <CheckoutAddressKinds active={kind} disabled={saving} onChange={next => {
+          if (next === kind) return;
+          setKind(next);
+          setMapActive(false);
+          setCoords(null);
+          setSaveError(null);
+        }} />
         {kind === 'hotel' && (
           <>
-            <Text style={styles.label}>{t('address.searchHotel')}</Text>
+            <Text style={[styles.label, dir.text]}>{t(manualHotel ? 'address.enterHotel' : 'address.searchHotel')}</Text>
             <TextInput
               testID="address-add-hotel-search"
               value={hotelQuery}
-              onChangeText={setHotelQuery}
+              onChangeText={value => {
+                setHotelQuery(value);
+                if (pickedHotel) setCoords(null);
+                setPickedHotel(null);
+                setHotelState('loading');
+              }}
               placeholder={t('address.hotelSearchPlaceholder')}
               placeholderTextColor={colors.ink3}
-              accessibilityLabel={t('address.searchHotel')}
-              style={styles.input}
+              accessibilityLabel={t(manualHotel ? 'address.enterHotel' : 'address.searchHotel')}
+              style={[styles.input, dir.text]}
             />
             <View style={{ gap: 8 }}>
-              {hotels.map((h) => (
+              {!manualHotel && !pickedHotel && hotelState === 'loading' && <Text style={[styles.hotelMeta, dir.text]}>{t('common.loading')}</Text>}
+              {!manualHotel && !pickedHotel && hotelState === 'failed' && (
+                <View accessibilityRole="alert">
+                  <Text style={[styles.hotelMeta, dir.text]}>{t('common.error')}</Text>
+                  <PrimaryButton variant="secondary" icon="refresh" label={t('common.retry')} onPress={() => setHotelRevision(n => n + 1)} />
+                </View>
+              )}
+              {!manualHotel && !pickedHotel && hotelState === 'ready' && !hotels.length && (
+                <Text style={[styles.hotelMeta, dir.text]}>{t('address.noHotels')}</Text>
+              )}
+              {(pickedHotel ? [pickedHotel] : manualHotel || hotelState !== 'ready' ? [] : hotels).map((h) => (
                 <Pressable
                   key={h.id}
                   testID={`address-add-hotel-${h.id}`}
                   onPress={() => {
                     selection();
                     setPickedHotel(h);
+                    setHotelQuery(h.name);
                   }}
                   accessibilityRole="radio"
                   accessibilityState={radioAccessibilityState(pickedHotel?.id === h.id)}
                   accessibilityLabel={[h.name, h.brand, t('zone.' + h.zone)].filter(Boolean).join(', ')}
                   style={[
-                    styles.hotelRow,
+                    styles.hotelRow, dir.row,
                     pickedHotel?.id === h.id && { borderColor: colors.accent, backgroundColor: colors.accentSoft },
                   ]}>
                   <Icon name="hotel" size={20} color={colors.sea} />
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.hotelName}>{h.name}</Text>
-                    <Text style={styles.hotelMeta}>
+                    <Text style={[styles.hotelName, dir.text]}>{h.name}</Text>
+                    <Text style={[styles.hotelMeta, dir.text]}>
                       {[h.brand, t('zone.' + h.zone)].filter(Boolean).join(' · ')}
                     </Text>
                   </View>
@@ -201,22 +244,30 @@ export default function AddAddress() {
                   )}
                 </Pressable>
               ))}
+              {!pickedHotel && (
+                <Pressable accessibilityRole="button" style={{ minHeight: 44, justifyContent: 'center' }}
+                  onPress={() => { setManualHotel(!manualHotel); setHotelState('loading'); setCoords(null); }}>
+                  <IconLabel icon={manualHotel ? 'search' : 'location'} style={[styles.pinNudge, dir.text]}>
+                    {t(manualHotel ? 'address.searchHotel' : 'address.manualHotel')}
+                  </IconLabel>
+                </Pressable>
+              )}
             </View>
 
-            <Text style={styles.label}>{t('address.roomNumber')}</Text>
+            <Text style={[styles.label, dir.text]}>{t('address.roomNumber')}</Text>
             <TextInput
               testID="address-add-room-number"
               value={room}
               onChangeText={setRoom}
               placeholder="412"
               placeholderTextColor={colors.ink3}
-              keyboardType="number-pad"
+              autoCapitalize="characters"
               accessibilityLabel={t('address.roomNumber')}
-              style={styles.input}
+              style={[styles.input, dir.text]}
             />
 
-            <Text style={styles.label}>{t('address.handoff')}</Text>
-            <View style={styles.segment}>
+            <Text style={[styles.label, dir.text]}>{t('address.handoff')}</Text>
+            <View style={[styles.segment, dir.row]}>
               {(['lobby', 'reception', 'poolside'] as const).map((h) => (
                 <Pressable
                   key={h}
@@ -239,34 +290,34 @@ export default function AddAddress() {
 
         {kind === 'street' && (
           <>
-            <Text style={styles.label}>{t('address.streetText')}</Text>
-            <TextInput value={street} onChangeText={setStreet} style={styles.input} placeholder={t('address.streetPlaceholder')} placeholderTextColor={colors.ink3} accessibilityLabel={t('address.streetText')} />
-            <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Text style={[styles.label, dir.text]}>{t('address.streetText')}</Text>
+            <TextInput value={street} onChangeText={setStreet} style={[styles.input, dir.text]} placeholder={t('address.streetPlaceholder')} placeholderTextColor={colors.ink3} accessibilityLabel={t('address.streetText')} />
+            <View style={[dir.row, { gap: 10 }]}>
               <View style={{ flex: 1, gap: 6 }}>
-                <Text style={styles.label}>{t('address.block')}</Text>
-                <TextInput value={block} onChangeText={setBlock} style={styles.input} placeholder="14" placeholderTextColor={colors.ink3} keyboardType="number-pad" accessibilityLabel={t('address.block')} />
+                <Text style={[styles.label, dir.text]}>{t('address.block')}</Text>
+                <TextInput value={block} onChangeText={setBlock} style={[styles.input, dir.text]} placeholder="14" placeholderTextColor={colors.ink3} keyboardType="number-pad" accessibilityLabel={t('address.block')} />
               </View>
               <View style={{ flex: 1, gap: 6 }}>
-                <Text style={styles.label}>{t('address.floor')}</Text>
-                <TextInput value={floor} onChangeText={setFloor} style={styles.input} placeholder="3" placeholderTextColor={colors.ink3} keyboardType="number-pad" accessibilityLabel={t('address.floor')} />
+                <Text style={[styles.label, dir.text]}>{t('address.floor')}</Text>
+                <TextInput value={floor} onChangeText={setFloor} style={[styles.input, dir.text]} placeholder="3" placeholderTextColor={colors.ink3} keyboardType="number-pad" accessibilityLabel={t('address.floor')} />
               </View>
               <View style={{ flex: 1, gap: 6 }}>
-                <Text style={styles.label}>{t('address.apt')}</Text>
-                <TextInput value={apt} onChangeText={setApt} style={styles.input} placeholder="7" placeholderTextColor={colors.ink3} accessibilityLabel={t('address.apt')} />
+                <Text style={[styles.label, dir.text]}>{t('address.apt')}</Text>
+                <TextInput value={apt} onChangeText={setApt} style={[styles.input, dir.text]} placeholder="7" placeholderTextColor={colors.ink3} accessibilityLabel={t('address.apt')} />
               </View>
             </View>
-            <Text style={styles.label}>{t('address.landmark')}</Text>
-            <TextInput value={landmark} onChangeText={setLandmark} style={styles.input} placeholder={t('address.landmarkPlaceholder')} placeholderTextColor={colors.ink3} accessibilityLabel={t('address.landmark')} />
+            <Text style={[styles.label, dir.text]}>{t('address.landmark')}</Text>
+            <TextInput value={landmark} onChangeText={setLandmark} style={[styles.input, dir.text]} placeholder={t('address.landmarkPlaceholder')} placeholderTextColor={colors.ink3} accessibilityLabel={t('address.landmark')} />
           </>
         )}
 
         {kind === 'beach_pin' && (
           <>
-            <Text style={styles.label}>{t('address.beachName')}</Text>
+            <Text style={[styles.label, dir.text]}>{t('address.beachName')}</Text>
             <TextInput
               value={beachName}
               onChangeText={setBeachName}
-              style={styles.input}
+              style={[styles.input, dir.text]}
               placeholder={t('address.beachNamePlaceholder')}
               placeholderTextColor={colors.ink3}
               accessibilityLabel={t('address.beachName')}
@@ -274,14 +325,12 @@ export default function AddAddress() {
           </>
         )}
 
-        {/* Interactive map pin — every address kind gets one so the driver always
-            has a precise point. Required for a beach pin (no structured fields);
-            recommended (but optional) for hotels & apartments. */}
-        <Text style={styles.label}>{t('address.pinTitle')}</Text>
-        {kind !== 'beach_pin' && !coords && (
-          <Text style={styles.pinNudge}>{t('address.pinRecommended')}</Text>
+        <Text style={[styles.label, dir.text]}>{t('address.pinTitle')}</Text>
+        {!coords && (
+          <Text style={[styles.pinNudge, dir.text]}>{t(pinRequired ? 'address.pinRequired' : 'address.pinRecommended')}</Text>
         )}
         <MapPinPicker
+          key={kind + (manualHotel ? '-manual' : '')}
           value={coords}
           onChange={setCoords}
           onInteractionChange={setMapActive}
@@ -294,7 +343,7 @@ export default function AddAddress() {
         <PrimaryButton
           icon="check"
           testID="address-add-save"
-          label={saving ? t('address.saving') : t('common.save')}
+          label={saving ? t('address.saving') : t('address.saveAndUse')}
           onPress={save}
           loading={saving}
           disabled={!canSave || saving}
@@ -312,7 +361,7 @@ const useStyles = makeStyles((colors) => ({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  title: { fontSize: font.sizes['5xl'], fontWeight: font.weights.extrabold, letterSpacing: -0.4, color: colors.ink },
+  title: { flexShrink: 1, textAlign: 'center', fontSize: font.sizes['5xl'], fontWeight: font.weights.extrabold, letterSpacing: -0.4, color: colors.ink },
   label: { fontSize: font.sizes.md, fontWeight: font.weights.bold, color: colors.ink2, textTransform: 'uppercase', letterSpacing: 0.5 },
   input: {
     borderWidth: 1,

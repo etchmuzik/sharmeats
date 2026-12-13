@@ -114,6 +114,7 @@ test_files=(
   "supabase/tests/273_restaurant_claims.test.sql"
   "supabase/tests/274_kitchen_unaccepted_nudge.test.sql"
   "supabase/tests/275_claim_search_no_guests.test.sql"
+  "supabase/tests/276_277_customer_rewards_and_meal_groups.test.sql"
 )
 
 # Guard against silent orphaning.

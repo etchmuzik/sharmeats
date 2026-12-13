@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { glassEffectStyleForRole, shouldUseNativeGlass, observeWebGlass, SOLID_MATERIAL_MEDIA, navigationGlass } from './glassMaterial';
+import { controlGlassTint, glassEffectStyleForRole, shouldUseNativeGlass, observeWebGlass, SOLID_MATERIAL_MEDIA, navigationGlass } from './glassMaterial';
 
 describe('shouldUseNativeGlass', () => {
   const supportedIOS = {
@@ -21,6 +21,10 @@ describe('shouldUseNativeGlass', () => {
     expect(shouldUseNativeGlass({ ...supportedIOS, reduceTransparency: true })).toBe(false);
   });
 
+  it('stays solid with increased contrast', () => {
+    expect(shouldUseNativeGlass({ ...supportedIOS, increaseContrast: true })).toBe(false);
+  });
+
   it('uses the solid fallback when either native capability is unavailable', () => {
     expect(shouldUseNativeGlass({ ...supportedIOS, liquidGlassAvailable: false })).toBe(false);
     expect(shouldUseNativeGlass({ ...supportedIOS, glassEffectAPIAvailable: false })).toBe(false);
@@ -32,6 +36,8 @@ describe('glassEffectStyleForRole', () => {
     expect(glassEffectStyleForRole('overlayControl')).toBe('clear');
     expect(glassEffectStyleForRole('actionDock')).toBe('regular');
     expect(glassEffectStyleForRole('navigation')).toBe('regular');
+    expect(glassEffectStyleForRole('toolbar')).toBe('regular');
+    expect(controlGlassTint('toolbar', 'dark')).not.toEqual(controlGlassTint('toolbar', 'light'));
   });
 });
 
@@ -71,6 +77,10 @@ describe('web navigation material', () => {
       const [dark, light] = [luminance(a), luminance(b)].sort((x, y) => x - y);
       return (light + 0.05) / (dark + 0.05);
     };
+    // Worst case for a primary button is a white photo beneath the tint.
+    const [red, green, blue, alpha] = controlGlassTint('actionDock', 'dark').match(/[\d.]+/g)!.map(Number);
+    const dock = [red, green, blue].map(v => v * alpha + 255 * (1 - alpha));
+    expect(contrast(rgb('#FFFDFA'), dock)).toBeGreaterThanOrEqual(4.5);
     for (const [mode, material] of Object.entries(navigationGlass)) {
       const [r, g, b, opacity] = material.wash.match(/[\d.]+/g)!.map(Number);
       const underlay = mode === 'light' ? 0 : 255;

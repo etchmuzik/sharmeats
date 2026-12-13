@@ -1,21 +1,23 @@
 import { IconLabel } from '../../src/components/IconLabel';
 import { effectiveIsOpen, availabilityLabel, cairoTime } from '../../src/lib/openHours';
 import { scheduledOrdersEnabled } from '../../src/lib/scheduledOrders';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
-  Image,
+  Keyboard,
+  Platform,
   Pressable,
   ScrollView,
   Text,
   TextInput,
   View,
 } from 'react-native';
-import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackButton } from '../../src/components/BackButton';
+import { GlassControl } from '../../src/components/GlassSurface';
 import { FlagBadge } from '../../src/components/FlagBadge';
 import { RxBadge } from '../../src/components/RxBadge';
 import { PrimaryButton } from '../../src/components/PrimaryButton';
@@ -30,6 +32,7 @@ import { Icon } from '../../src/components/Icon';
 import { LinearGradient } from 'expo-linear-gradient';
 import { db } from '../../src/data';
 import { useMenuStockRefresh } from '../../src/lib/useMenuStockRefresh';
+import { useKeyboardVisible } from '../../src/lib/useKeyboardVisible';
 import { nextMenuStockRead, unavailableStockChoices } from '../../src/lib/menuStockRefresh';
 import {
   type AllergyKey,
@@ -37,9 +40,11 @@ import {
   type MenuItem,
   type Restaurant,
 } from '../../src/data/types';
-import { useCart, wouldReplaceBasket } from '../../src/store/cart';
+import { MenuPhoto } from '../../src/components/MenuPhoto';
+import { firstIncompleteGroup } from '../../src/lib/menuDiscovery';
+import { sameBasket, useCart, wouldReplaceBasket } from '../../src/store/cart';
 import { kitchenNoteTranslations, useT } from '../../src/i18n';
-import { choiceForOption, customizationAllergyConflicts, editableLineNote, kitchenLineNote, lineAllergens, removedIngredients, validModifierCount } from '../../src/lib/itemCustomization';
+import { choiceForOption, customizationAllergyConflicts, editableLineNote, kitchenLineNote, lineAllergens, removedIngredients } from '../../src/lib/itemCustomization';
 import { formatEgp } from '../../src/lib/format';
 import { success, tap } from '../../src/haptics';
 import { useGoBack } from '../../src/lib/navigation';
@@ -57,9 +62,11 @@ interface SelectionMap {
 export default function ItemModal() {
   const colors = useThemeColors();
   const styles = useStyles();
-  const { id, lineId } = useLocalSearchParams<{ id: string; lineId?: string }>();
+  const { id, lineId, source } = useLocalSearchParams<{ id: string; lineId?: string; source?: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const keyboardVisible = useKeyboardVisible();
+  const [actionHeight, setActionHeight] = useState(92 + insets.bottom);
   const t = useT();
   const showAlert = useOrderAlert();
   const locale = useSession((s) => s.locale);
@@ -70,6 +77,17 @@ export default function ItemModal() {
     lineId ? s.lines.find((l) => l.lineId === lineId) ?? null : null,
   );
   const isEditing = !!editingLine;
+  const existingVenue = useCart(s => s.restaurantId);
+  const basketAllergies = useCart(s => s.aggregateAllergens);
+  const isMember = useSession(s => s.isSignedIn && s.phone !== 'guest');
+  const bodyY = useRef(0);
+  const form = useRef<ScrollView>(null);
+  const groupPositions = useRef(new Map<string, number>());
+  const allergyY = useRef(0);
+  const modifiedAllergies = useRef(false);
+  const latestDraft = useRef('');
+  const [profileStatus, setProfileStatus] = useState<'loading' | 'manual' | 'ready'>(isMember ? 'loading' : 'ready');
+  const [checkingReceipt, setCheckingReceipt] = useState(false);
 
   const [item, setItem] = useState<MenuItem | null>(null);
   const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
@@ -116,18 +134,22 @@ export default function ItemModal() {
     };
   }, []);
 
-  useEffect(() => {
-    db.user.getMe()
-      .then((u) => {
-        const profile = u.allergyProfile ?? [];
-        setProfileAllergies(profile);
-        // Edit mode: prefer the saved line's allergens. Fresh add: seed from profile.
-        if (!editingLine) setAllergies(profile);
-      })
-      .catch(() => {
-        // Allergy-profile seeding is best-effort; the picker still works without it.
-      });
-  }, [editingLine]);
+  useFocusEffect(useCallback(() => {
+    if (!isMember) {
+      setProfileStatus('ready');
+      return;
+    }
+    let active = true;
+    setProfileStatus('loading');
+    db.user.getMe().then(u => {
+      if (!active) return;
+      const profile = u.allergyProfile ?? [];
+      setProfileAllergies(profile);
+      if (!isEditing && !modifiedAllergies.current) setAllergies(profile);
+      setProfileStatus('ready');
+    }).catch(() => { if (active) setProfileStatus('manual'); });
+    return () => { active = false; };
+  }, [isMember, isEditing, id]));
 
   const seededDraft = useRef<string | undefined>(undefined);
   const [stockStale, setStockStale] = useState(false);
@@ -169,6 +191,14 @@ export default function ItemModal() {
     }
     return nextMenuStockRead(i ? [i] : [], Date.now());
   }, () => setStockStale(true));
+
+  if (lineId && (!editingLine || editingLine.itemId !== id)) {
+    return <View style={styles.loading}>
+      <ThemedStatusBar />
+      <Text style={styles.loadErrText}>{t('cart.updatedWhileReviewing')}</Text>
+      <PrimaryButton label={t('restaurant.viewCart')} onPress={() => router.replace('/(tabs)/cart')} />
+    </View>;
+  }
 
   if ((loadError || stockStale || itemMissing) && (!item || item.id !== id || !restaurant || restaurant.id !== item.restaurantId)) {
     return (
@@ -248,21 +278,32 @@ export default function ItemModal() {
   const unavailable = unavailableStockChoices(item, sel);
   const stockChanged = unavailable.length > 0;
   const linePrice = (item.priceEgp + extras) * qty;
-  const requiredOk = item.modifiers.every(
-    (m) => validModifierCount(m, choices.filter(c => c.modifierId === m.id).length),
-  );
-
-  const conflicts = customizationAllergyConflicts(item, choices, allergies);
+  const incomplete = firstIncompleteGroup(item, choices);
+  const warnings = new Set(allergies);
+  if (existingVenue === restaurant.id) basketAllergies.forEach(a => warnings.add(a));
+  if (isEditing && !modifiedAllergies.current) profileAllergies.forEach(a => warnings.add(a));
+  const conflicts = customizationAllergyConflicts(item, choices, [...warnings]);
   const hasConflict = conflicts.length > 0;
   // Acknowledgment applies only to these choices and warnings for this dish.
   const conflictKey = JSON.stringify([item.id, choices.map(c => [c.optionId, c.quantity ?? 1]), conflicts]);
   const blocked = hasConflict && acknowledgedConflict !== conflictKey;
 
   const restaurantOpen = effectiveIsOpen(restaurant);
+  const floatAction = !keyboardVisible && Platform.OS === 'ios' && restaurantOpen && !stockStale && !stockChanged
+    && item.isAvailable && !isConfirmingAdd && profileStatus !== 'loading' && !checkingReceipt;
   const venueBlocksAdd = !isEditing && !restaurantOpen && restaurant.availability !== null && !scheduledOrdersEnabled();
 
-  const saveLine = (replaceBasket = false) => {
-    if (submitLock.current || stockStale || stockChanged || venueBlocksAdd || !item.isAvailable || !requiredOk || blocked) return;
+  // A stock refresh can land while the customer is reviewing a price or basket prompt.
+  const draft = JSON.stringify([draftId, item.name, item.priceEgp, choices, qty, notes, allergies,
+    conflicts, restaurantOpen, stockStale, stockChanged, item.isAvailable, incomplete?.id, profileStatus]);
+  latestDraft.current = draft;
+  const saveLine = (snapshot: ReturnType<typeof useCart.getState>) => {
+    if (submitLock.current || stockStale || stockChanged || venueBlocksAdd || !item.isAvailable ||
+        incomplete || blocked || profileStatus !== 'ready') return;
+    if (!sameBasket(snapshot, useCart.getState()) || latestDraft.current !== draft) {
+      showAlert(t('cart.updatedWhileReviewing'));
+      return;
+    }
     submitLock.current = true;
 
     const payload = {
@@ -275,7 +316,7 @@ export default function ItemModal() {
     if (isEditing && lineId) {
       updateLine(lineId, { ...payload, name: item.name, basePriceEgp: item.priceEgp });
     } else {
-      const result = addToCart({
+      const added = addToCart({
         itemId: item.id,
         restaurantId: restaurant.id,
         restaurantName: restaurant.name,
@@ -283,13 +324,13 @@ export default function ItemModal() {
         basePriceEgp: item.priceEgp,
         image: item.image,
         ...payload,
-      }, { replaceBasket });
-      if (result === 'needs_replace') {
-        // The basket changed to another restaurant after the check in onSubmit.
+      }, snapshot);
+      if (!added) {
         submitLock.current = false;
-        confirmReplaceBasket();
+        showAlert(t('cart.updatedWhileReviewing'));
         return;
       }
+      if (source === 'cart') track('cross_sell_added', { itemId: item.id, price: item.priceEgp });
       track('add_to_cart', {
         restaurantId: restaurant.id,
         itemId: item.id,
@@ -310,27 +351,44 @@ export default function ItemModal() {
     confirmationTimer.current = setTimeout(goBack, feedback.navigationDelayMs);
   };
 
-  // A basket holds one restaurant. Adding from another one replaces it, so ask
-  // first and keep the basket unless the customer chooses to replace it.
-  const confirmReplaceBasket = () => {
-    const cart = useCart.getState();
-    const venueName = (name: string) => locale === 'ar' ? '\u2068' + name + '\u2069' : name;
-    showAlert(
-      t('orders.reorderReplaceTitle'),
-      t('orders.reorderReplaceBody', {
-        current: venueName(cart.restaurantName ?? ''),
+  const onSubmit = async () => {
+    Keyboard.dismiss();
+    if (incomplete || blocked || profileStatus === 'manual') {
+      const offset = incomplete ? groupPositions.current.get(incomplete.id) : allergyY.current;
+      if (!incomplete) setAllergyOpen(true);
+      form.current?.scrollTo({ y: Math.max(0, bodyY.current + (offset ?? 0) - insets.top), animated: true });
+      return;
+    }
+    const snapshot = useCart.getState();
+    if (!snapshot.hydrated) { showAlert(t('orders.reorderLoadingCart')); return; }
+    if (!editingLine && wouldReplaceBasket(snapshot, restaurant.id)) {
+      if (snapshot.checkoutKey) {
+        setCheckingReceipt(true);
+        try {
+          const receipt = await db.orders.findCheckoutReceipt(snapshot.checkoutKey);
+          if (!sameBasket(snapshot, useCart.getState())) { showAlert(t('cart.updatedWhileReviewing')); return; }
+          if (receipt) {
+            showAlert(t('orders.reorderPending'), undefined, [
+              { text: t('common.cancel'), style: 'cancel' },
+              { text: t('orders.reorderReviewCheckout'), onPress: () => router.push('/checkout') },
+            ]);
+            return;
+          }
+        } catch {
+          showAlert(t('checkout.receiptUnavailable'));
+          return;
+        } finally {
+          setCheckingReceipt(false);
+        }
+      }
+      const venueName = (name: string) => locale === 'ar' ? '\u2068' + name + '\u2069' : name;
+      showAlert(t('orders.reorderReplaceTitle'), t('orders.reorderReplaceBody', {
+        current: venueName(snapshot.restaurantName || t('cart.title')),
         next: venueName(restaurant.name),
-      }),
-      [
+      }), [
         { text: t('orders.reorderKeep'), style: 'cancel' },
-        { text: t('orders.reorderReplace'), style: 'destructive', onPress: () => saveLine(true) },
-      ],
-    );
-  };
-
-  const onSubmit = () => {
-    if (!isEditing && wouldReplaceBasket(useCart.getState(), restaurant.id)) {
-      confirmReplaceBasket();
+        { text: t('orders.reorderReplace'), style: 'destructive', onPress: () => saveLine(snapshot) },
+      ]);
       return;
     }
     if (editingLine) {
@@ -338,48 +396,44 @@ export default function ItemModal() {
       if (changes.length) {
         showAlert(t('orders.reorderChangesTitle'), describeReorderChanges(changes, t, amount => formatEgp(amount, locale)), [
           { text: t('common.cancel'), style: 'cancel' },
-          { text: t('item.updateLine', { amount: formatEgp(linePrice, locale) }), onPress: () => saveLine() },
+          { text: t('item.updateLine', { amount: formatEgp(linePrice, locale) }), onPress: () => saveLine(snapshot) },
         ]);
         return;
       }
     }
-    saveLine();
+    saveLine(snapshot);
   };
 
   return (
     <View style={{ flex: 1 }}>
       <StatusBar style="light" />
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 16 }}>
+      <ScrollView ref={form} style={{ flex: 1 }} keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+        scrollIndicatorInsets={floatAction ? { bottom: actionHeight } : undefined}
+        contentContainerStyle={{ paddingBottom: 16 + (floatAction ? actionHeight : 0) }}>
         <View style={styles.hero}>
-          {item.image ? (
-            <Image source={{ uri: item.image }} style={{ width: '100%', height: '100%' }} />
-          ) : (
-            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bgSoft }}>
-              <Icon name={restaurant.verticalId === 'pharmacy' ? 'pill' : restaurant.verticalId === 'grocery' ? 'basket' : 'mealReady'} size={48} color={colors.ink3} />
-            </View>
-          )}
+          <MenuPhoto uri={item.image} restaurant={restaurant} size={96} style={{ width: '100%', height: '100%' }} />
           <LinearGradient
             pointerEvents="none"
             colors={['rgba(0,0,0,0.45)', 'rgba(0,0,0,0)']}
             style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 110 }}
           />
           <View style={[styles.navWrap, dir.row, { top: insets.top + 6 }]}>
-            <BackButton tint="light" onPress={goBack} />
-            <Pressable
-              onPress={() => {
-                tap();
-                toggleSaved();
-              }}
+            <BackButton material="glass" size={44} onPress={goBack} />
+            <GlassControl
+              tone="dark"
+              size={44}
+              onPress={() => toggleSaved()}
               hitSlop={10}
-              accessibilityRole="button"
               accessibilityLabel={t(isSaved ? 'saved.removeItem' : 'saved.saveItem')}
-              accessibilityState={{ selected: isSaved }}
-              style={styles.saveBtn}>
-              <Icon name="favorite" active={isSaved} size={22} color={colors.onAccent} />
-            </Pressable>
+              accessibilityState={{ selected: isSaved }}>
+              <Icon name="favorite" active={isSaved} size={22} color={colors.white} />
+            </GlassControl>
           </View>
         </View>
-        <View style={styles.body}>
+        <View style={styles.body} onLayout={e => { bodyY.current = e.nativeEvent.layout.y; }}>
+          <Text style={[styles.editLink, dir.text]}>{restaurant.name}</Text>
           <Text style={[styles.name, dir.text]}>{item.name}</Text>
           <Text style={[styles.desc, dir.text]}>{item.description}</Text>
           <View style={[styles.metaRow, dir.row]}>
@@ -402,20 +456,22 @@ export default function ItemModal() {
           )}
 
           {item.modifiers.map((m) => (
-            <ModifierGroup
-              key={m.id}
-              modifier={m}
-              quantities={sel[m.id] ?? new Map()}
-              onSetQuantity={(optionId, count) => setSel(previous => {
-                const current = previous[m.id];
-                if (!current?.has(optionId)) return previous;
-                return { ...previous, [m.id]: new Map(current).set(optionId, count) };
-              })}
-              onToggle={(optionId) => toggleOption(m.id, optionId, m.maxSelect)}
-            />
+            <View key={m.id} onLayout={e => { groupPositions.current.set(m.id, e.nativeEvent.layout.y); }}>
+              <ModifierGroup
+                modifier={m}
+                quantities={sel[m.id] ?? new Map()}
+                onSetQuantity={(optionId, count) => setSel(previous => {
+                  const current = previous[m.id];
+                  if (!current?.has(optionId)) return previous;
+                  return { ...previous, [m.id]: new Map(current).set(optionId, count) };
+                })}
+                onToggle={(optionId) => toggleOption(m.id, optionId, m.maxSelect)}
+              />
+            </View>
           ))}
 
-          <View style={styles.allergyWrap}>
+          <View style={styles.allergyWrap} onLayout={e => { allergyY.current = e.nativeEvent.layout.y; }}>
+            {profileStatus === 'manual' && <Text accessibilityRole="alert" style={[styles.allergySub, dir.text]}>{t('item.profileUnavailable')}</Text>}
             <Pressable
               onPress={() => {
                 tap();
@@ -441,10 +497,16 @@ export default function ItemModal() {
                 <View style={{ marginTop: 10 }}>
                   <AllergyChipRow
                     selected={allergies}
-                    onChange={setAllergies}
+                    onChange={next => {
+                      modifiedAllergies.current = true;
+                      setAllergies(next);
+                      setAcknowledgedConflict(null);
+                    }}
                     conflictWith={conflicts}
                   />
                 </View>
+                {profileStatus === 'manual' && <PrimaryButton
+                  variant="secondary" label={t('checkout.confirmAllergies')} onPress={() => setProfileStatus('ready')} />}
                 <Pressable
                   onPress={() => {
                     tap();
@@ -491,14 +553,26 @@ export default function ItemModal() {
             />
           </View>
 
+          {qty > 1 && choices.length > 0 && (
+            <Text style={[styles.allergySub, dir.text]}>{t('item.perMeal', { choices: choices.map(c => c.optionName).join(' · ') })}</Text>
+          )}
           <View style={[styles.qtyRow, dir.row]}>
             <Text style={[styles.qtyLabel, dir.text]}>{t('item.quantity')}</Text>
             <QuantityStepper value={qty} onChange={setQty} min={1} max={20} />
           </View>
         </View>
+        {keyboardVisible && renderFooter(item, restaurant)}
       </ScrollView>
+      {!keyboardVisible && renderFooter(item, restaurant)}
+    </View>
+  );
 
-      <View style={[styles.bottom, { paddingBottom: 24 + insets.bottom }]}>
+  function renderFooter(item: MenuItem, restaurant: Restaurant) {
+    return (
+      <View
+        pointerEvents={floatAction ? 'box-none' : 'auto'}
+        onLayout={floatAction ? e => setActionHeight(e.nativeEvent.layout.height) : undefined}
+        style={[styles.bottom, floatAction && styles.floating, { paddingBottom: keyboardVisible ? 12 : 24 + insets.bottom }]}>
         {!restaurantOpen && (
           <View style={{ paddingBottom: 8 }}>
             <Text style={[styles.qtyLabel, dir.text]}>{t(availabilityLabel(restaurant))}</Text>
@@ -520,22 +594,27 @@ export default function ItemModal() {
           })}><IconLabel icon="remove" style={styles.retryText}>{t('modifier.remove')}</IconLabel></Pressable>
         </View>}
         <PrimaryButton
+          variant="floating"
           testID={isEditing ? 'item-update-cart' : 'item-add-to-cart'}
-          icon={venueBlocksAdd || !item.isAvailable ? 'warning' : isConfirmingAdd ? 'check' : isEditing ? 'edit' : 'cart'}
+          loading={profileStatus === 'loading' || checkingReceipt}
+          icon={venueBlocksAdd || !item.isAvailable || blocked ? 'warning' : isConfirmingAdd ? 'check' : isEditing ? 'edit' : 'cart'}
           label={
-            venueBlocksAdd ? t(availabilityLabel(restaurant)) : !item.isAvailable ? t('saved.unavailable') : isConfirmingAdd
+            venueBlocksAdd ? t(availabilityLabel(restaurant)) : !item.isAvailable ? t('saved.unavailable')
+              : incomplete ? t('item.chooseGroup', { group: incomplete.name })
+              : blocked || profileStatus === 'manual' ? t('item.reviewAllergies')
+              : isConfirmingAdd
               ? t('item.added')
               : isEditing
               ? t('item.updateLine', { amount: formatEgp(linePrice, locale) })
               : t('item.addToCart', { amount: formatEgp(linePrice, locale) })
           }
           onPress={onSubmit}
-          disabled={stockStale || stockChanged || venueBlocksAdd || !item.isAvailable || !requiredOk || blocked || isConfirmingAdd}
+          disabled={stockStale || stockChanged || venueBlocksAdd || !item.isAvailable || isConfirmingAdd}
           style={isConfirmingAdd ? styles.addConfirmation : undefined}
         />
       </View>
-    </View>
-  );
+    );
+  }
 }
 
 const useStyles = makeStyles((colors) => ({
@@ -558,7 +637,7 @@ const useStyles = makeStyles((colors) => ({
     backgroundColor: colors.ink,
   },
   retryText: { color: colors.onInk, fontSize: font.sizes.lg, fontWeight: font.weights.bold },
-  hero: { height: 280, backgroundColor: colors.inkDeep, position: 'relative' },
+  hero: { height: 208, backgroundColor: colors.inkDeep, position: 'relative' },
   // Spans the hero so the back button stays left and the save heart sits right.
   navWrap: {
     position: 'absolute',
@@ -568,16 +647,6 @@ const useStyles = makeStyles((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-  },
-  saveBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
-    // Same scrim treatment as BackButton tint="light" so it stays legible on
-    // any food photo.
-    backgroundColor: 'rgba(0,0,0,0.35)',
   },
   body: { padding: 20 },
   name: { fontSize: 28, fontWeight: font.weights.extrabold, color: colors.ink, letterSpacing: -0.5 },
@@ -702,6 +771,10 @@ const useStyles = makeStyles((colors) => ({
     borderTopColor: colors.line,
     paddingHorizontal: 16,
     paddingTop: 12,
+  },
+  floating: {
+    position: 'absolute', left: 0, right: 0, bottom: 0,
+    borderTopWidth: 0, backgroundColor: 'transparent',
   },
   addConfirmation: { opacity: 1 },
 }));

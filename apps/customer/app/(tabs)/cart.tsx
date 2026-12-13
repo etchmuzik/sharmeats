@@ -1,17 +1,21 @@
 import { restaurantCuisineLabel } from '../../src/lib/catalogLanguage';
+import { RestaurantThumbnail } from '../../src/components/RestaurantThumbnail';
 import { IconLabel } from '../../src/components/IconLabel';
 import { effectiveIsOpen } from '../../src/lib/openHours';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Image, Pressable, ScrollView, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { Swipeable } from 'react-native-gesture-handler';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTabsClearance } from '../../src/navigation/TabsScroll';
 import { font, radius, shadow } from '../../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../../src/themeProvider';
 import { PrimaryButton } from '../../src/components/PrimaryButton';
 import { QuantityStepper } from '../../src/components/QuantityStepper';
 import { Icon } from '../../src/components/Icon';
-import { priceForLine, useCart } from '../../src/store/cart';
+import { priceForLine, useCart, sameBasket } from '../../src/store/cart';
+import { MenuPhoto } from '../../src/components/MenuPhoto';
+import { useOrderAlert } from '../../src/components/OrderAlert';
 import { useT } from '../../src/i18n';
 import { formatEgp, formatNumber } from '../../src/lib/format';
 import { isCrossSellEligible } from '../../src/lib/crossSell';
@@ -23,7 +27,7 @@ import { isBackendLive } from '../../src/data';
 import type { ServerCart } from '../../src/data/types';
 import { success, tap } from '../../src/haptics';
 import { db } from '../../src/data';
-import type { CartItem, MenuItem, Restaurant } from '../../src/data/types';
+import type { CartItem, CheckoutQuote, MenuItem, Restaurant } from '../../src/data/types';
 import { track } from '../../src/lib/analytics';
 import { useSession, type Locale } from '../../src/store/session';
 import { useDirection } from '../../src/lib/direction';
@@ -32,6 +36,9 @@ export default function CartTab() {
   const styles = useStyles();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const tabsClearance = useTabsClearance();
+  const floatAction = Platform.OS === 'ios';
+  const [actionHeight, setActionHeight] = useState(70 + tabsClearance);
   const t = useT();
   const locale = useSession((s) => s.locale);
   const dir = useDirection();
@@ -45,16 +52,57 @@ export default function CartTab() {
   // should retire the SERVER cart too (the other is a confirmed placement).
   // Plain clear() is local-only and belongs to sign-out — see the store.
   const clearEverywhere = useCart((s) => s.clearEverywhere);
-  const addLine = useCart((s) => s.add);
+  const showAlert = useOrderAlert();
   const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
+  const addressId = useSession(s => s.selectedAddressId);
+  const [preview, setPreview] = useState<{key: string; quote: CheckoutQuote; inRange: boolean; eta: number | null} | null>(null);
+  const quoteKey = JSON.stringify([restaurantId, addressId, subtotal]);
+  const current = preview?.key === quoteKey ? preview : null;
+  const venue = restaurant?.id === restaurantId ? restaurant : null;
+  const shortBy = Math.max(0, (current?.quote.minimumOrderEgp ?? venue?.minOrderEgp ?? 0) - subtotal);
+  const openMenu = () => restaurantId && router.push(`/restaurant/${restaurantId}`);
+  const chooseAddress = () => router.push('/address/picker');
+
+  // Quote only while the cart is visible. A menu price is not a delivery guarantee.
+  useFocusEffect(useCallback(() => {
+    setPreview(null);
+    if (!restaurantId || !addressId) return;
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const [quote, route] = await Promise.all([
+          db.orders.quoteCheckout(restaurantId, addressId, subtotal, 0),
+          db.orders.checkDeliveryFeasibility(restaurantId, addressId),
+        ]);
+        if (active) setPreview({ key: quoteKey, quote, inRange: route.inRange, eta: route.etaMinutes });
+      } catch {
+        // Checkout rechecks the address and quote before any order can be placed.
+        if (active) setPreview(null);
+      }
+    }, 300);
+    return () => { active = false; clearTimeout(timer); };
+  }, [restaurantId, addressId, subtotal, quoteKey]));
 
   useEffect(() => {
-    if (!restaurantId) {
-      setRestaurant(null);
-      return;
-    }
-    db.restaurants.get(restaurantId).then(setRestaurant);
+    let active = true;
+    setRestaurant(null);
+    if (restaurantId) db.restaurants.get(restaurantId)
+      .then(value => { if (active) setRestaurant(value); })
+      .catch(() => { /* The unquoted subtotal remains usable offline. */ });
+    return () => { active = false; };
   }, [restaurantId]);
+
+  const confirmClear = () => {
+    const snapshot = useCart.getState();
+    showAlert(t('cart.emptyConfirm'), [t('cart.emptyWarning'), snapshot.checkoutKey && t('orders.reorderPending')].filter(Boolean).join(' '), [
+      { text: t('orders.reorderKeep'), style: 'cancel' },
+      ...(snapshot.checkoutKey ? [{ text: t('orders.reorderReviewCheckout'), onPress: () => router.push('/checkout') }] : []),
+      { text: t('cart.clear'), style: 'destructive', onPress: () => {
+        if (sameBasket(snapshot, useCart.getState())) void clearEverywhere();
+        else showAlert(t('cart.updatedWhileReviewing'));
+      } },
+    ]);
+  };
 
   // ---- Cross-device cart reconciliation (Package 02 Slice D) --------------
   // On focus, compare this device's basket against the stored one. A difference
@@ -69,6 +117,12 @@ export default function CartTab() {
     name: string;
   } | null>(null);
   const [resolving, setResolving] = useState(false);
+  const [restoreNotice, setRestoreNotice] = useState('');
+  const explainRestore = (restored: Awaited<ReturnType<typeof restoreServerCart>>) => {
+    setRestoreNotice(restored.droppedCount
+      ? t('cart.itemsUnavailable', { count: formatNumber(restored.droppedCount, locale) })
+      : restored.changed ? t('cart.updatedWhileReviewing') : t('cart.restoredBody'));
+  };
   // Check once per mount. A cart edited locally then re-checked would fight the
   // debounced sync, and the conflict is a startup question, not a per-keystroke one.
   const conflictChecked = useRef(false);
@@ -78,10 +132,11 @@ export default function CartTab() {
     conflictChecked.current = true;
     let cancelled = false;
     const initial = useCart.getState();
+    if (initial.checkoutKey) return;
     (async () => {
       try {
         const server = await db.cart.get();
-        if (cancelled || useCart.getState().lines !== initial.lines) return;
+        if (cancelled || !sameBasket(useCart.getState(), initial)) return;
         const decision = decideRestore(useCart.getState(), server);
         if (decision.kind === 'in_sync') {
           setServerVersion(decision.cart.version);
@@ -92,8 +147,9 @@ export default function CartTab() {
           // cart back without asking. It still goes through prepare_cart.
           try {
             const restored = await restoreServerCart(decision.cart);
-            if (cancelled || useCart.getState().lines !== initial.lines) return;
-            adoptPrepared({ ...restored, version: decision.cart.version });
+            if (cancelled || !sameBasket(useCart.getState(), initial)) return;
+            explainRestore(restored);
+            if (restored.lines.length) adoptPrepared({ ...restored, version: decision.cart.version });
             track('cart_restored', {
               source: 'server_cart',
               lineCount: restored.lines.length,
@@ -153,13 +209,19 @@ export default function CartTab() {
   };
 
   const useSavedCart = () => {
-    if (!conflict) return;
+    if (!conflict || useCart.getState().checkoutKey) return;
     setResolving(true);
     const selected = useCart.getState();
     void (async () => {
       try {
         const restored = await restoreServerCart(conflict.cart);
-        if (useCart.getState().lines !== selected.lines) {
+        if (!sameBasket(useCart.getState(), selected)) {
+          setConflict(null);
+          setResolving(false);
+          return;
+        }
+        explainRestore(restored);
+        if (!restored.lines.length) {
           setConflict(null);
           setResolving(false);
           return;
@@ -184,7 +246,7 @@ export default function CartTab() {
     })();
   };
 
-  // Cross-sell rail: cheap, one-tap-addable items from the same restaurant.
+  // Cross-sell rail: review each suggestion on the same item screen as menu additions.
   // Eligibility (no required modifiers, in stock, NOT prescription-only) lives
   // in `isCrossSellEligible` — see src/lib/crossSell.ts for why Rx is excluded.
   const cartItemIds = useMemo(() => new Set(lines.map((l) => l.itemId)), [lines]);
@@ -195,9 +257,10 @@ export default function CartTab() {
       return;
     }
     let cancelled = false;
+    setMenuItems([]);
     db.menus.forRestaurant(restaurantId).then((m) => {
       if (!cancelled) setMenuItems(m.items);
-    });
+    }).catch(() => { /* Suggestions are optional. */ });
     return () => {
       cancelled = true;
     };
@@ -206,35 +269,18 @@ export default function CartTab() {
   const suggestions = useMemo(
     () =>
       menuItems
-        .filter((i) => isCrossSellEligible(i) && !cartItemIds.has(i.id))
+        .filter((i) => i.restaurantId === restaurantId && isCrossSellEligible(i) && !cartItemIds.has(i.id))
         .sort((a, b) => a.priceEgp - b.priceEgp)
         .slice(0, 6),
-    [menuItems, cartItemIds],
+    [menuItems, cartItemIds, restaurantId],
   );
 
-  const addSuggestion = (item: MenuItem) => {
-    if (!restaurantId) return;
-    success();
-    addLine({
-      itemId: item.id,
-      restaurantId,
-      restaurantName: restaurantName ?? restaurant?.name ?? '',
-      name: item.name,
-      basePriceEgp: item.priceEgp,
-      image: item.image,
-      quantity: 1,
-      modifierChoices: [],
-    });
-    track('cross_sell_added', { itemId: item.id, price: item.priceEgp });
-  };
-
-  // Empty-cart "near you" suggestions, filtered to the user's default address zone.
   const [nearby, setNearby] = useState<Restaurant[]>([]);
   useEffect(() => {
     if (lines.length > 0) return;
     let cancelled = false;
     (async () => {
-      const rs = await db.restaurants.list();
+      const rs = await db.restaurants.list().catch(() => []);
       // "Near you" — short distance + open. Local-friendly options surface
       // because the data we have is already zone-tagged to Sharm residential.
       const candidates = rs
@@ -251,14 +297,15 @@ export default function CartTab() {
   if (lines.length === 0) {
     return (
       <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={[styles.emptyWrap, { paddingTop: insets.top + 40 }]}>
+        style={{ flex: 1, marginTop: insets.top }}
+        contentContainerStyle={[styles.emptyWrap, { paddingTop: 40, paddingBottom: tabsClearance }]}>
         <ThemedStatusBar />
         <View style={styles.emptyVisual} accessible={false}>
           <Icon name="cart" size={58} />
         </View>
         <Text style={[styles.emptyTitle, dir.text]}>{t('empty.cart.title')}</Text>
         <Text style={[styles.emptySub, dir.text]}>{t('empty.cart.body')}</Text>
+        {!!restoreNotice && <Text accessibilityLiveRegion="polite" style={[styles.notes, dir.text]}>{restoreNotice}</Text>}
         {nearby.length > 0 && (
           <View style={{ width: '100%', marginTop: 24, paddingHorizontal: 16 }}>
             <Text style={[styles.nearbyTitle, dir.text]}>{t('cart.nearbyTitle')}</Text>
@@ -273,7 +320,7 @@ export default function CartTab() {
                   accessibilityRole="button"
                   accessibilityLabel={`${r.name}, ${restaurantCuisineLabel(r, locale)}`}
                   style={[styles.nearbyRow, dir.row]}>
-                  <Image source={{ uri: r.coverImage }} style={styles.nearbyImg} />
+                  <RestaurantThumbnail restaurant={r} size={48} />
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.nearbyName, dir.text]} numberOfLines={1}>
                       {r.name}
@@ -288,7 +335,8 @@ export default function CartTab() {
           </View>
         )}
         <View style={{ marginTop: 24, width: '70%' }}>
-          <PrimaryButton icon="search" label={t('cart.browse')} onPress={() => router.replace('/(tabs)/home')} />
+          <PrimaryButton icon="search" label={t('cart.browse')} onPress={() => router.replace('/(tabs)/browse')} />
+          {isBackendLive && <PrimaryButton variant="ghost" icon="share" label={t('group.title')} onPress={() => router.push('/group')} />}
         </View>
       </ScrollView>
     );
@@ -312,7 +360,7 @@ export default function CartTab() {
         <Text style={[styles.title, dir.text]}>{t('cart.title')}</Text>
         <Pressable
           style={{ minHeight: 44, justifyContent: 'center' }}
-          onPress={() => void clearEverywhere()}
+          onPress={confirmClear}
           hitSlop={10}
           accessibilityRole="button"
           accessibilityLabel={t('cart.clear')}>
@@ -323,7 +371,10 @@ export default function CartTab() {
       {/* The floating pill would cover the checkout bar, so a filled cart shows it here. */}
       <ActiveOrderBanner inline />
 
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 180 }}>
+      <ScrollView
+        scrollIndicatorInsets={floatAction ? { bottom: actionHeight } : undefined}
+        contentContainerStyle={{ padding: 16, paddingBottom: 24 + (floatAction ? actionHeight : 0) }}>
+        {!!restoreNotice && <Text accessibilityLiveRegion="polite" style={[styles.nearbySub, dir.text, { marginBottom: 12 }]}>{restoreNotice}</Text>}
         <View style={styles.card}>
           <Text style={[styles.cardTitle, dir.text]}>
             {t('cart.from', { name: restaurantName ?? '' })}
@@ -350,6 +401,47 @@ export default function CartTab() {
               />
             ))}
           </View>
+          <Pressable onPress={openMenu} accessibilityRole="button" style={{ minHeight: 48, justifyContent: 'center' }}>
+            <IconLabel icon="add" style={styles.clear}>{t('cart.addMore', { name: restaurantName || venue?.name || '' })}</IconLabel>
+          </Pressable>
+          {isBackendLive && venue?.verticalId === 'food' && <PrimaryButton variant="ghost" icon="share" label={t('group.title')} onPress={() => router.push('/group')} />}
+        </View>
+
+        <View style={[styles.card, { marginTop: 14 }]}>
+          {shortBy > 0 && <Pressable onPress={openMenu} accessibilityRole="button">
+            <IconLabel icon="warning" style={styles.clear}>{t('checkout.minOrderShort', { amount: formatEgp(shortBy, locale) })}</IconLabel>
+          </Pressable>}
+          <View style={[styles.row, dir.row]}>
+            <Text style={styles.clear}>{t('checkout.subtotal')}</Text>
+            <Text style={styles.linePrice}>{formatEgp(subtotal, locale)}</Text>
+          </View>
+          {current && !current.inRange ? <Pressable accessibilityRole="button" onPress={chooseAddress}>
+            <Text style={[styles.notes, dir.text]}>{t('error.outOfRange')}</Text>
+          </Pressable> : current ? <>
+            {([
+              ['checkout.delivery', current.quote.deliveryFeeEgp],
+              ['checkout.serviceFee', current.quote.serviceFeeEgp],
+              ['checkout.smallOrderFee', current.quote.smallOrderFeeEgp],
+              ['checkout.promoTitle', -current.quote.discountEgp],
+            ] as const).map(([key, value]) => key === 'checkout.delivery' || value !== 0 ? (
+              <View key={key} style={[styles.row, dir.row]}>
+                <Text style={styles.nearbySub}>{t(key)}</Text>
+                <Text style={styles.nearbySub}>{formatEgp(value, locale)}</Text>
+              </View>
+            ) : null)}
+            <View style={[styles.row, dir.row]}>
+              <Text style={[styles.clear, { flexShrink: 1 }]}>{t('cart.estimatedTotal')}</Text>
+              <Text style={styles.linePrice}>{formatEgp(current.quote.totalEgp, locale)}</Text>
+            </View>
+            {!!current.eta && <Text style={[styles.notes, dir.text]}>{t('checkout.estimatedDelivery', { minutes: formatNumber(current.eta, locale) })}</Text>}
+          </> : <>
+            {venue && <View style={[styles.row, dir.row]}>
+              <Text style={[styles.nearbySub, { flexShrink: 1 }]}>{t('menu.deliveryEstimate')}</Text>
+              <Text style={styles.nearbySub}>{formatEgp(venue.deliveryFeeEgp, locale)}</Text>
+            </View>}
+            <Text style={[styles.notes, dir.text]}>{t('cart.finalAtCheckout')}</Text>
+            {!addressId && <PrimaryButton variant="ghost" label={t('address.chooseAddress')} onPress={chooseAddress} />}
+          </>}
         </View>
 
         {suggestions.length > 0 && (
@@ -362,18 +454,18 @@ export default function CartTab() {
               {suggestions.map((item) => (
                 <Pressable
                   key={item.id}
-                  onPress={() => addSuggestion(item)}
+                  onPress={() => router.push(`/item/${item.id}?source=cart`)}
                   accessibilityRole="button"
                   accessibilityLabel={`${t('cart.alsoAdd')}: ${item.name}`}
                   style={styles.suggestCard}>
-                  <Image source={{ uri: item.image }} style={styles.suggestImg} />
+                  <MenuPhoto uri={item.image} restaurant={venue} style={styles.suggestImg} size={42} />
                   <Text style={styles.suggestName} numberOfLines={1}>
                     {item.name}
                   </Text>
                   <View style={styles.suggestRow}>
                     <Text style={styles.suggestPrice}>{formatEgp(item.priceEgp, locale)}</Text>
                     <View style={styles.suggestPlus}>
-                      <Text style={styles.suggestPlusText}>+</Text>
+                      <Icon name={dir.isRtl ? 'chevronBack' : 'chevronForward'} size={15} />
                     </View>
                   </View>
                 </Pressable>
@@ -383,12 +475,18 @@ export default function CartTab() {
         )}
       </ScrollView>
 
-      <View style={[styles.bottom, { paddingBottom: 24 + insets.bottom }]}>
+      <View
+        pointerEvents={floatAction ? 'box-none' : 'auto'}
+        onLayout={floatAction ? e => setActionHeight(e.nativeEvent.layout.height) : undefined}
+        style={[styles.bottom, floatAction && styles.floating, { paddingBottom: tabsClearance }]}>
         <PrimaryButton
-          icon="orderReceipt"
+          variant="floating"
+          icon={current?.quote.belowMinimum ? 'add' : 'orderReceipt'}
           testID="cart-checkout"
-          label={t('cart.checkout', { amount: formatEgp(subtotal, locale) })}
-          onPress={() => router.push('/checkout')}
+          label={current && !current.inRange ? t('address.chooseAddress') : current?.quote.belowMinimum
+            ? t('checkout.minOrderShort', { amount: formatEgp(shortBy, locale) })
+            : current ? t('cart.checkout', { amount: formatEgp(current.quote.totalEgp, locale) }) : t('cart.continueCheckout')}
+          onPress={current && !current.inRange ? chooseAddress : current?.quote.belowMinimum ? openMenu : () => router.push('/checkout')}
         />
       </View>
     </View>
@@ -423,7 +521,8 @@ function CartLineRow({
   const dir = useDirection();
   const swipeRef = useRef<Swipeable>(null);
   const t = useT();
-  const choices = line.modifierChoices.map(choice => choice.optionName).join(' · ');
+  const portions = line.modifierChoices.map(choice => choice.optionName).join(' · ');
+  const choices = portions && line.quantity > 1 ? t('item.perMeal', { choices: portions }) : portions;
   const note = line.notes ? `${noteLabel}: ${line.notes}` : '';
   const allergyWarning = allergyLabels.length ? `${allergensPrefix}: ${allergyLabels.join(', ')}` : '';
   // Native screen readers group these children into one edit button. Two
@@ -461,8 +560,9 @@ function CartLineRow({
           onPress={onTapEdit}
           accessibilityRole="button"
           accessibilityLabel={spokenLine}
+          accessibilityHint={t('cart.tapToEdit')}
           style={({ pressed }) => [styles.lineEditBody, dir.row, pressed && { opacity: 0.85 }]}>
-          <Image source={{ uri: line.image }} style={styles.ph} />
+          <MenuPhoto uri={line.image} style={styles.ph} size={34} />
           <View style={styles.lineContent}>
             <Text style={[styles.lineName, dir.text]} numberOfLines={1}>
               {line.name}
@@ -478,10 +578,9 @@ function CartLineRow({
               </Text>
             ) : null}
             {allergyWarning ? (
-              <Text style={[styles.allergens, dir.text]}>
-                ⚠ {allergyWarning}
-              </Text>
+              <IconLabel icon="warning" size={14} style={styles.allergens}>{allergyWarning}</IconLabel>
             ) : null}
+            <IconLabel icon="edit" size={13} style={styles.nearbySub}>{t('cart.tapToEdit')}</IconLabel>
           </View>
         </Pressable>
         <Pressable
@@ -503,7 +602,7 @@ function CartLineRow({
 }
 
 const useStyles = makeStyles((colors) => ({
-  emptyWrap: { alignItems: 'center', paddingHorizontal: 24, paddingBottom: 60 },
+  emptyWrap: { alignItems: 'center', paddingHorizontal: 24 },
   emptyVisual: {
     width: 80,
     height: 80,
@@ -529,7 +628,6 @@ const useStyles = makeStyles((colors) => ({
     borderRadius: radius.lg,
     backgroundColor: colors.surface,
   },
-  nearbyImg: { width: 48, height: 48, borderRadius: radius.md, backgroundColor: colors.bgSoft },
   nearbyName: { fontSize: font.sizes.lg, color: colors.ink, fontWeight: font.weights.bold },
   nearbySub: { fontSize: font.sizes.sm, color: colors.ink2, marginTop: 2 },
   emptyTitle: {
@@ -566,10 +664,10 @@ const useStyles = makeStyles((colors) => ({
     borderBottomColor: colors.line,
     backgroundColor: colors.surface,
   },
-  lineEditBody: { flex: 1, flexDirection: 'row', gap: 12, alignItems: 'flex-start', paddingEnd: 38 },
+  lineEditBody: { flexDirection: 'row', gap: 12, alignItems: 'flex-start', paddingEnd: 38 },
   lineContent: { flex: 1 },
   ph: { width: 54, height: 54, borderRadius: radius.md, backgroundColor: colors.bgSoft },
-  lineName: { flex: 1, fontSize: font.sizes.xl, fontWeight: font.weights.bold, color: colors.ink },
+  lineName: { fontSize: font.sizes.xl, fontWeight: font.weights.bold, color: colors.ink },
   trashBtn: {
     position: 'absolute',
     top: 12,
@@ -624,12 +722,11 @@ const useStyles = makeStyles((colors) => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  suggestPlusText: { fontSize: 16, color: colors.sea, lineHeight: 18, fontWeight: '800' as const },
+  floating: {
+    position: 'absolute', left: 0, right: 0, bottom: 0,
+    borderTopWidth: 0, backgroundColor: 'transparent',
+  },
   bottom: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 88,
     paddingHorizontal: 16,
     paddingTop: 12,
     backgroundColor: colors.surface,

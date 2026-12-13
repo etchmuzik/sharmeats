@@ -16,7 +16,6 @@ export function KitchenServiceLinks() {
   const router = useRouter();
   const dir = useDirection();
   const styles = useStyles();
-  const colors = useThemeColors();
   return (
     <View style={[styles.row, dir.row]}>
       {services.map(({ service, icon, label, hint }) => (
@@ -24,7 +23,7 @@ export function KitchenServiceLinks() {
           accessibilityLabel={t(label)} accessibilityHint={t(hint)}
           onPress={() => router.push({ pathname: '/kitchens', params: { service } })}
           style={({ pressed }) => [styles.card, { alignItems: dir.alignStart, opacity: pressed ? 0.72 : 1 }]}>
-          <Icon name={icon} size={26} color={service === 'meals' ? colors.accent : colors.sea} />
+          <Icon name={icon} size={34} appearance="artwork" />
           <Text style={[styles.label, dir.text]}>{t(label)}</Text>
           <Text style={[styles.hint, dir.text]}>{t(hint)}</Text>
         </Pressable>

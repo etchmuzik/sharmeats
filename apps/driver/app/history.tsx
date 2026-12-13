@@ -76,7 +76,7 @@ export default function HistoryScreen() {
           }
           ListEmptyComponent={
             <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: spacing.xxxl }}>
-              <View style={{ width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accentSoft }}><Icon name="receipt" size={28} color={colors.accentDark} /></View>
+              <View style={{ width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accentSoft }}><Icon name="receipt" appearance="artwork" size={34} color={colors.accentDark} /></View>
               <Text style={{ color: colors.ink, fontWeight: '700', fontSize: font.sizes.xxl, marginTop: spacing.md, textAlign: 'center' }}>
                 {t('history.empty')}
               </Text>

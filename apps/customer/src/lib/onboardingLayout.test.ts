@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { onboardingHeroHeight, shouldStackOnboardingControls } from './onboardingLayout';
 
 describe('onboarding cover', () => {
-  it.each([[1_200, 365], [568, 223], [300, 210]])('reserves the existing artwork height at a %i point viewport', (height, expected) => {
+  it.each([[1_200, 256], [844, 256], [568, 223], [300, 210]])('leaves room for guest browsing and sign-in at a %i point viewport', (height, expected) => {
     expect(onboardingHeroHeight(height)).toBe(expected);
   });
 });

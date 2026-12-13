@@ -1,17 +1,18 @@
+import { useTabsClearance, useTabsScroll } from '../../src/navigation/TabsScroll';
 import { restaurantCuisineLabel, restaurantPromotionLabel } from '../../src/lib/catalogLanguage';
 import { IconLabel } from '../../src/components/IconLabel';
 import { useOrderAlert } from '../../src/components/OrderAlert';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
-  Image,
   Pressable,
   RefreshControl,
   ScrollView,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { font, radius, shadow } from '../../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../../src/themeProvider';
@@ -27,7 +28,11 @@ import { SkeletonRestaurantCard } from '../../src/components/SkeletonRestaurantC
 import { EmptyState } from '../../src/components/EmptyState';
 import { Icon } from '../../src/components/Icon';
 import { db } from '../../src/data';
-import type { Cuisine, Restaurant, Address, Hotel, Order, SavedOrder } from '../../src/data/types';
+import { discover, mealPeriod, recentMeals } from '../../src/lib/discovery';
+import { effectiveIsOpen } from '../../src/lib/openHours';
+import { MenuPhoto } from '../../src/components/MenuPhoto';
+import { RestaurantThumbnail } from '../../src/components/RestaurantThumbnail';
+import type { Restaurant, Address, Hotel, Order, SavedOrder } from '../../src/data/types';
 import { useT } from '../../src/i18n';
 import { useDirection } from '../../src/lib/direction';
 import { useSession } from '../../src/store/session';
@@ -45,61 +50,29 @@ function hasUnresolvableMods(items: { modifierChoices?: { optionId?: string }[] 
   return items.some((it) => (it.modifierChoices ?? []).some((c) => !c.optionId));
 }
 
-type TimeOfDay = 'morning' | 'lunch' | 'evening' | 'late_night' | 'iftar';
-
-/**
- * Stub Ramadan window. Replace with a real Hijri calendar lookup before launch.
- * Ramadan 1447 AH ≈ 2026-02-17 to 2026-03-18 (UTC). The check is intentionally
- * imprecise — within ±1 day is fine for greeting purposes.
- */
-function isRamadan(now: Date): boolean {
-  const t = now.getTime();
-  const start = Date.UTC(2026, 1, 17);
-  const end = Date.UTC(2026, 2, 19);
-  return t >= start && t <= end;
-}
-
-function timeOfDay(): TimeOfDay {
-  const now = new Date();
-  const h = now.getHours();
-  // Iftar window: sunset → 8pm during Ramadan. Sunset proxy = 18:00 in Sharm.
-  if (isRamadan(now) && h >= 18 && h < 20) return 'iftar';
-  if (h >= 5 && h < 11) return 'morning';
-  if (h >= 11 && h < 16) return 'lunch';
-  if (h >= 16 && h < 22) return 'evening';
-  return 'late_night';
-}
-
 export default function HomeTab() {
+  const owner = useSession(s => s.phone);
+  // A guest sign-in can switch the tracked account while Home is mounted.
+  // Recreate the personal shelves before loading that account's history.
+  return <HomeContents key={owner ?? 'anonymous'} />;
+}
+
+function HomeContents() {
   const colors = useThemeColors();
   const styles = useStyles();
+  const { fontScale } = useWindowDimensions();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const onTabsScroll = useTabsScroll();
+  const clearance = useTabsClearance();
   const t = useT();
   const showAlert = useOrderAlert();
   const locale = useSession((s) => s.locale);
   const dir = useDirection();
-  const phone = useSession((s) => s.phone);
   const selectedAddressId = useSession((s) => s.selectedAddressId);
-  const [firstName, setFirstName] = useState<string>('');
-
-  useEffect(() => {
-    db.user
-      .getMe()
-      .then((u) => {
-        // First name for the greeting (skip the placeholder "Guest").
-        const name = (u.displayName ?? '').trim().split(/\s+/)[0];
-        setFirstName(name && name.toLowerCase() !== 'guest' ? name : '');
-      })
-      // Greeting is decorative — degrade to the anonymous greeting.
-      .catch(() => {});
-  }, []);
-
-  const [selectedCuisine, setSelectedCuisine] = useState<Cuisine | 'all'>('all');
   const [featured, setFeatured] = useState<Restaurant[]>([]);
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
-  const [reorderRail, setReorderRail] = useState<Restaurant[]>([]);
-  const [allForRails, setAllForRails] = useState<Restaurant[]>([]);
+  const [history, setHistory] = useState<Order[]>([]);
   const favoriteIds = useSession((s) => s.favoriteIds);
   const [address, setAddress] = useState<Address | null>(null);
   const [hotel, setHotel] = useState<Hotel | null>(null);
@@ -113,70 +86,32 @@ export default function HomeTab() {
   const [reloadKey, setReloadKey] = useState(0);
   const { review, checking: reordering } = useReorder('saved_preset');
 
-  useEffect(() => {
-    db.savedOrders.list().then(setSavedOrders).catch(() => setSavedOrders([]));
-  }, []);
+  const [period, setPeriod] = useState(() => mealPeriod(new Date()));
+  useFocusEffect(useCallback(() => {
+    let current = true;
+    setPeriod(mealPeriod(new Date()));
+    db.savedOrders.list().then(list => { if (current) setSavedOrders(list); }).catch(() => {});
+    db.orders.listPast().then(list => { if (current) setHistory(list); }).catch(() => {});
+    return () => { current = false; };
+  }, [reloadKey]));
 
-  const refresh = useCallback(async () => {
-    setRefreshing(true);
-    try {
-      const [feat, list] = await Promise.all([
-        db.restaurants.listFeatured(),
-        db.restaurants.list(selectedCuisine === 'all' ? undefined : { cuisine: selectedCuisine }),
-      ]);
-      setFeatured(feat);
-      setRestaurants(list);
-      setNearbyError(false);
-    } catch {
-      // Keep whatever is already on screen; the inline error + Retry only
-      // replaces the Nearby block when there is nothing to show.
-      setNearbyError(true);
-    } finally {
-      setRefreshing(false);
-    }
-  }, [selectedCuisine]);
-
+  const refresh = () => { setRefreshing(true); setReloadKey(k => k + 1); };
   useEffect(() => {
-    db.restaurants
-      .listFeatured()
-      .then(setFeatured)
-      // Featured is a rail that hides when empty — degrade, don't block Home.
-      .catch(() => setFeatured([]));
-    // Unfiltered catalog backs the offers + favourites rails — deals and saved
-    // venues stay visible regardless of the cuisine filter.
-    db.restaurants
-      .list()
-      .then(setAllForRails)
-      .catch(() => setAllForRails([]));
+    let current = true;
+    db.restaurants.listFeatured().then(rows => {
+      if (current) setFeatured(rows.filter(effectiveIsOpen));
+    }).catch(() => {});
+    db.restaurants.list().then(rows => {
+      if (current) { setRestaurants(rows); setNearbyError(false); }
+    }).catch(() => { if (current) setNearbyError(true); })
+      .finally(() => { if (current) { setNearbyLoading(false); setRefreshing(false); } });
+    return () => { current = false; };
   }, [reloadKey]);
 
-  const offers = useMemo(() => allForRails.filter((r) => !!r.promo), [allForRails]);
-  const favoriteRail = useMemo(
-    () => allForRails.filter((r) => favoriteIds.includes(r.id)),
-    [allForRails, favoriteIds],
-  );
-
-  useEffect(() => {
-    db.orders
-      .listPast()
-      .then(async (past: Order[]) => {
-        const seen = new Set<string>();
-        const ids: string[] = [];
-        for (const o of past) {
-          if (!seen.has(o.restaurantId)) {
-            seen.add(o.restaurantId);
-            ids.push(o.restaurantId);
-          }
-          if (ids.length >= 3) break;
-        }
-        const venues = (
-          await Promise.all(ids.map((id) => db.restaurants.get(id)))
-        ).filter((r): r is Restaurant => !!r);
-        setReorderRail(venues);
-      })
-      // Reorder rail hides when empty — degrade, don't block Home.
-      .catch(() => setReorderRail([]));
-  }, [reloadKey]);
+  const ranked = useMemo(() => discover(restaurants, hotel?.zone), [restaurants, hotel]);
+  const offers = ranked.filter(r => !!r.promo && effectiveIsOpen(r));
+  const favoriteRail = ranked.filter(r => favoriteIds.includes(r.id));
+  const again = recentMeals(history, ranked);
 
   const openSaved = (s: SavedOrder) => {
     tap();
@@ -201,51 +136,35 @@ export default function HomeTab() {
         text: t('savedOrder.remove'),
         style: 'destructive',
         onPress: () => {
-          db.savedOrders.remove(s.id).then(() => setSavedOrders((prev) => prev.filter((x) => x.id !== s.id)));
+          db.savedOrders.remove(s.id)
+            .then(() => setSavedOrders(prev => prev.filter(x => x.id !== s.id)))
+            .catch(() => showAlert(t('savedOrder.remove'), t('common.error')));
         },
       },
     ]);
   };
 
   useEffect(() => {
-    // The nearby list is Home's load-bearing content. On flaky hotel wifi a
-    // rejection would otherwise leave the screen stuck with no list and no way
-    // out — mirror restaurant/[id].tsx: catch → inline error + Retry.
-    setNearbyLoading(true);
-    db.restaurants
-      .list(selectedCuisine === 'all' ? undefined : { cuisine: selectedCuisine })
-      .then((list) => {
-        setRestaurants(list);
-        setNearbyError(false);
-      })
-      .catch(() => {
-        // Clear any stale (previous-filter) list so the error view shows.
-        setRestaurants([]);
-        setNearbyError(true);
-      })
-      .finally(() => setNearbyLoading(false));
-  }, [selectedCuisine, reloadKey]);
-
-  useEffect(() => {
-    if (!selectedAddressId) {
-      setAddress(null);
-      return;
+    let current = true;
+    setAddress(null);
+    setHotel(null);
+    if (selectedAddressId) {
+      db.user.listAddresses().then(async (rows) => {
+        if (!current) return;
+        const saved = rows.find(a => a.id === selectedAddressId);
+        setAddress(saved ?? null);
+        if (saved?.hotelId) {
+          const details = await db.hotels.get(saved.hotelId);
+          if (current) setHotel(details);
+        }
+      }).catch(() => {});
     }
-    db.user
-      .listAddresses()
-      .then((addrs) => {
-        const a = addrs.find((x) => x.id === selectedAddressId) ?? addrs[0] ?? null;
-        setAddress(a);
-        if (a?.hotelId) db.hotels.get(a.hotelId).then(setHotel).catch(() => setHotel(null));
-        else setHotel(null);
-      })
-      // Header falls back to the "choose address" prompt.
-      .catch(() => setAddress(null));
-  }, [selectedAddressId]);
+    return () => { current = false; };
+  }, [selectedAddressId, reloadKey]);
 
-  const tod = timeOfDay();
+  const tod = period;
   const featuredKey =
-    tod === 'iftar' || tod === 'evening'
+    tod === 'evening'
       ? 'home.featuredEvening'
       : tod === 'morning'
         ? 'home.featuredMorning'
@@ -266,11 +185,12 @@ export default function HomeTab() {
     <View style={{ flex: 1 }}>
       <ThemedStatusBar />
       <ScrollView
-        contentContainerStyle={{ paddingBottom: 120 + insets.bottom }}
+        style={{ marginTop: insets.top }}
+        onScroll={onTabsScroll} scrollEventThrottle={32}
+        contentContainerStyle={{ paddingBottom: Math.max(120 + insets.bottom, clearance) }}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
-        <View style={[styles.top, { paddingTop: insets.top + 12 }]}>
-          <View style={[styles.masthead, dir.row]}><CoastalWordmark /></View>
+        <View style={[styles.top, { paddingTop: 12 }]}>
           <View style={[styles.addrRow, dir.row]}>
             <Pressable
               onPress={() => {
@@ -284,55 +204,104 @@ export default function HomeTab() {
                 <Icon name="location" size={18} color={colors.sea} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.addrLbl}>{t('home.deliverTo')}</Text>
-                <View style={styles.addrNameRow}>
-                  <Text style={styles.addrName} numberOfLines={1}>
+                <Text style={[styles.addrLbl, dir.text]}>{t('home.deliverTo')}</Text>
+                <View style={[styles.addrNameRow, dir.row]}>
+                  <Text style={[styles.addrName, dir.text]} numberOfLines={fontScale > 1.15 ? 2 : 1}>
                     {addrText}
                   </Text>
                   <Icon name="chevronDown" size={14} color={colors.ink3} />
                 </View>
               </View>
             </Pressable>
-            <Pressable
-              onPress={() => router.push('/(tabs)/profile')}
-              hitSlop={8} style={styles.avatar}
-              accessibilityRole="button"
-              accessibilityLabel={t('tabs.profile')}>
-              {firstName ? (
-                <Text style={styles.avatarInitial}>{firstName.charAt(0).toUpperCase()}</Text>
-              ) : (
-                <Icon name="person" active size={18} color={colors.sea} />
-              )}
-            </Pressable>
+            <CoastalWordmark compact />
           </View>
 
           <Pressable
-            onPress={() => router.push('/(tabs)/browse')}
+            onPress={() => router.push({ pathname: '/(tabs)/browse', params: { focus: '1' } })}
             accessibilityRole="search"
             accessibilityLabel={t('home.searchHint')}
             style={[styles.search, dir.row]}>
             <Icon name="search" size={16} color={colors.ink3} />
-            <Text style={styles.searchText}>{t('home.searchHint')}</Text>
+            <Text style={[styles.searchText, dir.text]}>{t('home.searchHint')}</Text>
           </Pressable>
         </View>
 
 
         <ActiveOrderBanner inline />
-        <MoodShelf />
-        <BeachCover />
-        <CuisineShortcuts value={selectedCuisine} onSelect={key => {
-          setSelectedCuisine(key);
-          router.push({pathname: '/(tabs)/browse', params: { category: key, q: '' }});
+        <CuisineShortcuts value="all" period={period} onSelect={key => {
+          router.push({ pathname: '/(tabs)/browse', params: { category: key, q: '' } });
         }} />
-        <VerticalTiles />
-        <KitchenServiceLinks />
+        {again.length > 0 && (
+          <View style={styles.again}>
+            <Text accessibilityRole="header" style={[styles.secTitle, dir.text]}>{t('home.reorder')}</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}
+              style={{ direction: dir.isRtl ? 'rtl' : 'ltr' }}>
+              {again.map(order => (
+                <Pressable key={order.id} accessibilityRole="button" disabled={reordering !== null}
+                  onPress={() => { tap(); void review(order); }} style={[styles.repeat, dir.row]}>
+                  <Icon name="history" size={22} color={colors.sea} />
+                  <View style={{ flex: 1 }}>
+                    <Text numberOfLines={1} style={[styles.reorderName, dir.text]}>{order.restaurantName}</Text>
+                    <Text numberOfLines={1} style={[styles.reorderSub, dir.text]}>
+                      {reordering === order.id ? t('orders.reorderChecking') : order.items.map(item => item.name).join(' · ')}
+                    </Text>
+                  </View>
+                  <Icon name={dir.isRtl ? 'chevronBack' : 'chevronForward'} size={16} color={colors.sea} />
+                </Pressable>
+              ))}
+            </ScrollView>
+          </View>
+        )}
 
+        <View style={{ paddingHorizontal: 20, marginTop: 14 }}>
+          <View style={[styles.secHead, dir.row]}>
+            <Text style={[styles.secTitle, dir.text]}>{t('journey.explore')}</Text>
+            <Pressable
+              onPress={() => {
+                tap();
+                router.push('/(tabs)/browse');
+              }}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel={t('home.seeAll')}>
+              <IconLabel icon={dir.isRtl ? 'chevronBack' : 'chevronForward'} style={styles.secMore} size={14}>{t('home.seeAll')}</IconLabel>
+            </Pressable>
+          </View>
+          <View style={{ gap: 9, marginTop: 10 }}>
+            {nearbyLoading && restaurants.length === 0 ? (
+              [0, 1, 2].map((i) => <SkeletonRestaurantCard key={i} />)
+            ) : nearbyError && restaurants.length === 0 ? (
+              <View style={styles.errorBox}>
+                <Text style={styles.errorText}>{t('common.error')}</Text>
+                <Pressable
+                  onPress={retryLoad}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('common.retry')}
+                  style={styles.retryBtn}>
+                  <IconLabel icon="refresh" style={styles.retryText}>{t('common.retry')}</IconLabel>
+                </Pressable>
+              </View>
+            ) : restaurants.length === 0 ? (
+              <EmptyState
+                title={t('empty.generic.title')}
+                body={t('home.emptyBody')}
+              />
+            ) : (
+              ranked.slice(0, 3).map((r) => <RestaurantCard key={r.id} restaurant={r} />)
+            )}
+          </View>
+        </View>
+        <VerticalTiles />
+        <BeachCover />
+        <KitchenServiceLinks />
+        <MoodShelf />
         {savedOrders.length > 0 && (
           <View style={{ paddingHorizontal: 20, marginTop: 14 }}>
             <View style={[styles.secHead, dir.row]}>
               <Text style={styles.secTitle}>{t('home.savedForYou')}</Text>
             </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingTop: 10 }}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingTop: 10 }}
+              style={{ direction: dir.isRtl ? 'rtl' : 'ltr' }}>
               {savedOrders.map((s) =>
                 // A preset whose merchant is no longer visible arrives REDACTED
                 // (mig 163): empty name, empty items. Rendering it as an
@@ -352,7 +321,7 @@ export default function HomeTab() {
                     <IconLabel icon="saved" size={17} style={styles.savedName} numberOfLines={1}>{s.name}</IconLabel>
                     <Text style={styles.savedSub} numberOfLines={1}>{s.restaurantName}</Text>
                     <Text style={styles.savedMeta}>
-                      {t('orders.itemsCount', { n: formatNumber(s.items.length, locale) })}
+                      {t('orders.itemsCount', { n: formatNumber(s.items.reduce((n, item) => n + item.quantity, 0), locale) })}
                     </Text>
                   </Pressable>
                 ) : (
@@ -375,41 +344,6 @@ export default function HomeTab() {
           </View>
         )}
 
-        {reorderRail.length > 0 && (
-          <View style={{ paddingHorizontal: 20, marginTop: 14 }}>
-            <View style={[styles.secHead, dir.row]}>
-              <Text style={styles.secTitle}>{t('home.reorder')}</Text>
-            </View>
-            <FlatList
-              horizontal
-              data={reorderRail}
-              keyExtractor={(r) => r.id}
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ gap: 10, paddingTop: 10, paddingEnd: 20 }}
-              renderItem={({ item }) => (
-                <Pressable
-                  onPress={() => {
-                    tap();
-                    track('reorder_tapped', { restaurantId: item.id });
-                    router.push(`/restaurant/${item.id}` as never);
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel={item.name}
-                  style={styles.reorderChip}>
-                  <Image source={{ uri: item.coverImage }} style={styles.reorderImg} />
-                  <View style={{ flex: 1 }}>
-                    <IconLabel icon="history" size={15} style={styles.reorderName} numberOfLines={1}>{item.name}</IconLabel>
-                    <View style={[styles.metricIcons, dir.row]}>
-                      <Icon name="star" size={12} color={styles.reorderSub.color} />
-                      <Text style={[styles.reorderSub, dir.text]} numberOfLines={1}>{formatNumber(item.rating, locale)} · {formatPrepTime(item.prepTimeLow, item.prepTimeHigh, locale)}</Text>
-                    </View>
-                  </View>
-                </Pressable>
-              )}
-            />
-          </View>
-        )}
-
         {favoriteRail.length > 0 && (
           <View style={{ paddingHorizontal: 20, marginTop: 14 }}>
             <View style={[styles.secHead, dir.row]}>
@@ -417,6 +351,7 @@ export default function HomeTab() {
             </View>
             <FlatList
               horizontal
+              style={{ direction: dir.isRtl ? 'rtl' : 'ltr' }}
               data={favoriteRail}
               keyExtractor={(r) => r.id}
               showsHorizontalScrollIndicator={false}
@@ -430,7 +365,7 @@ export default function HomeTab() {
                   accessibilityRole="button"
                   accessibilityLabel={item.name}
                   style={styles.reorderChip}>
-                  <Image source={{ uri: item.coverImage }} style={styles.reorderImg} />
+                  <RestaurantThumbnail restaurant={item} size={56} />
                   <View style={{ flex: 1 }}>
                     <View style={[styles.metricIcons, dir.row]}>
                       <Icon name="favorite" active size={14} color={styles.reorderName.color} />
@@ -454,6 +389,7 @@ export default function HomeTab() {
             </View>
             <FlatList
               horizontal
+              style={{ direction: dir.isRtl ? 'rtl' : 'ltr' }}
               data={offers}
               keyExtractor={(r) => r.id}
               showsHorizontalScrollIndicator={false}
@@ -470,7 +406,7 @@ export default function HomeTab() {
                     accessibilityRole="button"
                     accessibilityLabel={`${item.name}: ${promotion}`}
                     style={styles.offerChip}>
-                    <Image source={{ uri: item.coverImage }} style={styles.reorderImg} />
+                    <RestaurantThumbnail restaurant={item} size={56} />
                     <View style={{ flex: 1 }}>
                       <View style={[styles.metricIcons, dir.row]}>
                         <Icon name="promo" size={14} color={styles.offerPromo.color} />
@@ -506,6 +442,7 @@ export default function HomeTab() {
             </View>
             <FlatList
               horizontal
+              style={{ direction: dir.isRtl ? 'rtl' : 'ltr' }}
               data={featured}
               keyExtractor={(r) => r.id}
               showsHorizontalScrollIndicator={false}
@@ -520,7 +457,7 @@ export default function HomeTab() {
                   accessibilityRole="button"
                   accessibilityLabel={item.name}
                   style={styles.feat}>
-                  <Image source={{ uri: item.coverImage }} style={styles.featImg} />
+                  <MenuPhoto uri={item.coverImage} style={styles.featImg} size={64} restaurant={item} cover />
                   <View style={styles.featOverlay} />
                   <View style={styles.featMeta}>
                     <IconLabel icon="star" size={12} style={styles.featEyebrow}>{t('home.featuredEyebrowLocal')}</IconLabel>
@@ -536,44 +473,6 @@ export default function HomeTab() {
           </View>
         )}
 
-        <View style={{ paddingHorizontal: 20, marginTop: 22 }}>
-          <View style={[styles.secHead, dir.row]}>
-            <Text style={styles.secTitle} numberOfLines={1}>{t('home.nearby')}</Text>
-            <Pressable
-              onPress={() => {
-                tap();
-                router.push('/(tabs)/browse');
-              }}
-              hitSlop={10}
-              accessibilityRole="button"
-              accessibilityLabel={t('home.seeAll')}>
-              <IconLabel icon={dir.isRtl ? 'chevronBack' : 'chevronForward'} style={styles.secMore} size={14}>{t('home.seeAll')}</IconLabel>
-            </Pressable>
-          </View>
-          <View style={{ gap: 12, marginTop: 12 }}>
-            {nearbyLoading && restaurants.length === 0 ? (
-              [0, 1, 2].map((i) => <SkeletonRestaurantCard key={i} />)
-            ) : nearbyError && restaurants.length === 0 ? (
-              <View style={styles.errorBox}>
-                <Text style={styles.errorText}>{t('common.error')}</Text>
-                <Pressable
-                  onPress={retryLoad}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('common.retry')}
-                  style={styles.retryBtn}>
-                  <IconLabel icon="refresh" style={styles.retryText}>{t('common.retry')}</IconLabel>
-                </Pressable>
-              </View>
-            ) : restaurants.length === 0 ? (
-              <EmptyState
-                title={t('empty.generic.title')}
-                body={selectedCuisine === 'all' ? t('home.emptyBody') : t('browse.empty')}
-              />
-            ) : (
-              restaurants.map((r) => <RestaurantCard key={r.id} restaurant={r} />)
-            )}
-          </View>
-        </View>
       </ScrollView>
     </View>
   );
@@ -581,13 +480,13 @@ export default function HomeTab() {
 
 const useStyles = makeStyles((colors) => ({
   top: {
-    backgroundColor: colors.sand,
     paddingHorizontal: 20,
-    paddingBottom: 22,
+    paddingBottom: 6,
   },
-  masthead: { alignItems: 'center', marginBottom: 6 },
-  addrRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  addrLeft: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
+  again: { gap: 8, marginTop: 10, paddingHorizontal: 20 },
+  repeat: { padding: 12, width: 252, gap: 10, alignItems: 'center', borderRadius: 16, backgroundColor: colors.seaSoft },
+  addrRow: { minHeight: 46, gap: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  addrLeft: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
   addrIco: {
     width: 36,
     height: 36,
@@ -606,18 +505,6 @@ const useStyles = makeStyles((colors) => ({
   },
   addrNameRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   addrName: { fontSize: font.sizes.xl, color: colors.ink, fontWeight: font.weights.semibold, flexShrink: 1 },
-  avatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    overflow: 'hidden',
-    backgroundColor: colors.seaSoft,
-    borderWidth: 1,
-    borderColor: colors.line,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarInitial: { fontSize: font.sizes.xl, fontWeight: font.weights.extrabold, color: colors.sea },
   search: {
     marginTop: 8,
     backgroundColor: colors.surface,

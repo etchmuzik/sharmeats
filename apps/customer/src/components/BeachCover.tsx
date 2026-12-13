@@ -32,9 +32,9 @@ export function BeachCover() {
 }
 
 const styles = StyleSheet.create({
-  cover: { marginHorizontal: 16, marginTop: 10, overflow: 'hidden', borderRadius: 16, backgroundColor: '#233e31' },
-  frame: { minHeight: 234, justifyContent: 'space-between', padding: 18, gap: 18 },
-  title: { color: '#fff9e9', fontSize: 49, lineHeight: 53, includeFontPadding: false },
+  cover: { marginHorizontal: 16, marginTop: 18, overflow: 'hidden', borderRadius: 16, backgroundColor: '#233e31' },
+  frame: { minHeight: 148, justifyContent: 'space-between', padding: 14, gap: 8 },
+  title: { color: '#fff9e9', fontSize: 32, lineHeight: 35, includeFontPadding: false },
   action: { alignItems: 'center', paddingHorizontal: 14, paddingVertical: 8, minHeight: 42, gap: 8, borderRadius: 22, backgroundColor: '#f8f5ea' },
   actionLabel: { color: '#213d2b', fontWeight: '700', fontSize: 14 },
 });

@@ -1,3 +1,7 @@
+import { CheckoutAddressKinds } from '../../src/components/CheckoutAddressKinds';
+import { CheckoutMeetingPoint } from '../../src/components/CheckoutMeetingPoint';
+import { meetingPointKey } from '../../src/lib/checkoutDetails';
+import { useDirection } from '../../src/lib/direction';
 import { IconLabel } from '../../src/components/IconLabel';
 import { useCallback, useRef, useState } from 'react';
 import { Alert, AppState, Pressable, ScrollView, Text, View } from 'react-native';
@@ -12,7 +16,7 @@ import { useT } from '../../src/i18n';
 import { useSession } from '../../src/store/session';
 import { db } from '../../src/data';
 import type { Address } from '../../src/data/types';
-import { tap, selection } from '../../src/haptics';
+import { tap } from '../../src/haptics';
 import { radioAccessibilityState } from '../../src/lib/accessibility';
 import { useGoBack } from '../../src/lib/navigation';
 
@@ -23,6 +27,7 @@ export default function AddressPicker() {
 
 function AddressList() {
   const colors = useThemeColors();
+  const dir = useDirection();
   const styles = useStyles();
   const router = useRouter();
   const goBack = useGoBack();
@@ -30,11 +35,15 @@ function AddressList() {
   const t = useT();
   const selectedAddressId = useSession((s) => s.selectedAddressId);
   const setSelectedAddressId = useSession((s) => s.setSelectedAddressId);
+  // Back cancels a tentative choice. Saving a new address explicitly selects it.
+  const [choice, setChoice] = useState<{ base: string | null; id: string } | null>(null);
+  const pendingId = choice?.base === selectedAddressId ? choice.id : selectedAddressId;
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [read, setRead] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [revision, setRevision] = useState(0);
   const [deleteFailed, setDeleteFailed] = useState(false);
   const uncertainRemoval = useRef<string | null>(null);
+  const shownSelection = useRef<string | null>(null);
   const [active, setActive] = useState<'hotel' | 'street' | 'beach_pin'>('street');
 
   // Re-fetch on every focus (incl. returning from Add) so a just-saved address
@@ -51,7 +60,10 @@ function AddressList() {
           setAddresses(all);
           setRead('ready');
           const selected = all.find(a => a.id === useSession.getState().selectedAddressId);
-          if (selected) setActive(selected.kind);
+          if (selected && shownSelection.current !== selected.id) {
+            shownSelection.current = selected.id;
+            setActive(selected.kind);
+          }
           if (uncertainRemoval.current) {
             const id = uncertainRemoval.current;
             const remains = all.some(address => address.id === id);
@@ -103,61 +115,51 @@ function AddressList() {
   return (
     <View style={{ flex: 1 }}>
       <ThemedStatusBar />
-      <View style={[styles.head, { paddingTop: insets.top + 12 }]}>
+      <View style={[styles.head, dir.row, { paddingTop: insets.top + 12 }]}>
         <BackButton />
         <Text style={styles.title}>{t('address.title')}</Text>
         <View style={{ width: 38 }} />
       </View>
 
       <View style={styles.tabs}>
-        {(['hotel', 'street', 'beach_pin'] as const).map((k) => (
-          <Pressable
-            key={k}
-            testID={`address-kind-${k}`}
-            onPress={() => {
-              selection();
-              setActive(k);
-            }}
-            accessibilityRole="tab"
-            accessibilityLabel={k === 'hotel' ? t('address.hotel') : k === 'street' ? t('address.street') : t('address.beach')}
-            accessibilityState={{ selected: active === k }}
-            style={[styles.tab, active === k && styles.tabActive]}>
-            <IconLabel icon={k === 'hotel' ? 'hotel' : k === 'street' ? 'location' : 'beach'} style={[styles.tabText, active === k && { color: colors.onInk }]}>
-              {k === 'hotel' ? t('address.hotel') : k === 'street' ? t('address.street') : t('address.beach')}
-            </IconLabel>
-          </Pressable>
-        ))}
+        <CheckoutAddressKinds active={active} onChange={setActive} />
       </View>
-
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 140 + insets.bottom, gap: 10 }}>
-        {read === 'loading' && <Text accessibilityRole="text" style={styles.cardSub}>{t('common.loading')}</Text>}
+        {read === 'loading' && <Text accessibilityRole="text" style={[styles.cardSub, dir.text]}>{t('common.loading')}</Text>}
         {read === 'failed' && (
           <View testID="address-picker-read-error" accessibilityRole="alert" style={{ gap: 10 }}>
-            <Text style={styles.cardSub}>{t('checkout.addressUnverified')}</Text>
+            <Text style={[styles.cardSub, dir.text]}>{t('checkout.addressUnverified')}</Text>
             <PrimaryButton icon="refresh" label={t('common.retry')} variant="secondary" onPress={() => setRevision(value => value + 1)} />
           </View>
         )}
-        {deleteFailed && <Text accessibilityRole="alert" style={styles.cardSub}>{t('common.error')}</Text>}
+        {deleteFailed && <Text accessibilityRole="alert" style={[styles.cardSub, dir.text]}>{t('common.error')}</Text>}
         {read === 'ready' && filtered.length === 0 && (
           <View style={{ paddingTop: 40, alignItems: 'center' }}>
             <Text style={{ color: colors.ink3, fontSize: font.sizes.lg }}>{t('address.empty')}</Text>
           </View>
         )}
         {filtered.map((a) => {
-          const isSel = a.id === selectedAddressId;
+          const isSel = a.id === pendingId;
+          const point = meetingPointKey(a);
+          const primary = a.kind === 'hotel' ? a.hotelName || a.label : a.label;
+          const description = a.kind === 'hotel'
+            ? [t('address.room'), a.roomNumber].filter(Boolean).join(' ')
+            : a.kind === 'street'
+              ? [a.streetText, a.building, a.apartment, a.landmark].filter(Boolean).join(' · ')
+              : a.beachName ?? t('address.beachPin');
           return (
-            <View key={a.id} style={[styles.card, isSel && styles.cardActive]}>
+            <View key={a.id} style={[styles.card, dir.row, isSel && styles.cardActive]}>
               <Pressable
                 testID={`address-option-${a.id}`}
                 disabled={read !== 'ready'}
                 onPress={() => {
                   tap();
-                  setSelectedAddressId(a.id);
+                  setChoice({ base: selectedAddressId, id: a.id });
                 }}
                 accessibilityRole="radio"
-                accessibilityLabel={`${a.label}. ${a.kind === 'hotel' ? `${a.hotelName}, ${t('address.room')} ${a.roomNumber}` : a.kind === 'street' ? `${a.streetText}, ${a.building ?? ''} ${a.apartment ?? ''}`.trim() : a.beachName ?? t('address.beachPin')}`}
+                accessibilityLabel={[primary, description, point && t(point)].filter(Boolean).join(', ')}
                 accessibilityState={radioAccessibilityState(isSel)}
-                style={styles.cardBody}>
+                style={[styles.cardBody, dir.row]}>
                 <View style={styles.cardLeft}>
                   <Icon
                     name={a.kind === 'hotel' ? 'hotel' : a.kind === 'street' ? 'home' : 'beach'}
@@ -166,14 +168,9 @@ function AddressList() {
                   />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.cardTitle}>{a.label}</Text>
-                  <Text style={styles.cardSub}>
-                    {a.kind === 'hotel'
-                      ? `${a.hotelName} · ${t('address.room')} ${a.roomNumber}`
-                      : a.kind === 'street'
-                        ? `${a.streetText} · ${a.building ?? ''} ${a.apartment ?? ''}`.trim()
-                        : `${a.beachName ?? t('address.beachPin')}`}
-                  </Text>
+                  <Text style={[styles.cardTitle, dir.text]}>{primary}</Text>
+                  <Text style={[styles.cardSub, dir.text]}>{description}</Text>
+                  <CheckoutMeetingPoint address={a} />
                 </View>
                 <View
                   style={[styles.radio, isSel && { backgroundColor: colors.accent, borderColor: colors.accent }]}>
@@ -185,7 +182,7 @@ function AddressList() {
                 onPress={() => removeAddress(a.id)}
                 hitSlop={10}
                 accessibilityRole="button"
-                accessibilityLabel={t('address.delete')}
+                accessibilityLabel={[t('address.delete'), primary, description].join(', ')}
                 style={styles.deleteBtn}>
                 <Icon name="trash" size={18} color={colors.ink3} />
               </Pressable>
@@ -204,7 +201,12 @@ function AddressList() {
 
       <View style={[styles.bottom, { paddingBottom: 24 + insets.bottom }]}>
         <PrimaryButton icon="check" testID="address-picker-use-this" label={t('address.useThis')}
-          disabled={read !== 'ready' || !filtered.some(a => a.id === selectedAddressId)} onPress={goBack} />
+          disabled={read !== 'ready' || !filtered.some(a => a.id === pendingId)}
+          onPress={() => {
+            if (read !== 'ready' || !filtered.some(a => a.id === pendingId)) return;
+            setSelectedAddressId(pendingId);
+            goBack();
+          }} />
       </View>
     </View>
   );
@@ -218,11 +220,8 @@ const useStyles = makeStyles((colors) => ({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  title: { fontSize: font.sizes['5xl'], fontWeight: font.weights.extrabold, letterSpacing: -0.4, color: colors.ink },
-  tabs: { flexDirection: 'row', paddingHorizontal: 16, gap: 8, paddingBottom: 10 },
-  tab: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: radius.pill, backgroundColor: colors.bgSoft },
-  tabActive: { backgroundColor: colors.ink },
-  tabText: { fontSize: font.sizes.lg, color: colors.ink, fontWeight: font.weights.bold },
+  title: { flexShrink: 1, textAlign: 'center', fontSize: font.sizes['5xl'], fontWeight: font.weights.extrabold, letterSpacing: -0.4, color: colors.ink },
+  tabs: { paddingHorizontal: 16 },
   card: {
     backgroundColor: colors.surface,
     borderWidth: 1.5,

@@ -22,3 +22,27 @@ export function orderCatalogItems(ids: string[], items: MenuItem[]): MenuItem[] 
 export function itemMatchesEveryFlag(item: MenuItem, flags: ItemFlag[]): boolean {
   return item.isAvailable && flags.every((flag) => item.flags.includes(flag));
 }
+
+const equivalents = [
+  ['pizza', 'بيتزا'], ['burger', 'برجر', 'برغر'], ['pasta', 'مكرونة', 'مكرونه'],
+  ['chicken', 'فراخ', 'دجاج'], ['fish', 'سمك'], ['shrimp', 'جمبري'], ['coffee', 'قهوة'],
+  ['koshary', 'koshari', 'كشري'], ['shawarma', 'شاورما'], ['sushi', 'سوشي'],
+];
+
+/** Exact dish aliases only. Do not change names or translate a free text query. */
+export function dishTerms(query: string) {
+  const value = query.trim().toLowerCase();
+  const match = equivalents.find(group => group.includes(value));
+  return [value, ...(match ?? []).filter(term => term !== value)];
+}
+
+export type SearchFilter = {
+  flags: ItemFlag[];
+  restaurantIds?: Set<string>;
+  cancelled?: () => boolean;
+};
+
+export function matchesDish(item: MenuItem, filter?: SearchFilter) {
+  return itemMatchesEveryFlag(item, filter?.flags ?? []) &&
+    (!filter?.restaurantIds || filter.restaurantIds.has(item.restaurantId));
+}

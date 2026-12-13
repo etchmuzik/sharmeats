@@ -2,7 +2,7 @@ import { getSupabase } from './client';
 import { rowToMenuItem, rowToMenuSection } from './mappers';
 import type { ItemFlag, MenuItem, MenuSection, Modifier } from '../types';
 import {
-  escapeCatalogPattern,
+  escapeCatalogPattern, matchesDish, type SearchFilter,
   orderCatalogItems,
 } from '../../lib/catalogSearch';
 
@@ -108,57 +108,61 @@ export const menusRepoSupabase = {
     return restaurantIds;
   },
 
-  async searchPriced(term: string, amount: number, inclusive: boolean): Promise<MenuItem[]> {
+  async searchPriced(term: string, amount: number, inclusive: boolean, filter?: SearchFilter, limit = 24): Promise<MenuItem[]> {
+    if (limit <= 0 || filter?.restaurantIds?.size === 0) return [];
     // Apply the budget before limiting the result set. The joined merchant
     // and item remain subject to the same public catalogue RLS as Browse.
-    let query = getSupabase().from('menu_items')
-      .select('*,item_in_stock,restaurants!inner(vertical_id)').eq('restaurants.vertical_id', 'food')
-      .eq('item_in_stock', true);
-    query = inclusive ? query.lte('price_egp', amount) : query.lt('price_egp', amount);
-    if (term) query = query.ilike('name', '%' + escapeCatalogPattern(term) + '%');
-    const { data, error } = await query.order('price_egp').order('id').limit(24);
-    if (error) throw error;
-    return (data ?? []).map(rowToMenuItem);
+    const matches: MenuItem[] = [];
+    let offset = 0;
+    const pageSize = Math.min(100, limit);
+    while (matches.length < limit && !filter?.cancelled?.()) {
+      let query = getSupabase().from('menu_items')
+        .select('*,item_in_stock,restaurants!inner(vertical_id)').eq('restaurants.vertical_id', 'food')
+        .eq('item_in_stock', true);
+      query = inclusive ? query.lte('price_egp', amount) : query.lt('price_egp', amount);
+      if (term) query = query.ilike('name', '%' + escapeCatalogPattern(term) + '%');
+      if (filter?.flags.length) query = query.contains('flags', filter.flags);
+      const { data, error } = await query.order('price_egp').order('id').range(offset, offset + pageSize - 1);
+      if (error) throw error;
+      matches.push(...(data ?? []).map(rowToMenuItem).filter(item => matchesDish(item, filter)));
+      if (!data || data.length < pageSize) break;
+      offset += pageSize;
+    }
+    return matches.slice(0, limit);
   },
 
-  async search(query: string, limit = 12): Promise<MenuItem[]> {
+  async search(query: string, limit = 12, filter?: SearchFilter): Promise<MenuItem[]> {
     const normalized = query.trim();
-    if (normalized.length < 2 || limit <= 0) return [];
+    if (normalized.length < 2 || limit <= 0 || filter?.restaurantIds?.size === 0) return [];
 
-    // Package 07 migration 188 owns visibility, availability and bounded
-    // keyset search. Hydrate only the returned IDs so Browse gets images and
-    // descriptions without downloading every restaurant menu.
-    const { data: matches, error: searchError } = await getSupabase().rpc(
-      'search_catalog',
-      {
+    // Walk the visibility-scoped cursor until we have enough eligible items.
+    // A sold out dish or a filtered merchant must not use a customer result slot.
+    const sb = getSupabase();
+    const found: MenuItem[] = [];
+    const size = Math.min(100, limit);
+    let cursor: { name: string; item_id: string } | undefined;
+    while (!filter?.cancelled?.()) {
+      const response = await sb.rpc('search_catalog', {
         p_query: escapeCatalogPattern(normalized),
-        // Food-only until the vertical discovery UI ships (see restaurants.ts).
-        p_vertical: 'food',
-        p_restaurant_id: null,
-        p_limit: Math.min(limit, 100),
-        p_after_name: null,
-        p_after_id: null,
-      },
-    );
-    if (searchError) throw searchError;
-
-    const ids = ((matches ?? []) as { item_id: string }[]).map((row) => row.item_id);
-    if (ids.length === 0) return [];
-
-    const { data: items, error: hydrateError } = await getSupabase()
-      .from('menu_items')
-      .select('*,item_in_stock')
-      .in('id', ids);
-    if (hydrateError) throw hydrateError;
-
-    // search_catalog returns is_available rather than filtering on it, so the
-    // RPC stays reusable for merchant tooling that must find sold-out items.
-    // Customer Browse must not offer an unorderable dish, and a sold-out match
-    // would otherwise consume one of the capped result slots.
-    return orderCatalogItems(
-      ids,
-      (items ?? []).map(rowToMenuItem).filter((item) => item.isAvailable),
-    );
+        p_vertical: 'food', p_restaurant_id: null, p_limit: size,
+        p_after_name: cursor?.name ?? null, p_after_id: cursor?.item_id ?? null,
+      });
+      if (response.error) throw response.error;
+      const page = (response.data ?? []) as { name: string; item_id: string; restaurant_id: string }[];
+      if (!page.length || filter?.cancelled?.()) break;
+      const ids = page.filter(m => !filter?.restaurantIds || filter.restaurantIds.has(m.restaurant_id)).map(m => m.item_id);
+      if (ids.length) {
+        const { data, error } = await sb.from('menu_items').select('*,item_in_stock').in('id', ids);
+        if (error) throw error;
+        const items = (data ?? []).map(rowToMenuItem).filter(item => matchesDish(item, filter));
+        found.push(...orderCatalogItems(ids, items));
+      }
+      if (found.length >= limit || page.length < size) break;
+      const last = page[page.length - 1];
+      if (!last.name || last.item_id === cursor?.item_id) break;
+      cursor = last;
+    }
+    return found.slice(0, limit);
   },
 
   async forRestaurant(

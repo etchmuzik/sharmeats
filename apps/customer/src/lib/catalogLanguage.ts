@@ -60,7 +60,7 @@ export function restaurantMatchesQuery(
   query: string, locale: Locale,
 ): boolean {
   const fields = [restaurant.name, restaurant.cuisineLabel,
-    ...(restaurant.cuisines ?? []).map(cuisine => translateForLocale(locale, 'cuisine.' + cuisine))];
+    ...(restaurant.cuisines ?? []).flatMap(cuisine => [...new Set([locale, 'ar', 'en'] as const)].map(language => translateForLocale(language, 'cuisine.' + cuisine)))];
   const needle = normalize(query);
   return fields.some(value => value && normalize(value).includes(needle));
 }

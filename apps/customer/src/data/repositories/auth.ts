@@ -5,6 +5,7 @@
  * (src/store/session.ts) plays the "logged in" role for the UI. These methods
  * exist only so the mock and Supabase facades share one shape.
  */
+import { resetDemoRewards } from './rewards';
 import type { SessionInfo } from '../supabase/auth';
 
 const MOCK_USER_ID = 'u-guest';
@@ -35,12 +36,15 @@ export const authRepo = {
     /* mock mode: pretend the SMS was sent. Any 6-digit code verifies. */
   },
   async verifyOtp(phone: string, _code: string): Promise<{ userId: string; phone: string }> {
+    resetDemoRewards();
+    mockSignedOut = false;
     return { userId: MOCK_USER_ID, phone };
   },
   async signOut(): Promise<void> {
+    resetDemoRewards();
     mockSignedOut = true;
   },
   async deleteAccount(): Promise<void> {
-    /* no-op in mock mode — nothing to delete server-side */
+    resetDemoRewards();
   },
 };

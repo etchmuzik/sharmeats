@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
   Text,
   TextInput,
   View,
@@ -26,7 +28,9 @@ function Stars({
   value,
   onChange,
   label,
+  disabled,
 }: {
+  disabled: boolean;
   value: number;
   onChange: (n: number) => void;
   label: string;
@@ -39,12 +43,13 @@ function Stars({
       {[1, 2, 3, 4, 5].map((n) => (
         <Pressable
           key={n}
+          disabled={disabled}
           onPress={() => onChange(n)}
-          hitSlop={6}
+          style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
           accessibilityRole="radio"
           accessibilityState={{ checked: value === n }}
           accessibilityLabel={t('review.ratingValue', { label, value: n })}>
-          <Icon name="rating" active={value >= n} size={36} color={value >= n ? colors.star : colors.ink3} />
+          <Icon name="rating" appearance="symbol" active={value >= n} size={36} color={value >= n ? colors.star : colors.ink3} />
         </Pressable>
       ))}
     </View>
@@ -52,25 +57,57 @@ function Stars({
 }
 
 export default function Review() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  return <RatingForm key={id} id={id} />;
+}
+
+function RatingForm({ id }: { id: string }) {
   const colors = useThemeColors();
   const styles = useStyles();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const dir = useDirection();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const t = useT();
-  const [food, setFood] = useState(5);
-  const [delivery, setDelivery] = useState(5);
+  const [food, setFood] = useState(0);
+  const [delivery, setDelivery] = useState(0);
+  const [state, setState] = useState<'loading' | 'error' | 'ready'>('loading');
+  const [revision, setRevision] = useState(0);
+  const [code, setCode] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [comment, setComment] = useState('');
   const [submitted, setSubmitted] = useState(false);
 
+  useEffect(() => {
+    let current = true;
+    setState('loading');
+    void db.orders.get(id).then(order => {
+      if (!current) return;
+      if (!order || order.status !== 'delivered') { setState('error'); return; }
+      setCode(order.shortCode);
+      setFood(order.ratingFood ?? 0);
+      setDelivery(order.ratingDelivery ?? 0);
+      setComment(order.ratingComment ?? '');
+      setState('ready');
+    }).catch(() => { if (current) setState('error'); });
+    return () => { current = false; };
+  }, [id, revision]);
+
   const submit = async () => {
-    if (!id) return;
-    await db.orders.submitReview(id, food, delivery, comment.trim());
+    if (!id || !food || !delivery || saving || state !== 'ready') return;
+    setSaving(true);
+    setFailed(false);
+    try {
+      const saved = await db.orders.submitReview(id, food, delivery, comment.trim());
+      if (!saved) throw new Error('Review was not confirmed');
+    } catch {
+      setFailed(true);
+      setSaving(false);
+      return;
+    }
     success();
     setSubmitted(true);
-    // Happy moment: if the customer rated the order highly, ask them to rate the
-    // app in the store too (native prompt; the OS rate-limits how often it shows).
-    // App-store rating is the top conversion factor for tourist search discovery.
+    // Keep the app's existing frequency rules for the native rating prompt.
     if (food >= 4 && delivery >= 4) {
       try {
         // [P05-F] Local frequency policy on top of the OS throttle: cooldown,
@@ -79,7 +116,6 @@ export default function Review() {
         const gate = await reviewPromptEligibility();
         if (!gate.eligible) {
           track('review_prompt_result', { result: 'suppressed', reason: gate.reason });
-          setTimeout(() => router.replace('/(tabs)/orders'), 1100);
           return;
         }
         const available = await StoreReview.isAvailableAsync();
@@ -100,18 +136,23 @@ export default function Review() {
         track('review_prompt_result', { result: 'error' });
       }
     }
-    setTimeout(() => router.replace('/(tabs)/orders'), 1100);
   };
 
   if (submitted) {
     return (
-      <View style={[styles.wrap, { paddingTop: insets.top + 40 }]}>
+      <ScrollView contentContainerStyle={[styles.confirm, { paddingTop: insets.top + 40, paddingBottom: insets.bottom + 24 }]}>
         <ThemedStatusBar />
         <View style={styles.successMark} accessible={false}>
           <Icon name="check" size={34} color={colors.onAccent} />
         </View>
         <Text style={styles.thanks}>{t('review.thanks')}</Text>
-      </View>
+        {(food < 4 || delivery < 4) && (
+          <PrimaryButton icon="help" label={t('order.getHelp')} style={{ marginTop: 20 }}
+            onPress={() => router.replace({ pathname: '/help', params: { orderId: id, orderCode: code } })} />
+        )}
+        <PrimaryButton variant="secondary" icon="orderReceipt" label={t('order.backToOrders')}
+          style={{ marginTop: 12 }} onPress={() => router.replace('/(tabs)/orders')} />
+      </ScrollView>
     );
   }
 
@@ -120,42 +161,53 @@ export default function Review() {
       style={{ flex: 1 }}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ThemedStatusBar />
-      <View style={[styles.head, { paddingTop: insets.top + 12 }]}>
+      <View style={[styles.head, dir.row, { paddingTop: insets.top + 12 }]}>
         <BackButton />
         <Text style={styles.title}>{t('review.title')}</Text>
         <View style={{ width: 38 }} />
       </View>
 
-      <View style={{ padding: 20, gap: 18 }}>
-        <View style={styles.block}>
-          <Text style={styles.label}>{t('review.food')}</Text>
-          <Stars value={food} onChange={setFood} label={t('review.food')} />
+      {state === 'loading' ? <ActivityIndicator color={colors.accent} /> : state === 'error' ? (
+        <View style={styles.wrap}>
+          <Text style={[styles.notice, dir.text]}>{t('order.loadErrorTitle')}</Text>
+          <PrimaryButton label={t('common.retry')} onPress={() => setRevision(n => n + 1)} />
         </View>
-        <View style={styles.block}>
-          <Text style={styles.label}>{t('review.delivery')}</Text>
-          <Stars value={delivery} onChange={setDelivery} label={t('review.delivery')} />
+      ) : <>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 18 }}>
+          <View style={styles.block}>
+            <Text style={[styles.label, dir.text]}>{t('review.food')}</Text>
+            <Stars disabled={saving} value={food} onChange={setFood} label={t('review.food')} />
+          </View>
+          <View style={styles.block}>
+            <Text style={[styles.label, dir.text]}>{t('review.delivery')}</Text>
+            <Stars disabled={saving} value={delivery} onChange={setDelivery} label={t('review.delivery')} />
+          </View>
+          <TextInput
+            editable={!saving}
+            value={comment}
+            onChangeText={setComment}
+            multiline
+            placeholder={t('review.placeholder')}
+            placeholderTextColor={colors.ink3}
+            accessibilityLabel={t('review.placeholder')}
+            style={[styles.input, dir.text]}
+          />
+        </ScrollView>
+        <View style={[styles.bottom, { paddingBottom: 24 + insets.bottom }]}>
+          {(!food || !delivery) && <Text style={[styles.notice, dir.text]}>{t('review.pickBoth')}</Text>}
+          {failed && <Text style={[styles.notice, dir.text]} accessibilityRole="alert">{t('review.failed')}</Text>}
+          <PrimaryButton icon="send" label={t('review.submit')} onPress={submit}
+            loading={saving} disabled={!food || !delivery} />
         </View>
-        <TextInput
-          value={comment}
-          onChangeText={setComment}
-          multiline
-          placeholder={t('review.placeholder')}
-          placeholderTextColor={colors.ink3}
-          accessibilityLabel={t('review.placeholder')}
-          style={styles.input}
-        />
-      </View>
-
-      <View style={{ flex: 1 }} />
-      <View style={[styles.bottom, { paddingBottom: 24 + insets.bottom }]}>
-        <PrimaryButton icon="send" label={t('review.submit')} onPress={submit} />
-      </View>
+      </>}
     </KeyboardAvoidingView>
   );
 }
 
 const useStyles = makeStyles((colors) => ({
-  wrap: { flex: 1, alignItems: 'center' },
+  confirm: { alignItems: 'center', paddingHorizontal: 16 },
+  wrap: { flex: 1, alignItems: 'center', paddingHorizontal: 16 },
+  notice: { color: colors.ink2, marginBottom: 10, fontSize: font.sizes.md },
   successMark: {
     width: 68,
     height: 68,
@@ -164,7 +216,7 @@ const useStyles = makeStyles((colors) => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  thanks: { marginTop: 14, fontSize: font.sizes['7xl'], fontWeight: font.weights.extrabold, color: colors.ink },
+  thanks: { textAlign: 'center', marginTop: 14, fontSize: font.sizes['7xl'], fontWeight: font.weights.extrabold, color: colors.ink },
   head: {
     paddingHorizontal: 16,
     paddingBottom: 12,
@@ -172,7 +224,7 @@ const useStyles = makeStyles((colors) => ({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  title: { fontSize: font.sizes['5xl'], fontWeight: font.weights.extrabold, letterSpacing: -0.4, color: colors.ink },
+  title: { flexShrink: 1, textAlign: 'center', fontSize: font.sizes['5xl'], fontWeight: font.weights.extrabold, letterSpacing: -0.4, color: colors.ink },
   block: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: radius.xl, padding: 16, gap: 12 },
   label: { fontSize: font.sizes.xl, fontWeight: font.weights.bold, color: colors.ink },
   input: {

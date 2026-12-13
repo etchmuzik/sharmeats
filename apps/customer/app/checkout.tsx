@@ -1,7 +1,10 @@
+import { RewardCodes, useWalletOwner } from '../src/components/RewardCodes';
+import { rewardLabel } from '../src/lib/rewardCodes';
 import { IconLabel } from '../src/components/IconLabel';
 import { useOrderAlert } from '../src/components/OrderAlert';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { useKeyboardVisible } from '../src/lib/useKeyboardVisible';
 import { useFocusEffect, useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 // expo-crypto is imported lazily inside makeIdempotencyKey so a native-module
@@ -12,6 +15,9 @@ import { PrimaryButton } from '../src/components/PrimaryButton';
 import { AllergyChipRow } from '../src/components/AllergyChipRow';
 import { KitchenBriefing } from '../src/components/KitchenBriefing';
 import { CheckoutStepper } from '../src/components/CheckoutStepper';
+import { CheckoutAddressKinds } from '../src/components/CheckoutAddressKinds';
+import { CheckoutMeetingPoint } from '../src/components/CheckoutMeetingPoint';
+import { changeOptions } from '../src/lib/checkoutDetails';
 import { CheckoutPromiseCard } from '../src/components/CheckoutPromiseCard';
 import { DropoffPreferenceCard, getVisibleChips } from '../src/components/DropoffPreferenceCard';
 import { Icon, type IconName } from '../src/components/Icon';
@@ -30,7 +36,7 @@ import { describeReorderChanges } from '../src/lib/reorderCheck';
 import { formatCurrencyAtRate, fxRateLineAtRate, ALL_CURRENCIES } from '../src/currency/fx';
 import { resolveRate } from '../src/currency/rates';
 import { success, selection } from '../src/haptics';
-import { isTrustedPaymobCheckoutUrl, localizedPayment } from '../src/lib/payments';
+import { CARD_PAYMENTS_ENABLED, CASH_ON_DELIVERY_METHOD, isTrustedPaymobCheckoutUrl, localizedPayment } from '../src/lib/payments';
 import { captureError, track } from '../src/lib/analytics';
 import { createCheckoutMetrics } from '../src/lib/checkoutMetrics';
 import { newCheckoutId } from '../src/lib/checkoutId';
@@ -55,7 +61,7 @@ import { EMPTY_DROPOFF_DRAFT, dropoffForAddress, editDropoff, type DropoffDraft 
 // the contact field.
 function isPrefillablePhone(phone: string | null): phone is string {
   if (!phone) return false;
-  if (!/^[+\d]/.test(phone.trim())) return false;
+  if (!/^[+\d]/.test(toLatinDigits(phone.trim()))) return false;
   return phoneDigits(phone).length >= 8;
 }
 
@@ -90,7 +96,23 @@ export default function Checkout() {
   const [addressRevision, setAddressRevision] = useState(0);
   const currentAddress = addressRead?.id === selectedAddressId ? addressRead : null;
   const address = currentAddress?.value ?? null;
-  const [payment, setPayment] = useState<PaymentMethod | null>(null);
+  const [payment, setPayment] = useState<PaymentMethod | null>(CARD_PAYMENTS_ENABLED ? null : CASH_ON_DELIVERY_METHOD);
+  const [methodFailed, setMethodFailed] = useState(false);
+  const [methodRevision, setMethodRevision] = useState(0);
+  const [canPickPayment, setCanPickPayment] = useState(false);
+  const [showExtraCash, setShowExtraCash] = useState(false);
+  const [showTip, setShowTip] = useState(false);
+  const [showPromo, setShowPromo] = useState(false);
+  const [showNote, setShowNote] = useState(false);
+  const contactField = useRef<TextInput>(null);
+  const scroll = useRef<ScrollView>(null);
+  const keyboardVisible = useKeyboardVisible();
+  const [footerHeight, setFooterHeight] = useState(200);
+  const sectionY = useRef({ address: 0, contact: 0, allergy: 0, cash: 0, timing: 0 });
+  const scrollTo = (section: keyof typeof sectionY.current) => {
+    scroll.current?.scrollTo({ y: Math.max(0, sectionY.current[section] - 14), animated: false });
+    if (section === 'contact') contactField.current?.focus();
+  };
   const availability = useCheckoutAvailability(restaurantId, address?.id ?? null, canSchedule);
   const restaurant = availability.restaurant;
   const checkoutKey = useCart(s => s.checkoutKey);
@@ -110,7 +132,7 @@ export default function Checkout() {
   // db.orders.create(). Both belong to the address they were written for, so
   // switching addresses starts them empty instead of sending the old ones along.
   const [dropoffDraft, setDropoffDraft] = useState<DropoffDraft>(EMPTY_DROPOFF_DRAFT);
-  const dropoffAddressId = selectedAddressId ?? null;
+  const dropoffAddressId = address?.id ?? null;
   const { preference: dropoffPreference, note: dropoffNote } = dropoffForAddress(
     dropoffDraft,
     dropoffAddressId,
@@ -148,9 +170,19 @@ export default function Checkout() {
   // "priced" and "deliverable" are two different answers and need two states.
   const [outOfRange, setOutOfRange] = useState(false);
   const [promoInput, setPromoInput] = useState('');
-  const [promoApplied, setPromoApplied] = useState<{ code: string; discount: number } | null>(null);
+  const walletOwner = useWalletOwner();
+  const promoRequest = useRef(0);
+  const [applied, setPromoApplied] = useState<{ code: string; discount: number; owner: typeof walletOwner } | null>(null);
+  const promoApplied = applied?.owner === walletOwner ? applied : null;
   const [promoError, setPromoError] = useState(false);
   const [promoChecking, setPromoChecking] = useState(false);
+  useEffect(() => {
+    setPromoInput('');
+    setPromoApplied(null);
+    setPromoError(false);
+    setPromoChecking(false);
+    return () => { promoRequest.current++; };
+  }, [walletOwner]);
   const promoCode = promoApplied?.code;
   const quoteKey = JSON.stringify([restaurantId, address?.id, subtotal, tipEgp, promoCode, quoteRevision]);
   const currentQuote = quote?.key === quoteKey ? quote : null;
@@ -222,24 +254,22 @@ export default function Checkout() {
     return () => { active = false; };
   }, [selectedAddressId, addressRevision]));
 
-  // On FOCUS, not mount: the payment picker is pushed on top of this screen
-  // and pops back with router.back(), so checkout stays mounted the whole
-  // time. A mount-only load meant "Save" in the picker changed the stored
-  // default but this screen kept charging the OLD method — cash orders for a
-  // card choice and vice versa. (Addresses never had this bug: they propagate
-  // through useSession.selectedAddressId.)
-  useFocusEffect(
-    useCallback(() => {
-      let cancelled = false;
-      db.user.listPaymentMethods().then((pms) => {
-        if (!cancelled) setPayment(pms.find((p) => p.isDefault) ?? pms[0] ?? null);
-      });
-      return () => {
-        cancelled = true;
-      };
-    }, []),
-  );
-
+  // Cash on delivery is universal. Only read saved methods when the customer
+  // can pay by card. Cancel stale requests after leaving the picker.
+  useFocusEffect(useCallback(() => {
+    if (!CARD_PAYMENTS_ENABLED) return;
+    let active = true;
+    setPayment(null);
+    setMethodFailed(false);
+    db.user.listPaymentMethods().then(methods => {
+      if (!active) return;
+      setCanPickPayment(methods.length > 1);
+      setPayment(methods.find(m => m.isDefault) ?? methods[0] ?? CASH_ON_DELIVERY_METHOD);
+    }).catch(() => {
+      if (active) setMethodFailed(true);
+    });
+    return () => { active = false; };
+  }, [methodRevision]));
 
   // Re-quote every input that contributes to the amount the customer accepts.
   useEffect(() => {
@@ -290,7 +320,11 @@ export default function Checkout() {
     payment?.kind === 'cash'
       ? cashTenderForTotal(cashTenderInput, total)
       : { kind: 'none' };
-  const cashTenderInvalid = cashTender.kind === 'invalid';
+  const cashTenderInvalid = !!currentQuote && cashTender.kind === 'invalid';
+  const cashOptions = changeOptions(total).map(String);
+  // A new tip or promotion may move the offered notes past the chosen tender.
+  // Keep the customer's original amount visible and editable in that case.
+  const useCustomCash = showExtraCash || (!!cashTenderInput && !cashOptions.includes(cashTenderInput));
   const effectiveDropoffNote = composeDriverDropoffNote(dropoffNote, cashTender);
 
   // ASAP feasibility uses this address, the kitchen's current prep time and the dispatch buffer.
@@ -303,27 +337,30 @@ export default function Checkout() {
     deliveryTitle = t('checkout.estimatedDelivery', { minutes: formatNumber(etaMinutes, locale) });
   }
 
-  const applyPromo = async () => {
-    const code = promoInput.trim();
-    if (!code || promoChecking) return;
+  const applyPromo = async (input: string) => {
+    const code = input.trim().toUpperCase();
+    if (!code || promoChecking || promoApplied || placing || !walletOwner.current()) return;
+    const request = ++promoRequest.current;
+    const active = () => request === promoRequest.current && walletOwner.current();
+    setShowPromo(true);
     setPromoChecking(true);
     setPromoError(false);
     try {
       const value = await db.orders.validatePromo(code, subtotal);
+      if (!active()) return;
       if (value > 0) {
         success();
-        setPromoApplied({ code: code.toUpperCase(), discount: value });
-        track('promo_applied', { code: code.toUpperCase(), discount: value });
+        setPromoApplied({ code, discount: value, owner: walletOwner });
+        setPromoInput('');
+        track('promo_applied', { discount: value });
       } else {
-        setPromoApplied(null);
         setPromoError(true);
-        track('promo_rejected', { code: code.toUpperCase() });
+        track('promo_rejected');
       }
     } catch {
-      setPromoApplied(null);
-      setPromoError(true);
+      if (active()) setPromoError(true);
     } finally {
-      setPromoChecking(false);
+      if (active()) setPromoChecking(false);
     }
   };
 
@@ -398,7 +435,9 @@ export default function Checkout() {
       // place_order (server-authoritative). Returns the created order.
       idempotencyKey = await useCart.getState().reserveCheckoutKey(lines);
       const draft = useCart.getState();
-      if (draft.lines !== lines || draft.allergyReviewRequired) throw new Error('CART_CHANGED');
+      if (draft.lines !== lines || draft.allergyReviewRequired || useSession.getState().selectedAddressId !== address.id) {
+        throw new Error('CART_CHANGED');
+      }
       const alerts = checkoutAllergens(lines, draft.aggregateAllergens, kitchenNoteTranslations);
       const order = await db.orders.create({
         restaurantId: restaurant.id,
@@ -426,7 +465,7 @@ export default function Checkout() {
         total: order.totalEgp,
         payment: payment.kind,
         scheduled: !!effectiveScheduledFor,
-        promo: promoApplied?.code ?? null,
+        promo: !!promoApplied,
         cashChangeRequested: cashTender.kind === 'valid' && cashTender.changeEgp > 0,
       });
 
@@ -505,44 +544,48 @@ export default function Checkout() {
       : address?.kind === 'street'
         ? `${address.streetText ?? t('address.title')}`
         : address?.kind === 'beach_pin'
-          ? `${t('address.beachPin')} · ${address.beachName ?? 'Sharks Bay'}`
+          ? `${t('address.beachPin')} · ${address.beachName ?? ''}`
           : t('address.chooseAddress');
 
-  const handoffText =
-    address?.kind === 'hotel'
-      ? address.handoff === 'lobby'
-        ? t('address.lobby')
-        : address.handoff === 'reception'
-          ? t('address.reception')
-          : t('address.poolside')
-      : address?.kind === 'street'
-        ? `${address.building ?? ''} ${address.apartment ?? ''}`.trim()
-        : address?.kind === 'beach_pin'
-          ? t('address.tapToPin')
-          : '';
+  const handoffText = address?.kind === 'street'
+    ? [address.building, address.apartment, address.landmark].filter(Boolean).join(' · ') : '';
+  const missingSection = address && !outOfRange && !reviewRequired && currentQuote && !currentQuote.belowMinimum
+    ? !phoneValid ? 'contact' : allergyReviewRequired ? 'allergy' : cashTenderInvalid ? 'cash'
+      : availability.checked && !timingConfirmed ? 'timing' : null
+    : null;
+  const nextLabel = missingSection === 'contact' ? t('checkout.needPhone')
+    : missingSection === 'allergy' ? t('checkout.orderAllergies')
+    : missingSection === 'cash' ? t('checkout.cashChangeTitle') : t('checkout.timing');
+  const placeDisabled = placing || findingReceipt || !timingConfirmed || allergyReviewRequired ||
+    !address || !payment || lines.length === 0 || !phoneValid || cashTenderInvalid ||
+    quoteState !== 'ok' || !currentQuote || currentQuote.belowMinimum || reviewRequired ||
+    promoChecking || outOfRange || (isGuest && !guestConsent);
+  // Keep the opaque panel under consent, payment explanations and recovery actions.
+  const floatAction = !keyboardVisible && Platform.OS === 'ios' && !isGuest && !isCard && !paymentError && !placeDisabled;
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={{ flex: 1 }}>
+    <View style={{ flex: 1 }}>
       <ThemedStatusBar />
-      <View style={[styles.head, { paddingTop: insets.top + 12 }]}>
+      <View style={[styles.head, dir.row, { paddingTop: insets.top + 12 }]}>
         <BackButton />
         <Text style={styles.title}>{t('checkout.title')}</Text>
         <View style={{ width: 38 }} />
       </View>
-      <CheckoutStepper />
+      <CheckoutStepper onJump={scrollTo}
+        selected={!address || outOfRange ? 'address' : !phoneValid ? 'contact' : !payment || cashTenderInvalid ? 'cash' : null} />
 
-      <ScrollView
+      <ScrollView ref={scroll}
+        automaticallyAdjustKeyboardInsets
+        scrollIndicatorInsets={keyboardVisible ? undefined : { bottom: footerHeight }}
         keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ padding: 16, paddingBottom: 200 }}>
+        contentContainerStyle={{ padding: 16, paddingBottom: keyboardVisible ? 20 : footerHeight + 20 }}>
         {deliveryTitle && <CheckoutPromiseCard title={deliveryTitle} />}
 
         {/* Address card */}
         <View testID="checkout-delivery-address" style={styles.card}>
           <View style={[styles.cardHead, dir.row]}>
-            <Text style={styles.cardTitle}>{t('checkout.deliverTo')}</Text>
+            <Text style={[styles.cardTitle, dir.text]}>{t('checkout.deliverTo')}</Text>
             <Pressable
               onPress={() => router.push('/address/picker')}
               accessibilityRole="button"
@@ -558,8 +601,9 @@ export default function Checkout() {
                 <Icon name="location" size={26} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.hotelName}>{addrText}</Text>
-                {!!handoffText && <Text style={styles.handoff}>{handoffText}</Text>}
+                <Text style={[styles.hotelName, dir.text]}>{addrText}</Text>
+                {!!handoffText && <Text style={[styles.handoff, dir.text]}>{handoffText}</Text>}
+                <CheckoutMeetingPoint address={address} />
               </View>
             </View>
           ) : selectedAddressId ? (
@@ -572,48 +616,27 @@ export default function Checkout() {
               </Pressable>
             </View>
           ) : (
-            // No saved address yet (typical for a brand-new tourist): give an
-            // explicit add-address CTA instead of the inert "Choose an address"
-            // text, so the disabled Place-order button is never the only signal.
-            <Pressable
-              onPress={() => router.push('/address/add')}
-              accessibilityRole="button"
-              accessibilityLabel={t('address.add')}
-              style={[styles.addAddr, dir.row]}>
-              <View style={styles.pin}>
-                <Icon name="location" size={26} />
-              </View>
-              <Text style={styles.addAddrText}>{t('address.add')}</Text>
-              <Icon name={dir.isRtl ? 'chevronBack' : 'chevronForward'} size={20} color={colors.ink3} />
-            </Pressable>
+            <CheckoutAddressKinds onChange={kind => router.push(`/address/add?kind=${kind}`)} />
+          )}
+          {address && quoteState === 'ok' && outOfRange && (
+            <PrimaryButton variant="secondary" icon="search" label={t('checkout.chooseNearby')}
+              onPress={() => router.push('/(tabs)/browse')} />
           )}
         </View>
 
-        <DropoffPreferenceCard
-          addressKind={address?.kind}
-          value={dropoffPreference}
-          onChange={setDropoffPreference}
-        />
-
-        {/* Free-text note for the driver (gate code, "ring twice", etc.). */}
-        <View style={styles.card}>
-          <IconLabel icon="edit" style={styles.cardTitle}>{t('checkout.dropoffNote')}</IconLabel>
-          <TextInput
-            value={dropoffNote}
-            onChangeText={setDropoffNote}
-            placeholder={t('checkout.dropoffNotePlaceholder')}
-            placeholderTextColor={colors.ink3}
-            multiline
-            maxLength={280}
-            style={[styles.phoneInput, dir.text, { minHeight: 48 }]}
-            accessibilityLabel={t('checkout.dropoffNote')}
+        {address && (
+          <DropoffPreferenceCard
+            addressKind={address.kind}
+            value={dropoffPreference}
+            onChange={setDropoffPreference}
           />
-        </View>
+        )}
 
-        {/* Contact number — the driver calls this. Required to place the order. */}
-        <View style={styles.card}>
+        {/* Phone and driver instructions stay together, separate from the kitchen. */}
+        <View style={styles.card} onLayout={e => { sectionY.current.contact = e.nativeEvent.layout.y; }}>
           <IconLabel icon="phone" style={styles.cardTitle}>{t('checkout.contactTitle')}</IconLabel>
           <TextInput
+            ref={contactField}
             value={contactPhone}
             onChangeText={setEditedContactPhone}
             placeholder={t('checkout.contactPlaceholder')}
@@ -624,7 +647,25 @@ export default function Checkout() {
             style={[styles.phoneInput, dir.text]}
             accessibilityLabel={t('checkout.contactTitle')}
           />
-          <Text style={styles.phoneHint}>{t('checkout.contactHint')}</Text>
+          <Text style={[styles.phoneHint, dir.text]}>{t('checkout.contactHint')}</Text>
+          {address && (
+            <View>
+              <Pressable accessibilityRole="button" style={styles.compactAction}
+                accessibilityState={{ expanded: showNote }} onPress={() => setShowNote(!showNote)}>
+                <IconLabel icon="edit" style={styles.edit}>{t('checkout.dropoffNote')}</IconLabel>
+              </Pressable>
+              {!showNote && !!dropoffNote && <Text style={[styles.paySub, dir.text]}>{dropoffNote}</Text>}
+              {showNote && <TextInput
+                value={dropoffNote}
+                onChangeText={setDropoffNote}
+                placeholder={t('checkout.dropoffNotePlaceholder')}
+                placeholderTextColor={colors.ink3}
+                multiline maxLength={280}
+                style={[styles.phoneInput, dir.text, { minHeight: 64 }]}
+                accessibilityLabel={t('checkout.dropoffNote')}
+              />}
+            </View>
+          )}
         </View>
 
         {/* Cart preview */}
@@ -655,7 +696,7 @@ export default function Checkout() {
 
         {restaurantId && !availability.checked && <Text style={dir.text}>{t('common.loading')}</Text>}
         {availability.checked && !timingConfirmed && (
-          <View testID="checkout-timing-recovery" style={styles.card} accessibilityRole="alert">
+          <View testID="checkout-timing-recovery" onLayout={e => { sectionY.current.timing = e.nativeEvent.layout.y; }} style={styles.card} accessibilityRole="alert">
             <Text style={[styles.cardTitle, dir.text]}>{effectiveScheduledFor !== null
               ? t('checkout.slotUnavailable')
               : t(restaurant ? availabilityLabel(restaurant) : 'restaurant.availabilityUnknown')}</Text>
@@ -736,7 +777,7 @@ export default function Checkout() {
           notes={kitchenNotes}
           onChangeNotes={value => setKitchenDraft(lines, { kitchenNotes: value })}
         />
-        <View testID="checkout-order-allergies" style={styles.card}>
+        <View testID="checkout-order-allergies" onLayout={e => { sectionY.current.allergy = e.nativeEvent.layout.y; }} style={styles.card}>
           <Text accessibilityRole="header" style={[styles.cardTitle, dir.text]}>{t('checkout.orderAllergies')}</Text>
           <AllergyChipRow selected={orderWideAllergens} onChange={value => setKitchenDraft(lines, { aggregateAllergens: value })} />
           {allergyReviewRequired && (
@@ -751,7 +792,7 @@ export default function Checkout() {
         </View>
 
         {/* Payment card */}
-        <View style={styles.card}>
+        <View style={styles.card} onLayout={e => { sectionY.current.cash = e.nativeEvent.layout.y; }}>
           <View style={[styles.cardHead, dir.row]}>
             <Text style={styles.cardTitle}>{t('checkout.payWith')}</Text>
             {showCurrencyPicker && (
@@ -787,7 +828,21 @@ export default function Checkout() {
               ))}
             </View>
           )}
-          <Pressable
+          {methodFailed ? (
+            <View accessibilityRole="alert">
+              <Text style={[styles.paySub, dir.text]}>{t('common.error')}</Text>
+              <PrimaryButton icon="refresh" variant="secondary" label={t('common.retry')} onPress={() => setMethodRevision(n => n + 1)} />
+            </View>
+          ) : !payment ? <Text style={[styles.paySub, dir.text]}>{t('common.loading')}</Text>
+          : !canPickPayment ? (
+            <View testID="checkout-payment" style={[styles.payChosen, dir.row]}>
+              <Icon name={payment.kind === 'cash' ? 'creditBalance' : paymentIconName(payment.kind)} size={30} appearance="artwork" />
+              <Text style={[styles.payLabel, dir.text, { flex: 1 }]}>
+                {payment.kind === 'cash' && currentQuote
+                  ? t('checkout.cashDue', { amount: formatEgp(total, locale) }) : localizedPayment(t, payment).label}
+              </Text>
+            </View>
+          ) : <Pressable
             testID="checkout-payment"
             onPress={() => router.push('/payment/picker')}
             accessibilityRole="button"
@@ -803,13 +858,27 @@ export default function Checkout() {
               <Text style={styles.paySub}>{payment ? localizedPayment(t, payment).subline : ''}</Text>
             </View>
             <Icon name={dir.isRtl ? 'chevronBack' : 'chevronForward'} size={20} color={colors.ink3} />
-          </Pressable>
-          {payment?.kind === 'cash' && (
+          </Pressable>}
+          {payment?.kind === 'cash' && currentQuote && (
             <View style={styles.cashChange}>
               <Text style={[styles.cashChangeTitle, dir.text]}>
                 {t('checkout.cashChangeTitle')}
               </Text>
-              <TextInput
+              <View style={[styles.tipRow, dir.row]}>
+                {['', ...cashOptions, 'other'].map(option => {
+                  const other = option === 'other';
+                  const active = other ? useCustomCash : !useCustomCash && cashTenderInput === option;
+                  const label = other ? t('checkout.cashOther') : option ? formatEgp(Number(option), locale) : t('checkout.cashExact');
+                  return (
+                    <Pressable key={option} accessibilityRole="radio" accessibilityLabel={label}
+                      accessibilityState={radioAccessibilityState(active)} style={[styles.tipBtn, active && styles.tipBtnActive]}
+                      onPress={() => { setShowExtraCash(other); setCashTenderInput(other ? '' : option); }}>
+                      <Text style={[styles.tipText, active && { color: colors.onInk }]}>{label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              {useCustomCash && <TextInput
                 value={cashTenderInput}
                 onChangeText={setCashTenderInput}
                 keyboardType="number-pad"
@@ -818,14 +887,16 @@ export default function Checkout() {
                 placeholder={t('checkout.cashChangePlaceholder')}
                 placeholderTextColor={colors.ink3}
                 accessibilityLabel={t('checkout.cashChangeTitle')}
-                style={[styles.cashChangeInput, dir.text]}
-              />
+                style={[styles.cashChangeInput, dir.text, { marginTop: 8 }]}
+              />}
               <Text
                 accessibilityLiveRegion="polite"
                 style={[styles.cashChangeHint, cashTenderInvalid && styles.cashChangeError, dir.text]}>
                 {cashTenderInvalid
                   ? t('checkout.cashChangeInvalid', { amount: formatEgp(total, locale) })
-                  : t('checkout.cashChangeHint')}
+                  : cashTender.kind === 'valid' && cashTender.changeEgp > 0
+                    ? t('checkout.changeDue', { amount: formatEgp(cashTender.changeEgp, locale) })
+                    : t('checkout.cashChangeHint')}
               </Text>
             </View>
           )}
@@ -833,8 +904,12 @@ export default function Checkout() {
 
         {/* Tip card */}
         <View style={styles.card}>
-          <IconLabel icon="tip" style={styles.cardTitle}>{t('checkout.tip')}</IconLabel>
-          <View style={[styles.tipRow, dir.row]}>
+          <Pressable style={[styles.compactAction, styles.cardHead, dir.row]} accessibilityRole="button" accessibilityState={{ expanded: showTip }}
+            onPress={() => setShowTip(!showTip)}>
+            <IconLabel icon="tip" style={styles.cardTitle}>{t('checkout.tip')}{tipEgp > 0 ? ' · ' + formatEgp(tipEgp, locale) : ''}</IconLabel>
+            <Icon name={showTip ? 'remove' : 'add'} size={18} />
+          </Pressable>
+          {showTip && <View style={[styles.tipRow, dir.row]}>
             {[0, 10, 20, 50].map((amt) => (
               <Pressable
                 key={amt}
@@ -851,19 +926,25 @@ export default function Checkout() {
                 </IconLabel>
               </Pressable>
             ))}
-          </View>
+          </View>}
         </View>
 
         {/* Promo code */}
         <View style={styles.card}>
-          <IconLabel icon="promo" style={styles.cardTitle}>{t('checkout.promoTitle')}</IconLabel>
+          <Pressable style={[styles.compactAction, styles.cardHead, dir.row]} accessibilityRole="button" accessibilityState={{ expanded: showPromo || !!promoApplied }}
+            disabled={!!promoApplied} onPress={() => setShowPromo(!showPromo)}>
+            <IconLabel icon="promo" size={26} appearance="artwork" style={styles.cardTitle}>{t('checkout.promoTitle')}</IconLabel>
+            {!promoApplied && <Icon name={showPromo ? 'remove' : 'add'} size={18} />}
+          </Pressable>
+          {!promoApplied && <RewardCodes onApply={applyPromo} disabled={promoChecking || placing} />}
           {promoApplied ? (
             <View style={[styles.promoApplied, dir.row]}>
               <IconLabel icon="check" style={styles.promoAppliedText}>
-                {promoApplied.code} · −{formatEgp(currentQuote?.discountEgp ?? promoApplied.discount, locale)}
+                {rewardLabel(promoApplied.code)} · −{formatEgp(currentQuote?.discountEgp ?? promoApplied.discount, locale)}
               </IconLabel>
               <Pressable
                 onPress={() => {
+                  if (placing) return;
                   selection();
                   setPromoApplied(null);
                   setPromoInput('');
@@ -874,11 +955,12 @@ export default function Checkout() {
                 <IconLabel icon="close" style={styles.promoRemove}>{t('checkout.promoRemove')}</IconLabel>
               </Pressable>
             </View>
-          ) : (
+          ) : showPromo && (
             <>
               <View style={[styles.promoRow, dir.row]}>
                 <TextInput
                   value={promoInput}
+                  editable={!promoChecking && !placing}
                   onChangeText={(v) => {
                     setPromoInput(v);
                     setPromoError(false);
@@ -889,11 +971,11 @@ export default function Checkout() {
                   autoCorrect={false}
                   style={[styles.promoInput, dir.text]}
                   accessibilityLabel={t('checkout.promoTitle')}
-                  onSubmitEditing={applyPromo}
+                  onSubmitEditing={() => void applyPromo(promoInput)}
                   returnKeyType="done"
                 />
                 <Pressable
-                  onPress={applyPromo}
+                  onPress={() => void applyPromo(promoInput)}
                   disabled={!promoInput.trim() || promoChecking}
                   accessibilityRole="button"
                   accessibilityLabel={t('checkout.promoApply')}
@@ -938,7 +1020,7 @@ export default function Checkout() {
           {discount > 0 && (
             <View style={[styles.totRow, dir.row]}>
               <Text style={[styles.totLabel, { color: colors.green }]}>
-                {t('checkout.discount', { code: promoApplied?.code ?? '' })}
+                {t('checkout.discount', { code: rewardLabel(promoApplied?.code ?? '') })}
               </Text>
               <Text style={[styles.totVal, { color: colors.green }]}>−{formatEgp(discount, locale)}</Text>
             </View>
@@ -978,17 +1060,22 @@ export default function Checkout() {
               );
             })()}
         </View>
+        {keyboardVisible && renderFooter()}
       </ScrollView>
+      {!keyboardVisible && renderFooter()}
+    </View>
+  );
 
-      <View style={[styles.bottom, { paddingBottom: 24 + insets.bottom }]}>
+  function renderFooter() {
+    return (
+      <View pointerEvents={floatAction ? 'box-none' : 'auto'}
+        onLayout={keyboardVisible ? undefined : e => setFooterHeight(e.nativeEvent.layout.height)}
+        style={[styles.bottom, keyboardVisible ? styles.inlineFooter : styles.fixedFooter,
+          floatAction && styles.floating, { paddingBottom: keyboardVisible ? 12 : 12 + insets.bottom }]}>
         {paymentError && (
           <View testID="checkout-placement-error" accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.payErr}>
             <Text style={styles.payErrText}>{paymentError}</Text>
           </View>
-        )}
-        {/* Tell the customer why Place order is disabled when contact is missing. */}
-        {address && payment && lines.length > 0 && !phoneValid && (
-          <Text style={styles.cardHint}>{t('checkout.needPhone')}</Text>
         )}
         {/* Block placement until the delivery fee is confirmed, so the button total
             always equals what the server charges at the door. */}
@@ -1022,10 +1109,7 @@ export default function Checkout() {
         {isCard && (
           <Text style={styles.cardHint}>{t('checkout.cardHint')}</Text>
         )}
-        {/* COD reassurance — the cash mirror of the card hint above. */}
-        {payment?.kind === 'cash' && (
-          <Text style={styles.cardHint}>{t('checkout.codHint')}</Text>
-        )}
+
         {isGuest && (
           <Pressable
             onPress={() => {
@@ -1059,33 +1143,34 @@ export default function Checkout() {
             </Text>
           </Pressable>
         )}
-        <PrimaryButton
+        {missingSection && !placing && !findingReceipt && (
+          <Pressable accessibilityRole="button" onPress={() => scrollTo(missingSection)}
+            style={[styles.compactAction, { alignItems: 'center' }]}>
+            <IconLabel icon="edit" style={styles.edit}>{nextLabel}</IconLabel>
+          </Pressable>
+        )}
+        {!selectedAddressId && !placing && !findingReceipt ? (
+          <PrimaryButton variant="floating" icon="location" label={t('address.chooseAddress')} onPress={() => router.push('/address/picker')} />
+        ) : methodFailed ? (
+          <PrimaryButton variant="floating" icon="refresh" label={t('common.retry')} onPress={() => setMethodRevision(n => n + 1)} />
+        ) : <PrimaryButton
+          variant="floating"
           icon={isCard ? 'card' : 'orderReceipt'}
           testID="checkout-place-order"
           label={
             placing
               ? t('checkout.placing')
-              : !currentQuote ? t('checkout.title') : isCard
+              : !currentQuote ? t(quoteState === 'loading' && address ? 'checkout.confirming' : 'checkout.title') : isCard
               ? t('checkout.payCard', { amount: formatEgp(total, locale) })
               : t('checkout.place', { amount: formatEgp(total, locale) })
           }
           onPress={place}
           loading={placing}
-          disabled={
-            placing || findingReceipt || !timingConfirmed || allergyReviewRequired ||
-            !address ||
-            !payment ||
-            lines.length === 0 ||
-            !phoneValid ||
-            cashTenderInvalid ||
-            quoteState !== 'ok' || !currentQuote || currentQuote.belowMinimum || reviewRequired || promoChecking ||
-            outOfRange ||
-            (isGuest && !guestConsent)
-          }
-        />
+          disabled={placeDisabled}
+        />}
       </View>
-    </KeyboardAvoidingView>
-  );
+    );
+  }
 }
 
 function paymentIconName(kind?: PaymentMethod['kind']): IconName {
@@ -1116,7 +1201,7 @@ const useStyles = makeStyles((colors) => ({
     borderBottomWidth: 1,
     borderBottomColor: colors.line,
   },
-  title: { fontSize: font.sizes['5xl'], fontWeight: font.weights.extrabold, color: colors.ink, letterSpacing: -0.4 },
+  title: { flexShrink: 1, textAlign: 'center', fontSize: font.sizes['5xl'], fontWeight: font.weights.extrabold, color: colors.ink, letterSpacing: -0.4 },
   card: {
     backgroundColor: colors.surface,
     borderWidth: 1,
@@ -1136,16 +1221,6 @@ const useStyles = makeStyles((colors) => ({
   edit: { fontSize: font.sizes.md, color: colors.sea, fontWeight: font.weights.bold },
   compactAction: { minHeight: 44, justifyContent: 'center' },
   addr: { flexDirection: 'row', gap: 12 },
-  addAddr: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: radius.lg,
-    backgroundColor: colors.bgSoft,
-  },
-  addAddrText: { flex: 1, fontSize: font.sizes.xl, color: colors.ink, fontWeight: font.weights.bold },
   pin: { width: 38, height: 38, borderRadius: 11, backgroundColor: colors.sand, alignItems: 'center', justifyContent: 'center' },
   hotelName: { fontSize: font.sizes.xl, fontWeight: font.weights.bold, color: colors.ink },
   handoff: { fontSize: font.sizes.md, color: colors.ink2, marginTop: 2 },
@@ -1275,11 +1350,10 @@ const useStyles = makeStyles((colors) => ({
   totTotalLabel: { fontSize: font.sizes['3xl'], fontWeight: font.weights.extrabold, color: colors.ink },
   totTotalVal: { fontSize: font.sizes['3xl'], fontWeight: font.weights.extrabold, color: colors.ink },
   conv: { marginTop: 8, fontSize: font.sizes.md, color: colors.sea },
+  floating: { borderTopWidth: 0, backgroundColor: 'transparent' },
+  fixedFooter: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  inlineFooter: { marginHorizontal: -16, marginTop: 12 },
   bottom: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
     backgroundColor: colors.surface,
     borderTopWidth: 1,
     borderTopColor: colors.line,

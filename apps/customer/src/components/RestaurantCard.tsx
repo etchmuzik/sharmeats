@@ -1,9 +1,8 @@
 import { restaurantCuisineLabel, restaurantPromotionLabel } from '../lib/catalogLanguage';
-import { useState } from 'react';
-import { CuisineArtwork } from './CuisineArtwork';
+import { RestaurantThumbnail } from './RestaurantThumbnail';
 import { Icon } from './Icon';
 import { IconLabel } from './IconLabel';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { radius, font, shadow } from '../theme';
 import { makeStyles, useThemeColors } from '../themeProvider';
@@ -31,7 +30,6 @@ export function RestaurantCard({
   onOpen?: () => void;
 }) {
   const colors = useThemeColors();
-  const [failedCover, setFailedCover] = useState<string>();
   const styles = useStyles();
   const router = useRouter();
   const t = useT();
@@ -52,16 +50,7 @@ export function RestaurantCard({
         accessibilityRole="button"
         accessibilityLabel={[restaurant.name, cuisineLabel, t('restaurant.ratings', { count: restaurant.ratingCount }), promotion].filter(Boolean).join(', ')}
         style={[styles.cardBody, dir.row]}>
-        {restaurant.coverImage && failedCover !== restaurant.coverImage ? (
-          <Image accessible={false} source={{ uri: restaurant.coverImage }} style={styles.ph}
-            onError={() => setFailedCover(restaurant.coverImage)} />
-        ) : (
-          <View style={[styles.ph, styles.coverFallback]}>
-            {restaurant.verticalId === 'food' && restaurant.cuisines?.[0]
-              ? <CuisineArtwork cuisine={restaurant.cuisines[0]} size={46} />
-              : <Icon name={restaurant.verticalId === 'pharmacy' ? 'pill' : restaurant.verticalId === 'grocery' ? 'basket' : 'mealReady'} size={44} />}
-          </View>
-        )}
+        <RestaurantThumbnail restaurant={restaurant} size={96} />
         <View style={styles.body}>
           {/* The name owns the full row: the closed/prayer pill lives in the
               badge row below so a long (especially Arabic) name never loses
@@ -94,9 +83,9 @@ export function RestaurantCard({
             <IconLabel icon="star" style={styles.rating} size={13}>{formatNumber(restaurant.rating, locale)}</IconLabel>
             <Text style={[styles.metric, dir.text]}>({formatNumber(restaurant.ratingCount, locale)})</Text>
             <View style={styles.dot} />
-            <Text style={[styles.metric, dir.text]}>{formatPrepTime(restaurant.prepTimeLow, restaurant.prepTimeHigh, locale)}</Text>
+            <Text style={[styles.metric, dir.text]}>{t('journey.prep', { time: formatPrepTime(restaurant.prepTimeLow, restaurant.prepTimeHigh, locale) })}</Text>
             <View style={styles.dot} />
-            <Text style={[styles.metric, dir.text]}>{formatEgp(restaurant.deliveryFeeEgp, locale)}</Text>
+            <Text style={[styles.metric, dir.text]}>≈ {formatEgp(restaurant.deliveryFeeEgp, locale)}</Text>
             {restaurant.distanceMeters > 0 && (
               <>
                 <View style={styles.dot} />
@@ -139,8 +128,6 @@ const useStyles = makeStyles((colors) => ({
     gap: 12,
     padding: 10,
   },
-  coverFallback: { alignItems: 'center', justifyContent: 'center' },
-  ph: { width: 96, height: 96, borderRadius: radius.md, backgroundColor: colors.bgSoft },
   body: { flex: 1, gap: 4 },
   name: { fontSize: font.sizes['3xl'], fontWeight: font.weights.bold, color: colors.ink },
   nameWithHeart: { paddingEnd: 28 },

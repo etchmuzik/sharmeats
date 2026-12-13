@@ -40,6 +40,14 @@ describe('catalog language', () => {
     expect(restaurantMatchesQuery(restaurant, 'burgers', 'ar')).toBe(false);
   });
 
+  it('finds a cuisine in English or Arabic regardless of the current interface language', () => {
+    const restaurant = { ...kitchen, cuisineLabel: 'Wood-fire kitchen' };
+    for (const locale of ALL_LOCALES) {
+      expect(restaurantMatchesQuery(restaurant, 'Seafood', locale)).toBe(true);
+      expect(restaurantMatchesQuery(restaurant, translateForLocale('ar', 'cuisine.seafood'), locale)).toBe(true);
+    }
+  });
+
   it('prefers supplied English and Arabic vertical names and translates known service names in other locales', () => {
     const groceries = { id: 'grocery', nameEn: 'Groceries', nameAr: 'بقالة' };
     expect(verticalLabel(groceries, 'en')).toBe('Groceries');

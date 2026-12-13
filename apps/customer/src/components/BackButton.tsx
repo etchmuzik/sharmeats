@@ -1,4 +1,4 @@
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import type { Href } from 'expo-router';
 import { makeStyles, useThemeColors } from '../themeProvider';
 import { useGoBack } from '../lib/navigation';
@@ -15,8 +15,8 @@ type Props = {
   fallback?: Href;
   accessibilityLabel?: string;
   tint?: 'dark' | 'light';
-  /** Native glass only for controls placed over a photo or live map. */
-  material?: 'solid' | 'glass';
+  /** Use a dark scrim over photos and a theme-aware material in navigation. */
+  material?: 'solid' | 'glass' | 'toolbar';
 };
 
 export function BackButton({
@@ -25,7 +25,7 @@ export function BackButton({
   fallback,
   accessibilityLabel,
   tint = 'dark',
-  material = 'solid',
+  material = Platform.OS === 'ios' && tint === 'dark' ? 'toolbar' : 'solid',
 }: Props) {
   const colors = useThemeColors();
   const styles = useStyles();
@@ -40,19 +40,21 @@ export function BackButton({
     else goBack();
   };
 
-  if (material === 'glass') {
+  if (material !== 'solid') {
+    const overlay = material === 'glass';
     // Over a photo or map the theme is irrelevant — the ground is the image.
     // Fixed dark glass + near-white glyph stays legible on any photo in both
     // themes; a theme-following glyph went invisible in light mode.
     return (
       <GlassControl
-        size={size}
-        tone="dark"
+        size={Math.max(44, size)}
+        role={overlay ? 'overlayControl' : 'toolbar'}
+        tone={overlay ? 'dark' : undefined}
         hitSlop={slop}
         haptic="tap"
         onPress={handlePress}
         accessibilityLabel={resolvedAccessibilityLabel}>
-        <Icon name={dir.isRtl ? 'chevronForward' : 'chevronBack'} size={22} color={colors.onAccent} />
+        <Icon name={dir.isRtl ? 'chevronForward' : 'chevronBack'} size={22} color={overlay ? colors.onAccent : colors.ink} />
       </GlassControl>
     );
   }

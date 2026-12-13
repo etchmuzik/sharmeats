@@ -4,6 +4,7 @@ import { useFocusEffect } from 'expo-router';
 import { useI18n } from '../src/i18n-context';
 import { type DriverTierResult, loadMyTier } from '../src/loyalty';
 import { font, radius, spacing } from '../src/theme';
+import { Icon } from '../src/components/Icon';
 import { useThemeColors } from '../src/themeProvider';
 
 type TierState = { status: 'loading' } | DriverTierResult;
@@ -63,9 +64,12 @@ export default function Tier() {
     >
       {tier ? (
         <>
-          <Text accessibilityRole="header" style={{ fontSize: font.sizes.xxl, fontWeight: '800', color: colors.ink, textAlign }}>
-            {t('tier.heading', { tier: t(`tier.${tier.tier}`) })}
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+            <Icon name="trophy" size={40} appearance="artwork" />
+            <Text accessibilityRole="header" style={{ flex: 1, fontSize: font.sizes.xxl, fontWeight: '800', color: colors.ink, textAlign }}>
+              {t('tier.heading', { tier: t(`tier.${tier.tier}`) })}
+            </Text>
+          </View>
           <Text style={{ color: colors.ink2, marginTop: spacing.xs, textAlign }}>
             {nextTier ? t('tier.next', {
               tier: t(`tier.${nextTier.name}`),

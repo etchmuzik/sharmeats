@@ -1,9 +1,11 @@
+import { browseChips } from '../../src/lib/discovery';
+import { MenuPhoto } from '../../src/components/MenuPhoto';
+import { dishTerms } from '../../src/lib/catalogSearch';
 import { restaurantMatchesQuery } from '../../src/lib/catalogLanguage';
 import { IconLabel } from '../../src/components/IconLabel';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
-  Image,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -15,7 +17,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { font, radius } from '../../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../../src/themeProvider';
-import { useCoastalType } from '../../src/lib/useCoastalType';
+import { BrowseSearch } from '../../src/components/BrowseSearch';
+import { useTabsClearance, useTabsScroll } from '../../src/navigation/TabsScroll';
 import { parseMealBudget } from '../../src/lib/mealBudget';
 import { findPricedMeals } from '../../src/lib/findPricedMeals';
 import { CuisinePill } from '../../src/components/CuisinePill';
@@ -80,19 +83,30 @@ export default function BrowseTab() {
   const t = useT();
   const dir = useDirection();
   const [cuisine, setCuisine] = useState<Cuisine | 'all'>('all');
-  const { q, category } = useLocalSearchParams<{q?: string; category?: string}>();
+  const { q, category, focus } = useLocalSearchParams<{q?: string; category?: string; focus?: string}>();
   useEffect(() => {
     const filter = BROWSE_CUISINES.find(choice => choice === category);
     if (filter) setCuisine(filter);
   }, [category]);
   const [query, setQuery] = useState(typeof q === 'string' ? q : '');
   const searchInput = useRef<TextInput>(null);
+  useEffect(() => {
+    if (focus !== '1') return;
+    const frame = requestAnimationFrame(() => {
+      searchInput.current?.focus();
+      router.setParams({ focus: '' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focus, router]);
   const [searchFocused, setSearchFocused] = useState(false);
   const railDirection = dir.isRtl ? 'rtl' : 'ltr';
-  const face = useCoastalType();
+  const onTabsScroll = useTabsScroll(searchFocused);
+  const clearance = useTabsClearance();
   useEffect(() => { if (typeof q === 'string') setQuery(q); }, [q]);
   const [all, setAll] = useState<Restaurant[]>([]);
-  const [menuResult, setMenuResult] = useState({query: '', rows: [] as MenuMatch[]});
+  const [menuResult, setMenuResult] = useState({query: '', rows: [] as MenuMatch[], more: false});
+  const [limit, setLimit] = useState(12);
+  const [lookupPending, setLookupPending] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [activeFlags, setActiveFlags] = useState<Set<'vegetarian' | 'glutenfree'>>(new Set());
   const [sort, setSort] = useState<SortKey>('recommended');
@@ -189,7 +203,8 @@ export default function BrowseTab() {
   // per-restaurant fetch loop that cost four round trips each, a single typed
   // word issued hundreds of requests, most of them for prefixes the user had
   // already moved past.
-  const debouncedQuery = useDebounce(query, 600);
+  const debouncedQuery = useDebounce(query, 350);
+  useEffect(() => { setLimit(12); }, [query, activeFlagKey, cuisine, openNow]);
 
   // Cross-restaurant dish search goes through Package 07's visibility-scoped,
   // bounded RPC, then hydrates only the returned rows against the restaurant
@@ -198,34 +213,45 @@ export default function BrowseTab() {
   useEffect(() => {
     const q = debouncedQuery.trim();
     if (q.length < 2 || all.length === 0) {
-      setMenuResult({query:q, rows:[]});
+      setMenuResult({query:q, rows:[], more:false});
+      setLookupPending(false);
       setMenuSearchFailed(false);
       return;
     }
     let cancelled = false;
+    setLookupPending(true);
     setMenuSearchFailed(false);
     (async () => {
       try {
         const restaurantsById = new Map(all.map((restaurant) => [restaurant.id, restaurant]));
         const budget = parseMealBudget(q);
-        const items = budget ? await findPricedMeals(budget) : await db.menus.search(q, 12);
+        const eligible = all.filter(r => (!openNow || effectiveIsOpen(r)) && (cuisine === 'all' || r.cuisines.includes(cuisine)));
+        const filter = {
+          flags: [...activeFlags], restaurantIds: new Set(eligible.map(r => r.id)),
+          cancelled: () => cancelled,
+        };
+        const results = budget ? [await findPricedMeals(budget, filter, limit + 1)] :
+          await Promise.all(dishTerms(q).map(term => db.menus.search(term, limit + 1, filter)));
+        const items = [...new Map(results.flat().map(item => [item.id, item])).values()];
         const matches = items.flatMap((item): MenuMatch[] => {
           const restaurant = restaurantsById.get(item.restaurantId);
           return restaurant ? [{ item, restaurant }] : [];
         });
         // A slower earlier request must not overwrite a newer result.
-        if (!cancelled) setMenuResult({query:q, rows:matches});
+        if (!cancelled) setMenuResult({ query:q, rows:matches.slice(0, limit), more: matches.length > limit });
       } catch {
         if (!cancelled) {
-          setMenuResult({query:q, rows:[]});
+          setMenuResult({query:q, rows:[], more:false});
           setMenuSearchFailed(true);
         }
+      } finally {
+        if (!cancelled) setLookupPending(false);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [all, debouncedQuery, catalogRefreshGeneration]);
+  }, [all, debouncedQuery, catalogRefreshGeneration, activeFlags, openNow, cuisine, limit]);
 
   // Analytics: one event per settled search rather than one per keystroke. We log
   // only the query length — never the raw text — to avoid capturing PII.
@@ -250,7 +276,7 @@ export default function BrowseTab() {
         }
       }
       if (!q) return true;
-      return restaurantMatchesQuery(r, q, locale);
+      return dishTerms(q).some(term => restaurantMatchesQuery(r, term, locale));
     });
     // filter() already copied, so in-place sort is safe. Catalog is small
     // (curated ~20 merchants) — client-side sorting is fine.
@@ -269,6 +295,9 @@ export default function BrowseTab() {
     (!openNow || effectiveIsOpen(restaurant)) &&
     (cuisine === 'all' || restaurant.cuisines.includes(cuisine)) &&
     [...activeFlags].every(flag => item.flags.includes(flag))) : [];
+  const searchingDishes = trimmedQuery.length >= 2 && all.length > 0 &&
+    (trimmedQuery !== debouncedQuery.trim() || trimmedQuery !== menuResult.query || lookupPending);
+  const waitingForFlags = activeFlags.size > 0 && flagResult?.key !== activeFlagKey && !dietaryFilterFailed;
   const visibleMenuSearchFailed = trimmedQuery === debouncedQuery.trim() && menuSearchFailed;
 
   // How many filters are narrowing the list. This drives the empty state:
@@ -314,54 +343,36 @@ export default function BrowseTab() {
   // Shown whenever the box is empty rather than while it is focused. Gating on
   // focus would race the blur that fires when a row is tapped: the panel would
   // unmount before the press landed.
-  const showRecents = trimmedQuery.length === 0 && recentSearches.length > 0;
+  const showRecents = trimmedQuery.length === 0 && recentSearches.length > 0 && (searchFocused || !activeFilterCount);
   const isSearching = trimmedQuery.length > 0 || activeFilterCount > 0;
 
   return (
     <View style={{ flex: 1 }}>
       <ThemedStatusBar />
       <View style={[styles.top, { paddingTop: insets.top + 14 }]}>
-        <Text accessibilityRole="header" style={[styles.title, dir.text, { fontFamily: face.regular, fontWeight:'400', fontSize:36 }]}>{t('coast.searchTitle')}</Text>
-        <View style={[styles.searchBox, dir.row, searchFocused && styles.searchFocused]}>
-          <Icon name="search" size={19} color={colors.ink3} />
-          <TextInput
-            ref={searchInput}
-            onFocus={() => setSearchFocused(true)}
-            onBlur={() => setSearchFocused(false)}
-            value={query}
-            onChangeText={setQuery}
-            placeholder={t('home.searchHint')}
-            placeholderTextColor={colors.ink3}
-            style={[styles.input, dir.text]}
-            accessibilityLabel={t('home.searchHint')}
-            returnKeyType="search"
-            onSubmitEditing={() => commitSearch(query)}
-          />
-          {trimmedQuery.length > 0 && (
-            <Pressable
-              onPress={() => {
-                tap();
-                setQuery('');
-                searchInput.current?.focus();
-              }}
-              style={styles.clearSearch}
-              accessibilityRole="button"
-              accessibilityLabel={t('browse.clearSearch')}>
-              <Icon name="close" size={16} color={colors.ink3} />
-            </Pressable>
+        <BrowseSearch inputRef={searchInput} focused={searchFocused} onFocusChange={setSearchFocused}
+          value={query} onChange={setQuery} onSubmit={commitSearch}>
+          {!trimmedQuery && !activeFilterCount && (
+            <View style={[dir.row, { gap: 8, flexWrap: 'wrap' }]}>
+              {['journey.budget', 'coast.budgetQuery'].map(key => (
+                <Pressable key={key} style={[styles.budgetPrompt, dir.row]} accessibilityRole="button"
+                  onPress={() => setQuery(t(key))}>
+                  <Icon name="search" size={14} color={colors.sea} />
+                  <Text style={styles.budgetText}>{t(key)}</Text>
+                </Pressable>
+              ))}
+            </View>
           )}
-        </View>
-        {!trimmedQuery && <Pressable style={[styles.budgetPrompt, dir.row, { alignSelf: dir.alignStart }]} accessibilityRole="button"
-          onPress={() => setQuery(t('coast.budgetQuery'))}>
-          <Icon name="search" size={14} color={colors.sea}/><Text style={styles.budgetText}>{t('coast.budgetQuery')}</Text>
-        </Pressable>}
+        </BrowseSearch>
         {/* Set the scroll origin as well as the order so Arabic starts with All. */}
         <ScrollView
+          key={railDirection + '-' + (category || 'all')}
           horizontal
+          keyboardShouldPersistTaps="handled"
           showsHorizontalScrollIndicator={false}
           style={{ direction: railDirection }}
           contentContainerStyle={styles.cuisineRow}>
-          {BROWSE_CUISINES.map((c) => (
+          {browseChips(BROWSE_CUISINES, category).map((c) => (
             <CuisineChip
               key={c}
               label={t('cuisine.' + c)}
@@ -372,7 +383,9 @@ export default function BrowseTab() {
           ))}
         </ScrollView>
         <ScrollView
+          key={'flags-' + railDirection}
           horizontal
+          keyboardShouldPersistTaps="handled"
           showsHorizontalScrollIndicator={false}
           style={{ direction: railDirection }}
           contentContainerStyle={styles.flagRow}>
@@ -412,9 +425,14 @@ export default function BrowseTab() {
       </View>
 
       <FlatList
+        onScroll={onTabsScroll}
+        scrollEventThrottle={32}
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         data={filtered}
         keyExtractor={(r) => r.id}
-        contentContainerStyle={{ padding: 16, paddingBottom: 120 + insets.bottom, gap: 12 }}
+        contentContainerStyle={{ padding: 16, paddingBottom: Math.max(120 + insets.bottom, clearance), gap: 12 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         ListHeaderComponent={
           <View>
@@ -490,6 +508,7 @@ export default function BrowseTab() {
             {/* A failed dish search is stated rather than rendered as "no
                 dishes match" — the difference matters, and only one of them has
                 a retry. */}
+            {(searchingDishes || waitingForFlags) && <Text accessibilityLiveRegion="polite" style={[styles.menuSub, dir.text]}>{t('journey.searching')}</Text>}
             {visibleMenuSearchFailed && (
               <View accessibilityRole="alert" style={styles.catalogError}>
                 <Text style={styles.catalogErrorText}>{t('common.error')}</Text>
@@ -504,7 +523,7 @@ export default function BrowseTab() {
 
             {displayedMenuMatches.length > 0 && (
               <View style={styles.menuMatchWrap}>
-                <Text style={styles.sectionTitle}>
+                <Text style={[styles.sectionTitle, dir.text]}>
                   {t('browse.dishesCount', { count: displayedMenuMatches.length })}
                 </Text>
                 {displayedMenuMatches.map((m) => (
@@ -519,15 +538,12 @@ export default function BrowseTab() {
                     }}
                     accessibilityRole="button"
                     style={({ pressed }) => [styles.menuRow, dir.row, pressed && { opacity: 0.85 }]}>
-                    {m.item.image ? <Image accessible={false} source={{ uri: m.item.image }} style={styles.menuImg} /> :
-                      <View style={[styles.menuImg, styles.noPhoto]}>
-                        <Icon name={m.restaurant.verticalId === 'pharmacy' ? 'pill' : m.restaurant.verticalId === 'grocery' ? 'basket' : 'mealReady'} size={25} />
-                      </View>}
+                    <MenuPhoto uri={m.item.image} style={styles.menuImg} size={25} restaurant={m.restaurant} />
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.menuName} numberOfLines={1}>
+                      <Text style={[styles.menuName, dir.text]} numberOfLines={1}>
                         {m.item.name}
                       </Text>
-                      <Text style={styles.menuSub} numberOfLines={1}>
+                      <Text style={[styles.menuSub, dir.text]} numberOfLines={1}>
                         {m.restaurant.name}
                       </Text>
                     </View>
@@ -537,12 +553,18 @@ export default function BrowseTab() {
               </View>
             )}
 
+            {menuResult.more && !searchingDishes && trimmedQuery === menuResult.query && (
+              <Pressable accessibilityRole="button" onPress={() => setLimit(current => current + 12)} style={styles.retryButton}>
+                <Text style={styles.retryText}>{t('journey.more')}</Text>
+              </Pressable>
+            )}
+
             {/* A count, and the heading that separates dishes from places. Both
                 only once something is actually narrowing the list — an
                 unfiltered browse does not need to be told how many merchants
                 exist. */}
             {isSearching && filtered.length > 0 && (
-              <Text style={styles.sectionTitle}>
+              <Text style={[styles.sectionTitle, dir.text]}>
                 {t('browse.restaurantsCount', { count: filtered.length })}
               </Text>
             )}
@@ -559,7 +581,7 @@ export default function BrowseTab() {
         )}
         ListEmptyComponent={
           // A pending or failed catalog is not an empty set of results.
-          catalogStatus !== 'ready' ? null : (
+          catalogStatus !== 'ready' || searchingDishes || waitingForFlags || visibleMenuSearchFailed ? null : (
             <View testID="browse-catalog-empty" style={styles.emptyWrap}>
               {dietaryFilterFailed ? (
                 // The filter did not exclude everything — it failed. Saying
@@ -619,29 +641,8 @@ const useStyles = makeStyles((colors) => ({
     borderBottomWidth: 1,
     borderBottomColor: colors.line,
   },
-  title: {
-    fontSize: 32,
-    fontWeight: font.weights.extrabold,
-    letterSpacing: -0.8,
-    color: colors.ink,
-  },
   budgetPrompt: { alignSelf: 'flex-start', alignItems:'center', paddingHorizontal:12, minHeight:44, gap:5, marginTop:5, backgroundColor:colors.seaSoft, borderRadius:20 },
-  budgetText: {color:colors.sea,fontWeight:'600'},
-  searchBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: radius.lg,
-    paddingHorizontal: 14,
-    minHeight: 48,
-    marginTop: 14,
-  },
-  searchFocused: { borderColor: colors.accent },
-  clearSearch: { minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center' },
-  input: { flex: 1, minWidth: 0, minHeight: 44, fontSize: font.sizes.lg, color: colors.ink, paddingVertical: 6 },
+  budgetText: { color: colors.sea, fontWeight: '600', flexShrink: 1 },
   cuisineRow: { gap: 6, paddingTop: 14, paddingBottom: 8, paddingHorizontal: 2 },
   flagRow: { gap: 8, paddingTop: 4, paddingBottom: 14, alignItems: 'center' },
   sortDivider: { width: 1, height: 22, backgroundColor: colors.line2, marginHorizontal: 4 },
@@ -742,7 +743,6 @@ const useStyles = makeStyles((colors) => ({
     borderWidth: 1,
     borderColor: colors.line,
   },
-  noPhoto: { alignItems: 'center', justifyContent: 'center' },
   menuImg: { width: 44, height: 44, borderRadius: radius.md, backgroundColor: colors.bgSoft },
   menuName: { fontSize: font.sizes.lg, color: colors.ink, fontWeight: font.weights.bold },
   menuSub: { fontSize: font.sizes.sm, color: colors.ink2, marginTop: 2 },

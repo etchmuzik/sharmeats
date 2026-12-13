@@ -1,12 +1,10 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'react-native';
 import { useThemeColors } from '../themeProvider';
+import { iconImageProps, type Artwork, type IconProps } from '../../../../packages/mobile-icons';
+import chat from '../../../../packages/mobile-icons/artwork/chat.png';
+import openStore from '../../../../packages/mobile-icons/artwork/openStore.png';
+import orderReceipt from '../../../../packages/mobile-icons/artwork/orderReceipt.png';
 
-/**
- * Semantic icon wrapper over @expo/vector-icons (Ionicons). Screens reference
- * icons by INTENT, not glyph name, so the icon set can be swapped in one place.
- * Icons paired with a visible label are decorative → hidden from a11y; pass
- * `accessibilityLabel` for an icon that stands alone.
- */
 export type IconName =
   | 'location'
   | 'cart'
@@ -45,65 +43,15 @@ export type IconName =
   | 'themeLight'
   | 'themeDark';
 
-const MAP: Record<IconName, keyof typeof Ionicons.glyphMap> = {
-  location: 'location-outline',
-  cart: 'bag-handle-outline',
-  card: 'card-outline',
-  cash: 'cash-outline',
-  document: 'document-text-outline',
-  tier: 'ribbon-outline',
-  mail: 'mail-outline',
-  lock: 'lock-closed-outline',
-  language: 'language-outline',
-  receipt: 'receipt-outline',
-  calendar: 'calendar-outline',
-  warning: 'warning-outline',
-  close: 'close',
-  chevronForward: 'chevron-forward',
-  chevronBack: 'chevron-back',
-  chevronDown: 'chevron-down',
-  hotel: 'business-outline',
-  beach: 'umbrella-outline',
-  restaurant: 'restaurant-outline',
-  check: 'checkmark',
-  bell: 'notifications-outline',
-  signout: 'log-out-outline',
-  person: 'person-outline',
-  clock: 'time-outline',
-  flame: 'flame-outline',
-  bag: 'bag-check-outline',
-  phone: 'call',
-  chat: 'chatbubble-ellipses',
-  send: 'send',
-  alert: 'alert-circle',
-  sound: 'volume-high-outline',
-  mute: 'volume-mute-outline',
-  themeAuto: 'contrast-outline',
-  themeLight: 'sunny-outline',
-  themeDark: 'moon-outline',
-};
+const artwork = {
+  chat,
+  openStore,
+  orderReceipt,
+  receipt: orderReceipt,
+  restaurant: openStore,
+} satisfies Artwork;
 
-type Props = {
-  name: IconName;
-  size?: number;
-  color?: string;
-  accessibilityLabel?: string;
-};
-
-export function Icon({ name, size = 18, color, accessibilityLabel }: Props) {
-  // The default ink color must come from the ACTIVE palette; as a default
-  // parameter it was evaluated against whatever `colors` was imported at module
-  // load, pinning every unstyled icon to the light theme.
+export function Icon(props: IconProps & { name: IconName }) {
   const colors = useThemeColors();
-  return (
-    <Ionicons
-      name={MAP[name]}
-      size={size}
-      color={color ?? colors.ink}
-      accessibilityElementsHidden={!accessibilityLabel}
-      importantForAccessibility={accessibilityLabel ? 'yes' : 'no-hide-descendants'}
-      accessibilityLabel={accessibilityLabel}
-      accessibilityRole={accessibilityLabel ? 'image' : undefined}
-    />
-  );
+  return <Image {...iconImageProps(props, colors.ink, artwork)} />;
 }

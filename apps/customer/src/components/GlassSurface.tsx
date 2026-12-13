@@ -17,6 +17,7 @@ import { shadow } from '../theme';
 import { makeStyles, useThemeScheme } from '../themeProvider';
 import {
   glassEffectStyleForRole,
+  controlGlassTint,
   shouldUseNativeGlass,
   observeWebGlass,
   navigationGlass,
@@ -35,6 +36,7 @@ type GlassSurfaceProps = {
 };
 
 type GlassControlProps = {
+  role?: 'overlayControl' | 'toolbar';
   children: ReactNode;
   onPress: NonNullable<PressableProps['onPress']>;
   accessibilityLabel: string;
@@ -77,20 +79,33 @@ function useReduceTransparency(role: GlassSurfaceRole): boolean {
     if (Platform.OS !== 'ios') return;
 
     let active = true;
-    let receivedChange = false;
-    AccessibilityInfo.isReduceTransparencyEnabled()
-      .then((value) => {
-        if (active && !receivedChange) setReducedTransparency(value);
-      })
-      .catch(() => {});
-
-    const subscription = AccessibilityInfo.addEventListener(
-      'reduceTransparencyChanged',
-      (value) => { receivedChange = true; setReducedTransparency(value); },
-    );
+    let transparency: boolean | undefined;
+    let contrast: boolean | undefined;
+    // Stay opaque until both settings have resolved. A newer native event
+    // must supersede any initial value still in flight.
+    const update = () => {
+      if (active) setReducedTransparency(transparency !== false || contrast !== false);
+    };
+    const opacity = AccessibilityInfo.addEventListener('reduceTransparencyChanged', value => {
+      transparency = value;
+      update();
+    });
+    const darker = AccessibilityInfo.addEventListener('darkerSystemColorsChanged', value => {
+      contrast = value;
+      update();
+    });
+    void AccessibilityInfo.isReduceTransparencyEnabled().then(value => {
+      transparency ??= value;
+      update();
+    }).catch(() => {});
+    void AccessibilityInfo.isDarkerSystemColorsEnabled().then(value => {
+      contrast ??= value;
+      update();
+    }).catch(() => {});
     return () => {
       active = false;
-      subscription.remove();
+      opacity.remove();
+      darker.remove();
     };
   }, [role]);
 
@@ -165,6 +180,7 @@ export function GlassSurface({
       <GlassView
         colorScheme={resolvedTone}
         glassEffectStyle={glassEffectStyleForRole(role)}
+        tintColor={controlGlassTint(role, resolvedTone)}
         isInteractive={interactive}
         style={[styles.base, toneStyle, style]}>
         {children}
@@ -177,6 +193,7 @@ export function GlassSurface({
 
 /** A haptic, accessible control that gains native Liquid Glass where supported. */
 export function GlassControl({
+  role = 'overlayControl',
   children,
   onPress,
   accessibilityLabel,
@@ -193,6 +210,7 @@ export function GlassControl({
   const styles = useStyles();
   return (
     <GlassSurface
+      role={role}
       tone={tone}
       interactive={!disabled}
       style={[styles.control, { width: size, height: size, borderRadius: size / 2 }, style]}>
@@ -270,7 +288,7 @@ const useStyles = makeStyles((colors) => ({
     ...shadow.soft,
   },
   light: { borderColor: 'rgba(255,253,250,0.7)' },
-  dark: { borderColor: 'rgba(20,18,16,0.5)' },
+  dark: { borderColor: 'rgba(255,255,245,0.28)' },
   fallbackLight: { backgroundColor: colors.surface, borderColor: colors.line },
   fallbackDark: { backgroundColor: colors.inkDeep, borderColor: colors.line2 },
   control: { alignSelf: 'flex-start' },

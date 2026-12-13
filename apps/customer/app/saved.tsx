@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Image, Pressable, ScrollView, Text, View } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../src/components/Icon';
 import { IconLabel } from '../src/components/IconLabel';
@@ -15,10 +15,13 @@ import { formatEgp } from '../src/lib/format';
 import { tap } from '../src/haptics';
 import { syncFavoriteRestaurantsFromServer, useFavoriteItem } from '../src/lib/favorites';
 import { useDirection } from '../src/lib/direction';
-import type { Restaurant } from '../src/data/types';
+import { useOrderAlert } from '../src/components/OrderAlert';
+import { useReorder } from '../src/hooks/useReorder';
+import { mealSummary } from '../src/lib/orderExperience';
+import type { Restaurant, SavedOrder } from '../src/data/types';
 import { readSavedDishes, readSavedPlaces, type SavedDish, type SavedList } from '../src/lib/savedLists';
 
-type Tab = 'items' | 'places';
+type Tab = 'items' | 'places' | 'meals';
 
 /**
  * Saved — the customer's kept dishes and restaurants.
@@ -42,7 +45,8 @@ function SavedLists() {
   const dir = useDirection();
   const insets = useSafeAreaInsets();
   const t = useT();
-  const [tab, setTab] = useState<Tab>('items');
+  const { tab: initialTab } = useLocalSearchParams<{ tab?: string }>();
+  const [tab, setTab] = useState<Tab>(initialTab === 'meals' || initialTab === 'places' ? initialTab : 'items');
   const favoriteIds = useSession(s => s.favoriteIds);
   const itemIds = useSession(s => s.favoriteItemIds);
   const removals = useSession(s => s.pendingFavoriteItemRemovals);
@@ -128,7 +132,7 @@ function SavedLists() {
       </View>
 
       <View style={[styles.tabs, dir.row]} accessibilityRole="tablist">
-        {(['items', 'places'] as const).map((key) => {
+        {(['items', 'places', 'meals'] as const).map((key) => {
           const active = tab === key;
           return (
             <Pressable
@@ -141,56 +145,130 @@ function SavedLists() {
               accessibilityRole="tab"
               accessibilityState={{ selected: active }}
               style={[styles.tab, active && styles.tabActive]}>
-              <IconLabel icon={key === 'items' ? 'dish' : 'location'} size={18} style={[styles.tabText, active && styles.tabTextActive]}>
-                {t(key === 'items' ? 'saved.itemsTab' : 'saved.placesTab')}
-              </IconLabel>
+              <Text style={[styles.tabText, active && styles.tabTextActive]}>
+                {t(key === 'items' ? 'saved.itemsTab' : key === 'places' ? 'saved.placesTab' : 'saved.mealsTab')}
+              </Text>
             </Pressable>
           );
         })}
       </View>
 
-      {status?.failed && <View style={styles.recovery} accessibilityRole="alert" testID="saved-read-error">
-        <Text style={styles.emptyHint}>{t(tab === 'items' ? 'saved.itemsReadFailed' : 'saved.placesReadFailed')}</Text>
-        <Pressable accessibilityRole="button" onPress={retry} style={styles.retry}>
-          <IconLabel icon="refresh" style={styles.itemReason}>{t('common.retry')}</IconLabel>
-        </Pressable>
-      </View>}
-      {!status ? (
-        <View style={styles.center}>
-          <ActivityIndicator color={colors.accent} />
-        </View>
-      ) : empty && status.failed ? null : empty && status.missing > 0 ? (
-        <View style={styles.center}><Text style={styles.emptyHint}>{t('saved.catalogUnavailable')}</Text>
-          <Pressable accessibilityRole="button" onPress={retry} style={styles.retry}><IconLabel icon="refresh" style={styles.itemReason}>{t('common.retry')}</IconLabel></Pressable>
-        </View>
-      ) : empty ? (
-        <View style={styles.center} testID={`saved-empty-${tab}`}>
-          <Text style={styles.emptyTitle}>
-            {t(tab === 'items' ? 'saved.emptyItems' : 'saved.emptyPlaces')}
-          </Text>
-          <Text style={styles.emptyHint}>
-            {t(tab === 'items' ? 'saved.emptyItemsHint' : 'saved.emptyPlacesHint')}
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              tap();
-              router.push('/(tabs)/browse');
-            }}
-            style={styles.browseBtn}>
-            <IconLabel icon="search" style={styles.browseText}>{t('saved.browse')}</IconLabel>
+      {tab === 'meals' ? <SavedMeals /> : <>
+        {status?.failed && <View style={styles.recovery} accessibilityRole="alert" testID="saved-read-error">
+          <Text style={styles.emptyHint}>{t(tab === 'items' ? 'saved.itemsReadFailed' : 'saved.placesReadFailed')}</Text>
+          <Pressable accessibilityRole="button" onPress={retry} style={styles.retry}>
+            <IconLabel icon="refresh" style={styles.itemReason}>{t('common.retry')}</IconLabel>
           </Pressable>
-        </View>
-      ) : (
-        <ScrollView testID={`saved-list-${tab}`} contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 + insets.bottom }}>
-          {tab === 'items'
-            ? visibleItems.map((item) => <SavedItemRow key={item.menuItemId} item={item} onRemove={forgetDish} />)
-            : visiblePlaces.map((r) => <RestaurantCard key={r.id} restaurant={r} />)}
-          {status.missing > 0 && <Text style={styles.emptyHint}>{t('saved.catalogUnavailable')}</Text>}
-        </ScrollView>
-      )}
+        </View>}
+        {!status ? (
+          <View style={styles.center}>
+            <ActivityIndicator color={colors.accent} />
+          </View>
+        ) : empty && status.failed ? null : empty && status.missing > 0 ? (
+          <View style={styles.center}><Text style={styles.emptyHint}>{t('saved.catalogUnavailable')}</Text>
+            <Pressable accessibilityRole="button" onPress={retry} style={styles.retry}><IconLabel icon="refresh" style={styles.itemReason}>{t('common.retry')}</IconLabel></Pressable>
+          </View>
+        ) : empty ? (
+          <View style={styles.center} testID={`saved-empty-${tab}`}>
+            <Text style={styles.emptyTitle}>
+              {t(tab === 'items' ? 'saved.emptyItems' : 'saved.emptyPlaces')}
+            </Text>
+            <Text style={styles.emptyHint}>
+              {t(tab === 'items' ? 'saved.emptyItemsHint' : 'saved.emptyPlacesHint')}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                tap();
+                router.push('/(tabs)/browse');
+              }}
+              style={styles.browseBtn}>
+              <IconLabel icon="search" style={styles.browseText}>{t('saved.browse')}</IconLabel>
+            </Pressable>
+          </View>
+        ) : (
+          <ScrollView testID={`saved-list-${tab}`} contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 + insets.bottom }}>
+            {tab === 'items'
+              ? visibleItems.map((item) => <SavedItemRow key={item.menuItemId} item={item} onRemove={forgetDish} />)
+              : visiblePlaces.map((r) => <RestaurantCard key={r.id} restaurant={r} />)}
+            {status.missing > 0 && <Text style={styles.emptyHint}>{t('saved.catalogUnavailable')}</Text>}
+          </ScrollView>
+        )}
+      </>}
     </View>
   );
+}
+
+function SavedMeals() {
+  const styles = useStyles();
+  const t = useT();
+  const dir = useDirection();
+  const router = useRouter();
+  const locale = useSession(s => s.locale);
+  const insets = useSafeAreaInsets();
+  const alert = useOrderAlert();
+  const { review, checking } = useReorder('saved_preset');
+  const [meals, setMeals] = useState<SavedOrder[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [revision, setRevision] = useState(0);
+  useFocusEffect(useCallback(() => {
+    let current = true;
+    setFailed(false);
+    setMeals(null);
+    void db.savedOrders.list().then(rows => {
+      if (current) setMeals(rows);
+    }).catch(() => { if (current) setFailed(true); });
+    return () => { current = false; };
+  }, [revision]));
+
+  const remove = (meal: SavedOrder) => {
+    const identity = useSession.getState().favoriteIdentityVersion;
+    alert(t('savedOrder.removeConfirm'), '', [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('savedOrder.remove'), style: 'destructive', onPress: () => {
+        if (identity !== useSession.getState().favoriteIdentityVersion) return;
+        void db.savedOrders.remove(meal.id).then(() => {
+          setMeals(rows => rows?.filter(row => row.id !== meal.id) ?? null);
+        }).catch(() => alert(t('common.error')));
+      } },
+    ]);
+  };
+
+  if (failed) return <View style={styles.center}>
+    <Text accessibilityRole="alert" style={styles.emptyHint}>{t('common.error')}</Text>
+    <Pressable accessibilityRole="button" onPress={() => setRevision(n => n + 1)} style={styles.retry}>
+      <IconLabel icon="refresh" style={styles.itemReason}>{t('common.retry')}</IconLabel>
+    </Pressable>
+  </View>;
+  if (!meals) return <View style={styles.center}><ActivityIndicator color={styles.heart.color} /></View>;
+  if (!meals.length) return <View style={styles.center} testID="saved-empty-meals">
+    <Icon name="mealReady" appearance="artwork" size={60} />
+    <Text style={styles.emptyTitle}>{t('saved.emptyMeals')}</Text>
+    <Text style={styles.emptyHint}>{t('saved.mealHint')}</Text>
+    <Pressable accessibilityRole="button" onPress={() => router.push('/(tabs)/orders')} style={styles.browseBtn}>
+      <IconLabel icon="orderReceipt" style={styles.browseText}>{t('tabs.orders')}</IconLabel>
+    </Pressable>
+  </View>;
+  return <ScrollView testID="saved-list-meals" contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 + insets.bottom }}>
+    {meals.map(meal => <View key={meal.id} style={[styles.row, { padding: 16 }]}>
+      <Text style={[styles.itemName, dir.text]}>{meal.isAvailable ? meal.name : t('savedOrder.unavailable')}</Text>
+      {meal.isAvailable && <>
+        <Text style={[styles.itemMeta, dir.text]}>{meal.restaurantName}</Text>
+        <Text style={[styles.itemMeta, dir.text]}>{mealSummary(meal.items, locale).names}</Text>
+      </>}
+      <View style={[dir.row, { flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }]}>
+        {meal.isAvailable && <Pressable disabled={checking !== null} accessibilityRole="button"
+          testID={`saved-reorder-${meal.id}`} onPress={() => void review(meal)} style={styles.browseBtn}>
+          <IconLabel icon="refresh" style={styles.browseText}>
+            {checking === meal.id ? t('orders.reorderChecking') : t('orders.reorder')}
+          </IconLabel>
+        </Pressable>}
+        <Pressable accessibilityRole="button" disabled={checking !== null} onPress={() => remove(meal)} style={styles.retry}>
+          <IconLabel icon="trash" style={styles.itemMeta}>{t('savedOrder.remove')}</IconLabel>
+        </Pressable>
+      </View>
+    </View>)}
+  </ScrollView>;
 }
 
 function SavedItemRow({ item, onRemove }: { item: SavedDish; onRemove: (id: string) => void }) {
@@ -272,17 +350,19 @@ const useStyles = makeStyles((colors) => ({
   },
   tabs: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 8 },
   tab: {
+    flex: 1,
+    alignItems: 'center',
     minHeight: 44,
     justifyContent: 'center',
     paddingVertical: 8,
-    paddingHorizontal: 16,
+    paddingHorizontal: 4,
     borderRadius: radius.pill,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.line,
   },
   tabActive: { backgroundColor: colors.accent, borderColor: colors.accent },
-  tabText: { fontSize: font.sizes.lg, fontWeight: font.weights.bold, color: colors.ink2 },
+  tabText: { textAlign: 'center', fontSize: font.sizes.md, fontWeight: font.weights.bold, color: colors.ink2 },
   tabTextActive: { color: colors.onAccent },
   recovery: { paddingHorizontal: 16, paddingVertical: 10, alignItems: 'center', gap: 4 },
   retry: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 18 },
@@ -290,6 +370,7 @@ const useStyles = makeStyles((colors) => ({
   emptyTitle: { fontSize: font.sizes['2xl'], fontWeight: font.weights.bold, color: colors.ink },
   emptyHint: { fontSize: font.sizes.lg, color: colors.ink3, textAlign: 'center' },
   browseBtn: {
+    minHeight: 44, justifyContent: 'center',
     marginTop: 12,
     paddingVertical: 10,
     paddingHorizontal: 20,
