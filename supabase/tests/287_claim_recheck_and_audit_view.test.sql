@@ -6,7 +6,8 @@ do $$ begin
   if not exists(select from pg_roles where rolname='service_role') then create role service_role; end if;
 end $$;
 create schema auth;
-create table auth.users(id uuid primary key, is_anonymous boolean not null default false);
+create table auth.users(id uuid primary key, is_anonymous boolean not null default false,
+  email text default 'test@example.invalid', email_confirmed_at timestamptz default now(), deleted_at timestamptz, banned_until timestamptz);
 create function auth.uid() returns uuid language sql stable as
   $$select nullif(current_setting('test.actor', true), '')::uuid$$;
 create type public.app_role as enum ('customer','driver','merchant_staff','dispatcher','admin');
@@ -78,6 +79,21 @@ begin
 
   -- A normal account still gets approved, and rejecting still works for anyone.
   update auth.users set is_anonymous = false where id = a;
+  update auth.users set email_confirmed_at=null where id=a;
+  begin
+    perform public.admin_decide_restaurant_claim(claim,true,null);
+    raise exception 'unverified user approved';
+  exception when check_violation then
+    if sqlerrm not like 'NOT_ELIGIBLE%' then raise; end if;
+  end;
+  update auth.users set email_confirmed_at=now(), deleted_at=now() where id=a;
+  begin
+    perform public.admin_decide_restaurant_claim(claim,true,null);
+    raise exception 'deleted user approved';
+  exception when check_violation then
+    if sqlerrm not like 'NOT_ELIGIBLE%' then raise; end if;
+  end;
+  update auth.users set deleted_at=null where id=a;
   select * into res from public.admin_decide_restaurant_claim(claim, true, null);
   if res.decided_status <> 'approved' or not exists (select 1 from public.merchant_staff where profile_id = a and restaurant_id = r1)
     then raise exception 'normal approval broke'; end if;

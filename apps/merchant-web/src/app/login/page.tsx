@@ -1,5 +1,6 @@
 'use client';
 
+import { useMerchantLanguage } from '../MerchantLanguage';
 import { MerchantAuth } from '../MerchantShell';
 import { safeDisplayError } from '@/lib/displayError';
 
@@ -10,6 +11,7 @@ import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { LegalLinks } from '../LegalLinks';
 
 export default function LoginPage() {
+  const { text } = useMerchantLanguage();
   const router = useRouter();
   const supabase = createSupabaseBrowserClient();
   const [email, setEmail] = useState('');
@@ -21,12 +23,18 @@ export default function LoginPage() {
   async function signIn() {
     setBusy(true);
     setError(null);
+    setNotice(null);
     const { error } = await supabase.auth.signInWithPassword({
       email: email.trim().toLowerCase(),
       password,
     });
     setBusy(false);
-    if (error) return setError(safeDisplayError(error, { fallback: 'Could not sign in. Please try again.' }));
+    if (error) return setError(safeDisplayError(error, {
+      known: {
+        EMAIL_NOT_CONFIRMED: text('Confirm your email using the link in your inbox or spam folder.', 'أكّد بريدك عبر الرابط في صندوق الوارد أو الرسائل غير المرغوب فيها.'),
+        INVALID_CREDENTIALS: text('Check your email and password, or reset your password below.', 'راجع البريد وكلمة المرور أو أعد تعيين كلمة المرور بالأسفل.'),
+      },
+      fallback: text('Could not sign in. Please try again.', 'تأكد من البريد وكلمة المرور ثم حاول مرة أخرى.') }));
     router.replace('/');
     router.refresh();
   }
@@ -37,7 +45,7 @@ export default function LoginPage() {
   async function sendReset() {
     const addr = email.trim().toLowerCase();
     if (!addr) {
-      setError('Enter your email first, then tap “Forgot password”.');
+      setError(text('Enter your email first, then tap “Forgot password”.', 'أدخل بريدك الإلكتروني أولاً ثم اضغط على «نسيت كلمة المرور؟».'));
       return;
     }
     setBusy(true);
@@ -47,14 +55,14 @@ export default function LoginPage() {
       redirectTo: `${window.location.origin}/reset-password`,
     });
     setBusy(false);
-    if (error) return setError(safeDisplayError(error, { fallback: 'Could not send the reset email. Please try again.' }));
-    setNotice(`If an account exists for ${addr}, a reset link is on its way.`);
+    if (error) return setError(safeDisplayError(error, { fallback: text('Could not send the reset email. Please try again.', 'تعذّر إرسال رابط التعيين. حاول مرة أخرى.') }));
+    setNotice(text('If that email has an account, check its inbox and spam folder for a reset link.', 'لو البريد مسجّل، راجع الوارد والرسائل غير المرغوب فيها للعثور على رابط إعادة التعيين.'));
   }
 
   return (
-    <MerchantAuth title="Sign in to your kitchen">
+    <MerchantAuth title={text('Sign in to your kitchen', 'تسجيل الدخول للمطعم')}>
       <form className="merchant-fields" onSubmit={(event) => { event.preventDefault(); if (!busy) void signIn(); }}>
-        <label htmlFor="email" className="block text-sm font-medium text-ink2">Email</label>
+        <label htmlFor="email" className="block text-sm font-medium text-ink2">{text('Email', 'البريد الإلكتروني')}</label>
         <input
           type="email"
           required
@@ -65,7 +73,7 @@ export default function LoginPage() {
           autoComplete="username"
           className="w-full rounded-xl border border-line px-4 py-3 outline-none focus:border-accent"
         />
-        <label htmlFor="password" className="block text-sm font-medium text-ink2">Password</label>
+        <label htmlFor="password" className="block text-sm font-medium text-ink2">{text('Password', 'كلمة المرور')}</label>
         <input
           type="password"
           required
@@ -81,7 +89,7 @@ export default function LoginPage() {
           type="submit"
           className="w-full rounded-xl bg-accent py-3 font-semibold text-white disabled:opacity-50"
         >
-          {busy ? 'Signing in…' : 'Sign in'}
+          {busy ? text('Signing in…', 'جارٍ تسجيل الدخول…') : text('Sign in', 'تسجيل الدخول')}
         </button>
         <button
           type="button"
@@ -89,7 +97,7 @@ export default function LoginPage() {
           onClick={sendReset}
           className="w-full text-center text-sm font-medium text-ink2 hover:text-accent disabled:opacity-50"
         >
-          Forgot password?
+          {text('Forgot password?', 'نسيت كلمة المرور؟')}
         </button>
       </form>
 
@@ -99,9 +107,9 @@ export default function LoginPage() {
       )}
 
       <p className="mt-4 text-center text-sm text-ink2">
-        New restaurant?{' '}
+        {text('New restaurant?', 'مطعم جديد؟')}{' '}
         <Link className="underline" href="/signup">
-          Partner with Sharm Eats
+          {text('Partner with Sharm Eats', 'سجّل مطعمك في شرم إيتس')}
         </Link>
       </p>
 

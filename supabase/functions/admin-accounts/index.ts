@@ -1,30 +1,11 @@
-// Supabase Edge Function — admin-accounts (ops dashboard → Riders & logins).
-//
-// Riders sign in to the rider app with an email and password, and a restaurant
-// owner signs in to the merchant dashboard the same way. Neither had a way to
-// get an account short of hand-written SQL. This function lets an ADMIN:
-//   create_rider          — make a rider login and the driver record in one go
-//   reset_rider_password  — give a rider a new temporary password
-//   link_restaurant_owner — give an existing restaurant an owner login
-//
-// Order of trust:
-//   1. The caller's JWT is verified, and require_admin() runs in the CALLER's
-//      context, so the admin role and their second factor are checked by the
-//      database before anything is created.
-//   2. Only then does the service-role client touch Supabase Auth (creating or
-//      updating the identity — Auth's job, never a definer RPC's).
-//   3. The record that makes the account a rider or an owner is written by the
-//      existing admin RPCs (provision_driver, admin_link_merchant_staff), again
-//      in the caller's context. If that step fails, a login created in step 2
-//      is deleted so no orphan account is left behind.
-//
-// The temporary password is returned once, to the admin, and never stored or
-// logged here.
+// Dispatch creates password logins for riders only. Restaurant owners must
+// complete the independent proof-of-ownership flow. No invitation is sent.
+// The caller is checked before touching Auth and again in provision_driver.
+// Never log or cache issued passwords, and never delete a login on a timeout.
 
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import {
   classifyRpcError,
-  parseOwner,
   parseRider,
   riderLoginEmail,
   temporaryPassword,
@@ -39,7 +20,7 @@ const CORS = {
 function json(body: unknown, status: number): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...CORS, 'Content-Type': 'application/json' },
+    headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
   });
 }
 
@@ -69,7 +50,7 @@ Deno.serve(async (req: Request) => {
     if (userErr || !user) return json({ error: 'invalid_token' }, 401);
 
     // Admin + second factor, decided by the database in the caller's context.
-    const { error: gateErr } = await userClient.rpc('require_admin');
+    const { error: gateErr } = await userClient.rpc('require_partner_admin');
     if (gateErr) {
       const c = classifyRpcError(gateErr);
       return json({ error: c.status === 500 ? 'not_admin' : c.error }, 403);
@@ -112,8 +93,19 @@ Deno.serve(async (req: Request) => {
         p_vehicle: rider.vehicle,
         p_plate: rider.plate,
       });
-      if (provErr) {
-        await admin.auth.admin.deleteUser(created.user.id);
+      if (provErr || !driverId) {
+        // A response may be lost after COMMIT. A fresh primary read can
+        // recover the receipt. Only definitive SQL rejections allow cleanup.
+        const { data: saved, error: readErr } = await admin.from('drivers')
+          .select('id, phone').eq('profile_id', created.user.id).maybeSingle();
+        if (saved?.phone === rider.phone && saved.id) {
+          return json({ email, password, driver_id: saved.id }, 200);
+        }
+        if (readErr || saved || provErr?.code !== '23514') {
+          return json({ error: 'check_login' }, 503);
+        }
+        const { error: cleanupErr } = await admin.auth.admin.deleteUser(created.user.id);
+        if (cleanupErr) return json({ error: 'check_login' }, 503);
         const c = classifyRpcError(provErr);
         return json({ error: c.error }, c.status);
       }
@@ -124,63 +116,35 @@ Deno.serve(async (req: Request) => {
       const driverId = typeof body.driver_id === 'string' ? body.driver_id : '';
       const { data: driver } = await admin
         .from('drivers')
-        .select('profile_id')
+        .select('profile_id, is_active')
         .eq('id', driverId)
         .maybeSingle();
       if (!driver?.profile_id) return json({ error: 'rider_not_found' }, 404);
       // Only ever a rider's own login: never an admin's or a restaurant's.
       const { data: profile } = await admin
         .from('users')
-        .select('role')
+        .select('role, is_blocked')
         .eq('id', driver.profile_id)
         .maybeSingle();
       if (profile?.role !== 'driver') return json({ error: 'not_a_rider_login' }, 409);
 
+      if (!driver.is_active || profile.is_blocked !== false) return json({ error: 'not_eligible' }, 409);
+      const { data: identity, error: lookupErr } = await admin.auth.admin.getUserById(driver.profile_id);
+      if (lookupErr || !identity.user?.email_confirmed_at || identity.user.is_anonymous || !identity.user.email) {
+        return json({ error: 'not_eligible' }, 409);
+      }
       const password = temporaryPassword();
       const { data: updated, error: updErr } = await admin.auth.admin.updateUserById(driver.profile_id, { password });
       if (updErr || !updated?.user) return json({ error: 'failed' }, 500);
       return json({ email: updated.user.email, password }, 200);
     }
 
-    if (body.action === 'link_restaurant_owner') {
-      const parsed = parseOwner(body);
-      if (!parsed.ok) return json({ error: parsed.error }, 400);
-      const { email, restaurantId } = parsed.value;
-
-      // An owner who already signed up keeps their own password.
-      let password: string | null = temporaryPassword();
-      let createdId: string | null = null;
-      const { data: created, error: createErr } = await admin.auth.admin.createUser({
-        email,
-        password,
-        email_confirm: true,
-      });
-      if (created?.user) {
-        createdId = created.user.id;
-      } else if (isEmailTaken(createErr)) {
-        password = null;
-      } else {
-        console.error('[admin-accounts] create owner login failed', { status: (createErr as { status?: number })?.status });
-        return json({ error: 'failed' }, 500);
-      }
-
-      const { data: linked, error: linkErr } = await userClient.rpc('admin_link_merchant_staff', {
-        p_email: email,
-        p_restaurant_id: restaurantId,
-        p_staff_role: 'owner',
-      });
-      if (linkErr) {
-        if (createdId) await admin.auth.admin.deleteUser(createdId);
-        const c = classifyRpcError(linkErr);
-        return json({ error: c.error }, c.status);
-      }
-      const row = Array.isArray(linked) ? linked[0] : linked;
-      return json({ email, password, restaurant_name: row?.restaurant_name ?? null }, 200);
-    }
+    // Fail closed for cached dashboards that still expose the old action.
+    if (body.action === 'link_restaurant_owner') return json({ error: 'claim_required' }, 409);
 
     return json({ error: 'unknown_action' }, 400);
-  } catch (e) {
-    console.error('[admin-accounts] unexpected', e instanceof Error ? e.message : 'error');
+  } catch {
+    console.error('[admin-accounts] unexpected');
     return json({ error: 'internal_error' }, 500);
   }
 });

@@ -4,25 +4,13 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
-import { hasErrorMarker, safeDisplayError } from '@/lib/displayError';
+import { safeDisplayError } from '@/lib/displayError';
 import { toCsv } from '@/lib/csv';
 import { useToast } from '../Toast';
 import { Skeleton } from '../Skeleton';
 
-/**
- * Founding-rate expiry report (mig 125).
- *
- * The LOI gives the founding cohort a reduced commission for 3 months from
- * go-live, after which the standard 15% applies (docs/FINANCIALS.md). Without
- * this page a discounted rate simply runs forever, unnoticed. The report is
- * READ-ONLY except for two deliberate admin actions — set the expiry date, and
- * move a restaurant to the standard rate — because changing a merchant's
- * commercial terms should always be a human decision, never a cron job.
- *
- * All computation (status, days remaining, forgone commission) happens in the
- * founding_rate_report() RPC so the numbers cannot drift between UI and DB.
- */
-
+// Existing contracts are reviewed here. Only agreements explicitly recorded
+// before first publication transition automatically under migration 298.
 type Phase =
   | { state: 'loading' }
   | { state: 'unauthorized' }
@@ -78,7 +66,7 @@ export default function FoundingRatesPage() {
   const { toast } = useToast();
   const [phase, setPhase] = useState<Phase>({ state: 'loading' });
   const [rows, setRows] = useState<ReportRow[]>([]);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [scheduled, setScheduled] = useState(new Set<string>());
 
   const loadRows = useCallback(async () => {
     const supabase = createSupabaseBrowserClient();
@@ -87,6 +75,12 @@ export default function FoundingRatesPage() {
       toast(safeDisplayError(error, { fallback: 'Could not load founding rates. Please try again.' }), 'error');
       return false;
     }
+    const agreements = await supabase.rpc('admin_founding_recorded');
+    if (agreements.error) {
+      setPhase({ state: 'error' });
+      return false;
+    }
+    setScheduled(new Set<string>(agreements.data ?? []));
     setRows((data as ReportRow[]) ?? []);
     return true;
   }, [toast]);
@@ -115,78 +109,13 @@ export default function FoundingRatesPage() {
         if (!cancelled) setPhase({ state: 'unauthorized' });
         return;
       }
-      await loadRows();
+      if (!await loadRows()) { if (!cancelled) setPhase({ state: 'error' }); return; }
       if (!cancelled) setPhase({ state: 'ready', displayName: me?.display_name ?? 'Admin' });
     })();
     return () => {
       cancelled = true;
     };
   }, [router, loadRows]);
-
-  /** Set (or clear) the founding-window end date for one restaurant. */
-  async function setExpiry(row: ReportRow) {
-    const current = row.founding_rate_until ?? '';
-    const raw = window.prompt(
-      `Founding rate ends for ${row.name} (YYYY-MM-DD).\nLeave blank to clear.`,
-      current,
-    );
-    if (raw === null) return; // cancelled
-    const trimmed = raw.trim();
-    if (trimmed !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-      toast('Enter a date as YYYY-MM-DD, or leave blank to clear.', 'error');
-      return;
-    }
-    setBusyId(row.restaurant_id);
-    const supabase = createSupabaseBrowserClient();
-    const { error } = await supabase.rpc('admin_set_founding_rate_until', {
-      p_restaurant_id: row.restaurant_id,
-      p_until: trimmed === '' ? null : trimmed,
-    });
-    setBusyId(null);
-    if (error) {
-      toast(
-        hasErrorMarker(error, 'INVALID_DATE')
-          ? 'That date is too far in the future — check the year.'
-          : safeDisplayError(error, { fallback: 'Could not update the founding rate. Please try again.' }),
-        'error',
-      );
-      return;
-    }
-    toast(trimmed === '' ? `Cleared window for ${row.name}` : `${row.name} → ends ${trimmed}`, 'success');
-    loadRows();
-  }
-
-  /** Move a restaurant onto the standard rate. Always confirmed by a human. */
-  async function moveToStandard(row: ReportRow) {
-    if (
-      !window.confirm(
-        `Move ${row.name} from ${row.commission_pct}% to the standard ${STANDARD_PCT}%?\n\n` +
-          `This changes what they are charged on every future order. Tell the restaurant before you do this.`,
-      )
-    ) {
-      return;
-    }
-    setBusyId(row.restaurant_id);
-    const supabase = createSupabaseBrowserClient();
-    const { error } = await supabase.rpc('admin_set_commission', {
-      p_restaurant_id: row.restaurant_id,
-      p_pct: STANDARD_PCT,
-    });
-    if (!error) {
-      // The window is done once they're on standard — clear it so the row leaves the queue.
-      await supabase.rpc('admin_set_founding_rate_until', {
-        p_restaurant_id: row.restaurant_id,
-        p_until: null,
-      });
-    }
-    setBusyId(null);
-    if (error) {
-      toast(safeDisplayError(error, { fallback: 'Could not move this restaurant to the standard rate. Please try again.' }), 'error');
-      return;
-    }
-    toast(`${row.name} is now on ${STANDARD_PCT}%`, 'success');
-    loadRows();
-  }
 
   function exportCsv() {
     const csv = toCsv(
@@ -259,9 +188,8 @@ export default function FoundingRatesPage() {
       </div>
 
       <p className="mb-4 text-sm text-ink2">
-        Restaurants paying below the standard {STANDARD_PCT}%. The founding rate runs for a fixed
-        window from go-live (LOI: 3 months); this page shows when each window ends. Rates never
-        change on their own — you move a restaurant to standard yourself.
+        Only a written founding agreement recorded before publication starts the 12% rate for three months.
+        The standard rate is 15%. Historical and loyalty discounts remain separate. <Link href="/onboarding" className="underline">Review applications</Link>
       </p>
 
       <div className="mb-4 flex flex-wrap gap-3">
@@ -285,7 +213,7 @@ export default function FoundingRatesPage() {
       </div>
 
       {rows.length === 0 && (
-        <p className="text-sm text-ink2">Every restaurant is on the standard rate. 🌴</p>
+        <p className="text-sm text-ink2">No discounts to review.</p>
       )}
 
       <ul className="flex flex-col gap-3">
@@ -318,29 +246,10 @@ export default function FoundingRatesPage() {
               </span>
             </div>
 
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button
-                className="rounded-lg border px-3 py-1 font-bold disabled:opacity-40"
-                disabled={busyId === row.restaurant_id}
-                onClick={() => setExpiry(row)}
-              >
-                {row.founding_rate_until ? 'Change end date' : 'Set end date'}
-              </button>
-              {row.commission_pct < STANDARD_PCT && (
-                <button
-                  className="rounded-lg bg-ink px-3 py-1 font-bold text-white disabled:opacity-40"
-                  disabled={busyId === row.restaurant_id}
-                  title={
-                    row.status === 'expired'
-                      ? 'This restaurant’s founding window has ended'
-                      : 'Ends their founding rate early — tell them first'
-                  }
-                  onClick={() => moveToStandard(row)}
-                >
-                  {busyId === row.restaurant_id ? '…' : `Move to ${STANDARD_PCT}%`}
-                </button>
-              )}
-            </div>
+            <p className="mt-3 text-xs font-semibold">
+              {scheduled.has(row.restaurant_id) ? 'Written founding agreement · scheduled return to standard'
+                : 'Review the original agreement or loyalty tier. No automatic rate change.'}
+            </p>
           </li>
         ))}
       </ul>

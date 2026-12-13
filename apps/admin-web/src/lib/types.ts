@@ -1,3 +1,4 @@
+import type { PaymentState } from './settlement';
 export type OrderStatus =
   | 'placed'
   | 'accepted'
@@ -124,7 +125,9 @@ export interface MenuItem {
 
 export type SettlementStatus = 'draft' | 'finalized' | 'paid';
 
-export interface RestaurantSettlement {
+export interface RestaurantSettlement extends PaymentState {
+  driver_cod_sales_egp: number | null;
+  self_cod_sales_egp: number | null;
   id: string;
   restaurant_id: string;
   period_start: string;
@@ -142,13 +145,13 @@ export interface RestaurantSettlement {
 
 // ============================================================================
 // DRIVER SETTLEMENTS — weekly driver payout statements.
-// Mirrors public.driver_settlements (migration 105). Same draft→finalized→paid
-// lifecycle as RestaurantSettlement, but net_payable_egp can be NEGATIVE: on a
-// COD-heavy week a driver collects more cash than they earn, so they owe the
-// platform the difference.
-// ============================================================================
-
-export interface DriverSettlement {
+// Earnings and cash held are independent in version 2.
+export interface DriverSettlement extends PaymentState {
+  opening_cash_egp: number | null;
+  handed_in_egp: number | null;
+  cash_refunded_egp: number | null;
+  cash_adjusted_egp: number | null;
+  closing_cash_egp: number | null;
   id: string;
   driver_id: string;
   period_start: string;

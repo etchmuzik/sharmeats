@@ -14,7 +14,8 @@ $$;
 create function pg_temp.new_profile(kind app_role) returns uuid language plpgsql as $$
 declare profile uuid := gen_random_uuid();
 begin
-  insert into auth.users(id, raw_user_meta_data,raw_app_meta_data) values(profile,'{}','{}');
+  insert into auth.users(id, raw_user_meta_data,raw_app_meta_data,email,email_confirmed_at)
+    values(profile,'{}','{}',profile||'@example.invalid',now());
   update public.users set role=kind, display_name='Journey '||kind::text where id=profile;
   return profile;
 end $$;
@@ -29,6 +30,8 @@ insert into public.drivers(profile_id,name,is_active,is_verified,status,last_pin
 values(:'first_profile','Journey first driver',true,true,'online',now()-interval '4 hours',st_point(34.33,27.91,4326)) returning id as first_driver \gset
 insert into public.drivers(profile_id,name,is_active,is_verified,status,last_ping_at,current_geo)
 values(:'last_profile','Journey completing driver',true,true,'online',now(),st_point(34.331,27.911,4326)) returning id as last_driver \gset
+\ir fixture_driver_documents.sql
+select pg_temp.driver_documents(:'first_profile',:'admin'),pg_temp.driver_documents(:'last_profile',:'admin');
 select pg_temp.sign_in(:'admin','aal2');
 select public.save_delivery_company('Journey North',null) as north, public.save_delivery_company('Journey South',8.5) as south \gset
 select public.set_driver_delivery_company(:'first_driver',:'north'), public.set_driver_delivery_company(:'last_driver',:'south');
@@ -51,6 +54,18 @@ select pg_temp.sign_in(:'dispatcher','aal2');
 select public.advance_order_status(:'cod','accepted');
 select public.advance_order_status(:'cod','preparing');
 select public.advance_order_status(:'cod','ready');
+-- Manual dispatch also refuses stale GPS. Refresh the rider before retrying.
+create function pg_temp.verify_stale(p_order uuid,p_driver uuid) returns void language plpgsql as $$
+begin
+  perform public.assign_driver(p_order,p_driver);
+  raise exception 'Stale GPS was assigned';
+exception when check_violation then
+  if sqlerrm not like 'DRIVER_NOT_ELIGIBLE%' then raise; end if;
+end $$;
+select pg_temp.verify_stale(:'cod',:'first_driver');
+select pg_temp.sign_in(:'first_profile');
+select public.driver_ping(34.33,27.91,'online');
+select pg_temp.sign_in(:'dispatcher','aal2');
 select public.assign_driver(:'cod',:'first_driver');
 select id as old_offer from public.order_assignments where order_id=:'cod' and driver_id=:'first_driver' and status='offered' \gset
 select pg_temp.sign_in(:'first_profile');
@@ -60,6 +75,8 @@ select attempt_id as failed_attempt from public.prepare_driver_offer_push(:'old_
 select public.settle_push_attempt(:'failed_attempt','permanent_failed',null,'DeviceNotRegistered','Local test');
 select pg_temp.check_result(exists(select from public.dispatch_offer_notification_issues() where offer_id=:'old_offer' and issue='push_failed'), 'Failed driver notification missing from dispatch');
 select public.assign_driver(:'cod',:'last_driver');
+-- The displaced phone goes silent before the report is viewed.
+update public.drivers set last_ping_at=now()-interval '4 hours' where id=:'first_driver';
 select pg_temp.check_result(not exists(select from public.prepare_driver_offer_push(:'old_offer')), 'Reassigned offer sent again');
 select id as final_offer from public.order_assignments where order_id=:'cod' and driver_id=:'last_driver' and status='offered' \gset
 select count(*) from public.prepare_driver_offer_push(:'final_offer');

@@ -15,13 +15,17 @@
 do $migration$
 declare
   body text := pg_get_functiondef('public.admin_decide_restaurant_claim(uuid,boolean,text)'::regprocedure);
-  marker text := $m$  -- Fail closed: only a plain customer account becomes a restaurant login.$m$;
+  marker text := $m$  if v_role is distinct from 'customer' then$m$;
 begin
-  if strpos(body, marker) = 0 then raise exception 'Unknown admin_decide_restaurant_claim body'; end if;
+  -- Production strips comments, so match the executable eligibility guard exactly once.
+  if array_length(string_to_array(body, marker), 1) is distinct from 2 then raise exception 'Unknown admin_decide_restaurant_claim body'; end if;
   execute replace(body, marker, $add$  -- Same eligibility as the request (275): blocked and guest accounts never
   -- become restaurant logins, even if they changed after applying (287).
-  if exists (select 1 from public.users u where u.id = v_claim.profile_id and coalesce(u.is_blocked, true))
-     or exists (select 1 from auth.users a where a.id = v_claim.profile_id and coalesce(a.is_anonymous, false)) then
+  if not exists (select from public.users u join auth.users a on a.id=u.id
+                 where u.id=v_claim.profile_id and u.is_blocked is false and a.is_anonymous is false
+                   and a.email_confirmed_at is not null and nullif(btrim(a.email),'') is not null
+                   and a.deleted_at is null and (a.banned_until is null or a.banned_until <= now())
+                 for update of u) then
     raise exception 'NOT_ELIGIBLE: claimant account is blocked or a guest' using errcode = 'check_violation';
   end if;
 

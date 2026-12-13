@@ -20,6 +20,12 @@ describe('draft persistence', () => {
     saveDraft(s, d);
     expect(loadDraft(s)).toEqual(d);
   });
+  it('never persists payout data or a prior acceptance on a shared browser', () => {
+    const storage = memStorage();
+    saveDraft(storage, { ...emptyDraft(), payoutHolder: 'Private', payoutWallet: '01000000000', termsAccepted: true });
+    expect(loadDraft(storage)).toEqual(emptyDraft());
+    expect(storage.getItem('sharmeats-merchant-onboarding-draft')).not.toContain('Private');
+  });
   it('corrupt storage yields a fresh draft', () => {
     const s = memStorage();
     s.setItem('sharmeats-merchant-onboarding-draft', '{not json');
@@ -56,10 +62,12 @@ describe('validateStep', () => {
   it('step 3 requires payout details for the chosen method', () => {
     const d = { ...emptyDraft(), payoutMethod: 'bank' as const };
     expect(validateStep(3, d)).toMatch(/IBAN|bank/i);
-    expect(validateStep(3, { ...d, payoutBankName: 'CIB', payoutIban: 'EG00', payoutHolder: 'Me' })).toBeNull();
+    expect(validateStep(3, { ...d, payoutBankName: 'CIB', payoutIban: 'EG00', payoutHolder: 'Me' })).toMatch(/IBAN/);
+    expect(validateStep(3, { ...d, payoutBankName: 'CIB', payoutIban: 'EG' + '1'.repeat(27), payoutHolder: 'Me' })).toBeNull();
     const w = { ...emptyDraft(), payoutMethod: 'wallet' as const };
     expect(validateStep(3, w)).toMatch(/wallet/i);
-    expect(validateStep(3, { ...w, payoutWallet: '+2010', payoutHolder: 'Me' })).toBeNull();
+    expect(validateStep(3, { ...w, payoutWallet: '+2010', payoutHolder: 'Me' })).toMatch(/wallet/);
+    expect(validateStep(3, { ...w, payoutWallet: '٠١٠٠٠٠٠٠٠٠٠', payoutHolder: 'Me' })).toBeNull();
   });
   it('step 4 requires terms acceptance', () => {
     expect(validateStep(4, emptyDraft())).toMatch(/terms/i);

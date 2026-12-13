@@ -14,11 +14,13 @@ import type { StaffOnboardingRow } from '@/lib/onboarding';
 import {
   type KycDocument, RESTAURANT_DOC_TYPES, listMyKycDocuments, uploadKycDocument,
 } from '@/lib/kyc';
+import { useMerchantLanguage } from '../MerchantLanguage';
 import { MerchantApplication } from '../MerchantShell';
 
 export function ApplicationStatus({
   staff, phase,
 }: { staff: StaffOnboardingRow; phase: 'submitted' | 'rejected' }) {
+  const { text } = useMerchantLanguage();
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const [docs, setDocs] = useState<KycDocument[] | null>(null);
   const [uploading, setUploading] = useState<string | null>(null);
@@ -37,9 +39,9 @@ export function ApplicationStatus({
       const s = (data as { onboarding_status: string } | null)?.onboarding_status;
       if (s && s !== 'submitted' && s !== 'rejected') window.location.reload();
     } catch {
-      setError('Could not load your documents — pull to refresh or try again shortly.');
+      setError(text('Could not load your documents — pull to refresh or try again shortly.', 'تعذّر تحميل المستندات. حدّث الصفحة أو حاول لاحقًا.'));
     }
-  }, [supabase, staff.restaurant_id]);
+  }, [supabase, staff.restaurant_id, text]);
 
   useEffect(() => {
     refresh();
@@ -64,7 +66,7 @@ export function ApplicationStatus({
       await uploadKycDocument(supabase, staff.restaurant_id, docType, file);
       await refresh();
     } catch (e: unknown) {
-      setError(safeDisplayError(e, { fallback: 'Upload failed — try again.' }));
+      setError(safeDisplayError(e, { fallback: text('Upload failed — try again.', 'تعذّر الرفع. حاول مرة أخرى.') }));
     } finally {
       setUploading(null);
     }
@@ -78,23 +80,23 @@ export function ApplicationStatus({
 
       {phase === 'rejected' && (
         <div className="rounded-xl border border-red bg-redsoft p-4 text-sm">
-          <p className="font-bold text-red">Your application was not approved.</p>
-          <p className="mt-1">{staff.restaurants.onboarding_rejection_reason ?? 'Contact support for details.'}</p>
-          <p className="mt-2 text-ink2">Fix the documents below and our team will take another look, or email partners@sharmeats.online.</p>
+          <p className="font-bold text-red">{text('Your application was not approved.', 'لم تتم الموافقة على طلبك.')}</p>
+          <p className="mt-1">{staff.restaurants.onboarding_rejection_reason ?? text('Contact support for details.', 'تواصل مع الدعم للتفاصيل.')}</p>
+          <p className="mt-2 text-ink2">{text('Fix the documents below and our team will take another look, or email partners@sharmeats.online.', 'حدّث المستندات أدناه ليعيد الفريق مراجعتها أو راسل partners@sharmeats.online.')}</p>
         </div>
       )}
 
       <ol className="flex flex-col gap-3">
         <li className="rounded-xl border border-line p-4 text-sm">
-          <span className="font-bold">Application submitted.</span> we&apos;ve got your details.
+          <span className="font-bold">{text('Application submitted.', 'تم تقديم الطلب.')}</span>
         </li>
 
         <li className="rounded-xl border border-line p-4 text-sm">
           <p className="font-bold">
-            Business documents ({approvedCount}/3 approved)
+            {text(`Business documents (${approvedCount}/3 approved)`, `مستندات المطعم (تمت الموافقة على ${approvedCount} من ٣)`)}
           </p>
           {docs === null ? (
-            <p className="mt-2 text-ink2">Loading…</p>
+            <p className="mt-2 text-ink2">{text('Loading…', 'جارٍ التحميل…')}</p>
           ) : (
             <ul className="mt-2 flex flex-col gap-2">
               {RESTAURANT_DOC_TYPES.map((t) => {
@@ -102,16 +104,16 @@ export function ApplicationStatus({
                 return (
                   <li key={t.key} className="flex items-center justify-between gap-2">
                     <span>
-                      {t.label} <span className="text-ink2">({t.hint})</span>
-                      {doc?.status === 'approved' && ' · approved'}
-                      {doc?.status === 'pending' && ' · under review'}
+                      {text(t.label, t.hint)}
+                      {doc?.status === 'approved' && text(' · approved', ' · مقبول')}
+                      {doc?.status === 'pending' && text(' · under review', ' · قيد المراجعة')}
                       {doc?.status === 'rejected' && (
-                        <span className="text-red"> · {doc.review_note ?? 'rejected — re-upload'}</span>
+                        <span className="text-red"> · {doc.review_note ?? text('rejected — re-upload', 'مرفوض، أعد الرفع')}</span>
                       )}
                     </span>
                     {doc?.status !== 'approved' && (
                       <label className="shrink-0 cursor-pointer rounded-lg border border-line px-3 py-2 font-bold focus-within:outline focus-within:outline-2 focus-within:outline-sea">
-                        {uploading === t.key ? 'Uploading…' : doc ? 'Re-upload' : 'Upload'}
+                        {uploading === t.key ? text('Uploading…', 'جارٍ الرفع…') : doc ? text('Re-upload', 'أعد الرفع') : text('Upload', 'رفع')}
                         <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only"
                           disabled={uploading !== null}
                           onChange={(e) => onPick(t.key, e.target.files?.[0])} />
@@ -125,13 +127,11 @@ export function ApplicationStatus({
         </li>
 
         <li className="rounded-xl border border-line p-4 text-sm">
-          <span className="font-bold">Menu setup</span> — our team builds your menu with you
-          after document review. Have your menu (with prices) ready.
+          {text('After review, our team helps build your menu. Prepare a list of dishes and prices in EGP.', 'بعد المراجعة يساعدك فريقنا في تجهيز قائمة الطعام. جهّز الأصناف بالأسعار بالجنيه المصري.')}
         </li>
 
         <li className="rounded-xl border border-line p-4 text-sm">
-          <span className="font-bold">Go live</span> — once approved, you&apos;ll manage orders
-          right here and flip yourself Open when ready.
+          {text('After approval the restaurant appears closed. Set your hours, then choose Open for orders when ready.', 'بعد الموافقة يظهر مطعمك مغلقًا. اضبط المواعيد ثم اختر «افتح لاستقبال الطلبات» عندما تكون جاهزًا.')}
         </li>
       </ol>
 

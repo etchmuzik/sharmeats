@@ -20,6 +20,7 @@ const DOC_LABEL: Record<string, string> = {
 interface QueueRow extends OnboardingQueueRow {
   docs: Record<string, 'pending' | 'approved' | 'rejected' | 'missing'>;
   menuItems: number;
+  founding: boolean;
 }
 
 type Phase =
@@ -33,7 +34,7 @@ type Phase =
  * Same client-side auth gate + Toast/Skeleton conventions as /kyc: admin only,
  * loads restaurants filtered by onboarding_status, joins kyc_documents +
  * menu_items client-side (mirrors /kyc's per-subject resolution pattern).
- * approve_restaurant / admin_set_commission (mig 123) do the real gating —
+ * approve_restaurant and its readiness guard do the real gating —
  * this UI only disables the button as a courtesy; the RPC is the source of truth.
  */
 export default function OnboardingQueuePage() {
@@ -51,6 +52,13 @@ export default function OnboardingQueuePage() {
       toast('Could not load queue', 'error');
       return;
     }
+    const agreements = await supabase.rpc('admin_founding_recorded');
+    if (agreements.error) {
+      setRows([]);
+      toast('Could not verify the agreed rates. Retry before approving.', 'error');
+      return;
+    }
+    const founding = new Set<string>(agreements.data ?? []);
     const list = restaurants;
     const ids = list.map((r) => r.id);
 
@@ -58,13 +66,18 @@ export default function OnboardingQueuePage() {
       ? await Promise.all([
           supabase
             .from('kyc_documents')
-            .select('subject_id, doc_type, status, created_at')
+            .select('id, subject_id, doc_type, status, created_at')
             .eq('subject_type', 'restaurant')
             .in('subject_id', ids),
-          supabase.from('menu_items').select('restaurant_id').in('restaurant_id', ids),
+          supabase.from('menu_items').select('restaurant_id').in('restaurant_id', ids).eq('is_available', true).gt('price_egp', 0),
         ])
       : [{ data: [] }, { data: [] }];
 
+    if (('error' in docsRes && docsRes.error) || ('error' in itemsRes && itemsRes.error)) {
+      setRows([]);
+      toast('Could not verify the documents and priced menu. Reload before reviewing.', 'error');
+      return;
+    }
     setRows(
       list.map((r) => {
         const docs: QueueRow['docs'] = {};
@@ -72,6 +85,7 @@ export default function OnboardingQueuePage() {
         // latest doc per type wins
         const mine = (
           (docsRes.data ?? []) as {
+            id: string;
             subject_id: string;
             doc_type: string;
             status: string;
@@ -79,7 +93,7 @@ export default function OnboardingQueuePage() {
           }[]
         )
           .filter((d) => d.subject_id === r.id)
-          .sort((a, b) => a.created_at.localeCompare(b.created_at));
+          .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
         for (const d of mine) {
           if ((REQUIRED_DOCS as readonly string[]).includes(d.doc_type)) {
             docs[d.doc_type] = d.status as 'pending' | 'approved' | 'rejected';
@@ -88,10 +102,30 @@ export default function OnboardingQueuePage() {
         const menuItems = ((itemsRes.data ?? []) as { restaurant_id: string }[]).filter(
           (m) => m.restaurant_id === r.id,
         ).length;
-        return { ...r, docs, menuItems };
+        return { ...r, docs, menuItems, founding: founding.has(r.id) };
       }),
     );
   }, [filter, toast]);
+
+  async function recordFounding(row: QueueRow) {
+    const reference = window.prompt('Reference for the signed founding agreement with ' + row.name + '? Only record written approval received before publication.')?.trim();
+    if (!reference) return;
+    if (reference.length < 6 || reference.length > 120) return toast('Enter a reference of 6 to 120 characters.', 'error');
+    if (!window.confirm('Record 12% for three months from publication, then 15%, for ' + row.name + '? This preserves any applicable loyalty discount.')) return;
+    setBusyId(row.id);
+    try {
+      const { error } = await createSupabaseBrowserClient().rpc('admin_record_founding_agreement', {
+        p_restaurant_id: row.id, p_reference: reference,
+      });
+      if (error) throw error;
+      toast('Written agreement recorded. The rate starts at publication.', 'success');
+    } catch {
+      toast('Could not confirm the agreement. Verify the record before approval.', 'error');
+    } finally {
+      await load();
+      setBusyId(null);
+    }
+  }
 
   useEffect(() => {
     const supabase = createSupabaseBrowserClient();
@@ -132,7 +166,7 @@ export default function OnboardingQueuePage() {
       if (!reason?.trim()) return;
     } else if (
       !window.confirm(
-        `Approve ${row.name}? It becomes visible to customers (closed until the owner opens).`,
+        `Approve ${row.name} after checking business authority, payout details and any written rate agreement? It will be visible and closed until the kitchen opens.`,
       )
     ) {
       return;
@@ -145,7 +179,11 @@ export default function OnboardingQueuePage() {
     });
     setBusyId(null);
     if (error) {
-      const m = safeDisplayError(error, { fallback: 'Could not update this application. Please try again.' });
+      const m = safeDisplayError(error, { fallback: 'Could not update this application. Please try again.', known: {
+        PAYOUT_REQUIRED: 'A valid payout account and holder are required.',
+        TERMS_REQUIRED: 'Partner terms must be accepted.',
+        MERCHANT_LOGIN_REQUIRED: 'An eligible owner or manager with confirmed email is required.',
+      } });
       toast(
         hasErrorMarker(error, 'KYC_INCOMPLETE')
           ? 'Blocked: 3 approved KYC docs required.'
@@ -158,28 +196,7 @@ export default function OnboardingQueuePage() {
       );
       return;
     }
-    toast(decision === 'approve' ? `${row.name} is live` : `${row.name} rejected`, 'success');
-    load();
-  }
-
-  async function setCommission(row: QueueRow) {
-    const raw = window.prompt(`Commission % for ${row.name}:`, String(row.commission_pct));
-    if (raw === null) return;
-    const pct = Number(raw);
-    if (!Number.isFinite(pct) || pct < 0 || pct > 50) {
-      toast('Enter 0–50', 'error');
-      return;
-    }
-    const supabase = createSupabaseBrowserClient();
-    const { error } = await supabase.rpc('admin_set_commission', {
-      p_restaurant_id: row.id,
-      p_pct: pct,
-    });
-    if (error) {
-      toast(safeDisplayError(error, { fallback: 'Could not load applications. Please try again.' }), 'error');
-      return;
-    }
-    toast('Commission updated', 'success');
+    toast(decision === 'approve' ? `${row.name} is visible and closed. The kitchen opens when ready.` : `${row.name} rejected`, 'success');
     load();
   }
 
@@ -290,14 +307,15 @@ export default function OnboardingQueuePage() {
                         row.menuItems > 0 ? 'border-green-500 text-green-700' : 'text-ink2'
                       }`}
                     >
-                      menu: {row.menuItems} items
+                      {row.menuItems} available priced items
                     </span>
-                    <button
-                      className="rounded-full border border-line px-2 py-0.5 text-xs font-semibold underline"
-                      onClick={() => setCommission(row)}
-                    >
-                      commission: {row.commission_pct}%
-                    </button>
+                    <span className="text-xs font-semibold">{row.founding
+                      ? 'Written founding agreement recorded · 12% for three months from publication, then 15%'
+                      : 'Commission ' + row.commission_pct + '% · Standard 15%'}</span>
+                    {!row.founding && row.commission_pct === 15 && filter === 'submitted' &&
+                      <button className="rounded-lg border p-2 text-xs" disabled={busyId !== null} onClick={() => recordFounding(row)}>
+                        Record signed founding agreement
+                      </button>}
                   </div>
 
                   <div className="mt-3 flex flex-wrap gap-2">
@@ -316,10 +334,10 @@ export default function OnboardingQueuePage() {
                     <button
                       className="rounded-lg bg-ink px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40"
                       disabled={!canApprove || busyId === row.id}
-                      title={canApprove ? '' : 'Needs 3 approved docs + a seeded menu'}
+                      title={canApprove ? '' : 'Needs 3 approved docs and an available priced menu item'}
                       onClick={() => decide(row, 'approve')}
                     >
-                      {busyId === row.id ? '…' : 'Approve & go live'}
+                      {busyId === row.id ? '…' : 'Approve and publish closed'}
                     </button>
                     <button
                       className="rounded-lg border border-red-400 px-3 py-1.5 text-xs font-bold text-red-600 disabled:opacity-40"

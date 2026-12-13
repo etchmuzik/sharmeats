@@ -201,6 +201,16 @@ update public.users
 --    explicitly anyway. cuisines must not contain grocery/pharmacy
 --    (restaurants_cuisines_food_only, mig 20260730162600).
 -- ----------------------------------------------------------------------------
+begin;
+-- Only the disposable staging ledger may preload this already-open kitchen.
+-- The access-exclusive lock and scoped trigger change end with this transaction.
+-- Enrollment, refusal and explicit-opening checks run in 295_partner_verification.test.sql.
+do $$ begin
+  if to_regclass('private.local_staging_migrations') is null then
+    raise exception 'This fixture requires the disposable local staging ledger';
+  end if;
+end $$;
+alter table public.restaurants disable trigger partner_publication_guard;
 insert into public.restaurants (
   id, slug, name, description, cuisines, cuisine_label, cover_image, zone,
   rating, rating_count, prep_time_low, prep_time_high,
@@ -227,6 +237,9 @@ on conflict (id) do update set
   accepts_cash = true, accepts_card = false,
   busy_until = null, busy_extra_minutes = 0,  -- NOT NULL default 0 (mig 186)
   geo = excluded.geo;
+alter table public.restaurants enable trigger partner_publication_guard;
+commit;
+
 
 -- DETERMINISM (staging-only): the Maestro flow asserts the restaurant name is
 -- visible WITHOUT scrolling (extendedWaitUntil/tapOn do not scroll), and

@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { fetchJob, getOffers, getEarnings, getMyDriver, getUnsettledDeliveries } from './jobs';
+import { cairoDayStart, fetchJob, getOffers, getEarnings, getMyDriver, getUnsettledDeliveries } from './jobs';
 import { getSupabase } from './supabase';
 
 vi.mock('./supabase', () => ({ getSupabase: vi.fn() }));
@@ -69,4 +69,37 @@ it('shows offers only for non-terminal orders with no pending kitchen decision',
   expect(q.eq).toHaveBeenCalledWith('driver_id', 'driver');
   expect(q.is).toHaveBeenCalledWith('orders.item_recovery_id', null);
   expect(q.not).toHaveBeenCalledWith('orders.status', 'in', '(cancelled,rejected,delivered)');
+});
+
+it('starts daily earnings on the Cairo date regardless of phone timezone', () => {
+  expect(cairoDayStart(new Date('2026-12-19T22:30:00Z')).toISOString()).toBe('2026-12-19T22:00:00.000Z');
+  expect(cairoDayStart(new Date('2026-07-19T22:30:00Z')).toISOString()).toBe('2026-07-19T21:00:00.000Z');
+});
+
+it('requires the current server decision before accepting a legacy driver flag', async () => {
+  for (const state of ['verified', 'suspended', 'pending', 'not_a_driver', 'unknown']) {
+    const { client } = fixture({ id: 'driver', status: 'online', is_active: true, is_verified: true },
+      { data: [{ state, has_live_job: false }], error: null });
+    Object.assign(client, { auth: { getUser: async () => ({ data: { user: { id: 'profile' } } }) } });
+    if (state === 'unknown') await expect(getMyDriver()).rejects.toThrow('access');
+    else if (state === 'not_a_driver') expect(await getMyDriver()).toBeNull();
+    else expect(await getMyDriver()).toMatchObject({ is_verified: state === 'verified', suspended: state === 'suspended' });
+    expect(client.rpc).toHaveBeenCalledWith('my_driver_state');
+  }
+});
+
+it('requires a matching server receipt before showing an online shift', async () => {
+  const { setOnline } = await import('./jobs');
+  const single = vi.fn().mockResolvedValueOnce({ data: null, error: null })
+    .mockResolvedValueOnce({ data: { status: 'on_job' }, error: null })
+    .mockResolvedValueOnce({ data: { status: 'online' }, error: null });
+  const q = { update: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), select: vi.fn().mockReturnThis(), single };
+  vi.mocked(getSupabase).mockReturnValue({
+    auth: { getUser: async () => ({ data: { user: { id: 'profile' } } }) },
+    from: () => q,
+  } as unknown as ReturnType<typeof getSupabase>);
+  await expect(setOnline(true)).rejects.toThrow('confirmed');
+  await expect(setOnline(true)).rejects.toThrow('confirmed');
+  await expect(setOnline(true)).resolves.toBeUndefined();
+  expect(q.eq).toHaveBeenCalledWith('profile_id', 'profile');
 });

@@ -124,6 +124,9 @@ test_files=(
   "supabase/tests/285_notification_self_test.test.sql"
   "supabase/tests/286_kitchen_nudge_survives_sync_errors.test.sql"
   "supabase/tests/287_claim_recheck_and_audit_view.test.sql"
+  "supabase/tests/295_partner_verification.test.sql"
+  "supabase/tests/297_custody_settlements.test.sql"
+  "supabase/tests/298_written_founding_terms.test.sql"
 )
 
 # Guard against silent orphaning.

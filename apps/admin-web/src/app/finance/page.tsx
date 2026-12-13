@@ -5,6 +5,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { safeDisplayError } from '@/lib/displayError';
+import { lastSettlementWeek, completeWeek, outstanding } from '@/lib/settlement';
+import { SettlementAction } from '@/components/SettlementAction';
 import { toCsv } from '@/lib/csv';
 import type { RestaurantSettlement } from '@/lib/types';
 import { SignOutButton } from '../SignOutButton';
@@ -41,28 +43,13 @@ interface RevenueReport {
   own_brand_orders: number;
 }
 
-// Default the period to the most recent complete Sun–Sat week (the LOI's
-// weekly-Sunday payout cadence). Returns ISO yyyy-mm-dd strings.
-function lastWeek(): { start: string; end: string } {
-  const now = new Date();
-  const day = now.getUTCDay(); // 0 = Sunday
-  // End of last week = the most recent Saturday before this week's Sunday.
-  const thisSunday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - day));
-  const lastSunday = new Date(thisSunday);
-  lastSunday.setUTCDate(thisSunday.getUTCDate() - 7);
-  const lastSaturday = new Date(thisSunday);
-  lastSaturday.setUTCDate(thisSunday.getUTCDate() - 1);
-  const iso = (d: Date) => d.toISOString().slice(0, 10);
-  return { start: iso(lastSunday), end: iso(lastSaturday) };
-}
-
 const money = (egp: number) => `${egp.toLocaleString('en-US')} EGP`;
 
 export default function FinancePage() {
   const router = useRouter();
   const { toast } = useToast();
   const [phase, setPhase] = useState<Phase>({ state: 'loading' });
-  const [{ start, end }, setPeriod] = useState(lastWeek());
+  const [{ start, end }, setPeriod] = useState(() => lastSettlementWeek());
   const [rows, setRows] = useState<Row[]>([]);
   const [stage, setStage] = useState('all');
   const [read, setRead] = useState<'loading' | 'failed' | 'ready'>('loading');
@@ -230,32 +217,7 @@ export default function FinancePage() {
     }
   };
 
-  const finalize = async (id: string) => {
-    const supabase = createSupabaseBrowserClient();
-    const { error } = await supabase.rpc('finalize_settlement', { p_settlement_id: id });
-    if (error) {
-      toast(safeDisplayError(error, { fallback: 'Could not finalize this settlement. Please try again.' }), 'error');
-      return;
-    }
-    toast('Statement finalized', 'success');
-    await loadRows();
-  };
-
-  const markPaid = async (id: string) => {
-    const ref = window.prompt('Bank transfer reference for this payout?');
-    if (ref === null) return;
-    const supabase = createSupabaseBrowserClient();
-    const { error } = await supabase.rpc('mark_settlement_paid', { p_settlement_id: id, p_reference: ref });
-    if (error) {
-      toast(safeDisplayError(error, { fallback: 'Could not mark this settlement as paid. Please try again.' }), 'error');
-      return;
-    }
-    toast('Marked paid', 'success');
-    await loadRows();
-  };
-
-  // Serialize the currently loaded statements to CSV and trigger a browser
-  // download so the weekly payout run can be pasted into the bank portal.
+  // This export is a statement register. Record each real transfer separately.
   const exportCsv = () => {
     if (rows.length === 0) {
       toast('No statements to export', 'error');
@@ -268,6 +230,13 @@ export default function FinancePage() {
       'order_count',
       'gross_sales_egp',
       'commission_egp',
+      'card_sales_egp',
+      'driver_cod_sales_egp',
+      'self_cod_sales_egp',
+      'accounting_version',
+      'review_required',
+      'paid_amount_egp',
+      'remaining_signed_egp',
       'net_payable_egp',
       'status',
       'paid_reference',
@@ -279,6 +248,13 @@ export default function FinancePage() {
       r.order_count,
       r.gross_sales_egp,
       r.commission_egp,
+      r.card_sales_egp,
+      r.driver_cod_sales_egp,
+      r.self_cod_sales_egp,
+      r.accounting_version,
+      r.review_required,
+      r.paid_amount_egp,
+      outstanding(r),
       r.net_payable_egp,
       r.status,
       r.paid_reference ?? '',
@@ -328,7 +304,8 @@ export default function FinancePage() {
     );
   }
 
-  const totalPayable = rows.reduce((s, r) => s + r.net_payable_egp, 0);
+  const totalPayable = rows.reduce((s, r) => s + (r.status === 'finalized' ? Math.max(0, outstanding(r) ?? 0) : 0), 0);
+  const totalReceivable = rows.reduce((s, r) => s + (r.status === 'finalized' ? Math.max(0, -(outstanding(r) ?? 0)) : 0), 0);
   const totalCommission = rows.reduce((s, r) => s + r.commission_egp, 0);
 
   return (
@@ -343,7 +320,7 @@ export default function FinancePage() {
       </header>
 
       <div className="mx-auto max-w-5xl space-y-6 p-6">
-        {/* Period controls */}
+        <p className="text-sm text-ink2">Sunday through Saturday in Cairo. Generate drafts only for completed weeks starting 13 December 2026 or later. Review earlier statements without changing them.</p>
         <section className="flex flex-wrap items-end gap-4 rounded-2xl border border-line bg-white p-5">
           <label className="text-sm font-semibold">
             <span className="mb-1 block text-ink2">Period start (Sun)</span>
@@ -365,7 +342,7 @@ export default function FinancePage() {
           </label>
           <button
             onClick={generate}
-            disabled={busy}
+            disabled={busy || !completeWeek(start, end)}
             className="rounded-lg bg-accent px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50"
           >
             {busy ? 'Generating…' : 'Generate statements'}
@@ -400,8 +377,9 @@ export default function FinancePage() {
               <div className="text-2xl font-extrabold text-accent">{money(totalCommission)}</div>
             </div>
             <div className="rounded-2xl border border-line bg-white p-4">
-              <div className="text-xs text-ink3">Total net payable (card)</div>
+              <div className="text-xs text-ink3">Approved to pay</div>
               <div className="text-2xl font-extrabold">{money(totalPayable)}</div>
+              <div className="text-sm">To collect · {money(totalReceivable)}</div>
             </div>
           </section>
         )}
@@ -520,7 +498,7 @@ export default function FinancePage() {
             const subset = rows.filter(row => status === 'all' || row.status === status);
             return <button key={status} aria-pressed={stage === status} onClick={() => setStage(status)}
               className="rounded-xl border border-line bg-white p-3 text-start aria-pressed:bg-ink aria-pressed:text-white">
-              <span className="block text-sm">{status === 'finalized' ? 'Approved, unpaid' : status === 'draft' ? 'Draft' : status === 'paid' ? 'Paid' : 'All statements'} · {subset.length}</span>
+              <span className="block text-sm">{status === 'finalized' ? 'Approved, balance due' : status === 'draft' ? 'Draft' : status === 'paid' ? 'Paid' : 'All statements'} · {subset.length}</span>
               <strong>{money(subset.reduce((sum, row) => sum + row.net_payable_egp, 0))}</strong>
             </button>;
           })}
@@ -537,7 +515,7 @@ export default function FinancePage() {
                 <tr>
                   <th className="px-4 py-3">Restaurant</th>
                   <th className="px-4 py-3 text-right">Orders</th>
-                  <th className="px-4 py-3 text-right">Gross</th>
+                  <th className="px-4 py-3 text-right">Sales and cash custody</th>
                   <th className="px-4 py-3 text-right">Commission</th>
                   <th className="px-4 py-3 text-right">Net payable</th>
                   <th className="px-4 py-3">Status</th>
@@ -549,7 +527,9 @@ export default function FinancePage() {
                   <tr key={r.id} className="border-b border-line last:border-0">
                     <td className="px-4 py-3 font-semibold">{r.restaurant_name}</td>
                     <td className="px-4 py-3 text-right">{r.order_count}</td>
-                    <td className="px-4 py-3 text-right">{money(r.gross_sales_egp)}</td>
+                    <td className="px-4 py-3 text-right">{money(r.gross_sales_egp)}
+                      {r.accounting_version === 2 && <div className="text-xs text-ink2">Driver COD {money(r.driver_cod_sales_egp ?? 0)} · Venue COD {money(r.self_cod_sales_egp ?? 0)}</div>}
+                    </td>
                     <td className="px-4 py-3 text-right text-accent">{money(r.commission_egp)}</td>
                     <td className="px-4 py-3 text-right font-bold">{money(r.net_payable_egp)}</td>
                     <td className="px-4 py-3">
@@ -565,25 +545,11 @@ export default function FinancePage() {
                       >
                         {r.status}
                       </span>
+                      {r.paid_amount_egp != null && r.paid_amount_egp > 0 && <div className="text-xs">Recorded {money(r.paid_amount_egp)}</div>}
                       {r.paid_reference && <span className="ml-2 text-xs text-ink3">{r.paid_reference}</span>}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      {r.status === 'draft' && (
-                        <button
-                          onClick={() => finalize(r.id)}
-                          className="rounded-lg border border-line px-3 py-1.5 text-xs font-semibold hover:border-accent hover:text-accent"
-                        >
-                          Finalize
-                        </button>
-                      )}
-                      {r.status === 'finalized' && (
-                        <button
-                          onClick={() => markPaid(r.id)}
-                          className="rounded-lg bg-accent px-3 py-1.5 text-xs font-bold text-white"
-                        >
-                          Mark paid
-                        </button>
-                      )}
+                      <SettlementAction row={r} kind="merchant" refresh={loadRows} />
                     </td>
                   </tr>
                 ))}

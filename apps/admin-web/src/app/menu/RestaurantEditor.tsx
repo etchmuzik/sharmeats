@@ -71,7 +71,14 @@ export function RestaurantEditor({
     );
     if (error) {
       setSaving(false);
-      toast(safeDisplayError(error, { fallback: 'Could not save this restaurant. Please try again.' }), 'error');
+      toast(safeDisplayError(error, { fallback: 'Could not save this restaurant. Please try again.', known: {
+        KYC_INCOMPLETE: 'Review all three business documents before publishing.',
+        MENU_EMPTY: 'Add an available item with a price before publishing.',
+        APPROVAL_REQUIRED: 'Review this application in Onboarding first.',
+        PAYOUT_REQUIRED: 'Verify the payout account before publishing.',
+        TERMS_REQUIRED: 'The restaurant must accept the partner terms.',
+        MERCHANT_LOGIN_REQUIRED: 'An eligible owner or manager must open from the kitchen dashboard.',
+      } }), 'error');
       return;
     }
 
@@ -101,7 +108,7 @@ export function RestaurantEditor({
     }
 
     setSaving(false);
-    toast('Saved — live in the app now', 'success');
+    toast(!form.is_active ? 'Saved. Hidden and closed.' : form.is_open ? 'Saved.' : 'Saved. Visible and closed.', 'success');
     await onSaved();
   };
 
@@ -130,9 +137,11 @@ export function RestaurantEditor({
         <Toggle
           label="Visible in app"
           checked={form.is_active}
-          onChange={(v) => set('is_active', v)}
+          onChange={(v) => setForm((f) => ({ ...f, is_active: v, is_open: false }))}
         />
-        <Toggle label="Open now" checked={form.is_open} onChange={(v) => set('is_open', v)} />
+        {form.is_open ? (
+          <button type="button" className="text-sm font-bold underline" onClick={() => set('is_open', false)}>Pause orders on save</button>
+        ) : <span className="text-sm text-ink2">Closed. The owner or manager opens from the kitchen dashboard.</span>}
         <Toggle
           label="Tourist-safe"
           checked={form.tourist_safe}

@@ -76,6 +76,7 @@ export async function uploadKycDocument(
   restaurantId: string,
   docType: string,
   file: File,
+  claimId?: string,
 ): Promise<void> {
   const { ext, contentType } = resolveKycImage(file);
 
@@ -92,7 +93,9 @@ export async function uploadKycDocument(
   });
   if (upErr) throw new Error(upErr.message);
 
-  const { error: insErr } = await supabase.from('kyc_documents').insert({
+  const { error: insErr } = claimId
+    ? await supabase.rpc('submit_claim_evidence', { p_claim_id: claimId, p_doc_type: docType, p_path: path })
+    : await supabase.from('kyc_documents').insert({
     subject_type: 'restaurant',
     subject_id: restaurantId,
     doc_type: docType,

@@ -14,6 +14,10 @@ export function MerchantLanguageProvider({ children }: { children: ReactNode }) 
       const saved = localStorage.getItem(storageKey);
       if (saved === 'ar' || saved === 'en') preferred = saved;
     } catch { /* Browser storage can be unavailable on shared kiosks. */ }
+    const lang = new URLSearchParams(location.search).get('lang');
+    if (lang === 'ar' || lang === 'en') preferred = lang;
+    else if (/^https:\/\/(www\.)?sharmeats\.online\/ar(?:[/?#]|$)/.test(document.referrer)) preferred = 'ar';
+    try { localStorage.setItem(storageKey, preferred); } catch { /* Session only. */ }
     setLanguage(preferred === 'ar' ? 'ar' : 'en');
   }, []);
   function change(value: Language) {

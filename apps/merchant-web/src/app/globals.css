@@ -227,3 +227,13 @@ button.intake-control:hover { box-shadow: inset 0 0 0 1px currentColor; }
   .merchant-ticket, .merchant-lane, #queue-cash { scroll-margin-top:104px; }
   .merchant-queue > [role=status], .merchant-alerts { margin-bottom:5px; }
 }
+
+.merchant-auth[dir=rtl] .merchant-auth-form h1 {
+  font-family: inherit;
+  font-size: clamp(31px, 3.6vw, 48px);
+  font-weight: 700;
+  letter-spacing: normal;
+  line-height: 1.35;
+}
+.merchant-auth-brand button { border-color: currentColor; }
+.merchant-auth-form input[type=email], .merchant-auth-form input[type=password] { direction: ltr; }

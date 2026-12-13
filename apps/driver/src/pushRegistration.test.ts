@@ -125,3 +125,13 @@ it('does not retry an ambiguous test, keeps rate limits and recovers a missing d
     'request_notification_test', 'register_app_push_token',
   ]);
 });
+
+it('never binds a pending push registration to a newly signed-in reviewer', async () => {
+  mocks.getToken.mockResolvedValue({ data: 'ExpoPushToken[old-device]' });
+  mocks.getUser.mockResolvedValue({ data: { user: {
+    id: 'review', app_metadata: { sharmeats_driver_demo: true },
+  } } });
+  expect(await registerOfferAlerts(false)).toBe('unavailable');
+  expect(mocks.rpc).not.toHaveBeenCalled();
+  expect(mocks.setItem).not.toHaveBeenCalled();
+});

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import {
-  type ClaimStatus, type RestaurantClaimRow,
+  type ReviewStatus, claimReady, type ClaimStatus, type RestaurantClaimRow,
   decideErrorCopy, googleMapsLink, loadRestaurantClaims, samePhone,
 } from '@/lib/restaurantClaims';
 import { SignOutButton } from '../SignOutButton';
@@ -38,11 +38,22 @@ export default function RestaurantClaimsPage() {
   const [phase, setPhase] = useState<Phase>({ state: 'loading' });
   const [filter, setFilter] = useState<ClaimStatus>('pending');
   const [rows, setRows] = useState<RestaurantClaimRow[] | null>(null);
+  const [reviews, setReviews] = useState<Record<string, ReviewStatus>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
-      setRows(await loadRestaurantClaims(createSupabaseBrowserClient(), filter));
+      const client = createSupabaseBrowserClient();
+      const claims = await loadRestaurantClaims(client, filter);
+      setRows(claims);
+      setReviews({});
+      if (filter === 'pending') {
+        const entries = await Promise.all(claims.map(async row => {
+          const { data } = await client.rpc('claim_review_status', { p_claim_id: row.claim_id });
+          return [row.claim_id, data] as const;
+        }));
+        setReviews(Object.fromEntries(entries));
+      }
     } catch (e: unknown) {
       setRows([]);
       const message = String((e as { message?: string } | null)?.message ?? '');
@@ -72,12 +83,25 @@ export default function RestaurantClaimsPage() {
     if (phase.state === 'ready') { setRows(null); void load(); }
   }, [phase.state, load]);
 
+  async function verify(row: RestaurantClaimRow) {
+    const ref = window.prompt(`Confirm ${row.contact_name} is authorized by ${row.restaurant_name} using independent business records. Enter the verification case reference only (6–160 characters). This allows submission of evidence without granting access.`);
+    if (!ref?.trim()) return;
+    setBusyId(row.claim_id);
+    const { error } = await createSupabaseBrowserClient().rpc('admin_verify_claim_authority', {
+      p_claim_id: row.claim_id, p_reference: ref.trim(),
+    });
+    setBusyId(null);
+    if (error) { toast(decideErrorCopy(error.message), 'error'); return; }
+    toast('Authority recorded. The applicant can submit documents and payout details.', 'success');
+    void load();
+  }
+
   async function decide(row: RestaurantClaimRow, approve: boolean) {
     let reason: string | null = null;
     if (approve) {
       if (!window.confirm(
-        `Give ${row.contact_name} (${row.claimant_email ?? 'no email'}) ${row.claimant_role} access to ${row.restaurant_name}?\n\n`
-        + 'Only approve after you have confirmed with the restaurant. The restaurant stays hidden from customers.',
+        `Give ${row.contact_name} (${reviews[row.claim_id]?.email ?? row.claimant_email ?? 'no email'}) ${row.claimant_role} access to ${row.restaurant_name}?\n\n`
+        + 'Confirm you checked the documents and payout holder against the authorization. The restaurant stays hidden and closed.',
       )) return;
     } else {
       reason = window.prompt(`Why are you turning down this claim for ${row.restaurant_name}? The claimant will see this.`);
@@ -131,8 +155,10 @@ export default function RestaurantClaimsPage() {
 
       <div className="mx-auto max-w-4xl space-y-5 p-6">
         <p className="rounded-xl border border-line bg-white p-4 text-sm text-ink2">
-          Call the restaurant on the number from its listing and confirm the person before approving.
-          Approving opens the restaurant dashboard for them; it does not show the restaurant to customers.
+          Verify signing authority against independent business records. A matching phone alone is insufficient.
+          Record a case reference to unlock uploads, then review the documents, payout and priced menu.
+          Approval grants dashboard access only. Publish the listing closed in Menu when ready. The kitchen then opens for orders.
+          <button className="ms-2 underline" onClick={() => void load()}>Refresh checks</button>
         </p>
 
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Claim status">
@@ -151,6 +177,7 @@ export default function RestaurantClaimsPage() {
         ) : (
           <ul className="flex flex-col gap-3">
             {rows.map((row) => {
+              const review = reviews[row.claim_id];
               const maps = googleMapsLink(row.restaurant_name, row.listing_place_id);
               const phoneMatches = samePhone(row.contact_phone, row.listing_phone);
               return (
@@ -165,7 +192,7 @@ export default function RestaurantClaimsPage() {
                   </p>
                   <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
                     <dt className="text-ink3">Claimant</dt>
-                    <dd>{row.contact_name} · {row.claimant_role} · {row.claimant_email ?? 'no email'}</dd>
+                    <dd>{row.contact_name} · {row.claimant_role} · {reviews[row.claim_id]?.email ?? row.claimant_email ?? 'no email'}</dd>
                     <dt className="text-ink3">Their phone</dt>
                     <dd>
                       {row.contact_phone}
@@ -181,9 +208,20 @@ export default function RestaurantClaimsPage() {
                   </dl>
                   {row.status === 'pending' && (
                     <div className="mt-3 flex flex-wrap gap-2">
+                      <p className="w-full text-ink2">
+                        {row.restaurant_is_active ? 'Visible listing. Resolve with operations before access changes.' :
+                          !review ? 'Readiness unavailable. Refresh checks.' : !review.account_ready ? 'Account or terms need review.' :
+                          review.verified ? `Authority checked · ${Object.values(review.docs).filter(s => s === 'approved').length}/3 documents approved · ${review.payout_ready ? 'Payout ' + review.method + ' · ' + review.holder + ' ••••' + review.last4 : 'Payout missing'} · ${review.priced_menu ? 'Priced menu ready' : 'Add priced menu'}` :
+                          'Verify independent evidence before requesting uploads.'}
+                      </p>
+                      <Link href={`/menu?restaurant=${row.restaurant_id}`} className="underline">Menu and visibility</Link>
+                      <Link href="/kyc" className="underline">Review documents</Link>
+                      {!review?.verified && <button type="button" className="rounded-lg border border-line px-3 py-1.5 text-xs font-bold disabled:opacity-40"
+                        disabled={!!busyId || row.restaurant_has_staff || row.restaurant_is_active || !review?.account_ready}
+                        onClick={() => void verify(row)}>Record authority check</button>}
                       <button type="button"
                         className="rounded-lg bg-ink px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40"
-                        disabled={busyId === row.claim_id || row.restaurant_has_staff}
+                        disabled={!!busyId || row.restaurant_has_staff || row.restaurant_is_active || !claimReady(review)}
                         title={row.restaurant_has_staff ? 'This restaurant already has an owner account' : ''}
                         onClick={() => void decide(row, true)}>
                         {busyId === row.claim_id ? '…' : 'Approve'}

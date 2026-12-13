@@ -1,5 +1,7 @@
 'use client';
 
+import { useMerchantLanguage } from '../MerchantLanguage';
+import Link from 'next/link';
 import { MerchantAuth } from '../MerchantShell';
 import { safeDisplayError } from '@/lib/displayError';
 
@@ -19,9 +21,11 @@ import { createSupabaseBrowserClient } from '@/lib/supabase/client';
  * self-recover instead of contacting the platform.
  */
 export default function ResetPasswordPage() {
+  const { text } = useMerchantLanguage();
   const router = useRouter();
   const supabase = createSupabaseBrowserClient();
   const [ready, setReady] = useState(false);
+  const [expired, setExpired] = useState(false);
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
@@ -29,50 +33,48 @@ export default function ResetPasswordPage() {
   const [done, setDone] = useState(false);
 
   useEffect(() => {
-    // If the recovery token already produced a session (link just clicked), or
-    // when the PASSWORD_RECOVERY event fires, we're ready to accept a new password.
+    // A session left on a shared kitchen device must never substitute for a recovery link.
     const { data: sub } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'PASSWORD_RECOVERY' || event === 'SIGNED_IN') setReady(true);
+      if (event === 'PASSWORD_RECOVERY') setReady(true);
     });
-    // Also check immediately in case the event already fired before mount.
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session) setReady(true);
-    });
-    return () => sub.subscription.unsubscribe();
+    const wait = setTimeout(() => setExpired(true), 8000);
+    return () => { clearTimeout(wait); sub.subscription.unsubscribe(); };
   }, [supabase]);
 
   async function submit() {
     if (password.length < 8) {
-      setError('Use at least 8 characters.');
+      setError(text('Use at least 8 characters.', 'استخدم ٨ أحرف على الأقل.'));
       return;
     }
     if (password !== confirm) {
-      setError('Passwords do not match.');
+      setError(text('Passwords do not match.', 'كلمتا المرور غير متطابقتين.'));
       return;
     }
     setBusy(true);
     setError(null);
     const { error } = await supabase.auth.updateUser({ password });
     setBusy(false);
-    if (error) return setError(safeDisplayError(error, { fallback: 'Could not update your password. Please try again.' }));
+    if (error) return setError(safeDisplayError(error, { fallback: text('Could not update your password. Please try again.', 'تعذّر تحديث كلمة المرور. حاول مرة أخرى.') }));
     setDone(true);
     setTimeout(() => router.replace('/'), 1500);
   }
 
   return (
-    <MerchantAuth title="Set a new password">
+    <MerchantAuth title={text('Set a new password', 'اختر كلمة مرور جديدة')}>
       {done ? (
         <p className="rounded-lg bg-greensoft px-3 py-3 text-center text-sm font-semibold text-green">
-          Password updated. Signing you in…
+          {text('Password updated. Signing you in…', 'تم تحديث كلمة المرور. جارٍ تسجيل الدخول…')}
         </p>
       ) : !ready ? (
         <p className="text-center text-sm text-ink2">
-          Open this page from the reset link in your email. Waiting for a valid
-          recovery session…
+          {expired
+            ? text('This link is missing or expired.', 'رابط الاستعادة غير موجود أو منتهي الصلاحية.')
+            : text('Checking the reset link from your email…', 'جارٍ التحقق من رابط الاستعادة المرسل إلى بريدك…')}
+          {' '}<Link className="underline" href="/login">{text('Request a new link', 'اطلب رابطًا جديدًا')}</Link>
         </p>
       ) : (
         <div className="space-y-3">
-          <label htmlFor="password" className="block text-sm font-medium text-ink2">New password</label>
+          <label htmlFor="password" className="block text-sm font-medium text-ink2">{text('New password', 'كلمة المرور الجديدة')}</label>
           <input
             type="password"
             id="password"
@@ -82,7 +84,7 @@ export default function ResetPasswordPage() {
             autoComplete="new-password"
             className="w-full rounded-xl border border-line px-4 py-3 outline-none focus:border-accent"
           />
-          <label htmlFor="confirm" className="block text-sm font-medium text-ink2">Confirm password</label>
+          <label htmlFor="confirm" className="block text-sm font-medium text-ink2">{text('Confirm password', 'تأكيد كلمة المرور')}</label>
           <input
             type="password"
             id="confirm"
@@ -98,7 +100,7 @@ export default function ResetPasswordPage() {
             onClick={submit}
             className="w-full rounded-xl bg-accent py-3 font-semibold text-white disabled:opacity-50"
           >
-            {busy ? 'Saving…' : 'Set new password'}
+            {busy ? text('Saving…', 'جارٍ الحفظ…') : text('Set new password', 'حفظ كلمة المرور')}
           </button>
         </div>
       )}

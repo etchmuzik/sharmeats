@@ -68,11 +68,12 @@ export function MerchantShell({ name, role, page, children, action, brands, sele
 }
 
 export function MerchantAuth({ title, children }: { title: string; children: React.ReactNode }) {
+  const { language, direction } = useMerchantLanguage();
   return (
-    <main className="merchant-auth">
+    <main className="merchant-auth" dir={direction} lang={language}>
       <div className="merchant-auth-inner">
         <div className="merchant-auth-content">
-          <div className="merchant-auth-brand"><MerchantBrand /></div>
+          <div className="merchant-auth-brand flex items-center justify-between gap-3"><MerchantBrand /><LanguageSwitch /></div>
           <div className="merchant-auth-form">
             <h1>{title}</h1>
             {children}
@@ -85,10 +86,11 @@ export function MerchantAuth({ title, children }: { title: string; children: Rea
 }
 
 export function MerchantApplication({ children, signOut = false }: { children: React.ReactNode; signOut?: boolean }) {
+  const { language, direction } = useMerchantLanguage();
   return (
-    <div className="merchant-workspace">
+    <div className="merchant-workspace" lang={language} dir={direction}>
       <header className="merchant-mast">
-        <div className="merchant-wrap merchant-mast-inner"><MerchantBrand />{signOut && <SignOutButton />}</div>
+        <div className="merchant-wrap merchant-mast-inner"><MerchantBrand /><LanguageSwitch />{signOut && <SignOutButton />}</div>
       </header>
       <main className="merchant-application">{children}</main>
     </div>

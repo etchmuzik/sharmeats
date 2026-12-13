@@ -1,5 +1,5 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
-import { classifyRpcError, parseOwner, parseRider, riderLoginEmail, temporaryPassword } from './logic.ts';
+import { classifyRpcError, egyptianMobile, parseRider, riderLoginEmail, temporaryPassword } from './logic.ts';
 
 Deno.test('parseRider accepts a rider without email and builds a login from the phone', () => {
   const r = parseRider({ name: ' Omar ', phone: '+20 100 123 4567', vehicle: 'motorbike', plate: 'ABC 123' });
@@ -23,10 +23,17 @@ Deno.test('parseRider refuses bad input', () => {
   assertEquals(parseRider({ name: 'Omar', phone: '01001234567', vehicle: 'truck' }), { ok: false, error: 'invalid_vehicle' });
 });
 
-Deno.test('parseOwner needs an email and a restaurant id', () => {
-  assertEquals(parseOwner({ email: 'x', restaurant_id: '5040b5f6-5d30-5854-bde6-c55803ab048f' }), { ok: false, error: 'invalid_email' });
-  assertEquals(parseOwner({ email: 'a@b.co', restaurant_id: 'x' }), { ok: false, error: 'invalid_restaurant' });
-  assert(parseOwner({ email: 'A@b.co', restaurant_id: '5040b5f6-5d30-5854-bde6-c55803ab048f' }).ok);
+Deno.test('one Egyptian mobile has one login, including Arabic and international input', () => {
+  for (const phone of ['01001234567', '1001234567', '201001234567', '٠١٠٠ ١٢٣ ٤٥٦٧', '۰۰۲۰۱۰۰۱۲۳۴۵۶۷', '+20 (100) 123-4567']) {
+    const r = parseRider({ name: 'Omar', phone });
+    assert(r.ok);
+    assertEquals(r.value.phone, '+201001234567');
+    assertEquals(riderLoginEmail(r.value), 'rider-201001234567@riders.sharmeats.online');
+  }
+  for (const phone of ['02001234567', '+441001234567', '01001234567xx', '01301234567', '010012345678', '++201001234567']) {
+    assertEquals(egyptianMobile(phone), null);
+  }
+  assertEquals(parseRider({ name: 'Omar', phone: '01001234567', email: 'rider-2@riders.sharmeats.online' }), { ok: false, error: 'invalid_email' });
 });
 
 Deno.test('temporaryPassword is 12 unambiguous characters', () => {
@@ -40,6 +47,7 @@ Deno.test('temporaryPassword is 12 unambiguous characters', () => {
 Deno.test('classifyRpcError names the refusals the dashboard explains', () => {
   assertEquals(classifyRpcError({ message: 'MFA_REQUIRED: ...' }), { status: 403, error: 'mfa_required' });
   assertEquals(classifyRpcError({ message: 'NOT_AUTHORIZED' }), { status: 403, error: 'not_admin' });
-  assertEquals(classifyRpcError({ message: 'REFUSING_TO_DEMOTE_OPERATOR: x' }), { status: 409, error: 'operator_account' });
+  assertEquals(classifyRpcError({ message: 'RIDER_PHONE_EXISTS' }), { status: 409, error: 'rider_phone_exists' });
+  assertEquals(classifyRpcError({ message: 'NOT_ELIGIBLE' }), { status: 409, error: 'not_eligible' });
   assertEquals(classifyRpcError({ message: 'other' }), { status: 500, error: 'failed' });
 });

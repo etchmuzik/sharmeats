@@ -66,6 +66,7 @@ export interface MerchantContext {
   restaurantId: string;
   restaurantName: string;
   isOpen: boolean;
+  isActive?: boolean;
   staffRole: string;
 }
 

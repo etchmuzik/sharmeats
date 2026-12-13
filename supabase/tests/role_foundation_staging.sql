@@ -14,8 +14,8 @@ create temporary table fixture_people (kind text primary key, id uuid default ge
 insert into fixture_people(kind) values
   ('owner'), ('admin'), ('dispatcher'), ('all_grants'), ('unverified_ops'), ('merchant'),
   ('blocked_merchant'), ('pending_rider'), ('verified_rider'), ('suspended_rider');
-insert into auth.users(id, raw_app_meta_data, raw_user_meta_data)
-select id, '{}'::jsonb, '{}'::jsonb from fixture_people;
+insert into auth.users(id, raw_app_meta_data, raw_user_meta_data, email, email_confirmed_at)
+select id, '{}'::jsonb, '{}'::jsonb, id||'@example.invalid', now() from fixture_people;
 update public.users u set
   role = case
     when p.kind in ('owner','admin','unverified_ops') then 'admin'::public.app_role
@@ -41,6 +41,10 @@ where p.kind in ('merchant','blocked_merchant') and v.kind <> 'other';
 insert into public.drivers(profile_id, name, status, is_active, is_verified)
 select id, kind, 'offline', kind <> 'suspended_rider', kind <> 'pending_rider' from fixture_people
 where kind in ('pending_rider','verified_rider','suspended_rider');
+
+\ir fixture_driver_documents.sql
+select pg_temp.driver_documents(r.id,a.id) from fixture_people r cross join fixture_people a
+where r.kind='verified_rider' and a.kind='admin';
 
 create function pg_temp.sign_in(subject text, assurance text default 'aal1') returns void
 language sql as $$
