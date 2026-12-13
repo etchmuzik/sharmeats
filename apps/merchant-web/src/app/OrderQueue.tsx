@@ -259,7 +259,10 @@ export function OrderQueue({
     }
   }
 
-  // Arm the bell on the first click or key press anywhere on the page.
+  // Arm the bell on the first click or key press anywhere on the page. The
+  // banner is removed only after that click has finished: removing it on
+  // pointerdown shifts the queue up mid-click, so the button under the pointer
+  // (often Accept) would never receive the click.
   useEffect(() => {
     if (soundArmed) return;
     const arm = () => {
@@ -272,12 +275,12 @@ export function OrderQueue({
       } catch {
         /* best-effort */
       }
-      setSoundArmed(true);
+      window.setTimeout(() => setSoundArmed(true), 0);
     };
-    window.addEventListener('pointerdown', arm, { once: true });
+    window.addEventListener('click', arm, { once: true });
     window.addEventListener('keydown', arm, { once: true });
     return () => {
-      window.removeEventListener('pointerdown', arm);
+      window.removeEventListener('click', arm);
       window.removeEventListener('keydown', arm);
     };
   }, [soundArmed]);
