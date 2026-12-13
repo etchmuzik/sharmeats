@@ -1,5 +1,3 @@
-import { ChristmasBadge } from './ChristmasBadge';
-import { useChristmas } from '../lib/useChristmas';
 import { useEffect } from 'react';
 import { Text, View, Pressable, AccessibilityInfo } from 'react-native';
 import Animated, { Easing, useSharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated';
@@ -35,7 +33,6 @@ export function OrderCelebration({ visible, etaText, paymentMethodKind, onDone }
 }) {
   const styles = useStyles();
   const t = useT();
-  const christmas = useChristmas();
   const enter = useSharedValue(0);
 
   useEffect(() => {
@@ -87,11 +84,9 @@ export function OrderCelebration({ visible, etaText, paymentMethodKind, onDone }
       accessibilityLabel={t('order.statusPlaced')}
       accessibilityHint={message}>
       <Animated.View style={[styles.card, cardStyle]}>
-        {christmas ? <ChristmasBadge name="check" /> : (
-          <View style={styles.statusMark}>
-            <Icon name="verified" size={38} appearance="artwork" />
-          </View>
-        )}
+        <View style={styles.statusMark}>
+          <Icon name="verified" size={38} appearance="artwork" />
+        </View>
         <Text style={styles.title}>{t('order.statusPlaced')}</Text>
         <Text style={styles.sub}>
           {message}

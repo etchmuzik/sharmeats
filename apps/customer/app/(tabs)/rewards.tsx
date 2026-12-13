@@ -1,5 +1,3 @@
-import { ChristmasBadge } from '../../src/components/ChristmasBadge';
-import { useChristmas } from '../../src/lib/useChristmas';
 import { useTabsClearance, useTabsScroll } from '../../src/navigation/TabsScroll';
 import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
@@ -53,7 +51,6 @@ export default function RewardsTab() {
   const onTabsScroll = useTabsScroll();
   const clearance = useTabsClearance();
   const t = useT();
-  const christmas = useChristmas();
   const dir = useDirection();
   const locale = useSession((s) => s.locale);
   const showAlert = useOrderAlert();
@@ -207,19 +204,12 @@ export default function RewardsTab() {
 
         <View style={styles.balanceCard}>
           <View style={[styles.balanceHead, dir.row]}>
-            {christmas ? <ChristmasBadge name="gift" /> : (
-              <View style={styles.giftCircle}>
-                <Icon name="gift" size={42} appearance="artwork" />
-              </View>
-            )}
+            <View style={styles.giftCircle}>
+              <Icon name="gift" size={42} appearance="artwork" />
+            </View>
             <View style={{ flex: 1 }}>
-              {christmas && (
-                <Text style={[dir.text, { fontSize: 14, fontWeight: '600', color: colors.green, marginBottom: 3 }]}>
-                  {t('christmas.greeting')}
-                </Text>
-              )}
-              <Text style={[styles.balancePoints, dir.text]}>{t('rewards.pointsBalance', { points: status.pointsBalance })}</Text>
-              <Text style={[styles.tierLabel, dir.text]}>
+              <Text style={styles.balancePoints}>{t('rewards.pointsBalance', { points: status.pointsBalance })}</Text>
+              <Text style={styles.tierLabel}>
                 {t('rewards.tier', { tier: t(`rewards.tier${capitalize(status.tier)}`) })}
               </Text>
             </View>
