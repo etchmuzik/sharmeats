@@ -57,11 +57,22 @@ async function checkCash(page, view, orderId) {
     assert.ok(i > 0, 'Missing cash column ' + header);
     assert.equal(await totals.locator('td').nth(i-1).innerText(), money.format(view.cash.total[field]));
   }
-  for (const kind of ['cod_collected','hand_in','prepaid_sale']) {
+  // A single order ID now backs multiple distinct entries, including a
+  // prepaid sale with incomplete evidence held for reconciliation.
+  const labels = {
+    cod_collected: 'COD collection', hand_in: 'Driver hand-in', prepaid_sale: 'Delivered prepaid sale',
+    earnings: 'Driver earnings', merchant_due: 'Restaurant accrual', commission: 'Restaurant commission',
+    held_order: 'Order for review',
+  };
+  for (const [kind, label] of Object.entries(labels)) {
     const entry = view.cash.entries.find(e => e.kind === kind && (kind !== 'cod_collected' || e.order_id === orderId));
     assert.ok(entry, 'Missing SQL source entry for ' + kind);
-    const record = section.locator('details').filter({has:page.getByText(entry.source_id,{exact:true})});
-    const summary = record.locator('summary').first();
+    const record = section.locator('details')
+      .filter({has:page.getByText(entry.source_id,{exact:true})})
+      .filter({has:page.locator('summary').filter({hasText:label})});
+    const summary = record.locator('summary');
+    await summary.waitFor();
+    assert.equal(await record.count(),1, 'Expected one source entry for ' + kind);
     await summary.click();
     assert.ok((await summary.innerText()).includes(money.format(entry.amount_egp)+' EGP'));
     if (entry.order_id) await record.getByText(entry.order_id,{exact:true}).first().waitFor();
