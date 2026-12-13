@@ -25,3 +25,9 @@ it('opens the conversation for a new message and the ticket for a kitchen task',
   expect(merchantAlertDestination({ event: 'merchant_ticket_update', orderId })).toBe(`/order/${orderId}`);
   expect(merchantAlertDestination({ event: 'new_message', orderId: null })).toBeNull();
 });
+
+it('does not refresh the queue or open a ticket for a notification test', () => {
+  const data = { event: 'notification_test', orderId: 'f55215ec-456e-4ed4-851d-91044885f854', route: '/home' };
+  expect(merchantAlertOrderId(data)).toBeNull();
+  expect(merchantAlertDestination(data)).toBeNull();
+});

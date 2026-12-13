@@ -52,3 +52,11 @@ it('a foreground offer banner requires a current assignment', async () => {
   expect((await handler?.handleNotification(offer))?.shouldShowBanner).toBe(false);
   expect((await handler?.handleNotification(offer))?.shouldShowBanner).toBe(true);
 });
+
+it('presents a foreground test with sound without querying or creating an offer', async () => {
+  configureNotificationHandler();
+  const handler = vi.mocked(Notifications.setNotificationHandler).mock.lastCall?.[0];
+  const test = { request: { content: { data: { event: 'notification_test' } } } } as unknown as Notifications.Notification;
+  expect(await handler?.handleNotification(test)).toMatchObject({ shouldShowBanner: true, shouldPlaySound: true });
+  expect(fake.db.from).not.toHaveBeenCalled();
+});

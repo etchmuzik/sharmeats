@@ -26,7 +26,7 @@ it('uses the driver deadline without polling on each tick', async () => {
     expect(screen.queryByRole('timer')).toBeNull();
     expect(screen.getByText(/Offer deadline reached/)).toBeTruthy();
     expect(screen.queryByText(/No registered device/)).toBeNull();
-    expect(rpc).toHaveBeenCalledTimes(3);
+    expect(rpc).toHaveBeenCalledTimes(4);
     fireEvent.click(screen.getByRole('button', { name: 'Find order' }));
     expect(onFind).toHaveBeenCalledWith('OFFER');
   } finally {
@@ -65,7 +65,7 @@ it('limits review redirects and dial links to validated values', () => {
   expect(kitchenPhone('tel:1234567;ext=1')).toBeNull();
 });
 
-it('loads outcome cohorts only on expansion and manual refresh', async () => {
+it('checks coverage on authorization, keeps gaps visible and refreshes without reloading on expansion', async () => {
   const read = vi.fn().mockResolvedValueOnce({ data: [{
     as_of: new Date().toISOString(), unanswered_offers: 3, kitchen_claimed_60s: 1, kitchen_cases: 4,
     item_decisions_on_time: 0, item_requests: 0,
@@ -78,7 +78,12 @@ it('loads outcome cohorts only on expansion and manual refresh', async () => {
   const view = render(<OfferNotificationIssues orders={[]} onFind={vi.fn()} />);
   try {
     const summary = await screen.findByText('Device registrations and 24-hour outcomes');
-    expect(read).not.toHaveBeenCalled();
+    expect(read).toHaveBeenCalledOnce();
+    expect(await screen.findByText('Drivers without a registered device · 1')).toBeTruthy();
+    expect(screen.getByText('Staffed restaurants without a registered device · 5')).toBeTruthy();
+    expect(screen.queryByText(/No delivery notifications need follow-up/)).toBeNull();
+    expect(screen.queryByText(/Kitchen backup route/)).toBeNull();
+    expect(rpc).not.toHaveBeenCalledWith('dispatch_kitchen_backup_status');
     fireEvent.click(summary);
     expect(await screen.findByText('1 of 4')).toBeTruthy();
     expect(screen.getByText('No eligible cases')).toBeTruthy();
@@ -94,6 +99,8 @@ it('loads outcome cohorts only on expansion and manual refresh', async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Refresh outcomes' }));
     expect(await screen.findByText('Outcomes unavailable.')).toBeTruthy();
     expect(screen.queryByText('1 of 4')).toBeNull();
+    expect(screen.getByText(/Alert coverage unavailable/)).toBeTruthy();
+    expect(screen.queryByText('Push alerts need attention')).toBeNull();
     expect(screen.queryByText('2 of 3')).toBeNull();
     expect(read).toHaveBeenCalledTimes(2);
     fireEvent.click(screen.getByRole('button', { name: 'Refresh outcomes' }));
@@ -115,6 +122,8 @@ it('shows Arabic guidance for zero registration only when the roster is eligible
   window.localStorage.setItem('dispatch-language', 'ar');
   const view = render(<OfferNotificationIssues orders={[]} onFind={vi.fn()} />);
   try {
+    expect(await screen.findByText('سائقون بلا جهاز مسجّل · ٣')).toBeTruthy();
+    expect(screen.getByText('لا توجد مطاعم نشطة لتلقّي تنبيهات المطبخ.')).toBeTruthy();
     fireEvent.click(await screen.findByText('تسجيل الأجهزة ونتائج آخر ٢٤ ساعة'));
     expect(await screen.findByText('٠ من ٣')).toBeTruthy();
     expect(screen.getByText(/اطلب من السائقين تسجيل الدخول/)).toBeTruthy();
@@ -138,6 +147,10 @@ it('asks for a staff link before device registration and explains an empty drive
   }));
   const view = render(<OfferNotificationIssues orders={[]} onFind={vi.fn()} />);
   try {
+    expect(await screen.findByText('Restaurants needing a linked staff account · 1')).toBeTruthy();
+    expect(screen.getByText(/No eligible drivers/)).toBeTruthy();
+    expect(screen.getByText(/No eligible drivers/).closest('[role="status"]')?.className).toContain('bg-redsoft');
+    expect(screen.queryByText(/Staffed restaurants without/)).toBeNull();
     fireEvent.click(await screen.findByText('Device registrations and 24-hour outcomes'));
     expect(await screen.findByText('No active verified drivers with a linked account')).toBeTruthy();
     expect(screen.getByText('0 of 1')).toBeTruthy();
@@ -145,5 +158,89 @@ it('asks for a staff link before device registration and explains an empty drive
     expect(screen.getByText(/Link an unblocked staff account/)).toBeTruthy();
     expect(screen.queryByText(/allow notifications/)).toBeNull();
     expect(screen.queryByText('0 of 0')).toBeNull();
+  } finally { view.unmount(); }
+});
+
+const covered = () => ({
+  as_of: new Date().toISOString(), unanswered_offers: 0, kitchen_claimed_60s: 0, kitchen_cases: 0,
+  item_decisions_on_time: 0, item_requests: 0, registered_drivers: 3, eligible_drivers: 3,
+  registered_restaurants: 2, active_restaurants: 2, restaurants_missing_staff: 0,
+});
+
+it('reads backup configuration only inside details and keeps the warning after collapse', async () => {
+  const backup = vi.fn().mockResolvedValueOnce({ data: true }).mockResolvedValueOnce({ data: false })
+    .mockResolvedValueOnce({ data: false, error: { code: '42501' } });
+  const row = { ...covered(), registered_restaurants: 0, restaurants_missing_staff: 1 };
+  rpc.mockReset().mockImplementation(async (name: string) => {
+    if (name === 'dispatch_kitchen_backup_status') return backup();
+    return { data: name === 'ops_can' ? true : name === 'dispatch_notification_outcomes' ? [row] : [] };
+  });
+  const view = render(<OfferNotificationIssues orders={[]} onFind={vi.fn()} />);
+  try {
+    const summary = await screen.findByText('Device registrations and 24-hour outcomes');
+    expect(await screen.findByText('Restaurants needing a linked staff account · 1')).toBeTruthy();
+    expect(screen.getByText('Staffed restaurants without a registered device · 1')).toBeTruthy();
+    expect(screen.queryByText(/Drivers without a registered device/)).toBeNull();
+    expect(backup).not.toHaveBeenCalled();
+    fireEvent.click(summary);
+    expect(await screen.findByText(/Separate chat configured/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh outcomes' }));
+    expect(await screen.findByText(/Main chat fallback/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh outcomes' }));
+    expect(await screen.findByText(/Route unavailable/)).toBeTruthy();
+    expect(screen.queryByText(/Main chat fallback/)).toBeNull();
+    fireEvent.click(summary);
+    await vi.waitFor(() => expect(screen.queryByText(/Kitchen backup route/)).toBeNull());
+    expect(screen.getByText('Push alerts need attention').closest('details')).toBeNull();
+    expect(backup).toHaveBeenCalledTimes(3);
+  } finally { view.unmount(); }
+});
+
+it('refreshes coverage at most every five minutes automatically and clears it if permission is lost', async () => {
+  vi.useFakeTimers();
+  let allowed = false;
+  const read = vi.fn(() => ({ data: [{ ...covered(), registered_drivers: 1 }] }));
+  rpc.mockReset().mockImplementation(async (name: string) =>
+    name === 'dispatch_notification_outcomes' ? read() : { data: name === 'ops_can' ? allowed : [] });
+  const view = render(<OfferNotificationIssues orders={[]} onFind={vi.fn()} />);
+  try {
+    await act(async () => {});
+    expect(view.container.textContent).toBe('');
+    expect(read).not.toHaveBeenCalled();
+    allowed = true;
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(screen.getByText(/Drivers without a registered device/)).toBeTruthy();
+    await act(async () => { await vi.advanceTimersByTimeAsync(299_999); });
+    expect(read).toHaveBeenCalledOnce();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(read).toHaveBeenCalledTimes(2);
+    allowed = false;
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(view.container.textContent).toBe('');
+    await act(async () => { await vi.advanceTimersByTimeAsync(300_000); });
+    expect(read).toHaveBeenCalledTimes(2);
+  } finally {
+    view.unmount();
+    vi.useRealTimers();
+  }
+});
+
+it('keeps stale or inconsistent counts out of the banner and recovers after a manual refresh', async () => {
+  const read = vi.fn().mockResolvedValueOnce({ data: [{ ...covered(), as_of: '2020-01-01T00:00:00Z', registered_drivers: 0 }] })
+    .mockResolvedValueOnce({ data: [{ ...covered(), restaurants_missing_staff: 1 }] })
+    .mockResolvedValueOnce({ data: [covered()] });
+  rpc.mockReset().mockImplementation(async (name: string) =>
+    name === 'dispatch_notification_outcomes' ? read() : { data: name === 'ops_can' ? true : [] });
+  const view = render(<OfferNotificationIssues orders={[]} onFind={vi.fn()} />);
+  try {
+    expect(await screen.findByText(/Alert coverage unavailable/)).toBeTruthy();
+    expect(screen.queryByText(/No delivery notifications need follow-up/)).toBeNull();
+    fireEvent.click(screen.getByText('Device registrations and 24-hour outcomes'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Refresh outcomes' }));
+    expect(await screen.findByText('Outcomes unavailable.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh outcomes' }));
+    expect(await screen.findByText('3 of 3')).toBeTruthy();
+    expect(screen.queryByText('Push alerts need attention')).toBeNull();
+    expect(screen.queryByText(/Alert coverage unavailable/)).toBeNull();
   } finally { view.unmount(); }
 });

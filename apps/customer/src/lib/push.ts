@@ -13,6 +13,7 @@
  *  - On sign-out call unregisterPush() so the next user on this device does
  *    not receive the previous account's order updates.
  */
+import type { NotificationTestResult } from '@sharmeats/notification-taps';
 import { useEffect, useRef } from 'react';
 import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -68,6 +69,7 @@ async function readPermission(): Promise<PermissionState | null> {
 
 /** What the app should do about push permission right now. */
 export async function getPermissionDecision(): Promise<PermissionDecision> {
+  if (Constants.executionEnvironment === 'storeClient') return 'unsupported';
   return decidePermissionAction(await readPermission(), {
     isDevice: Device.isDevice,
     platform: Platform.OS,
@@ -88,19 +90,42 @@ async function ensureAndroidChannel(): Promise<void> {
  * Obtain and store the Expo token. Assumes permission is already granted —
  * callers decide that via getPermissionDecision().
  */
-async function registerToken(): Promise<void> {
+async function registerToken(test?: { current: () => boolean }): Promise<string | null> {
   await ensureAndroidChannel();
   const projectId = easProjectId();
   if (!projectId) throw new Error('Missing Expo project for push registration');
   const { data: token } = await Notifications.getExpoPushTokenAsync(
     { projectId },
   );
-  if (!token || token === lastToken) return;
+  if (!token) throw new Error('Missing device push token');
+  // A deliberate test also repairs registrations that disappeared server-side.
+  if (!test && token === lastToken) return token;
+  if (test && !test.current()) return null;
   await db.user.registerPushToken(token, Platform.OS as 'ios' | 'android', projectId);
+  if (test && !test.current()) return null;
   lastToken = token;
   await AsyncStorage.setItem(PUSH_TOKEN_STORAGE_KEY, token).catch((storageError) => {
     captureError(storageError, { where: 'registerForPush.persistToken' });
   });
+  return token;
+}
+
+/** Called only by the settings button. Recheck permission without prompting,
+ * and obtain this installation's current token instead of using stored data. */
+export async function testPushOnDevice(current: () => boolean): Promise<
+  NotificationTestResult | Exclude<PermissionDecision, 'register'>
+> {
+  if (!isBackendLive || !current()) return 'unsupported';
+  const permission = await getPermissionDecision();
+  if (permission !== 'register') return permission;
+  let token: string | null;
+  try {
+    token = await registerToken({ current });
+  } catch {
+    return 'unregistered';
+  }
+  if (!token || !current()) return 'unavailable';
+  return db.user.requestNotificationTest(token);
 }
 
 /**

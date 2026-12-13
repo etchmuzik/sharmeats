@@ -38,6 +38,14 @@ describe('push token ownership', () => {
     });
   });
 
+  it('tests only the supplied customer installation through the signed-in RPC', async () => {
+    mocks.rpc.mockResolvedValueOnce({ data: 'queued', error: null });
+    expect(await userRepoSupabase.requestNotificationTest('ExpoPushToken[test-device]')).toBe('queued');
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith('request_notification_test', {
+      p_app_surface: 'customer', p_token: 'ExpoPushToken[test-device]',
+    });
+  });
+
   it('keeps project scope when the registration endpoint is unavailable', async () => {
     mocks.rpc.mockResolvedValueOnce({ error: { code: 'PGRST202' } });
     await expect(userRepoSupabase.registerPushToken(

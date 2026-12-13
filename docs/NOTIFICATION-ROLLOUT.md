@@ -38,3 +38,13 @@ Staff should open the correct app on each shift device and check for a permissio
 ## Local verification
 
 Run `scripts/test-security-migrations.sh`, `deno check supabase/functions/expo-push/index.ts` and `deno test supabase/functions/`. Run type checks and unit tests in the customer, driver, restaurant, merchant-web and admin-web apps. Run the customer adapter tests, admin lint and a static admin build. Local fixtures use synthetic accounts and transport responses. Device delivery, production configuration, capacity at real audience size and live cron timing require separate evidence.
+
+## Device self-test and dispatch coverage
+
+Release migration 285 and the matching expo-push worker before publishing the buttons. These checks use the existing registration RPC, functions base URL and internal push header. No new secrets, staff activation, marketing consent or Telegram settings are needed.
+
+- Customers can choose **Test my notifications** in notification settings. Drivers can choose **Test alerts** next to delivery offers. Restaurant staff can use **Test alerts** on the kitchen home screen. Recover permission or registration first if the device shows a warning.
+- A test requires an explicit tap and a signed-in, non-guest account. The server accepts one request per account and app per minute. It claims a request once, within 45 seconds, rechecks the device binding and sends a fixed message with a 30-second expiry on the app's usual channel. Opening it leaves the current screen in place. No order, marketing event or inbox item is created.
+- A queued result confirms the server accepted the request. Check the actual device for a banner and sound. If either is missing, review system permissions, notification channel settings, silent mode and connectivity. Tests never retry automatically.
+- The dispatch board checks coverage after authorizing the operator and refreshes every five minutes while visible. A complete coverage gap for drivers or restaurants appears in red. Partial gaps appear in amber. Expand **Device registrations and 24-hour outcomes** for a manual refresh and the kitchen backup route. The main operations chat remains the fallback until a separate destination is configured. Route status does not verify Telegram group membership or delivery.
+- Exercise the customer, driver and kitchen channels on authorized test devices before relying on them. Check a repeated tap, a revoked permission, an account switch and a delayed worker. Never issue a test on a staff member's behalf or use a real order as a diagnostic.

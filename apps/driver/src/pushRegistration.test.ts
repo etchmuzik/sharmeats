@@ -14,7 +14,7 @@ vi.mock('expo-notifications', () => ({
 vi.mock('@react-native-async-storage/async-storage', () => ({ default: { setItem: mocks.setItem } }));
 vi.mock('./supabase', () => ({ isSupabaseConfigured: () => true, getSupabase: () => ({ rpc: mocks.rpc, auth: { getUser: mocks.getUser } }) }));
 vi.mock('./lib/crash', () => ({ captureError: vi.fn() }));
-import { registerForPush, registerOfferAlerts } from './push';
+import { registerForPush, registerOfferAlerts, testOfferAlerts } from './push';
 
 afterEach(() => {
   mocks.platform.OS = 'ios';
@@ -69,4 +69,59 @@ it('rebinds a shared phone when its driver changes even if the Expo token is ide
   expect(await registerOfferAlerts(false)).toBe('registered');
   expect(await registerOfferAlerts(false)).toBe('registered');
   expect(mocks.rpc).toHaveBeenCalledTimes(2);
+});
+
+it('sends a single explicit driver test to the fresh Expo token after a rotation', async () => {
+  const profileId = 'rider';
+  const fresh = 'ExpoPushToken[fresh-driver]';
+  mocks.getUser.mockResolvedValue({ data: { user: { id: profileId } } });
+  mocks.getToken.mockResolvedValueOnce({ data: 'ExpoPushToken[old-driver]' }).mockResolvedValue({ data: fresh });
+  mocks.setItem.mockResolvedValue(undefined);
+  mocks.rpc.mockResolvedValue({ error: null, data: 'queued' });
+  expect(await registerOfferAlerts(false)).toBe('registered');
+  expect(mocks.rpc).toHaveBeenCalledOnce();
+  expect((await testOfferAlerts('another-user')).result).toBe('unregistered');
+  const pending = testOfferAlerts(profileId);
+  expect(testOfferAlerts(profileId)).toBe(pending);
+  expect(await pending).toEqual({ status: 'registered', result: 'queued' });
+  expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual([
+    'register_app_push_token', 'register_app_push_token', 'request_notification_test',
+  ]);
+  expect(mocks.rpc).toHaveBeenLastCalledWith('request_notification_test', { p_app_surface: 'driver', p_token: fresh });
+});
+
+it('skips the driver test if the offers channel is now off or registration fails', async () => {
+  const profileId = 'android-driver';
+  mocks.platform.OS = 'android';
+  mocks.setChannel.mockResolvedValueOnce({ importance: 7 }).mockResolvedValueOnce({ importance: 2 }).mockResolvedValue({ importance: 7 });
+  mocks.getUser.mockResolvedValue({ data: { user: { id: profileId } } });
+  mocks.getToken.mockResolvedValue({ data: 'ExpoPushToken[driver-check]' });
+  mocks.setItem.mockResolvedValue(undefined);
+  mocks.rpc.mockResolvedValue({ error: null });
+  await registerOfferAlerts(false);
+  expect((await testOfferAlerts(profileId)).status).toBe('disabled');
+  mocks.getToken.mockResolvedValueOnce({ data: 'ExpoPushToken[driver-new]' });
+  mocks.rpc.mockResolvedValueOnce({ error: { code: 'offline' } });
+  expect((await testOfferAlerts(profileId)).result).toBe('unavailable');
+  expect(mocks.rpc).not.toHaveBeenCalledWith('request_notification_test', expect.anything());
+});
+
+it('does not retry an ambiguous test, keeps rate limits and recovers a missing driver registration', async () => {
+  const profileId = 'driver-retry';
+  mocks.getToken.mockResolvedValue({ data: 'ExpoPushToken[driver-retry]' });
+  mocks.getUser.mockResolvedValue({ data: { user: { id: profileId } } });
+  mocks.setItem.mockResolvedValue(undefined);
+  mocks.rpc.mockResolvedValue({ error: null });
+  await registerOfferAlerts(false);
+  mocks.rpc.mockRejectedValueOnce(new Error('timeout'))
+    .mockResolvedValueOnce({ data: 'rate_limited', error: null })
+    .mockResolvedValueOnce({ data: 'unregistered', error: null });
+  expect(await testOfferAlerts(profileId)).toEqual({ status: 'registered', result: 'unavailable' });
+  expect(await testOfferAlerts(profileId)).toEqual({ status: 'registered', result: 'rate_limited' });
+  expect(await testOfferAlerts(profileId)).toEqual({ status: 'unavailable', result: 'unregistered' });
+  expect(await registerOfferAlerts(false)).toBe('registered');
+  expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual([
+    'register_app_push_token', 'request_notification_test', 'request_notification_test',
+    'request_notification_test', 'register_app_push_token',
+  ]);
 });

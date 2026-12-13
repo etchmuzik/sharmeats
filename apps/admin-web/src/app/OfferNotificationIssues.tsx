@@ -108,34 +108,126 @@ type Outcomes = {
   restaurants_missing_staff: number;
 };
 
-// Mounted only while the section is expanded. The live board polling loop
-// does not refresh these aggregates or restart a pending request.
-function OutcomeSummary() {
+const coverageInterval = 5 * 60_000;
+
+function validOutcomes(row: Outcomes | undefined): row is Outcomes {
+  // A partial rollout or a stale response must not imply an empty roster.
+  return !!row && Math.abs(Date.now() - Date.parse(row.as_of)) < coverageInterval && [
+    row.registered_drivers, row.eligible_drivers, row.registered_restaurants, row.active_restaurants,
+    row.restaurants_missing_staff, row.unanswered_offers, row.kitchen_claimed_60s,
+    row.kitchen_cases, row.item_decisions_on_time, row.item_requests,
+  ].every(n => Number.isSafeInteger(n) && n >= 0)
+    && row.registered_drivers <= row.eligible_drivers
+    && row.registered_restaurants + row.restaurants_missing_staff <= row.active_restaurants;
+}
+
+function KitchenBackupStatus() {
+  const { label } = useOpsLanguage();
+  const [dedicated, setDedicated] = useState<boolean | null | undefined>(undefined);
+  useEffect(() => {
+    let active = true;
+    async function read() {
+      try {
+        const { data, error } = await createSupabaseBrowserClient().rpc('dispatch_kitchen_backup_status');
+        if (active) setDedicated(!error && typeof data === 'boolean' ? data : null);
+      } catch {
+        if (active) setDedicated(null);
+      }
+    }
+    void read();
+    return () => { active = false; };
+  }, []);
+  return <p className="mt-2">
+    <strong>{label('Kitchen backup route', 'مسار تنبيه المطبخ الاحتياطي')}</strong> · {dedicated === undefined
+      ? label('Checking…', 'جارٍ التحقق…')
+      : dedicated === null ? label('Route unavailable', 'تعذّر التحقق من المسار')
+        : dedicated ? label('Separate chat configured', 'تم إعداد محادثة منفصلة')
+          : label('Main chat fallback', 'المحادثة الرئيسية هي البديل')}
+  </p>;
+}
+
+function CoverageWarning({ result }: { result: Outcomes }) {
   const { arabic, label } = useOpsLanguage();
+  const locale = arabic ? 'ar-EG' : 'en-GB';
+  const staffMissing = result.restaurants_missing_staff;
+  const devicesMissing = result.active_restaurants - staffMissing - result.registered_restaurants;
+  const driversMissing = result.eligible_drivers - result.registered_drivers;
+  const lines = [
+    result.eligible_drivers === 0
+      ? label('No eligible drivers. Link and verify an active driver.', 'لا يوجد سائقون مؤهلون. اربط حساب سائق نشط واعتمده.')
+      : driversMissing > 0 && label('Drivers without a registered device', 'سائقون بلا جهاز مسجّل') + ' · ' + driversMissing.toLocaleString(locale),
+    result.active_restaurants === 0 && label('No active restaurants for kitchen alerts.', 'لا توجد مطاعم نشطة لتلقّي تنبيهات المطبخ.'),
+    staffMissing > 0 && label('Restaurants needing a linked staff account', 'مطاعم تحتاج إلى ربط حساب موظف') + ' · ' + staffMissing.toLocaleString(locale),
+    devicesMissing > 0 && label('Staffed restaurants without a registered device', 'مطاعم لديها موظفون بلا جهاز مسجّل') + ' · ' + devicesMissing.toLocaleString(locale),
+  ].filter(Boolean);
+  if (!lines.length) return null;
+  const noCoverage = result.registered_drivers === 0 || result.registered_restaurants === 0;
+  const tone = noCoverage ? 'border-red/40 bg-redsoft' : 'border-amber/30 bg-amber/10';
+  return <div role="status" className={`my-2 rounded-lg border p-3 text-ink ${tone}`}>
+    <div className="flex flex-wrap justify-between gap-x-2">
+      <strong className={noCoverage ? 'text-accentdark' : 'text-amber'}>{label('Push alerts need attention', 'تنبيهات تحتاج إلى متابعة')}</strong>
+      <time dateTime={result.as_of} className="text-ink2">{new Date(result.as_of).toLocaleTimeString(locale, {
+        hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo',
+      })}{label(' Cairo time', ' بتوقيت القاهرة')}</time>
+    </div>
+    {lines.map(line => <p key={String(line)}>{line}</p>)}
+  </div>;
+}
+
+// Mount only after the dispatch grant. Keep the expensive 24-hour aggregate
+// independent of the ten-second receipt polling loop and skip background tabs.
+function RegistrationCoverage() {
+  const { label } = useOpsLanguage();
   const [revision, setRevision] = useState(0);
+  const [expanded, setExpanded] = useState(false);
   const [result, setResult] = useState<Outcomes | null | undefined>(undefined);
   useEffect(() => {
     let active = true;
+    const due = Date.now() + coverageInterval;
+    const refreshIfDue = () => {
+      if (document.visibilityState !== 'hidden' && Date.now() >= due) setRevision(r => r + 1);
+    };
+    const timer = window.setTimeout(refreshIfDue, coverageInterval);
+    document.addEventListener('visibilitychange', refreshIfDue);
+    const timeout = window.setTimeout(() => { active = false; setResult(null); }, 15_000);
     async function load() {
       try {
         const { data, error } = await createSupabaseBrowserClient().rpc('dispatch_notification_outcomes');
-        const row = data?.[0];
-        if (!active) return;
-        // A partial rollout must not turn missing counts into an empty roster.
-        const complete = row && Number.isFinite(Date.parse(row.as_of)) && [
-          row.registered_drivers, row.eligible_drivers, row.registered_restaurants, row.active_restaurants,
-          row.restaurants_missing_staff, row.unanswered_offers, row.kitchen_claimed_60s,
-          row.kitchen_cases, row.item_decisions_on_time, row.item_requests,
-        ].every(n => Number.isSafeInteger(n) && n >= 0);
-        setResult(error || !complete ? null : row);
+        if (active) setResult(!error && validOutcomes(data?.[0]) ? data[0] : null);
       } catch {
         if (active) setResult(null);
+      } finally {
+        window.clearTimeout(timeout);
       }
     }
+    setResult(undefined);
     void load();
-    return () => { active = false; };
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', refreshIfDue);
+    };
   }, [revision]);
-  if (result === undefined) return <p role="status">{label('Loading outcomes…', 'جارٍ تحميل النتائج…')}</p>;
+  return <>
+    {result === undefined ? <p role="status">{label('Checking alert coverage…', 'جارٍ التحقق من تغطية التنبيهات…')}</p>
+      : result ? <CoverageWarning result={result} />
+        : <p role="status">{label('Alert coverage unavailable. Open details to refresh.', 'تعذّر التحقق من تغطية التنبيهات. افتح التفاصيل للتحديث.')}</p>}
+    <details onToggle={event => setExpanded(event.currentTarget.open)}>
+      <summary>{label('Device registrations and 24-hour outcomes', 'تسجيل الأجهزة ونتائج آخر ٢٤ ساعة')}</summary>
+      {expanded && <>
+        {result && <OutcomeSummary result={result} />}
+        {result === null && <p role="status">{label('Outcomes unavailable.', 'النتائج غير متاحة.')}</p>}
+        <button type="button" className="underline p-2 min-h-11" disabled={result === undefined} onClick={() => setRevision(r => r + 1)}>
+          {label('Refresh outcomes', 'تحديث النتائج')}
+        </button>
+      </>}
+    </details>
+  </>;
+}
+
+function OutcomeSummary({ result }: { result: Outcomes }) {
+  const { arabic, label } = useOpsLanguage();
   const locale = arabic ? 'ar-EG' : 'en-GB';
   const number = (n: number) => n.toLocaleString(locale);
   const ratio = (n: number, total: number, empty = label('No eligible cases', 'لا توجد حالات مؤهلة')) => total > 0
@@ -147,7 +239,6 @@ function OutcomeSummary() {
     </div>)}
   </dl>;
   return <>
-    {result ? <>
       <h3 className="mt-2 font-semibold">{label('Current push registrations', 'الأجهزة المسجّلة للتنبيهات حاليًا')}</h3>
       {metrics([
         [label('Active, verified drivers', 'السائقون النشطون المعتمدون'),
@@ -173,6 +264,7 @@ function OutcomeSummary() {
         'Ask linked staff to sign in to the restaurant app, allow notifications and monitor the order queue.',
         'اطلب من الموظفين المرتبطين بالمطاعم تسجيل الدخول إلى تطبيق المطعم، والسماح بالتنبيهات ومتابعة قائمة الطلبات.',
       )}</p>}
+      <KitchenBackupStatus />
       <h3 className="mt-3 font-semibold">{label('Outcomes in the last 24 hours', 'النتائج خلال آخر ٢٤ ساعة')}</h3>
       {metrics([
         [label('Driver offers that expired unanswered', 'عروض السائقين التي انتهت دون رد'), number(result.unanswered_offers)],
@@ -186,10 +278,6 @@ function OutcomeSummary() {
       <time dateTime={result.as_of}>{label('Updated at ', 'آخر تحديث ')}{new Date(result.as_of).toLocaleTimeString(locale, {
         hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo',
       })}{label(' Cairo time', ' بتوقيت القاهرة')}</time>
-    </> : <p role="status">{label('Outcomes unavailable.', 'النتائج غير متاحة.')}</p>}
-    <button type="button" className="underline p-2" onClick={() => { setResult(undefined); setRevision(r => r + 1); }}>
-      {label('Refresh outcomes', 'تحديث النتائج')}
-    </button>
   </>;
 }
 
@@ -203,7 +291,6 @@ export function OfferNotificationIssues({ onFind, orders }: { onFind: (code: str
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [authorized, setAuthorized] = useState(false);
-  const [expanded, setExpanded] = useState(false);
   useEffect(() => {
     const db = createSupabaseBrowserClient();
     let active = true;
@@ -216,7 +303,6 @@ export function OfferNotificationIssues({ onFind, orders }: { onFind: (code: str
         if (!active) return;
         setAuthorized(grant.data === true && !grant.error);
         if (grant.error || grant.data !== true) {
-          setExpanded(false);
           setIssues([]);
           setNotices([]);
           return;
@@ -231,7 +317,7 @@ export function OfferNotificationIssues({ onFind, orders }: { onFind: (code: str
           setNotices(statuses.error ? [] : (statuses.data ?? []) as Notice[]);
         }
       } catch {
-        if (active) { setFailed(true); setExpanded(false); setAuthorized(false); }
+        if (active) { setFailed(true); setAuthorized(false); }
       } finally {
         pending = false;
       }
@@ -261,9 +347,9 @@ export function OfferNotificationIssues({ onFind, orders }: { onFind: (code: str
   });
   return (
     <section id="delivery-notifications" className="board-panel notice-panel" aria-label={label('Delivery notifications','تنبيهات التوصيل')}>
+      <RegistrationCoverage />
       {(issues.length > 0 || unresolved.length > 0) && <h2>{label('Delivery notifications','تنبيهات التوصيل')}</h2>}
       {!failed && !loaded && <p>{label('Checking delivery notifications…','جارٍ فحص التنبيهات…')}</p>}
-      {!failed && loaded && issues.length === 0 && notices.length === 0 && <p>{label('No delivery notifications need follow-up.', 'لا توجد تنبيهات توصيل تحتاج متابعة.')}</p>}
       {failed && <p role="status">{label('Notification status is unavailable. Retrying automatically.', 'حالة التنبيهات غير متاحة. نعيد المحاولة تلقائيًا.')}</p>}
       {issues.map((item) => (
         <article className="order-ticket" key={item.offer_id}>
@@ -281,10 +367,6 @@ export function OfferNotificationIssues({ onFind, orders }: { onFind: (code: str
           <p>{transport(item.transport)} · {item.transport === 'no_recipient' ? label('Review order ownership and staffing.', 'راجع المسؤولين عن الطلب.') : fallback(item.event, arabic)}</p>
         </article>
       ))}
-      <details onToggle={event => setExpanded(event.currentTarget.open)}>
-        <summary>{label('Device registrations and 24-hour outcomes', 'تسجيل الأجهزة ونتائج آخر ٢٤ ساعة')}</summary>
-        {expanded && <OutcomeSummary />}
-      </details>
       {notices.length > 0 && <details>
         <summary>{label('Recent notification activity','نشاط التنبيهات الأخير')} ({notices.length})</summary>
         <p>{label('Latest 100 messages and unresolved failures from the past 24 hours. A foreground app can confirm receipt. A tap records an open.', 'آخر ١٠٠ رسالة وحالات الفشل المعلقة خلال ٢٤ ساعة. يؤكد التطبيق الاستلام عند تشغيله ويُسجّل الفتح عند الضغط.')}</p>

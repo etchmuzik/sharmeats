@@ -39,7 +39,9 @@ export function listenForNotificationTaps(
       if (!source.navigationReady()) return;
       const key = tapKey(response);
       if (!handled.has(key)) {
-        open(response.notification.request.content.data ?? {});
+        const data = response.notification.request.content.data ?? {};
+        // A diagnostic tap acknowledges the banner without changing screens.
+        if (data.event !== 'notification_test') open(data);
         handled.add(key);
         if (handled.size > 64) {
           const oldest = handled.values().next();
@@ -102,4 +104,24 @@ export function expoTapSource(
     last: () => notifications.getLastNotificationResponse(),
     clear: () => notifications.clearLastNotificationResponse(),
   };
+}
+
+export type NotificationTestResult = 'queued' | 'rate_limited' | 'unregistered' | 'unavailable';
+
+/** Test only the signed-in installation. A successful queue handoff says
+ * nothing about OS display, sound settings or Expo delivery. */
+export async function requestNotificationTest(
+  surface: 'customer' | 'driver' | 'restaurant',
+  token: string,
+  invoke: (args: { p_app_surface: string; p_token: string }) =>
+    PromiseLike<{ data: unknown; error: unknown }>,
+): Promise<NotificationTestResult> {
+  if (!/^(?:Expo|Exponent)PushToken\[[^\s\[\]]+\]$/.test(token)) return 'unregistered';
+  try {
+    const { data, error } = await invoke({ p_app_surface: surface, p_token: token });
+    if (!error && (data === 'queued' || data === 'rate_limited' || data === 'unregistered')) return data;
+  } catch {
+    // Do not log device tokens or automatically retry a possibly accepted request.
+  }
+  return 'unavailable';
 }

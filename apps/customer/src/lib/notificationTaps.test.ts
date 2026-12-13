@@ -130,3 +130,16 @@ it('retries a live-only navigation failure on foreground even if Expo has no sav
   expect(open.mock.calls).toEqual([[notice.notification.request.content.data], [notice.notification.request.content.data]]);
   stop();
 });
+
+it('consumes diagnostic taps without opening a route or displacing a later order tap', () => {
+  const test = tap('test', 1, { event: 'notification_test', route: '/order/hidden' });
+  const os = fixture(test);
+  const open = vi.fn();
+  const stop = listenForNotificationTaps(os.source, new Set(), open, vi.fn());
+  os.deliver(test);
+  expect(open).not.toHaveBeenCalled();
+  expect(os.source.clear).toHaveBeenCalledOnce();
+  os.deliver(tap('next', 2, { route: '/order/next' }));
+  expect(open).toHaveBeenCalledExactlyOnceWith({ route: '/order/next' });
+  stop();
+});

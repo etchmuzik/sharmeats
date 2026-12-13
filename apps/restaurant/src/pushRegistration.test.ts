@@ -1,3 +1,4 @@
+import * as Notifications from 'expo-notifications';
 import { beforeEach, expect, it, vi } from 'vitest';
 import manifest from '../app.json';
 
@@ -10,6 +11,7 @@ vi.mock('react-native', () => ({ Platform: mocks.platform, Linking: { openSettin
 vi.mock('expo-device', () => mocks.device);
 vi.mock('expo-constants', async () => ({ default: { expoConfig: (await import('../app.json')).default.expo } }));
 vi.mock('expo-notifications', () => ({
+  setNotificationHandler: vi.fn(),
   getPermissionsAsync: mocks.permissions, requestPermissionsAsync: mocks.prompt,
   getExpoPushTokenAsync: mocks.getToken, unregisterForNotificationsAsync: mocks.unregister,
   setNotificationChannelAsync: mocks.channel, AndroidImportance: { MAX: 7, DEFAULT: 5, NONE: 2 },
@@ -25,7 +27,7 @@ vi.mock('./supabase', () => ({
   }),
 }));
 vi.mock('./lib/crash', () => ({ captureError: vi.fn() }));
-import { openOrderAlertSettings, registerForPush, unregisterPush } from './push';
+import { configureNotificationHandler, openOrderAlertSettings, registerForPush, testKitchenAlerts, unregisterPush } from './push';
 
 const staff = 'staff-profile';
 const token = 'ExpoPushToken[test-installation]';
@@ -166,4 +168,56 @@ it('waits for a pending write before revoking and retries transfer even if clean
   mocks.getUser.mockResolvedValue({ data: { user: { id: 'second' } } });
   expect(await registerForPush('second')).toBe('registered');
   expect(mocks.rpc).toHaveBeenCalledTimes(2);
+});
+
+it('only tests the current staff installation, re-reading the Expo token and coalescing double taps', async () => {
+  await registerForPush(staff);
+  expect(mocks.rpc).toHaveBeenCalledOnce();
+  const fresh = 'ExponentPushToken[fresh-kitchen]';
+  mocks.getToken.mockResolvedValue({ data: fresh });
+  mocks.rpc.mockResolvedValue({ error: null, data: 'queued' });
+  expect((await testKitchenAlerts('another-user')).result).toBe('unregistered');
+  const pending = testKitchenAlerts(staff);
+  expect(testKitchenAlerts(staff)).toBe(pending);
+  expect(await pending).toEqual({ status: 'registered', result: 'queued' });
+  expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual([
+    'register_app_push_token', 'register_app_push_token', 'request_notification_test',
+  ]);
+  expect(mocks.rpc).toHaveBeenLastCalledWith('request_notification_test', { p_app_surface: 'restaurant', p_token: fresh });
+});
+
+it('stops when the order channel is silent, permission is revoked or staff have signed out', async () => {
+  await registerForPush(staff);
+  mocks.platform.OS = 'android';
+  mocks.channel.mockResolvedValue({ importance: 7, sound: null });
+  expect((await testKitchenAlerts(staff)).status).toBe('quiet');
+  mocks.permissions.mockResolvedValue({ status: 'denied', canAskAgain: false });
+  expect((await testKitchenAlerts(staff)).status).toBe('disabled');
+  await unregisterPush();
+  expect((await testKitchenAlerts(staff)).result).toBe('unregistered');
+  expect(mocks.prompt).not.toHaveBeenCalled();
+  expect(mocks.rpc).toHaveBeenCalledOnce();
+});
+
+it('keeps rate limits, avoids retrying an ambiguous test and restores a missing kitchen registration', async () => {
+  await registerForPush(staff);
+  mocks.rpc.mockResolvedValueOnce({ data: 'rate_limited', error: null })
+    .mockRejectedValueOnce(new Error('timeout'))
+    .mockResolvedValueOnce({ data: 'unregistered', error: null });
+  expect(await testKitchenAlerts(staff)).toEqual({ status: 'registered', result: 'rate_limited' });
+  expect(await testKitchenAlerts(staff)).toEqual({ status: 'registered', result: 'unavailable' });
+  expect(await testKitchenAlerts(staff)).toEqual({ status: 'unavailable', result: 'unregistered' });
+  expect(await registerForPush(staff, false)).toBe('registered');
+  expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual([
+    'register_app_push_token', 'request_notification_test', 'request_notification_test',
+    'request_notification_test', 'register_app_push_token',
+  ]);
+});
+
+it('presents a foreground test notification with sound independently of the kitchen bell', async () => {
+  configureNotificationHandler();
+  const handler = vi.mocked(Notifications.setNotificationHandler).mock.lastCall?.[0];
+  const test = { request: { content: { data: { event: 'notification_test' } } } } as unknown as Notifications.Notification;
+  expect(await handler?.handleNotification(test)).toMatchObject({ shouldShowBanner: true, shouldPlaySound: true });
+  expect(mocks.rpc).not.toHaveBeenCalled();
 });
