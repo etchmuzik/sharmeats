@@ -1,8 +1,17 @@
+import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
-const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
-const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+const config = Constants.expoConfig;
+const isRiderStaging = config?.android?.package === 'eg.sharmeats.driver.staging' ||
+  config?.extra?.riderStaging != null;
+const staging = config?.extra?.riderStaging;
+const url = isRiderStaging
+  ? staging?.url === 'https://pyrncwbdavitwbmnnfds.supabase.co' ? staging.url : undefined
+  : process.env.EXPO_PUBLIC_SUPABASE_URL;
+const anonKey = isRiderStaging
+  ? typeof staging?.anonKey === 'string' ? staging.anonKey : undefined
+  : process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 
 let cached: SupabaseClient | null = null;
 

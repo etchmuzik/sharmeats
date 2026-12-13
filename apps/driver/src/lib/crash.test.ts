@@ -32,3 +32,25 @@ describe('driver crash telemetry redaction', () => {
     expect(JSON.stringify({ error })).not.toContain('secret');
   });
 });
+
+describe('rider staging telemetry isolation', () => {
+  it('ignores an inherited DSN and does not send events or identities', async () => {
+    vi.resetModules();
+    vi.stubEnv('EXPO_PUBLIC_SHARMEATS_RIDER_STAGING', '1');
+    vi.stubEnv('EXPO_PUBLIC_SENTRY_DSN', 'https://inherited@example.invalid/1');
+    try {
+      const sentry = await import('@sentry/react-native');
+      const crash = await import('./crash');
+      crash.initCrashReporting();
+      crash.identifyDriver('fixture-driver');
+      crash.captureError(new Error('fixture'));
+      crash.resetCrashUser();
+      expect(sentry.init).not.toHaveBeenCalled();
+      expect(sentry.setUser).not.toHaveBeenCalled();
+      expect(sentry.captureException).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+});

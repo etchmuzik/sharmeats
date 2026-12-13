@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { completeCodDelivery } from './jobs';
 
+// These assertions exercise driver logic in Node, not Expo's native manifest.
+vi.mock('expo-constants', () => ({ default: {} }));
+
 // Regression guard for the production incident where the driver app collected
 // cash BEFORE advancing to 'delivered', which mig 202 F-06's mark_cod_collected
 // rejects — breaking every COD delivery (the dominant payment rail).

@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { canShowLastJob, normalizeAddressSnapshot, normalizeJob } from './jobs';
+
+// These assertions exercise driver logic in Node, not Expo's native manifest.
+vi.mock('expo-constants', () => ({ default: {} }));
 
 describe('driver job normalization', () => {
   it('maps snake_case address snapshots without dropping hotel handoff details', () => {
