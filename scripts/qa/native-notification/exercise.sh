@@ -38,6 +38,8 @@ for mode in cold background; do
   restore_fixture_connections
   maestro test --test-output-dir="$RUNNER_TEMP/maestro-post-$mode" -e APP_ID="$app_id" \
     -e POST="Post $mode" -e POSTED="Posted $mode" "$root/.maestro/native/post-notification.yaml"
+  # Maestro may briefly disconnect ADB during teardown, even after a passing flow.
+  restore_fixture_connections
   app_pid=$(adb shell pidof -s "$app_id" | tr -d '\r')
   test -n "$app_pid"
   adb shell input keyevent KEYCODE_HOME
@@ -59,6 +61,7 @@ for mode in cold background; do
   expected=$(python3 -c 'import json,re,sys; print(".*"+re.escape(json.load(open(sys.argv[1]))[sys.argv[2]])+".*")' "$RUNNER_TEMP/native-notification-expected.json" "$mode")
   maestro test --test-output-dir="$out/$mode" -e APP_ID="$app_id" -e TITLE="Sharm Eats $mode" -e MODE="$mode" \
     -e EXPECTED="$expected" "$root/.maestro/native/tap-notification.yaml"
+  restore_fixture_connections
   if [[ "$role" == driver && "$mode" == background ]]; then
     adb shell uiautomator dump /sdcard/driver-paid-receipt.xml >/dev/null
     adb pull /sdcard/driver-paid-receipt.xml "$out/driver-paid-receipt.xml" >/dev/null

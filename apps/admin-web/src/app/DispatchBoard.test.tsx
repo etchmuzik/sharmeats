@@ -9,7 +9,7 @@ const client = vi.hoisted(() => ({ channel: vi.fn(), removeChannel: vi.fn(), fro
 vi.mock('@/lib/supabase/client', () => ({ createSupabaseBrowserClient: () => client }));
 vi.mock('./DispatchExceptions', () => ({ DispatchExceptions: () => null }));
 
-it('keeps a deep-linked ticket focused as its offer moves between queues and respects subsequent keyboard focus', async () => {
+it('keeps a linked code visible as alerts load and respects scrolling and subsequent keyboard focus', async () => {
   const id = 'd0ef99d0-aee1-4a5e-96eb-ab10416d24c9';
   const order = { id, short_code: 'FOCUS', status: 'ready', restaurant_name: 'Focus kitchen',
     fulfillment_type: 'platform', assigned_driver_id: null, payment_method: 'cash_on_delivery', total_egp: 90,
@@ -26,12 +26,32 @@ it('keeps a deep-linked ticket focused as its offer moves between queues and res
       order: async () => ({ data: table === 'orders' ? [order] : [], error: null }) };
     return query;
   });
+  let resize!: () => void;
+  const observe = vi.fn();
+  const disconnect = vi.fn();
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(callback: () => void) { resize = callback; }
+    observe = observe;
+    disconnect = disconnect;
+  });
   history.replaceState(null, '', '#order-' + id);
   const view = render(<ToastProvider><DispatchBoard operatorId="operator-test" initialOrders={[order]} initialDrivers={[]} /></ToastProvider>);
   try {
     await act(async () => {});
     const ticket = () => document.getElementById('order-' + id);
     expect(document.activeElement).toBe(ticket());
+    expect(observe).toHaveBeenCalledWith(ticket()!.closest('.dispatch-orders'));
+    const code = ticket()!.querySelector<HTMLElement>('.ticket-code')!;
+    code.scrollIntoView = vi.fn();
+    resize();
+    expect(code.scrollIntoView).not.toHaveBeenCalled();
+    // The asynchronously loaded review queue pushes the code below the fold.
+    code.getBoundingClientRect = () => new DOMRect(0, window.innerHeight + 50, 100, 24);
+    resize();
+    expect(code.scrollIntoView).toHaveBeenCalledWith({ block: 'center', inline: 'nearest' });
+    disconnect.mockClear();
+    window.dispatchEvent(new WheelEvent('wheel'));
+    expect(disconnect).toHaveBeenCalledOnce();
     expect(updateOrder).toBeTypeOf('function');
     const assigned = { ...order, assigned_driver_id: 'another-driver' };
     await act(async () => updateOrder?.({ eventType: 'UPDATE', new: assigned }));
@@ -43,6 +63,7 @@ it('keeps a deep-linked ticket focused as its offer moves between queues and res
     expect(document.activeElement).toBe(language);
   } finally {
     view.unmount();
+    vi.unstubAllGlobals();
     history.replaceState(null, '', '/');
   }
 });

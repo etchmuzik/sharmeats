@@ -39,6 +39,34 @@ const CANCEL_REASONS = [
 ] as const;
 type CancelReason = (typeof CANCEL_REASONS)[number];
 
+// The review and notification panels arrive independently above the queue.
+// Keep the linked code visible until the dispatcher takes over navigation.
+function focusLinkedTicket(ticket: HTMLElement) {
+  const code = ticket.querySelector<HTMLElement>('.ticket-code');
+  const column = ticket.closest('.dispatch-orders');
+  ticket.focus({ preventScroll: !!code });
+  if (!code || !column) return;
+  const center = () => code.scrollIntoView?.({ block: 'center', inline: 'nearest' });
+  center();
+  if (typeof ResizeObserver === 'undefined') return;
+  const reveal = () => {
+    if (document.activeElement !== ticket) return;
+    const box = code.getBoundingClientRect();
+    if (box.top < 0 || box.bottom > window.innerHeight) center();
+  };
+  const observer = new ResizeObserver(reveal);
+  const gestures = ['pointerdown', 'wheel', 'touchstart', 'keydown'];
+  const stop = () => {
+    observer.disconnect();
+    ticket.removeEventListener('blur', stop);
+    for (const event of gestures) window.removeEventListener(event, stop, true);
+  };
+  observer.observe(column);
+  ticket.addEventListener('blur', stop);
+  for (const event of gestures) window.addEventListener(event, stop, { capture: true, passive: true });
+  return stop;
+}
+
 /**
  * Manual dispatch board (+ live ops).
  *
@@ -263,10 +291,10 @@ export function DispatchBoard({
     }
     // A new offer moves the ticket to another queue and removes its old DOM
     // node. Restore focus there if it was lost, respecting a user's new focus.
-    if (lastFocusedTicket.current !== linkedTicket || document.activeElement === document.body) {
-      document.getElementById(linkedTicket)?.focus();
-    }
+    const ticket = document.getElementById(linkedTicket);
+    const shouldFocus = lastFocusedTicket.current !== linkedTicket || document.activeElement === document.body;
     lastFocusedTicket.current = linkedTicket;
+    if (ticket && (shouldFocus || document.activeElement === ticket)) return focusLinkedTicket(ticket);
   }, [linkedTicket, linkedQueue]);
 
   // "Online" here means REACHABLE, not merely flagged online — same rule
