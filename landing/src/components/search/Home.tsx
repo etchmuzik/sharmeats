@@ -137,7 +137,7 @@ export default function Home({ lang }: { lang: Locale }) {
                 <p>{t.partner_b}</p>
                 <div className="home-partner-links">
                   <a href={'https://merchant.sharmeats.online/signup/?lang=' + (lang === 'ar' ? 'ar' : 'en')} className="home-link">{t.partner_cta}<b aria-hidden="true">↗</b></a>
-                  <a href="/partner-terms/" hrefLang="en" className="home-link">{t.partner_terms}{lang !== 'en' && ' (EN)'}</a>
+                  <Link href="/partner-terms/" hrefLang="en" className="home-link">{t.partner_terms}{lang !== 'en' && ' (EN)'}</Link>
                 </div>
               </section>
               <section className="home-application" id="drivers">
