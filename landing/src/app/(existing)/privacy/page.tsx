@@ -14,11 +14,9 @@ const LAST_UPDATED = 'December 13, 2026';
 /**
  * Privacy Policy for the Sharm Eats apps + site.
  *
- * Mirrors the App Store "App Privacy" answers and the App Review notes: we
- * use optional foreground location for suggestions and delivery pins,
- * never sell data, and don't use it for cross-app
- * tracking. Keep this in sync with the App Store Connect data-collection
- * questionnaire.
+ * The app uses optional foreground location for suggestions and delivery pins.
+ * Keep the location, notification and analytics disclosures in sync with
+ * the App Store Connect data-collection questionnaire.
  *
  * 2026-07-30 — two corrections, both of which had made this document WRONG
  * about live behaviour, which for a privacy policy is the failure that matters:
@@ -86,7 +84,14 @@ export default function PrivacyPage() {
               </li>
               <li>
                 <strong>Order information</strong> — the items you order, notes to
-                the kitchen, and your order history.
+                the kitchen, messages you send in the order chat and your order history.
+              </li>
+              <li>
+                <strong>Optional allergies.</strong> If you save allergies in your
+                profile, we use them to flag possible conflicts and preselect your
+                choices when you add a dish. The kitchen receives the allergy
+                information you include with your order. You can change or clear
+                your saved choices in <strong>Profile → Allergies</strong>.
               </li>
               <li>
                 <strong>Payment information</strong> — Sharm Eats is{' '}
@@ -102,6 +107,18 @@ export default function PrivacyPage() {
                 identifier and standard technical data needed to operate the app
                 reliably and prevent abuse.
               </li>
+              <li>
+                <strong>Notifications.</strong> If you allow push notifications,
+                we register a device token for this app. We can record which
+                notification your app received or you opened, when that happened
+                and the account associated with the notification.
+              </li>
+              <li>
+                <strong>App usage and diagnostics.</strong> We record actions
+                such as viewing a restaurant, adding items to your basket and
+                placing an order. We also collect crash reports, error details,
+                app and device information and performance measurements.
+              </li>
             </ul>
           </section>
 
@@ -111,8 +128,16 @@ export default function PrivacyPage() {
               We use your information to process and deliver orders, provide
               support, send order updates and keep the service secure. Your
               location helps us suggest nearby restaurants, hotels in your area
-              and saved addresses, and place a delivery pin. We don&rsquo;t use
-              your information for advertising or cross-app tracking.
+              and saved addresses, and place a delivery pin. We use app activity
+              and notification records to understand how people use Sharm Eats
+              and to check whether alerts reach them.
+            </p>
+            <p className="mt-3">
+              You can turn offers and news on or off under <strong>Promotions</strong>{' '}
+              in your notification settings. Turning off routine updates still
+              allows important alerts, such as a request for a reply about an
+              order. Your device settings control whether the app can send push
+              notifications.
             </p>
           </section>
 
@@ -124,8 +149,17 @@ export default function PrivacyPage() {
               {' '}hosts our backend and database. When a map loads, the map
               provider may receive requests for the area shown. On mobile,
               your device&rsquo;s location service may process your coordinates
-              to suggest a street name. We may
-              disclose information if required by law. We do not sell your data.
+              to suggest a street name. <strong>Expo</strong> helps deliver push
+              notifications.
+            </p>
+            <p className="mt-3">
+              <strong>PostHog</strong> processes app usage events, including
+              notification opens. <strong>Sentry</strong> processes crash reports,
+              errors and performance data to help us diagnose problems. When
+              you sign in with a verified phone number, the app sends your
+              account ID to both services to associate these records with your
+              account. We may disclose information if required by law. We do not
+              sell your data.
             </p>
           </section>
 

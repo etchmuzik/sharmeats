@@ -9,18 +9,13 @@ export const metadata: Metadata = {
 };
 
 // Static "last updated" — bump by hand when the policy materially changes.
-const LAST_UPDATED = 'July 2, 2026';
+const LAST_UPDATED = 'December 13, 2026';
 
 /**
  * Privacy Policy for the Sharm Eats Restaurant app (eg.sharmeats.restaurant).
  *
- * Mirrors the Google Play Data Safety form: the restaurant app collects a staff
- * member's email (account sign-in), staff user ID, and a device push token so
- * new orders can buzz the kitchen tablet. It displays customer order details
- * (items, kitchen notes, delivery address snapshot) to the restaurant solely so
- * the order can be prepared — the app does NOT collect location, does not fetch
- * customer phone numbers, and carries no ads or analytics SDKs. Keep this
- * policy and the Play Data Safety form in sync.
+ * Keep the staff, order contact, image upload, notification and diagnostic
+ * disclosures aligned with the app and the store questionnaires.
  */
 export default function PrivacyRestaurantPage() {
   return (
@@ -74,22 +69,30 @@ export default function PrivacyRestaurantPage() {
                 the restaurant partnership — the app has no self-serve sign-up.
               </li>
               <li>
-                <strong>A device push token.</strong> If you allow notifications,
-                we store an app-scoped push token for your device so a new order
-                can alert your kitchen tablet or phone the moment it arrives. The
-                token is removed when you sign out.
+                <strong>Kitchen alerts.</strong> If you allow notifications,
+                we register a device token for this app to send order alerts.
+                We can record which notification your app received or you opened,
+                when that happened and the account associated with it. This helps us
+                check whether alerts reach the kitchen.
               </li>
               <li>
                 <strong>Order actions.</strong> When you accept, reject, or
                 advance an order (preparing, ready), that action is recorded
                 against your staff account in the order&rsquo;s audit history so
-                order handling stays accountable.
+                order handling stays accountable. We store messages you send in
+                the order chat with the order, your staff account ID and the time sent.
+              </li>
+              <li>
+                <strong>Restaurant logo.</strong> You can choose a logo from
+                your photo library. We upload it to a public URL for the
+                restaurant listing. Anyone with the image link can view it.
               </li>
               <li>
                 <strong>Verification documents.</strong> When you upload them to
-                get your restaurant verified, we collect photos of your business
+                get your restaurant verified, we collect the photos of business
                 documents (such as commercial registration, tax card, and food
-                licence). These are stored privately, used only to confirm your
+                licence) that you select from your photo library. These are
+                stored privately, used only to confirm your
                 restaurant is eligible to sell on the platform, and are visible
                 only to your staff and our review team.
               </li>
@@ -107,18 +110,19 @@ export default function PrivacyRestaurantPage() {
               name and room number). This information belongs to the customer and
               is shown to your restaurant solely so the order can be fulfilled.
               It must not be copied, retained outside the app, or used for any
-              other purpose. The restaurant app does not show customer phone
-              numbers.
+              other purpose. When a customer phone number is available, the
+              app can pass it to your phone&rsquo;s dialler so you can call
+              about that order. You can also use the order chat.
             </p>
           </section>
 
           <section>
             <h2 className="text-xl font-semibold text-ink">What we do not collect</h2>
             <ul className="mt-3 list-disc space-y-2 pl-5">
-              <li>No location data — the app never requests your device location.</li>
-              <li>No advertising identifiers, no ads, and no third-party analytics SDKs.</li>
-              <li>No payment-card data — cash settlement and card processing happen outside this app.</li>
-              <li>No contacts, photos, files, microphone, or camera access.</li>
+              <li>The app does not request the location of your device.</li>
+              <li>The app does not use advertising identifiers or display ads.</li>
+              <li>The app does not collect payment-card details.</li>
+              <li>The app does not read your contacts or record audio.</li>
             </ul>
           </section>
 
@@ -137,8 +141,10 @@ export default function PrivacyRestaurantPage() {
             <p className="mt-3">
               We do not sell personal information. Data is processed by{' '}
               <strong>Supabase</strong> (our database and authentication
-              provider) and <strong>Expo</strong> (push notification delivery),
-              acting as processors on our behalf. Your order-handling actions are
+              provider) and <strong>Expo</strong> (push notification delivery).{' '}
+              <strong>Sentry</strong> processes crash reports, error details,
+              app and device information and performance measurements to help
+              us diagnose problems. Your order-handling actions are
               visible to Sharm Eats operations staff and, as status updates, to
               the customer who placed the order.
             </p>
