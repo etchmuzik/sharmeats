@@ -23,7 +23,6 @@ import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 export default function ResetPasswordPage() {
   const { text } = useMerchantLanguage();
   const router = useRouter();
-  const supabase = createSupabaseBrowserClient();
   const [ready, setReady] = useState(false);
   const [expired, setExpired] = useState(false);
   const [password, setPassword] = useState('');
@@ -33,15 +32,18 @@ export default function ResetPasswordPage() {
   const [done, setDone] = useState(false);
 
   useEffect(() => {
+    const supabase = createSupabaseBrowserClient();
     // A session left on a shared kitchen device must never substitute for a recovery link.
     const { data: sub } = supabase.auth.onAuthStateChange((event) => {
       if (event === 'PASSWORD_RECOVERY') setReady(true);
+      if (event === 'SIGNED_OUT' || event === 'SIGNED_IN') setReady(false);
     });
     const wait = setTimeout(() => setExpired(true), 8000);
     return () => { clearTimeout(wait); sub.subscription.unsubscribe(); };
-  }, [supabase]);
+  }, []);
 
   async function submit() {
+    if (!ready || busy || done) return;
     if (password.length < 8) {
       setError(text('Use at least 8 characters.', 'استخدم ٨ أحرف على الأقل.'));
       return;
@@ -52,7 +54,7 @@ export default function ResetPasswordPage() {
     }
     setBusy(true);
     setError(null);
-    const { error } = await supabase.auth.updateUser({ password });
+    const { error } = await createSupabaseBrowserClient().auth.updateUser({ password });
     setBusy(false);
     if (error) return setError(safeDisplayError(error, { fallback: text('Could not update your password. Please try again.', 'تعذّر تحديث كلمة المرور. حاول مرة أخرى.') }));
     setDone(true);

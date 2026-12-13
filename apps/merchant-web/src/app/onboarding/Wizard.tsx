@@ -93,10 +93,7 @@ export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
 
   async function submit() {
     const problem = validateStep(4, draft);
-    if (problem) return setError(text(problem, [
-      '', 'أدخل اسم المطعم ورقم الهاتف.', 'حدّد منطقة التوصيل وموقع المطعم داخل شرم الشيخ.',
-      'راجع اسم صاحب الحساب وبيانات التحويل البنكي أو المحفظة.', 'وافق على شروط الشركاء لإرسال الطلب.',
-    ][step]));
+    if (problem) return setError(text(problem, 'وافق على شروط الشركاء لإرسال الطلب.'));
     setBusy(true);
     setError(null);
     try {

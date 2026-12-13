@@ -126,7 +126,7 @@ function ClaimSearch({ onPick, onNotListed }: {
       }
     }, 250);
     return () => { cancelled = true; clearTimeout(t); };
-  }, [supabase, query]);
+  }, [supabase, query, text]);
 
   return (
     <MerchantApplication signOut>
