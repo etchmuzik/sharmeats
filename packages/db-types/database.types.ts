@@ -6725,6 +6725,17 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      meal_group: {
+        Args: {
+          p_action: string
+          p_attempt?: string
+          p_choices?: Json
+          p_invite?: string
+          p_restaurant?: string
+          p_revision?: number
+        }
+        Returns: Json
+      }
       menu_items_staff_writable_columns: {
         Args: Record<PropertyKey, never>
         Returns: string[]
@@ -7049,6 +7060,13 @@ export type Database = {
           orders_rolling_90d: number
           restaurant_id: string
           tier: string
+        }[]
+      }
+      my_reward_codes: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          code: string
+          value_egp: number
         }[]
       }
       my_support_conversation: {
