@@ -17,7 +17,7 @@ import { TierStatusCard } from './TierStatusCard';
 import { StatementsCard } from './StatementsCard';
 import { TodayStrip } from './TodayStrip';
 import { LegalLinks } from './LegalLinks';
-import { Wizard } from './onboarding/Wizard';
+import { Join } from './onboarding/Join';
 import { ApplicationStatus } from './onboarding/ApplicationStatus';
 import { loadBrands } from '@/lib/brands';
 import { resolveOnboardingPhase, type StaffOnboardingRow } from '@/lib/onboarding';
@@ -143,7 +143,7 @@ export default function DashboardPage() {
   }
 
   if (phase.state === 'apply') {
-    return <Wizard onSubmitted={() => setReloadKey((k) => k + 1)} />;
+    return <Join onLinked={() => setReloadKey((k) => k + 1)} />;
   }
 
   if (phase.state === 'pending') {

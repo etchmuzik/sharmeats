@@ -111,6 +111,7 @@ test_files=(
   "supabase/tests/268_cash_adjustments_admin_only.test.sql"
   "supabase/tests/269_driver_settlement_exclusivity.test.sql"
   "supabase/tests/270_menyo_sync_respects_sold_out.test.sql"
+  "supabase/tests/273_restaurant_claims.test.sql"
 )
 
 # Guard against silent orphaning.
