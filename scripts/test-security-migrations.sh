@@ -112,6 +112,7 @@ test_files=(
   "supabase/tests/269_driver_settlement_exclusivity.test.sql"
   "supabase/tests/270_menyo_sync_respects_sold_out.test.sql"
   "supabase/tests/273_restaurant_claims.test.sql"
+  "supabase/tests/274_kitchen_unaccepted_nudge.test.sql"
   "supabase/tests/275_claim_search_no_guests.test.sql"
 )
 
