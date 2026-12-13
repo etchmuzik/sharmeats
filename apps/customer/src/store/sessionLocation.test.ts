@@ -11,7 +11,7 @@ vi.mock('../lib/deviceLocale', () => ({ detectDeviceLanguage: () => 'en' }));
 
 beforeEach(() => {
   vi.clearAllMocks();
-  useSession.setState({ isSignedIn: true, phone: '111', selectedAddressId: 'hotel-room', nearbySuggestionsEnabled: true });
+  useSession.setState({ isSignedIn: true, phone: '111', selectedAddressId: 'hotel-room', nearbySuggestionsEnabled: true, nearbySuggestionsDeclined: false });
 });
 
 it('clears the selected address on sign-out before another guest starts browsing', async () => {
@@ -48,4 +48,25 @@ it('requires a new opt-in for legacy sessions and remembers only a boolean', asy
   storage.getItem.mockResolvedValueOnce(snapshot);
   await useSession.getState().hydrate();
   expect(useSession.getState().nearbySuggestionsEnabled).toBe(true);
+});
+
+it('lets a customer switch nearby suggestions off and keeps an address pin from re-enabling them', async () => {
+  useSession.getState().setNearbySuggestions(false);
+  expect(useSession.getState()).toMatchObject({ nearbySuggestionsEnabled: false, nearbySuggestionsDeclined: true });
+  useSession.getState().enableNearbySuggestions();
+  expect(useSession.getState().nearbySuggestionsEnabled).toBe(false);
+  await vi.waitFor(() => expect(storage.setItem).toHaveBeenCalled());
+  const snapshot = storage.setItem.mock.calls.at(-1)![1];
+  useSession.setState({ nearbySuggestionsDeclined: false });
+  storage.getItem.mockResolvedValueOnce(snapshot);
+  await useSession.getState().hydrate();
+  expect(useSession.getState().nearbySuggestionsDeclined).toBe(true);
+  useSession.getState().setNearbySuggestions(true);
+  expect(useSession.getState()).toMatchObject({ nearbySuggestionsEnabled: true, nearbySuggestionsDeclined: false });
+});
+
+it('forgets the opt-out when another account signs in', () => {
+  useSession.getState().setNearbySuggestions(false);
+  useSession.getState().signIn('222');
+  expect(useSession.getState().nearbySuggestionsDeclined).toBe(false);
 });

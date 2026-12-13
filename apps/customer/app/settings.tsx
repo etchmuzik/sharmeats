@@ -51,6 +51,9 @@ export default function Settings() {
   const setCurrency = useSession((s) => s.setCurrency);
   const themeMode = useSession((s) => s.themeMode);
   const setThemeMode = useSession((s) => s.setThemeMode);
+  // Turning this on never prompts: Home only reuses an existing OS grant.
+  const nearbySuggestions = useSession((s) => s.nearbySuggestionsEnabled);
+  const setNearbySuggestions = useSession((s) => s.setNearbySuggestions);
   const [allergyCount, setAllergyCount] = useState(0);
   const [prefs, setPrefs] = useState<NotificationPrefs>(DEFAULT_PREFS);
   const [prefsBusy, setPrefsBusy] = useState(false);
@@ -243,6 +246,22 @@ export default function Settings() {
           </View>
         </Pressable>
 
+        <View style={styles.card}>
+          <IconLabel icon="location" size={20} style={styles.cardTitle}>{t('settings.location')}</IconLabel>
+          <View style={[styles.prefRow, dir.row, { marginTop: 10 }]}>
+            <View style={styles.prefLabel}>
+              <Text style={[styles.rowText, dir.text]}>{t('settings.nearbySuggestions')}</Text>
+              <Text style={[styles.prefHint, dir.text]}>{t('settings.nearbySuggestionsHint')}</Text>
+            </View>
+            <Switch
+              testID="settings-nearby-suggestions"
+              value={nearbySuggestions}
+              onValueChange={(v) => { selection(); setNearbySuggestions(v); }}
+              trackColor={{ false: colors.line2, true: colors.accent }}
+              accessibilityLabel={t('settings.nearbySuggestions')}
+            />
+          </View>
+        </View>
         <View style={styles.card}>
           <IconLabel icon="bell" size={20} style={styles.cardTitle}>{t('profile.notifications')}</IconLabel>
 

@@ -9,7 +9,7 @@ const device = vi.hoisted(() => ({
 }));
 vi.mock('react-native', () => ({ Platform: { get OS() { return device.os; } } }));
 vi.mock('expo-location', () => ({
-  Accuracy: { High: 4 },
+  Accuracy: { Balanced: 3, High: 4 },
   getForegroundPermissionsAsync: device.permission,
   requestForegroundPermissionsAsync: device.request,
   getCurrentPositionAsync: device.fix,
@@ -139,4 +139,18 @@ it('handles missing browser geolocation and a denial at the time of the read', a
   expect(await locate('request')).toEqual({ status: 'unavailable' });
   vi.stubGlobal('navigator', { geolocation: { getCurrentPosition: vi.fn((_, reject) => reject({ code: 1 })) } });
   expect(await locate()).toEqual({ status: 'denied' });
+});
+
+it('accepts an approximate fix for area suggestions but never for a delivery pin', async () => {
+  device.fix.mockResolvedValue({ coords: { ...coords, accuracy: 2_500 }, timestamp: Date.now() });
+  expect(await locateDevice('silent', new AbortController().signal, 'area')).toEqual({
+    status: 'located', point: located.point, accuracy: 2_500,
+  });
+  expect(device.fix).toHaveBeenLastCalledWith({ accuracy: 3, mayShowUserSettingsDialog: false });
+  expect(await locate()).toEqual({ status: 'imprecise' });
+});
+
+it('still withholds a city-wide area fix', async () => {
+  device.fix.mockResolvedValue({ coords: { ...coords, accuracy: 5_001 }, timestamp: Date.now() });
+  expect(await locateDevice('silent', new AbortController().signal, 'area')).toEqual({ status: 'imprecise' });
 });

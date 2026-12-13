@@ -77,7 +77,7 @@ function HomeContents() {
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
   const [history, setHistory] = useState<Order[]>([]);
   const favoriteIds = useSession((s) => s.favoriteIds);
-  const { address, hotel, origin, zone, refreshAddress } = useDiscoveryLocation();
+  const { address, hotel, origin, approximate, zone, refreshAddress } = useDiscoveryLocation();
   const [refreshing, setRefreshing] = useState(false);
   const [savedOrders, setSavedOrders] = useState<SavedOrder[]>([]);
   // Nearby list lifecycle: skeletons while loading, error + retry on failure,
@@ -113,7 +113,7 @@ function HomeContents() {
   const hydrated = useSession(s => s.hydrated);
   const startLocatedAddress = useStartLocatedAddress();
   const optedIn = useSession(s => s.nearbySuggestionsEnabled);
-  const ranked = useMemo(() => discover(restaurants, zone, origin), [restaurants, zone, origin]);
+  const ranked = useMemo(() => discover(restaurants, zone, origin, approximate), [restaurants, zone, origin, approximate]);
   const offers = ranked.filter(r => !!r.promo && effectiveIsOpen(r));
   const favoriteRail = ranked.filter(r => favoriteIds.includes(r.id));
   const again = recentMeals(history, ranked);
