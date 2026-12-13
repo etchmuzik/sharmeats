@@ -19,6 +19,7 @@
  *    grant on users.locale scope the write to the caller's own row.
  */
 import { getSupabase, isSupabaseConfigured } from './supabase';
+import { isReviewAccount } from './driverAccess';
 import type { Locale } from './i18n';
 
 /**
@@ -32,7 +33,7 @@ export async function syncLocaleToProfile(locale: Locale): Promise<boolean> {
     const {
       data: { user },
     } = await sb.auth.getUser();
-    if (!user) return false;
+    if (!user || isReviewAccount(user)) return false;
     const { error } = await sb
       .from('users')
       .update({ locale })

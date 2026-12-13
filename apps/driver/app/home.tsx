@@ -58,8 +58,18 @@ import { captureError } from '../src/lib/crash';
 import { runDriverSignOut } from '../src/signOutFlow';
 import { ensurePresenceDisclosure } from '../src/presenceDisclosure';
 import { confirmDriverAction } from '../src/confirmDriverAction';
+import { isReviewAccount } from '../src/driverAccess';
+import { ReviewShift } from '../src/components/ReviewShift';
 
 export default function Home() {
+  const { session, signOut } = useAuth();
+  if (!session) return null;
+  // Branch before mounting any subscriptions, permissions or production reads.
+  if (isReviewAccount(session.user)) return <ReviewShift key={session.user.id} onSignOut={signOut} />;
+  return <LiveHome key={session.user.id} />;
+}
+
+function LiveHome() {
   const colors = useThemeColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();

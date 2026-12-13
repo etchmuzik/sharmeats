@@ -20,6 +20,7 @@ import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
 import { getSupabase, isSupabaseConfigured } from './supabase';
+import { isReviewAccount } from './driverAccess';
 import { captureError } from './lib/crash';
 import { revokePushIdentity } from './pushTokenLifecycle';
 import { requestNotificationTest, type NotificationTestResult } from '@sharmeats/notification-taps';
@@ -117,7 +118,8 @@ async function registerDevice(requestPermission: boolean): Promise<OfferAlertSta
     const {
       data: { user },
     } = await sb.auth.getUser();
-    if (!user) return 'unavailable'; // not signed in yet; home screen re-runs this after auth
+    // A pending OS permission prompt can outlive the previous account.
+    if (!user || isReviewAccount(user)) return 'unavailable';
     // A shared phone can change accounts without changing Expo tokens.
     if (token === lastToken && lastOwner === user.id) return registered;
     // The RPC transfers this physical device token away from any prior account.

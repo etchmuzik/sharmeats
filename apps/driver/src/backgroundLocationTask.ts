@@ -10,6 +10,7 @@ import {
   type RawLocationFix,
 } from './locationCore';
 import { getSupabase } from './supabase';
+import { liveDriverProfileId } from './driverAccess';
 
 export const DRIVER_LOCATION_TASK = 'sharmeats-active-delivery-location';
 export const ACTIVE_ORDER_STORAGE_KEY = '@sharmeats/driver/active-order';
@@ -88,7 +89,7 @@ export async function handleLocationBatch(locations: LocationObject[]): Promise<
 
   const supabase = getSupabase();
   const { data: sessionData } = await supabase.auth.getSession();
-  if (!sessionData.session) return;
+  if (!liveDriverProfileId(sessionData.session?.user)) return;
 
   const lastPingAt = await readLastPingAt();
   const work: Promise<unknown>[] = [];

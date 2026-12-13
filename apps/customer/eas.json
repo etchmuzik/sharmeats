@@ -34,6 +34,11 @@
       },
       "android": {
         "buildType": "app-bundle"
+      },
+      "ios": {
+        "env": {
+          "EXPO_USE_PRECOMPILED_MODULES": "0"
+        }
       }
     }
   },
