@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 };
 
 // Static "last updated" — bump by hand when the policy materially changes.
-const LAST_UPDATED = 'November 30, 2026';
+const LAST_UPDATED = 'December 13, 2026';
 
 /**
  * Privacy Policy for the Sharm Eats Driver app (eg.sharmeats.driver).
@@ -68,8 +68,7 @@ export default function PrivacyDriverPage() {
               >
                 customer Privacy Policy
               </Link>
-              . We collect only what is needed to dispatch and deliver orders. We
-              do not sell personal information, and we do not use it to track you
+              . We do not sell personal information or use it to track you
               across other companies&rsquo; apps or websites.
             </p>
           </section>
@@ -81,9 +80,26 @@ export default function PrivacyDriverPage() {
             <ul className="mt-3 list-disc space-y-2 pl-5">
               <li>
                 <strong>Account &amp; profile</strong> — your account identifier,
-                name, vehicle details, verification status, online/offline
+                sign-in email, name, vehicle details, verification status, online/offline
                 availability, and your driver rating, so we can sign you in,
                 dispatch nearby orders to you, and show you to customers.
+              </li>
+              <li>
+                <strong>Profile photo.</strong> You can choose a profile photo
+                from your photo library. The app uploads it to a public URL so
+                customers can recognize you during delivery. Anyone with the
+                image link can view it.
+              </li>
+              <li>
+                <strong>Order messages.</strong> We store messages you send in
+                the order chat with the order, your account ID and the time sent.
+              </li>
+              <li>
+                <strong>Delivery alerts.</strong> If you allow push notifications,
+                we register a device token for this app. We can record which
+                notification your app received or you opened, when that happened
+                and the account associated with the notification. We use these
+                records to check whether delivery offers reach drivers.
               </li>
               <li>
                 <strong>Precise location while online.</strong> When you switch
@@ -210,10 +226,8 @@ export default function PrivacyDriverPage() {
               To dispatch nearby orders to you, route you to the restaurant and
               customer, share your live position with the customer during a
               delivery, track your earnings and cash collected, and keep the
-              service secure and working. That&rsquo;s it — we don&rsquo;t use
-              your information for advertising or cross-app tracking, and the
-              driver app contains no third-party advertising or analytics
-              software.
+              service secure and working. We do not use your information for
+              advertising or cross-app tracking.
             </p>
           </section>
 
@@ -226,7 +240,13 @@ export default function PrivacyDriverPage() {
               link, with whoever holds that link — as described above. We use{' '}
               <strong>Supabase</strong> (secure backend and database) as a
               service provider that processes data on our behalf and serves all
-              data over encrypted (HTTPS/TLS) connections. The driver app does
+              data over encrypted (HTTPS/TLS) connections.
+            </p>
+            <p className="mt-3">
+              <strong>Expo</strong> helps deliver push notifications.{' '}
+              <strong>Sentry</strong> processes crash reports, error details,
+              app and device information and performance measurements to help us
+              diagnose problems. The driver app does
               not handle card payments and contains no payment-card data. We may
               disclose information if required by law. We do not sell your data.
             </p>
@@ -251,10 +271,15 @@ export default function PrivacyDriverPage() {
               background location before requesting permission. You can switch
               offline to stop background updates, or change location access in
               your device settings. Receiving nearby offers and providing live
-              delivery tracking require location access. You can try the sample
-              shift from the sign-in screen without granting it. The camera
-              permission is requested separately the
-              first time a drop-off needs a photo.
+              delivery tracking require location access. We ask for camera
+              permission separately when you take a proof-of-delivery photo.
+              You can change notification permissions in your device settings.
+            </p>
+            <p className="mt-3">
+              <strong>Demo shift.</strong> Only a designated review account can
+              open the sample shift after sign-in. Its deliveries run on the
+              device. They use no GPS, register no push token and involve no
+              real customers, dispatch requests or payments.
             </p>
             <p className="mt-3">
               You can request deletion of your driver account and personal data,
@@ -281,7 +306,23 @@ export default function PrivacyDriverPage() {
               ويمكن لمن يرسل إليه العميل رابط التتبع متابعة الطلب أيضًا. ينتهي التتبع عند إتمام الطلب أو إلغائه.
               يستخدم فريق التوصيل تحديثات الموقع من الاستلام حتى التسليم لحساب المسافة المقطوعة.
               يحتفظ سجل المسافة بالمجموع وآخر نقطة موقع فقط. عند انتهاء التوصيل، نحذف تلك النقطة ونحتفظ بالمسافة.
-              يمكنك تعديل إذن الموقع من إعدادات الهاتف، أو تجربة الوردية التجريبية من شاشة الدخول دون منح هذا الإذن.
+              يمكنك تعديل أذونات الموقع والإشعارات من إعدادات الهاتف.
+            </p>
+            <p className="mt-3">
+              <strong>الوردية التجريبية.</strong> تتاح فقط بعد تسجيل الدخول بحساب مخصّص للمراجعة.
+              تعمل الطلبات التجريبية على جهازك دون استخدام موقعك أو تسجيل جهازك لتلقّي الإشعارات.
+              لا تشمل هذه الوردية عملاء حقيقيين أو تكليفات توصيل فعلية أو مدفوعات.
+            </p>
+            <p className="mt-3">
+              <strong>الإشعارات وتشخيص الأعطال.</strong> إذا سمحت بالإشعارات، نسجّل معرّفًا لجهازك خاصًا بالتطبيق،
+              ونستخدم <bdi>Expo</bdi> لإرسال التنبيهات. قد نسجّل معرّف الإشعار والحساب ووقت استلام الإشعار أو فتحه
+              للتحقّق من وصول عروض التوصيل. تعالج خدمة <bdi>Sentry</bdi> تقارير الأعطال وتفاصيل الأخطاء
+              ومعلومات التطبيق والجهاز وقياسات الأداء لمساعدتنا في تشخيص المشكلات.
+            </p>
+            <p className="mt-3">
+              <strong>الصورة الشخصية ورسائل الطلب.</strong> إذا اخترت صورة شخصية من مكتبة الصور، نرفعها إلى
+              رابط عام ليتمكّن العملاء من التعرّف عليك أثناء التوصيل. يمكن لأي شخص لديه الرابط مشاهدة الصورة.
+              نحفظ رسائلك في محادثة الطلب مع معرّف الطلب ومعرّف حسابك ووقت الإرسال.
             </p>
           </section>
 
