@@ -1,3 +1,11 @@
 {
-  "release": null
+  "release": {
+    "version": "1.2.2",
+    "build": 3,
+    "minAndroid": "7.0",
+    "packageId": "eg.sharmeats.customer.direct",
+    "bytes": 123402573,
+    "sha256": "726515f620d206387b085d7d5285432b2b149b56d7147dd45596ed388cd99678",
+    "signerSha256": "86e2a4eea00acaca285fae3268cffbae314cf226df96eaca9d021d3b09cf5daa"
+  }
 }

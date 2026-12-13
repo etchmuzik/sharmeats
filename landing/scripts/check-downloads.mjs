@@ -43,7 +43,7 @@ for (const lang of ['en', 'ar', 'ru', 'it', 'de']) {
     assert.equal(html.includes(`href="${root}order/#android"`), !!release, lang + ' Android link');
   }
   if (release) {
-    for (const text of [order.android.download, ...order.android.steps, release.sha256, release.signerSha256, release.packageId]) {
+    for (const text of [order.android.summary, order.android.download, ...order.android.steps, release.sha256, release.signerSha256, release.packageId]) {
       assert.ok(guide.includes(text), lang + ' missing ' + text);
     }
   }
