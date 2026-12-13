@@ -66,6 +66,7 @@ describe('restaurant storefront column scope', () => {
     ) as unknown as Parameters<typeof rowToRestaurant>[0];
 
     const mapped = rowToRestaurant(row);
+    expect(mapped).toMatchObject({ lat: 27.91, lng: 34.33 });
 
     // Every non-optional field on the mapped shape must have a real value.
     for (const key of [
@@ -96,6 +97,7 @@ describe('restaurant storefront column scope', () => {
 /** A plausible non-empty value per column, so `undefined` can only come from omission. */
 function sampleFor(column: string): unknown {
   if (column === 'cuisines') return ['egyptian'];
+  if (column === 'geo') return { type: 'Point', coordinates: [34.33, 27.91] };
   if (column === 'merchant_type') return 'own_brand';
   if (column === 'vertical_id') return 'food';
   if (column.startsWith('is_') || column === 'featured' || column === 'tourist_safe') return true;

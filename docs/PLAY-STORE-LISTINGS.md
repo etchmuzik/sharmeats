@@ -67,10 +67,14 @@ HOW IT WORKS
 6. Track your order live — accepted, prepared, on the way, delivered.
 
 PRIVACY
-We collect only what an order needs (contact, delivery address, optional GPS
-pin). Location is requested only when you add an address, when-in-use only —
-never in the background, never for tracking or advertising. We don't sell your
-data. Full policy: https://sharmeats.online/privacy
+Location is optional. Tap “Use my current location” to grant access. With
+permission, the app can check your location once on Home if no address is
+selected or when you set a delivery address. This helps suggest nearby
+restaurants, hotels in your area and saved addresses. You can move or remove
+the pin before confirming. Only the pin you confirm is saved with your address.
+We never collect location in the background or use it for tracking or ads. We
+don’t sell your data. Read our privacy policy at
+https://sharmeats.online/privacy
 
 Hungry in Sharm? Order in a few taps. Sharm Eats brings the food to you.
 ```
@@ -97,7 +101,7 @@ Answer "Yes, this app collects/shares user data," then declare:
 | Name | Yes | Yes (restaurant/driver) | App functionality (delivery) | Required for order |
 | Phone number | Yes | Yes (restaurant/driver) | App functionality, customer support | Required for order |
 | Address | Yes | Yes (driver) | App functionality (delivery) | Required for order |
-| Precise location (GPS pin) | Yes | Yes (driver) | App functionality (delivery) | **Optional** (user adds pin) |
+| Precise location (GPS pin) | Yes | Yes (driver receives confirmed pin) | App functionality (nearby suggestions and delivery) | **Optional** (customer controls the pin) |
 | Purchase history (orders) | Yes | No | App functionality | Required |
 | App-account / user ID | Yes | No | App functionality, fraud prevention | — |
 | Payment info | **No** (cash-on-delivery release; not collected by the app) | — | — | — |

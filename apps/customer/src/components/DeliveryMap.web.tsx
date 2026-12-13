@@ -83,7 +83,7 @@ const DeliveryMap = forwardRef<MapHandle, MapProps>(function DeliveryMap({ initi
   useImperativeHandle(ref, () => ({
     animateToRegion(region) {
       setCenter(pointOf(region));
-      setZoom(14);
+      setZoom(onPress && region.latitudeDelta <= 0.006 ? 16 : 14);
     },
     fitToCoordinates(coordinates, { edgePadding }) {
       const box = container.current?.getBoundingClientRect();

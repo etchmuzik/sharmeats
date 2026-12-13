@@ -21,6 +21,7 @@ import { savedOrdersRepo } from './repositories/savedOrders';
 import { supportRepo } from './repositories/support';
 import { userRepo } from './repositories/user';
 import { verticalsRepo } from './repositories/verticals';
+import { zonesRepo } from './repositories/zones';
 
 import { authRepoSupabase } from './supabase/auth';
 import { cartRepoSupabase } from './supabase/cart';
@@ -36,6 +37,7 @@ import { savedOrdersRepoSupabase } from './supabase/savedOrders';
 import { supportRepoSupabase } from './supabase/support';
 import { userRepoSupabase } from './supabase/user';
 import { verticalsRepoSupabase } from './supabase/verticals';
+import { zonesRepoSupabase } from './supabase/zones';
 
 const localDev = typeof __DEV__ !== 'undefined' && __DEV__;
 const privateQa = Constants.expoConfig?.extra?.privateQaFixtures === true &&
@@ -58,6 +60,7 @@ export const db = useSupabase
       fx: fxRepoSupabase,
       acquisition: acquisitionRepoSupabase,
       verticals: verticalsRepoSupabase,
+      zones: zonesRepoSupabase,
     }
   : {
       auth: authRepo,
@@ -74,6 +77,7 @@ export const db = useSupabase
       fx: fxRepo,
       acquisition: acquisitionRepo,
       verticals: verticalsRepo,
+      zones: zonesRepo,
     };
 
 export type DB = typeof db;

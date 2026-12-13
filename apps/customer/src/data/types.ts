@@ -144,6 +144,9 @@ export interface Restaurant {
   prepTimeHigh: number;
   deliveryFeeEgp: number;
   minOrderEgp: number;
+  /** Public pickup point, when supplied by the merchant. */
+  lat?: number;
+  lng?: number;
   distanceMeters: number;
   touristSafe: boolean;
   isOpen: boolean;

@@ -1,11 +1,39 @@
 import { describe, it, expect } from 'vitest';
 import {
+  rowToAddress,
   rowToOrder,
   rowToRestaurant,
   rowToRewardsHistoryEntry,
   rowToRewardsStatus,
   rowToRider,
 } from './mappers';
+
+describe('rowToAddress', () => {
+  const row = {
+    id: 'a1', kind: 'street', label: 'Home', street_text: 'Main Street',
+    hotel_id: null, hotel_name: null, room_number: null, handoff: null,
+    building: null, apartment: null, landmark: null, beach_name: null, is_default: true,
+  } as const;
+  const ewkb = '0101000020E61000000AD7A3703D2A4140295C8FC2F5E83B40';
+  const point = { type: 'Point', coordinates: [34.33, 27.91] };
+
+  it.each([ewkb, ewkb.toLowerCase(), point])('reads the saved WGS84 pin from %j', geo => {
+    expect(rowToAddress({ ...row, geo })).toMatchObject({ id: 'a1', lat: 27.91, lng: 34.33 });
+  });
+
+  it.each([
+    undefined, null, ewkb.slice(0, -1), ewkb.replace('E610', '110F'),
+    ewkb.replace('010100', '010200'), ewkb.replace('0AD7A3703D2A4140', '000000000000F07F'),
+    { ...point, type: 'LineString' }, { ...point, coordinates: [34.33] },
+    { ...point, coordinates: ['34.33', 27.91] }, { ...point, coordinates: [34.33, -91] },
+    { ...point, coordinates: [181, 27.91] }, { ...point, coordinates: [NaN, 27.91] },
+  ])('keeps the address without a pin for missing or malformed geography %j', geo => {
+    const address = rowToAddress({ ...row, geo });
+    expect(address).toMatchObject({ streetText: 'Main Street', isDefault: true });
+    expect(address.lat).toBeUndefined();
+    expect(address.lng).toBeUndefined();
+  });
+});
 
 describe('rowToRestaurant', () => {
   it('keeps food cuisines while dropping legacy vertical labels', () => {

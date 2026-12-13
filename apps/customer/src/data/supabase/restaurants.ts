@@ -23,7 +23,7 @@ import type { Cuisine, Restaurant, Review, VerticalId } from '../types';
  * mapper reads it through a cast, with a 'food' fallback for older backends.
  */
 export const RESTAURANT_COLUMNS =
-  'id, slug, name, description, cuisines, cuisine_label, cover_image, logo, zone, ' +
+  'id, slug, name, description, cuisines, cuisine_label, cover_image, logo, zone, geo, ' +
   'rating, rating_count, prep_time_low, prep_time_high, delivery_fee_egp, min_order_egp, ' +
   'distance_meters, tourist_safe, is_open, is_open_24h, promo, featured, phone, address, ' +
   'website, merchant_type, vertical_id';

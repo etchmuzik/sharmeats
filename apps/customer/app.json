@@ -19,7 +19,7 @@
       "bundleIdentifier": "eg.sharmeats.customer",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "NSLocationWhenInUseUsageDescription": "Sharm Eats uses your location only when you add a delivery address, to drop a precise GPS pin so your driver can find your hotel, apartment, or beach spot. Location is never collected in the background or used for tracking.",
+        "NSLocationWhenInUseUsageDescription": "Sharm Eats uses your location while you use the app to suggest nearby restaurants, hotels in your area and saved addresses, and to place a delivery pin you can move or remove before saving.",
         "CFBundleLocalizations": [
           "en",
           "ar",

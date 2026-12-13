@@ -36,11 +36,11 @@ standardizes on «شرم إيتس» (the form used in the support and consent st
 
 | Locale | Title | Short | Full |
 |---|---|---|---|
-| en | 25 / 30 | 75 / 80 | 2009 / 4000 |
-| ar | 21 / 30 | 78 / 80 | 1664 / 4000 |
-| ru | 24 / 30 | 76 / 80 | 2089 / 4000 |
-| it | 28 / 30 | 77 / 80 | 2109 / 4000 |
-| de | 27 / 30 | 76 / 80 | 2191 / 4000 |
+| en | 25 / 30 | 75 / 80 | 2260 / 4000 |
+| ar | 21 / 30 | 78 / 80 | 1915 / 4000 |
+| ru | 24 / 30 | 76 / 80 | 2382 / 4000 |
+| it | 28 / 30 | 77 / 80 | 2420 / 4000 |
+| de | 27 / 30 | 76 / 80 | 2555 / 4000 |
 
 ---
 
@@ -58,7 +58,7 @@ Sharm Eats: Food Delivery
 Food delivery in Sharm el-Sheikh — hotel, home, or beach. Cash on delivery.
 ```
 
-### Full description — 2009 chars (limit 4000)
+### Full description — 2260 chars (limit 4000)
 ```
 Sharm Eats delivers food from local restaurants and shops straight to your hotel room, apartment, or sunbed on the beach in Sharm el-Sheikh — whether you're a visitor or you live here.
 
@@ -81,7 +81,7 @@ HOW IT WORKS
 6. Track your order live — accepted, preparing, on the way, delivered.
 
 PRIVACY
-We collect only what an order needs (contact, delivery address, optional GPS pin). Location is requested only when you add an address, when-in-use only — never in the background, never for tracking or advertising. We don't sell your data. Full policy: https://sharmeats.online/privacy
+Location is optional. Tap “Use my current location” to grant access. With permission, the app can check your location once on Home if no address is selected or when you set a delivery address. This helps suggest nearby restaurants, hotels in your area and saved addresses. You can move or remove the pin before confirming. Only the pin you confirm is saved with your address. We never collect location in the background or use it for tracking or ads. We don’t sell your data. Read our privacy policy at https://sharmeats.online/privacy
 
 Hungry in Sharm? Order in a few taps. Sharm Eats brings the food to you.
 ```
@@ -102,7 +102,7 @@ Written RTL-first (Egyptian-flavored, matching the app's ar.json tone). Paste as
 توصيل طعام في شرم الشيخ — لفندقك أو شقتك أو حتى الشاطئ. ادفع كاش عند الاستلام.
 ```
 
-### Full description — 1664 chars (limit 4000)
+### Full description — 1915 chars (limit 4000)
 ```
 شرم إيتس (Sharm Eats) يوصّل لك الأكل من مطاعم شرم الشيخ المحلية إلى غرفتك في الفندق، أو شقتك، أو حتى شمسيتك على الشاطئ — سواء كنت زائرًا أو من سكان شرم.
 
@@ -125,7 +125,7 @@ Written RTL-first (Egyptian-flavored, matching the app's ar.json tone). Paste as
 ٦. تابع طلبك لايف — اتقبل، بيتحضّر، في الطريق، وصل.
 
 الخصوصية
-بنجمع بس اللي الطلب محتاجه (بيانات التواصل، عنوان التوصيل، ونقطة GPS اختيارية). الموقع بيتطلب وقت إضافة العنوان فقط وأثناء الاستخدام بس — مش في الخلفية، ومش للتتبع أو الإعلانات، وما بنبيعش بياناتك. السياسة كاملة: https://sharmeats.online/privacy
+تحديد موقعك اختياري. لما تدوس على «استخدم موقعي الحالي» بنطلب إذنك. لو وافقت، التطبيق يقدر يحدّد موقعك مرة واحدة لما تفتح الصفحة الرئيسية من غير ما تختار عنوان، أو لما تحدّد عنوان التوصيل. ده بيساعدنا نقترح عليك مطاعم قريبة وفنادق في منطقتك وعناوين محفوظة. تقدر تحرّك النقطة على الخريطة أو تشيلها قبل ما تأكّد العنوان. بنحفظ النقطة مع العنوان بس بعد تأكيدك. ما بنجمعش موقعك في الخلفية ولا بنستخدمه للتتبّع أو الإعلانات، وما بنبيعش بياناتك. اقرأ سياسة الخصوصية على https://sharmeats.online/privacy
 
 جعان في شرم؟ اطلب في كام ضغطة — شرم إيتس بيجيبلك الأكل لحد عندك.
 ```
@@ -144,7 +144,7 @@ Sharm Eats: доставка еды
 Доставка еды в Шарм-эль-Шейхе: в отель, домой или на пляж. Оплата наличными.
 ```
 
-### Full description — 2089 chars (limit 4000)
+### Full description — 2382 chars (limit 4000)
 ```
 Sharm Eats доставляет еду из местных ресторанов Шарм-эль-Шейха прямо в ваш номер в отеле, в квартиру или даже к лежаку на пляже — и туристам, и тем, кто здесь живёт.
 
@@ -167,7 +167,7 @@ Sharm Eats доставляет еду из местных ресторанов 
 6. Следите за заказом в реальном времени: принят, готовится, в пути, доставлен.
 
 КОНФИДЕНЦИАЛЬНОСТЬ
-Мы собираем только то, что нужно для заказа (контакты, адрес доставки, необязательную GPS-точку). Геолокация запрашивается только при добавлении адреса и только во время использования — никогда в фоновом режиме, не для слежки и не для рекламы. Мы не продаём ваши данные. Полная политика: https://sharmeats.online/privacy
+Геолокация необязательна. Мы запросим разрешение, когда вы нажмёте «Моё текущее местоположение». С вашего согласия приложение может однократно определить ваше местоположение при открытии главного экрана, если адрес не выбран, или при указании адреса доставки. Так мы можем предложить рестораны поблизости, отели в вашем районе и сохранённые адреса. Метку можно передвинуть или удалить. Мы сохраним её вместе с адресом только после вашего подтверждения. Мы не собираем геоданные в фоновом режиме, не используем их для отслеживания или рекламы и не продаём ваши данные. Подробнее на https://sharmeats.online/privacy
 
 Проголодались в Шарме? Закажите в пару нажатий — Sharm Eats привезёт еду прямо к вам.
 ```
@@ -186,7 +186,7 @@ Sharm Eats: cibo a domicilio
 Consegna cibo a Sharm el-Sheikh: hotel, casa o spiaggia. Paghi alla consegna.
 ```
 
-### Full description — 2109 chars (limit 4000)
+### Full description — 2420 chars (limit 4000)
 ```
 Sharm Eats consegna il cibo dei ristoranti locali di Sharm el-Sheikh direttamente nella tua camera d'hotel, nel tuo appartamento o perfino al tuo lettino in spiaggia — che tu sia in vacanza o che tu viva qui.
 
@@ -209,7 +209,7 @@ COME FUNZIONA
 6. Segui l'ordine in tempo reale: accettato, in preparazione, in arrivo, consegnato.
 
 PRIVACY
-Raccogliamo solo ciò che serve all'ordine (contatti, indirizzo di consegna, punto GPS facoltativo). La posizione viene richiesta solo quando aggiungi un indirizzo e solo durante l'uso: mai in background, mai per tracciamento o pubblicità. Non vendiamo i tuoi dati. Informativa completa: https://sharmeats.online/privacy
+La geolocalizzazione è facoltativa. Ti chiediamo il permesso quando tocchi «Usa la mia posizione attuale». Con il tuo consenso, l’app può rilevare la posizione una volta quando apri la schermata iniziale senza un indirizzo selezionato o quando imposti l’indirizzo di consegna. Così possiamo suggerirti ristoranti vicini, hotel della zona e indirizzi salvati. Puoi spostare o rimuovere il segnaposto. Lo salviamo con l’indirizzo solo dopo la tua conferma. Non rileviamo la posizione in background e non la usiamo per il tracciamento o la pubblicità. Non vendiamo i tuoi dati. Leggi l’informativa su https://sharmeats.online/privacy
 
 Fame a Sharm? Ordina in pochi tocchi: Sharm Eats ti porta il cibo dove sei.
 ```
@@ -228,7 +228,7 @@ Sharm Eats: Essenslieferung
 Essenslieferung in Sharm el-Sheikh – Hotel, Zuhause oder Strand. Barzahlung.
 ```
 
-### Full description — 2191 chars (limit 4000)
+### Full description — 2555 chars (limit 4000)
 ```
 Sharm Eats liefert Essen aus den lokalen Restaurants von Sharm el-Sheikh direkt in dein Hotelzimmer, deine Wohnung oder sogar an deine Sonnenliege am Strand — egal, ob du zu Besuch bist oder hier lebst.
 
@@ -251,7 +251,7 @@ SO FUNKTIONIERT'S
 6. Bestellung live verfolgen: angenommen, in Zubereitung, unterwegs, geliefert.
 
 DATENSCHUTZ
-Wir erheben nur, was eine Bestellung braucht (Kontaktdaten, Lieferadresse, optionaler GPS-Pin). Der Standort wird nur beim Hinzufügen einer Adresse abgefragt und nur während der Nutzung — nie im Hintergrund, nie für Tracking oder Werbung. Wir verkaufen deine Daten nicht. Vollständige Erklärung: https://sharmeats.online/privacy
+Die Standortfreigabe ist freiwillig. Wir fragen nach deiner Erlaubnis, wenn du auf „Meinen aktuellen Standort verwenden“ tippst. Mit deiner Zustimmung kann die App deinen Standort einmal ermitteln, wenn du die Startseite ohne ausgewählte Adresse öffnest oder eine Lieferadresse festlegst. So können wir dir Restaurants in der Nähe, Hotels in der Umgebung und gespeicherte Adressen vorschlagen. Du kannst die Markierung verschieben oder entfernen. Erst nach deiner Bestätigung speichern wir sie mit der Adresse. Wir erfassen deinen Standort nie im Hintergrund und nutzen ihn weder für Tracking noch für Werbung. Wir verkaufen deine Daten nicht. Mehr dazu unter https://sharmeats.online/privacy
 
 Hunger in Sharm? Bestell in ein paar Fingertipps — Sharm Eats bringt dir dein Essen.
 ```

@@ -1,12 +1,26 @@
 import type { Cuisine, Order, Restaurant } from '../data/types';
+import { hasValidPin } from './nearbyAddress';
 import { effectiveIsOpen } from './openHours';
+import { metersBetween } from './tracking';
 
-export function discover(restaurants: Restaurant[], zone?: string) {
-  // Never imply a delivery quote from a merchant's catalog distance. A known
-  // hotel zone only breaks ties between restaurants with the same availability.
-  return [...restaurants].sort((a, b) =>
-    Number(effectiveIsOpen(b)) - Number(effectiveIsOpen(a)) ||
-    (zone ? Number(b.zone === zone) - Number(a.zone === zone) : 0));
+export function discover(
+  restaurants: readonly Restaurant[],
+  zone?: string,
+  origin?: { lat: number; lng: number } | null,
+) {
+  // Straight-line distances are for discovery only. Keep the catalog intact
+  // and hide its static distances when we can locate the customer.
+  const point = origin && hasValidPin(origin) ? origin : null;
+  const ranked = restaurants.map(restaurant => ({
+    restaurant,
+    distance: point && hasValidPin(restaurant) ? metersBetween(point, restaurant) : null,
+  }));
+  ranked.sort((a, b) =>
+    Number(effectiveIsOpen(b.restaurant)) - Number(effectiveIsOpen(a.restaurant)) ||
+    (a.distance ?? Number.MAX_SAFE_INTEGER) - (b.distance ?? Number.MAX_SAFE_INTEGER) ||
+    (zone ? Number(b.restaurant.zone === zone) - Number(a.restaurant.zone === zone) : 0));
+  return ranked.map(({ restaurant, distance }) =>
+    point ? { ...restaurant, distanceMeters: Math.round(distance ?? 0) } : restaurant);
 }
 
 export function recentMeals(history: Order[], restaurants: Restaurant[]) {
