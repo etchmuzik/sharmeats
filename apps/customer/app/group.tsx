@@ -157,6 +157,10 @@ function Group({ member }: { member: boolean }) {
       if (!room.host) {
         const { choices } = mine(menu.items, room, snapshot);
         const data = await readGroup({ p_action: 'send', p_invite: room.invite, p_choices: choices }, owner);
+        // The dishes now belong to the host's order. Leaving them in this
+        // basket lets the friend check out the same food a second time.
+        // clearEverywhere so the basket does not come back from another device.
+        if (data && sameBasket(snapshot, useCart.getState())) await useCart.getState().clearEverywhere();
         if (data && current()) setView({ room: data, restaurant, menu: menu.items });
         return;
       }

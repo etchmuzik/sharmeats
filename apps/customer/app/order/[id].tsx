@@ -685,10 +685,11 @@ export default function OrderTracking() {
         {/* Cancelled / rejected terminal state replaces the step timeline. */}
         {isCancelled && (
           <View style={styles.cancelledCard}>
-            <IconLabel icon={orderStatusIcon[order.status]} style={styles.cancelledTitle}>{t(paymentKey)}</IconLabel>
+            <IconLabel icon={orderStatusIcon[order.status]} style={styles.cancelledTitle}>{t('order.cancelledTitle')}</IconLabel>
             <Text style={[styles.cancelledBody, dir.text]}>
               {t(order.status === 'rejected' ? 'order.declineReason' : 'order.cancelReason')}
             </Text>
+            <Text testID="order-cancelled-payment" style={[styles.cancelledBody, dir.text]}>{t(paymentKey)}</Text>
           </View>
         )}
 
