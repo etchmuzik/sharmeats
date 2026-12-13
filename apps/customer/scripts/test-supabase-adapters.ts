@@ -106,6 +106,9 @@ const fakeSb = {
     return Promise.resolve({ data: rpcResults[name]?.(args) ?? null, error: null });
   },
   auth: {
+    async getSession() {
+      return { data: { session: { user: fakeAuthUser } }, error: null };
+    },
     async getUser() {
       return { data: { user: fakeAuthUser }, error: null };
     },
@@ -360,6 +363,9 @@ async function run() {
   const active = await ordersRepoSupabase.listActive();
   check('listActive uses not-in filter', log.some(
     (q) => q.table === 'orders' && q.filters['not:status:in'] === '(delivered,cancelled,rejected)',
+  ));
+  check('active order alerts exclude orders visible through other roles', log.some(
+    (q) => q.table === 'orders' && q.filters['eq:user_id'] === fakeAuthUser.id && q.filters['not:status:in'],
   ));
   check('listActive returns array', Array.isArray(active));
 

@@ -428,7 +428,7 @@ export function DispatchBoard({
       <div className="dispatch-columns">
         <div className="dispatch-orders">
           <DispatchExceptions pendingOffers={offers.pending} orders={orders} driverName={driverName} select={chooseOrder} arabic={arabic} refreshKey={realtimeRetryKey} />
-          <OfferNotificationIssues onFind={code => {
+          <OfferNotificationIssues orders={orders} onFind={code => {
             setSearch(code);
             setFilter('all');
             setSelectedOrder(null);

@@ -29,7 +29,7 @@ Deno.test('ESSENTIAL events ignore the preference entirely', () => {
   // stop the message that a courier is at the door or that money moved.
   for (const event of [
     'order_out_for_delivery',
-    'driver_assigned',
+    'customer_handoff_request',
     'order_cancelled',
     'payment_failed',
     'order_refunded',
@@ -55,8 +55,10 @@ Deno.test('the exemption list covers every delivery-critical event', () => {
   // exempt it — these names must stay essential.
   for (const must of [
     'order_out_for_delivery',
-    'order_picked_up',
-    'order_ready',
+    'order_item_decision',
+    'customer_handoff_request',
+    'merchant_handoff_request',
+    'driver_handoff_update',
     'order_ready_pickup',
     'order_rejected',
     'order_cancelled',
@@ -72,6 +74,9 @@ Deno.test('informational events remain suppressible', () => {
   // If one of these ever becomes exempt, the switch stops meaning anything.
   for (const optional of [
     'order_accepted',
+    'driver_assigned',
+    'order_ready',
+    'order_picked_up',
     'order_delivered',
     'new_message',
     'support_reply',

@@ -11,9 +11,10 @@
  * whose absence costs someone money, a hand-over, or time standing in the
  * street. Each entry earns its place:
  *
- *  - order_out_for_delivery / order_picked_up / driver_assigned — a courier is
- *    physically approaching; missing it means cold food at an unanswered door.
- *  - order_ready / order_ready_pickup — someone must collect an order NOW.
+ *  - order_out_for_delivery — the courier is heading to the customer.
+ *  - order_ready_pickup — the driver must collect the order now.
+ *  - Item choices and handoff interruptions block fulfilment until resolved.
+ *    No alert can authorize an item change or confirm a physical handoff.
  *  - order_rejected / order_cancelled / order_cancelled_merchant /
  *    order_cancelled_driver — the awaited thing is NOT coming. Silence is the
  *    worst outcome: they keep waiting.
@@ -27,14 +28,15 @@
  *
  * Deliberately suppressible: order_accepted, order_delivered, new_message,
  * support_reply, support_new_message, low_rating, tier_promoted,
- * referral_rewarded, campaign. Informational or social — muting them still
+ * referral_rewarded. Campaigns have separate opt-in rules. Informational or social — muting them still
  * leaves every order completable.
  */
 export const ESSENTIAL_EVENTS = new Set<string>([
   'order_out_for_delivery',
-  'order_picked_up',
-  'driver_assigned',
-  'order_ready',
+  'order_item_decision',
+  'customer_handoff_request',
+  'merchant_handoff_request',
+  'driver_handoff_update',
   'order_ready_pickup',
   'order_rejected',
   'order_cancelled',

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Linking, Platform, Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { Alert, AppState, Linking, Platform, Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -59,9 +59,13 @@ export default function Settings() {
   // in device settings, every in-app switch below is inert -- saying so is the
   // difference between a working control and a fake one.
   const [pushDecision, setPushDecision] = useState<PermissionDecision | null>(null);
-  useEffect(() => {
-    void getPermissionDecision().then(setPushDecision);
-  }, []);
+  useFocusEffect(useCallback(() => {
+    let current = true;
+    const refresh = () => void getPermissionDecision().then(next => { if (current) setPushDecision(next); });
+    refresh();
+    const resume = AppState.addEventListener('change', state => { if (state === 'active') refresh(); });
+    return () => { current = false; resume.remove(); };
+  }, []));
 
   // Release identity is fixed for the lifetime of the process — resolve once.
   const release = useMemo(() => getReleaseInfo(), []);
@@ -272,6 +276,7 @@ export default function Settings() {
             </View>
           ) : null}
 
+          <Text style={[styles.prefHint, dir.text]}>{t('profile.notificationsEssential')}</Text>
           <View style={[styles.prefRow, dir.row, { marginTop: 10 }]}>
             <View style={styles.prefLabel}>
               <Text style={[styles.rowText, dir.text]}>{t('profile.notificationsOrderUpdates')}</Text>

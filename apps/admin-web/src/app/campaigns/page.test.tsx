@@ -1,0 +1,187 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import CampaignsPage from './page';
+import { campaignResult, destinationName } from './targeting';
+
+const mocks = vi.hoisted(() => ({
+  router: { replace: vi.fn() },
+  toast: vi.fn(), send: vi.fn(), history: vi.fn(), session: vi.fn(), role: vi.fn(), restaurantFilter: vi.fn(),
+}));
+vi.mock('next/navigation', () => ({ useRouter: () => mocks.router }));
+vi.mock('../Toast', () => ({ useToast: () => ({ toast: mocks.toast }) }));
+vi.mock('../SignOutButton', () => ({ SignOutButton: () => null }));
+vi.mock('@/lib/supabase/client', () => ({
+  createSupabaseBrowserClient: () => ({
+    auth: { getSession: mocks.session },
+    from: (name: string) => ({
+      select: () => ({
+        eq: name === 'restaurants' ? mocks.restaurantFilter : () => ({ single: mocks.role }),
+      }),
+    }),
+    rpc: (name: string, args: unknown) => name === 'recent_push_campaigns' ? mocks.history() : mocks.send(args),
+  }),
+}));
+
+const venue = { id: '464d7767-2a21-4abb-8a78-08fea0d85568', name: 'Test Kitchen' };
+const route = '/restaurant/' + venue.id;
+const result = {
+  campaign_id: null, dry_run: true, segment_size: 9, recipients: 3,
+  suppressed_no_consent: 1, suppressed_quiet_hours: 1, suppressed_active_order: 1,
+  suppressed_cap: 1, suppressed_holdout: 1, suppressed_no_token: 1,
+};
+const sent = { ...result, dry_run: false, campaign_id: 'campaign-1' };
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  mocks.session.mockResolvedValue({ data: { session: { user: { id: 'admin' } } } });
+  mocks.role.mockResolvedValue({ data: { role: 'admin' } });
+  mocks.restaurantFilter.mockReturnValue({ order: async () => ({ data: [venue] }) });
+  mocks.history.mockResolvedValue({ data: [] });
+  mocks.send.mockResolvedValue({ data: [result] });
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
+});
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+const preview = () => fireEvent.click(screen.getByRole('button', { name: 'Preview audience' }));
+const sendButton = () => screen.getByRole('button', { name: 'Send push' }) as HTMLButtonElement;
+const edit = (name: string, value: string) => fireEvent.change(screen.getByLabelText(name), { target: { value } });
+async function compose() {
+  render(<CampaignsPage />);
+  await screen.findByRole('option', { name: venue.name });
+  edit('Title', 'A new menu');
+  edit('Message', 'Browse the menu.');
+}
+async function checkReach() {
+  preview();
+  await screen.findByText('3 of 9 customers eligible');
+}
+
+it('limits the composer to admins and fetches no campaign data for other accounts', async () => {
+  mocks.role.mockResolvedValue({ data: { role: 'dispatcher' } });
+  render(<CampaignsPage />);
+  expect(await screen.findByText('Admin only')).toBeTruthy();
+  expect(mocks.history).not.toHaveBeenCalled();
+  expect(mocks.restaurantFilter).not.toHaveBeenCalled();
+  expect(mocks.send).not.toHaveBeenCalled();
+});
+
+it('previews language and restaurant targeting, invalidates changed previews and confirms the final request', async () => {
+  await compose();
+  expect(mocks.restaurantFilter).toHaveBeenCalledWith('is_active', true);
+  expect(sendButton().disabled).toBe(false);
+  edit('Customer language', 'ar');
+  edit('Open on tap', route);
+  await checkReach();
+  expect(mocks.send).toHaveBeenLastCalledWith(expect.objectContaining({
+    p_dry_run: true, p_locale: 'ar', p_destination: route, p_idempotency_key: null,
+  }));
+  for (const reason of ['No marketing consent', 'Quiet hours', 'Weekly limit reached', 'Control group',
+    'Active order', 'No eligible device or destination']) expect(screen.getByText(reason)).toBeTruthy();
+  edit('Message', 'Edited message');
+  expect(screen.queryByRole('status')).toBeNull();
+  await checkReach();
+  edit('Customer language', '');
+  expect(screen.queryByRole('status')).toBeNull();
+  await checkReach();
+  edit('Open on tap', '/saved');
+  expect(screen.queryByRole('status')).toBeNull();
+  await checkReach();
+  vi.mocked(window.confirm).mockReturnValueOnce(false);
+  fireEvent.click(sendButton());
+  expect(mocks.send).toHaveBeenCalledTimes(4);
+  mocks.send.mockResolvedValueOnce({ data: [sent] });
+  fireEvent.click(sendButton());
+  await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('Queued for 3'), 'success'));
+  expect(mocks.send).toHaveBeenLastCalledWith(expect.objectContaining({
+    p_dry_run: false, p_locale: null, p_destination: '/saved', p_body: 'Edited message', p_idempotency_key: expect.any(String),
+  }));
+  expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe('');
+});
+
+it('keeps the draft when eligibility changes between preview and send and never labels exclusions as opt-outs', async () => {
+  mocks.history.mockResolvedValue({ data: [{ id: 'campaign', title: 'Old', body: 'Message', recipients: 1,
+    segment: 'all', suppressed_count: 6, created_at: '2026-12-13T12:00:00Z', delivery_status: 'provider_accepted' }] });
+  await compose();
+  expect(screen.getByText('1 eligible · 6 excluded')).toBeTruthy();
+  expect(screen.queryByText(/opted out/i)).toBeNull();
+  await checkReach();
+  mocks.send.mockResolvedValueOnce({ data: [{ ...sent, recipients: 0, suppressed_active_order: 4 }] });
+  fireEvent.click(sendButton());
+  await screen.findByText('No push was queued.');
+  expect(sendButton().disabled).toBe(true);
+  expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe('A new menu');
+  mocks.send.mockResolvedValueOnce({ data: [{ ...result, recipients: 0, suppressed_cap: 4 }] });
+  preview();
+  await screen.findByText('0 of 9 customers eligible');
+  expect(sendButton().disabled).toBe(true);
+});
+
+it('preserves a failed draft and distinguishes unavailable transport from no eligible audience', async () => {
+  await compose();
+  await checkReach();
+  mocks.send.mockResolvedValueOnce({ data: [{ ...sent, recipients: 0 }] });
+  fireEvent.click(sendButton());
+  await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('configuration'), 'error'));
+  expect(screen.queryByRole('status')).toBeNull();
+  expect((screen.getByLabelText('Message') as HTMLTextAreaElement).value).toBe('Browse the menu.');
+});
+
+it('checks ambiguous writes in history, reusing the same key for an explicit retry only', async () => {
+  await compose();
+  await checkReach();
+  mocks.send.mockRejectedValueOnce(new Error('sensitive detail'));
+  fireEvent.click(sendButton());
+  await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('status unknown'), 'error'));
+  expect(mocks.send).toHaveBeenCalledTimes(2);
+  const key = mocks.send.mock.calls[1][0].p_idempotency_key;
+  await checkReach();
+  mocks.send.mockRejectedValueOnce(new Error('offline'));
+  mocks.history.mockResolvedValueOnce({ data: [{
+    id: 'campaign', title: 'A new menu', body: 'Browse the menu.', recipients: 3, segment: 'all',
+    created_at: '2026-12-13T12:00:00Z', idempotency_key: key, delivery_status: 'dispatched',
+  }] });
+  fireEvent.click(sendButton());
+  await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('Campaign recorded'), 'info'));
+  expect(mocks.send.mock.calls[3][0].p_idempotency_key).toBe(key);
+  expect(mocks.send).toHaveBeenCalledTimes(4);
+});
+
+it('rejects unknown routes, unlisted restaurants and malformed or stale RPC responses', () => {
+  expect(destinationName('/signin', [])).toBeUndefined();
+  expect(destinationName(route, [])).toBeUndefined();
+  expect(destinationName('/restaurant/../signin', [{ id: '../signin', name: 'unsafe' }])).toBeUndefined();
+  expect(destinationName(route, [venue])).toBe(venue.name);
+  for (const row of [[], [sent], null, { ...result, recipients: 4 }, { ...result, suppressed_holdout: null }]) {
+    expect(() => campaignResult(row, true)).toThrow('INVALID_CAMPAIGN_RESULT');
+  }
+});
+
+it('automatically previews direct sends and stops without confirmation when nobody is eligible', async () => {
+  await compose();
+  mocks.send.mockResolvedValueOnce({ data: [{ ...result, recipients: 0, suppressed_no_consent: 4 }] });
+  fireEvent.click(sendButton());
+  await screen.findByText('0 of 9 customers eligible');
+  expect(window.confirm).not.toHaveBeenCalled();
+  expect(mocks.send).toHaveBeenCalledTimes(1);
+  edit('Customer language', 'it');
+  mocks.send.mockResolvedValueOnce({ data: [result] }).mockResolvedValueOnce({ data: [sent] });
+  fireEvent.click(sendButton());
+  await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('Queued for 3'), 'success'));
+  expect(window.confirm).toHaveBeenCalledTimes(1);
+  expect(mocks.send.mock.calls.map(([params]) => [params.p_dry_run, params.p_locale]))
+    .toEqual([[true, null], [true, 'it'], [false, 'it']]);
+});
+
+it('ignores a late preview for an edited draft without ever sending', async () => {
+  await compose();
+  let resolve!: (value: unknown) => void;
+  mocks.send.mockImplementationOnce(() => new Promise(done => { resolve = done; }));
+  fireEvent.click(sendButton());
+  edit('Message', 'Revised text');
+  resolve({ data: [result] });
+  await screen.findByRole('button', { name: 'Preview audience' });
+  expect(screen.queryByRole('status')).toBeNull();
+  expect(window.confirm).not.toHaveBeenCalled();
+  expect(mocks.send).toHaveBeenCalledTimes(1);
+});

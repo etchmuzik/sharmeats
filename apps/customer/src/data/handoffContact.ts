@@ -46,7 +46,6 @@ export function readHandoffContact(raw: unknown, orderId: string): HandoffContac
 }
 
 export async function getHandoffContact(orderId: string): Promise<HandoffContact | null> {
-  if (process.env.EXPO_PUBLIC_USE_SUPABASE !== 'true') return null;
   const { data, error } = await getSupabase().rpc('get_order_handoff_issue', { p_order_id: orderId });
   if (error) throw error;
   return readHandoffContact(data, orderId);

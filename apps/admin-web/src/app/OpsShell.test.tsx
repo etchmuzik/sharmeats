@@ -196,3 +196,15 @@ it('refreshes a rejected access token before treating the sign-in as lost', asyn
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
   await screen.findByText('Skip to workspace');
 });
+
+it('preserves the exact kitchen episode while redirecting to login', async () => {
+  const review = '#review-429a7382-4867-4f99-a5a2-bec26513764d-3';
+  history.replaceState(null, '', review);
+  try {
+    session.mockResolvedValue({ data: { session: null }, error: null });
+    workspace();
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/login' + review));
+  } finally {
+    history.replaceState(null, '', '/');
+  }
+});

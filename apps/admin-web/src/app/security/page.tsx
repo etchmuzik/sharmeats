@@ -10,6 +10,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { reviewFragment } from '@/lib/dispatchReview';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import {
   describeMfaError,
@@ -47,7 +48,7 @@ export default function SecurityPage() {
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
       if (!data.user) {
-        router.replace('/login');
+        router.replace('/login' + reviewFragment(window.location.hash));
         return;
       }
       setEmail(data.user.email ?? null);
@@ -102,7 +103,7 @@ export default function SecurityPage() {
     setCode('');
     setNotice('Authenticator app enabled. This session now has admin authority.');
     await refresh();
-    router.replace('/');
+    router.replace('/' + reviewFragment(window.location.hash));
     router.refresh();
   }
 

@@ -1,9 +1,12 @@
 import { expoProjectBatches, isExpoPushToken } from './projectBatches.ts';
-import { type Locale, resolveCopy } from './copy.ts';
+import { type Locale, noticeCopy } from './copy.ts';
 import { isRetryable } from './outbox.ts';
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 const EXPO_CHUNK_SIZE = 100;
+// Matched by migration 279. Never start a second send without time to respond.
+const OFFER_RETRY_DELAY_MS = 2_000;
+const OFFER_RESPONSE_MARGIN_MS = 5_000;
 
 export interface RetryAttempt {
   attemptId: string;
@@ -20,6 +23,7 @@ export interface RetryAttempt {
   offerExpiresAt?: string;
   expiresAt?: string;
   assignmentId?: string;
+  campaignId?: string;
 }
 
 export interface RetryAttemptOutcome {
@@ -42,6 +46,7 @@ interface ExpoMessage {
   sound: 'default';
   expiration?: number;
   channelId?: 'offers' | 'orders';
+  priority?: 'high';
   title: string;
   body: string;
   data: {
@@ -49,6 +54,7 @@ interface ExpoMessage {
     event: string;
     messageId: string;
     assignmentId?: string;
+    campaignId?: string;
     route?: string;
   };
 }
@@ -59,6 +65,9 @@ export interface RetrySendDependencies {
   fetchImpl?: FetchLike;
   localeByUser?: ReadonlyMap<string, Locale>;
   settleAttempt: (outcome: RetryAttemptOutcome) => Promise<void>;
+  /** Only returns newly reserved attempt #2 rows, after a fresh assignment and token check. */
+  claimOfferRetries?: (firstAttemptIds: string[]) => Promise<RetryAttempt[]>;
+  sleep?: (milliseconds: number) => Promise<void>;
 }
 
 export interface RetrySendSummary {
@@ -126,17 +135,19 @@ function expoMessage(
   const locale = attempt.recipientUserId
     ? localeByUser.get(attempt.recipientUserId) ?? 'en'
     : 'en';
-  const copy = resolveCopy(attempt.event, locale, attempt.vertical);
+  const copy = noticeCopy(attempt.event, locale, attempt.vertical, attempt.expiresAt);
   return {
     to: attempt.token,
     sound: 'default',
-    ...(attempt.event === 'order_placed_merchant' || attempt.event === 'order_cancelled_merchant'
+    ...(['order_item_decision','customer_handoff_request','merchant_handoff_request','driver_handoff_update','order_placed_merchant'].includes(attempt.event)
+      ? { priority: 'high' as const } : {}),
+    ...(['order_placed_merchant','order_cancelled_merchant','merchant_handoff_request'].includes(attempt.event)
       ? { channelId: 'orders' as const } : {}),
-    ...(attempt.event === 'order_ready_pickup' || attempt.event === 'order_cancelled_driver'
+    ...(['order_ready_pickup','order_cancelled_driver','driver_handoff_update'].includes(attempt.event)
       ? { channelId: 'offers' as const } : {}),
     ...(attempt.expiresAt ? { expiration: Math.floor(Date.parse(attempt.expiresAt) / 1000) } : {}),
     ...(attempt.event === 'new_offer' && attempt.offerExpiresAt
-      ? { channelId: 'offers' as const, expiration: Math.floor(Date.parse(attempt.offerExpiresAt) / 1000) }
+      ? { channelId: 'offers' as const, priority: 'high' as const, expiration: Math.floor(Date.parse(attempt.offerExpiresAt) / 1000) }
       : {}),
     title: attempt.customTitle ?? copy.title,
     body: attempt.customBody ?? copy.body,
@@ -144,6 +155,7 @@ function expoMessage(
       orderId: attempt.orderId ?? '',
       event: attempt.event,
       messageId: attempt.messageId,
+      ...(attempt.campaignId ? { campaignId: attempt.campaignId } : {}),
       ...(attempt.assignmentId ? { assignmentId: attempt.assignmentId } : {}),
       ...(attempt.route ? { route: attempt.route } : {}),
     },
@@ -203,6 +215,34 @@ function ticketOutcome(
   };
 }
 
+function withinOfferRetryDelay(header: string | null): boolean {
+  if (header === null) return true;
+  if (/^\d+$/.test(header)) return Number(header) * 1000 <= OFFER_RETRY_DELAY_MS;
+  // Date.parse also accepts decimal numbers as calendar dates. Only parse
+  // standard HTTP dates and fail closed on malformed server instructions.
+  const date = Date.parse(header);
+  return Number.isFinite(date) && new Date(date).toUTCString() === header &&
+    date - Date.now() <= OFFER_RETRY_DELAY_MS;
+}
+
+function canStillSend(attempt: RetryAttempt): boolean {
+  if (attempt.event === 'new_offer') {
+    if (attempt.attemptNo > 2) return false;
+    const deadline = Date.parse(attempt.offerExpiresAt ?? '');
+    const margin = attempt.attemptNo === 2 ? OFFER_RESPONSE_MARGIN_MS : 0;
+    return Math.floor(deadline / 1000) * 1000 > Date.now() + margin;
+  }
+  return attempt.expiresAt === undefined ||
+    Math.floor(Date.parse(attempt.expiresAt) / 1000) > Math.floor(Date.now() / 1000);
+}
+
+function sameOfferTarget(first: RetryAttempt, next: RetryAttempt): boolean {
+  return next.event === 'new_offer' && next.attemptNo === 2 && next.attemptId !== first.attemptId &&
+    next.assignmentId === first.assignmentId && next.messageId === first.messageId &&
+    next.orderId === first.orderId && next.recipientUserId === first.recipientUserId &&
+    next.token === first.token;
+}
+
 /**
  * Send only the exact token carried by each claimed attempt.
  *
@@ -228,52 +268,64 @@ export async function sendRetryAttempts(
     const batch = attempts.slice(i, i + EXPO_CHUNK_SIZE);
     // Validate again just before each fetch: a slow earlier chunk or locale
     // lookup can consume an entire offer window. Expo also receives the deadline.
-    const chunk = batch.filter((attempt) => {
-      const deadline = attempt.event === 'new_offer' ? (attempt.offerExpiresAt ?? '') : attempt.expiresAt;
-      return deadline === undefined || Math.floor(Date.parse(deadline) / 1000) > Math.floor(Date.now() / 1000);
-    });
-    for (const expired of batch.filter((attempt) => !chunk.includes(attempt))) {
-      summary.failed++;
+    // Do not wait for another token's settlement between checking expiry and fetch.
+    const chunk = batch.filter(canStillSend);
+    let outcomes: RetryAttemptOutcome[] = [];
+    const rejected = new Set<string>();
+    if (chunk.length > 0) {
       try {
-        await dependencies.settleAttempt({
-          attemptId: expired.attemptId, status: 'permanent_failed', ticketId: null,
-          errorCode: expired.event === 'new_offer' ? 'OFFER_UNAVAILABLE' : 'NOTICE_NO_LONGER_ELIGIBLE', errorDetail: null,
+        const response = await fetchImpl(EXPO_PUSH_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify(chunk.map((attempt) => expoMessage(attempt, localeByUser))),
         });
+        const delayAllowed = withinOfferRetryDelay(response.headers.get('Retry-After'));
+        if (!response.ok) {
+          outcomes = chunk.map((attempt) => {
+            if (response.status === 429 && delayAllowed) rejected.add(attempt.attemptId);
+            return httpFailure(attempt, response.status);
+          });
+        } else {
+          const payload = (await response.json().catch(() => null)) as
+            | { data?: ExpoTicket[] }
+            | null;
+          const tickets = Array.isArray(payload?.data) ? payload.data : [];
+          outcomes = chunk.map((attempt, index) => {
+            const ticket = tickets[index];
+            if (delayAllowed && tickets.length === chunk.length && ticket?.status === 'error' &&
+                !ticket.id && ticket.details?.error === 'MessageRateExceeded') {
+              rejected.add(attempt.attemptId);
+            }
+            return ticketOutcome(attempt, ticket);
+          });
+        }
       } catch {
-        summary.settleFailures++;
+        rejected.clear();
+        outcomes = chunk.map((attempt) => ({
+          attemptId: attempt.attemptId,
+          status: 'retryable_failed',
+          ticketId: null,
+          errorCode: 'NETWORK',
+          errorDetail: 'network error sending to Expo',
+        }));
       }
     }
-    if (chunk.length === 0) continue;
-    let outcomes: RetryAttemptOutcome[];
 
-    try {
-      const response = await fetchImpl(EXPO_PUSH_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify(chunk.map((attempt) => expoMessage(attempt, localeByUser))),
-      });
-      if (!response.ok) {
-        outcomes = chunk.map((attempt) => httpFailure(attempt, response.status));
-      } else {
-        const payload = (await response.json().catch(() => null)) as
-          | { data?: ExpoTicket[] }
-          | null;
-        const tickets = payload?.data ?? [];
-        outcomes = chunk.map((attempt, index) => ticketOutcome(attempt, tickets[index]));
+    const retryOffers: RetryAttempt[] = [];
+    const outcomesById = new Map(outcomes.map(outcome => [outcome.attemptId, outcome]));
+    for (const attempt of batch) {
+      const outcome: RetryAttemptOutcome = outcomesById.get(attempt.attemptId) ?? {
+        attemptId: attempt.attemptId, status: 'permanent_failed', ticketId: null,
+        errorCode: attempt.event === 'new_offer' ? 'OFFER_UNAVAILABLE' : 'NOTICE_NO_LONGER_ELIGIBLE',
+        errorDetail: null,
+      };
+      // Missing tickets, ambiguous failures (including network/5xx), exhausted
+      // windows and long Retry-After values must never fall back to cron.
+      if (attempt.event === 'new_offer' && outcome.status === 'retryable_failed' &&
+          !(attempt.attemptNo === 1 && attempt.assignmentId && rejected.has(attempt.attemptId) &&
+            Date.parse(attempt.offerExpiresAt ?? '') > Date.now() + OFFER_RETRY_DELAY_MS + OFFER_RESPONSE_MARGIN_MS)) {
+        outcome.status = 'permanent_failed';
       }
-    } catch {
-      outcomes = chunk.map((attempt) => ({
-        attemptId: attempt.attemptId,
-        status: 'retryable_failed',
-        ticketId: null,
-        errorCode: 'NETWORK',
-        errorDetail: 'network error sending to Expo',
-      }));
-    }
-
-    for (let index = 0; index < outcomes.length; index++) {
-      const outcome = outcomes[index];
-      const attempt = chunk[index];
       // This await is intentionally after the real HTTP/ticket classification.
       // A failed settle write must not discard the outcomes Expo already
       // reported for the rest of this chunk (or stop later chunks): every
@@ -282,6 +334,7 @@ export async function sendRetryAttempts(
       // outbox.settleAttempts: log, count, keep going.
       try {
         await dependencies.settleAttempt(outcome);
+        if (attempt.event === 'new_offer' && outcome.status === 'retryable_failed') retryOffers.push(attempt);
       } catch (settleError) {
         summary.settleFailures++;
         console.error(
@@ -296,6 +349,35 @@ export async function sendRetryAttempts(
         summary.deadTokens.push(attempt.token);
       }
     }
+
+    if (retryOffers.length && dependencies.claimOfferRetries) {
+      const sleep = dependencies.sleep ?? ((ms) => new Promise<void>(resolve => setTimeout(resolve, ms)));
+      await sleep(OFFER_RETRY_DELAY_MS);
+      // Never replay the original payload. Only the DB may append a second
+      // attempt. A cron worker can win the claim while this worker sleeps.
+      let claimed: RetryAttempt[];
+      try {
+        claimed = await dependencies.claimOfferRetries(retryOffers.map(row => row.attemptId));
+      } catch {
+        // The claim itself may have committed. Never replay or fall back to
+        // raw tokens, and still process other batches and prune dead devices.
+        console.error('expo-push: driver offer retry claim unavailable');
+        continue;
+      }
+      const remaining = new Set(retryOffers);
+      const eligible = claimed.filter(next => {
+        const first = retryOffers.find(row => sameOfferTarget(row, next));
+        return first && remaining.delete(first);
+      });
+      if (eligible.length > 0) {
+        const retry = await sendRetryAttempts(eligible, { ...dependencies, claimOfferRetries: undefined });
+        summary.total += retry.total;
+        summary.accepted += retry.accepted;
+        summary.failed += retry.failed;
+        summary.deadTokens.push(...retry.deadTokens);
+        summary.settleFailures += retry.settleFailures;
+      }
+    }
   }
 
   return summary;
@@ -307,6 +389,8 @@ export interface CurrentRetryTarget {
   token: string;
   user_id: string;
   expo_project_id: string | null;
+  campaign_id?: string | null;
+  expires_at?: string | null;
 }
 
 /** Reconcile each claimed snapshot with current ownership and role routing.
@@ -323,7 +407,13 @@ export async function sendCurrentRetryAttempts(
     const target = byId.get(attempt.attemptId);
     if (target && target.message_id === attempt.messageId && target.token === attempt.token &&
         target.user_id === attempt.recipientUserId) {
-      valid.push(attempt);
+      // The scoped lookup is the source of campaign identity. Never widen
+      // the shorter handoff deadline already verified by the notice RPC.
+      valid.push({
+        ...attempt,
+        ...(target.campaign_id && attempt.event === 'campaign' ? { campaignId: target.campaign_id } : {}),
+        ...(!attempt.expiresAt && target.expires_at ? { expiresAt: target.expires_at } : {}),
+      });
       continue;
     }
     result.failed++;
@@ -334,6 +424,7 @@ export async function sendCurrentRetryAttempts(
   }
   for (const batch of expoProjectBatches(valid, attempt => byId.get(attempt.attemptId)?.expo_project_id ?? null)) {
     const sent = await sendRetryAttempts(batch, dependencies);
+    result.total += sent.total - batch.length;
     result.accepted += sent.accepted;
     result.failed += sent.failed;
     result.deadTokens.push(...sent.deadTokens);

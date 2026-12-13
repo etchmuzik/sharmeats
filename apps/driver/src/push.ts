@@ -61,27 +61,36 @@ export function configureNotificationHandler(): void {
   });
 }
 
-let registration: Promise<boolean> | null = null;
+export type OfferAlertStatus = 'registered' | 'disabled' | 'unavailable';
+let registration: Promise<OfferAlertStatus> | null = null;
 
-export function registerForPush(requestPermission = true): Promise<boolean> {
+export async function registerForPush(requestPermission = true): Promise<boolean> {
+  return await registerOfferAlerts(requestPermission) === 'registered';
+}
+
+export function registerOfferAlerts(requestPermission = true): Promise<OfferAlertStatus> {
   // A system permission dialog can foreground the app before registration
   // completes. The resume handler must observe the same permission/token result.
   registration ??= registerDevice(requestPermission).finally(() => { registration = null; });
   return registration;
 }
 
-async function registerDevice(requestPermission: boolean): Promise<boolean> {
-  if (!isSupabaseConfigured() || Platform.OS === 'web' || !Device.isDevice) return false;
+async function registerDevice(requestPermission: boolean): Promise<OfferAlertStatus> {
+  if (!isSupabaseConfigured() || Platform.OS === 'web' || !Device.isDevice) return 'unavailable';
   try {
+    let registered: OfferAlertStatus = 'registered';
     if (Platform.OS === 'android') {
       // High-importance channel so a new delivery offer surfaces with sound —
       // a driver must not miss an offer (they expire in ~45s).
-      await Notifications.setNotificationChannelAsync('offers', {
+      const channel = await Notifications.setNotificationChannelAsync('offers', {
         name: 'Delivery offers',
         importance: Notifications.AndroidImportance.MAX,
         vibrationPattern: [0, 250, 250, 250],
         sound: 'default',
       });
+      // A rider may turn off just the offers channel. Keep the device bound
+      // for chat and other channels while offering a settings shortcut.
+      if (channel?.importance === Notifications.AndroidImportance.NONE) registered = 'disabled';
     }
 
     let { status, canAskAgain } = await Notifications.getPermissionsAsync();
@@ -92,7 +101,7 @@ async function registerDevice(requestPermission: boolean): Promise<boolean> {
       // Users can revoke permission in system settings after registration.
       // Remove the stale device binding so dispatch can surface the fallback.
       await unregisterPush();
-      return false;
+      return 'disabled';
     }
 
     const projectId = easProjectId();
@@ -100,14 +109,14 @@ async function registerDevice(requestPermission: boolean): Promise<boolean> {
     const { data: token } = await Notifications.getExpoPushTokenAsync(
       { projectId },
     );
-    if (!token) return false;
-    if (token === lastToken) return true;
+    if (!token) return 'unavailable';
+    if (token === lastToken) return registered;
 
     const sb = getSupabase();
     const {
       data: { user },
     } = await sb.auth.getUser();
-    if (!user) return false; // not signed in yet; home screen re-runs this after auth
+    if (!user) return 'unavailable'; // not signed in yet; home screen re-runs this after auth
     // The RPC transfers this physical device token away from any prior account.
     // A direct (user_id, token) upsert leaves the same token on both accounts.
     const { error } = await sb.rpc('register_app_push_token', {
@@ -119,16 +128,16 @@ async function registerDevice(requestPermission: boolean): Promise<boolean> {
     if (error) {
       // The in-app offer feed remains available when registration fails.
       captureError(error, { where: 'driver.registerForPush.rpc', code: error.code });
-      return false;
+      return 'unavailable';
     }
     lastToken = token;
     await AsyncStorage.setItem(PUSH_TOKEN_STORAGE_KEY, token).catch((storageError) => {
       captureError(storageError, { where: 'driver.registerForPush.persistToken' });
     });
-    return true;
+    return registered;
   } catch (error) {
     captureError(error, { where: 'driver.registerForPush' });
-    return false;
+    return 'unavailable';
   }
 }
 

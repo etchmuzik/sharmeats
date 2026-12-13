@@ -456,19 +456,10 @@ export const userRepoSupabase = {
     return typeof data === 'number' ? data : 0;
   },
 
-  /**
-   * Mark one message read.
-   *
-   * Swallows failures: read-state is convenience, and a customer who taps a
-   * message should never see an error because a badge count could not update.
-   * The server refuses a non-recipient silently anyway (mig 179).
-   */
+  /** Inbox read state is separate from best-effort push attribution. */
   async markNotificationRead(messageId: string): Promise<void> {
-    try {
-      await getSupabase().rpc('mark_notification_read', { p_message_id: messageId });
-    } catch {
-      // See above.
-    }
+    const { error } = await getSupabase().rpc('mark_notification_read', { p_message_id: messageId });
+    if (error) throw error;
   },
 };
 

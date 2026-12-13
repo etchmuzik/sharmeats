@@ -446,3 +446,23 @@ export function resolveCopy(
 
   return COPY[locale][event] ?? COPY.en[event] ?? FALLBACK_COPY[locale];
 }
+
+// Never put a location, customer name, order contents or approval action on
+// the lock screen. Use the restaurant's clock, including for roaming phones.
+const replyBody: Record<Locale, [string, string, string]> = {
+  en: ['Review the available options by {time}.', 'Confirm the meeting point or ask for help by {time}.', 'Tell the driver by {time} if you can meet for pickup.'],
+  ar: ['راجع البدائل المتاحة قبل الساعة {time}.', 'أكّد مكان الاستلام أو اطلب المساعدة قبل الساعة {time}.', 'أبلغ السائق بإمكانية تسليم الطلب قبل الساعة {time}.'],
+  ru: ['Посмотрите варианты до {time}.', 'Подтвердите место встречи или запросите помощь до {time}.', 'До {time} сообщите курьеру, сможете ли вы выдать заказ.'],
+  it: ['Valuta le alternative entro le {time}.', 'Conferma il punto di incontro o chiedi aiuto entro le {time}.', 'Entro le {time}, avvisa il corriere se puoi consegnargli l’ordine.'],
+  de: ['Prüfe die Alternativen bis {time} Uhr.', 'Bestätige den Treffpunkt oder bitte bis {time} Uhr um Hilfe.', 'Sag dem Fahrer bis {time} Uhr, ob du die Bestellung übergeben kannst.'],
+};
+
+export function noticeCopy(event: string, locale: Locale, vertical: string | null, deadline?: string): PushCopy {
+  const copy = resolveCopy(event, locale, vertical);
+  const index = ['order_item_decision', 'customer_handoff_request', 'merchant_handoff_request'].indexOf(event);
+  if (index < 0 || !deadline || !Number.isFinite(Date.parse(deadline))) return copy;
+  const time = new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-arab' : locale, {
+    timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).format(new Date(deadline));
+  return { title: copy.title, body: replyBody[locale][index].replace('{time}', time) };
+}

@@ -49,6 +49,7 @@ import {
 } from './outbox.ts';
 import { parseRetryAttempts, sendCurrentRetryAttempts, type CurrentRetryTarget } from './retry.ts';
 import { expoProjectBatches, isExpoPushToken } from './projectBatches.ts';
+import { collectAudience, MARKETING_EVENTS, TARGET_PAGE } from './marketing.ts';
 import { DELIVERY_NOTICE_EVENTS } from './deliveryNotice.ts';
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
@@ -66,6 +67,7 @@ interface PushBody {
   // See the orderId/route contract note below.
   orderId?: string;
   supportMessageId?: string;
+  campaignId?: string;
   enqueuedMessageId?: string;
   assignmentId?: string;
   messageId?: string;
@@ -101,7 +103,7 @@ interface ExpoMessage {
   body: string;
   // `route`, when the sender supplies one, is an explicit in-app destination
   // that takes precedence over orderId-based routing on the client.
-  data: { orderId: string; event: string; route?: string };
+  data: { orderId: string; event: string; route?: string; campaignId?: string; messageId?: string };
 }
 
 Deno.serve(async (req: Request) => {
@@ -195,6 +197,13 @@ Deno.serve(async (req: Request) => {
       if (eligibilityError) return new Response('retry eligibility unavailable', { status: 503 });
       const summary = await sendCurrentRetryAttempts(attempts, (targets ?? []) as CurrentRetryTarget[], {
         localeByUser,
+        claimOfferRetries: async (attemptIds) => {
+          const { data, error } = await admin.rpc('claim_driver_offer_retries', { p_attempt_ids: attemptIds });
+          if (error) throw new Error('driver offer retry claim unavailable');
+          const retries = parseRetryAttempts(data);
+          if (!retries) throw new Error('invalid driver offer retry claim');
+          return retries;
+        },
         settleAttempt: async (outcome) => {
           const { error } = await admin.rpc('settle_push_attempt', {
             p_attempt_id: outcome.attemptId,
@@ -286,7 +295,11 @@ Deno.serve(async (req: Request) => {
     // payment failed. Store policy and basic decency both treat these as
     // transactional service messages rather than notifications-by-preference.
     // Marketing has its own, stricter gate (marketing_allowed) in the sender.
-    const filterable = !ESSENTIAL_EVENTS.has(body.event);
+    // Migration 281 checks marketing at the token lookup, independently of
+    // optional order updates. A missing consent record yields zero targets.
+    const marketing = MARKETING_EVENTS.has(body.event);
+    const campaignId = body.event === 'campaign' ? body.campaignId : undefined;
+    const filterable = !marketing && !ESSENTIAL_EVENTS.has(body.event);
     if (filterable) {
       const { data: prefRows, error: prefErr } = await admin
         .from('notification_prefs')
@@ -309,11 +322,16 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    const { data: tokens, error } = await admin.rpc('scoped_push_targets', {
-      p_event: body.event, p_reference_id: orderId || null, p_route: body.route || null, p_user_ids: userIds,
+    const tokens = await collectAudience<TargetToken>(async (after, size) => {
+      let query = admin.rpc('scoped_push_targets', {
+        p_event: body.event, p_reference_id: orderId || null, p_route: body.route || null, p_user_ids: userIds,
+      }).order('id', { ascending: true }).limit(size);
+      if (after) query = query.gt('id', after);
+      const { data, error } = await query;
+      if (error) throw new Error('Token audience unavailable');
+      return (data ?? []) as TargetToken[];
     });
-    if (error) return new Response('token audience unavailable', { status: 503 });
-    const validTokens = ((tokens ?? []) as TargetToken[]).filter(t => isExpoPushToken(t.token));
+    const validTokens = tokens.filter(t => isExpoPushToken(t.token));
 
     // Recording the "nobody has a token" case needs the copy/vertical values
     // resolved below, so the suppression row is written after they exist — see
@@ -356,8 +374,8 @@ Deno.serve(async (req: Request) => {
     // network failure has a row to attach itself to — the case that previously
     // vanished when index.ts caught the error and moved on.
     //
-    // Recording NEVER blocks the send: outboxMsg is null on any failure (including
-    // the outbox tables not being deployed) and everything below still runs.
+    // Direct operational notices can degrade without tracking. Queued messages
+    // and marketing must have an attempt before they leave this worker.
     const outboxMsg = queuedId ? { id: queuedId, recorded: true } : await recordMessage(admin, {
       event: body.event,
       orderId,
@@ -367,9 +385,11 @@ Deno.serve(async (req: Request) => {
       vertical,
       customTitle,
       customBody,
-      category: body.event === 'campaign' ? 'marketing' : 'operational',
+      campaignId,
+      category: marketing ? 'marketing' : 'operational',
     });
 
+    if (marketing && !outboxMsg) return new Response('marketing tracking unavailable', { status: 503 });
     if (noTokens) {
       if (outboxMsg) await suppressMessage(admin, outboxMsg.id, 'no_token');
       return new Response('ok (no tokens)', { status: 200 });
@@ -398,8 +418,13 @@ Deno.serve(async (req: Request) => {
       userId: t.user_id,
       tokenId: t.id ?? null,
     }));
-    const attempts = outboxMsg ? await recordAttempts(admin, outboxMsg.id, seeds) : [];
-    if (queuedId && (attempts.length !== seeds.length || attempts.some(attempt => !attempt.attemptId))) {
+    const attempts = [];
+    if (outboxMsg) {
+      for (let start = 0; start < seeds.length; start += TARGET_PAGE) {
+        attempts.push(...await recordAttempts(admin, outboxMsg.id, seeds.slice(start, start + TARGET_PAGE)));
+      }
+    }
+    if ((queuedId || marketing) && (attempts.length !== seeds.length || attempts.some(attempt => !attempt.attemptId))) {
       // Avoid an untracked provider send. The database can recover an empty
       // claim; token-specific retries own every attempt already persisted.
       return new Response('token attempts unavailable', { status: 503 });
@@ -425,6 +450,7 @@ Deno.serve(async (req: Request) => {
           orderId,
           event: body.event,
           ...(body.route ? { route: body.route } : {}),
+          ...(campaignId ? { campaignId } : {}),
           // [P03-F] The message id travels in the payload so a tap can be
           // attributed back to this send. Bounded and non-sensitive.
           ...(outboxMsg ? { messageId: outboxMsg.id } : {}),

@@ -1,15 +1,25 @@
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import manifest from '../app.json';
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn(), getUser: vi.fn(), setItem: vi.fn(), getToken: vi.fn() }));
-vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), getUser: vi.fn(), setItem: vi.fn(), getToken: vi.fn(), platform: { OS: 'ios' }, setChannel: vi.fn() }));
+vi.mock('react-native', () => ({ Platform: mocks.platform }));
 vi.mock('expo-device', () => ({ isDevice: true }));
 vi.mock('expo-constants', async () => ({ default: { expoConfig: (await import('../app.json')).default.expo } }));
-vi.mock('expo-notifications', () => ({ getPermissionsAsync: async () => ({ status: 'granted' }), getExpoPushTokenAsync: mocks.getToken }));
+vi.mock('expo-notifications', () => ({
+  getPermissionsAsync: async () => ({ status: 'granted' }),
+  getExpoPushTokenAsync: mocks.getToken,
+  setNotificationChannelAsync: mocks.setChannel,
+  AndroidImportance: { MAX: 7, NONE: 2 },
+}));
 vi.mock('@react-native-async-storage/async-storage', () => ({ default: { setItem: mocks.setItem } }));
 vi.mock('./supabase', () => ({ isSupabaseConfigured: () => true, getSupabase: () => ({ rpc: mocks.rpc, auth: { getUser: mocks.getUser } }) }));
 vi.mock('./lib/crash', () => ({ captureError: vi.fn() }));
-import { registerForPush } from './push';
+import { registerForPush, registerOfferAlerts } from './push';
+
+afterEach(() => {
+  mocks.platform.OS = 'ios';
+  vi.clearAllMocks();
+});
 
 it('registers a signed-in driver installation with the Expo project used for its token, retrying an unconfirmed registration', async () => {
   const token = 'ExpoPushToken[test-installation]';
@@ -20,7 +30,7 @@ it('registers a signed-in driver installation with the Expo project used for its
   mocks.setItem.mockResolvedValue(undefined);
   await registerForPush();
   expect(mocks.rpc).not.toHaveBeenCalled();
-  await registerForPush();
+  expect(await registerOfferAlerts(false)).toBe('unavailable');
   expect(mocks.setItem).not.toHaveBeenCalled();
   await registerForPush();
   expect(mocks.getToken).toHaveBeenCalledWith({ projectId });
@@ -29,4 +39,19 @@ it('registers a signed-in driver installation with the Expo project used for its
   });
   expect(mocks.rpc).toHaveBeenCalledTimes(2);
   expect(mocks.setItem).toHaveBeenCalledOnce();
+});
+
+
+it('shows disabled Android offer alerts separately from a failed token registration and rechecks on resume', async () => {
+  mocks.platform.OS = 'android';
+  mocks.setChannel.mockResolvedValueOnce({ importance: 2 }).mockResolvedValueOnce({ importance: 7 });
+  mocks.getToken.mockResolvedValue({ data: 'ExpoPushToken[android-installation]' });
+  mocks.getUser.mockResolvedValue({ data: { user: { id: 'driver-profile' } } });
+  mocks.rpc.mockResolvedValue({ error: null });
+  mocks.setItem.mockResolvedValue(undefined);
+
+  expect(await registerOfferAlerts(false)).toBe('disabled');
+  expect(await registerOfferAlerts(false)).toBe('registered');
+  expect(mocks.setChannel).toHaveBeenCalledTimes(2);
+  expect(mocks.rpc).toHaveBeenCalledOnce();
 });

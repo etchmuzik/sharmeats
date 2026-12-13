@@ -311,9 +311,16 @@ export const ordersRepoSupabase = {
   },
 
   async listActive(): Promise<Order[]> {
-    const { data, error } = await getSupabase()
+    // RLS can also grant a driver or restaurant staff member access to other
+    // customers' orders. Only track purchases belonging to this customer.
+    const sb = getSupabase();
+    const { data: auth, error: sessionError } = await sb.auth.getSession();
+    if (sessionError) throw sessionError;
+    if (!auth.session) return [];
+    const { data, error } = await sb
       .from('orders')
       .select('*')
+      .eq('user_id', auth.session.user.id)
       .not('status', 'in', '(delivered,cancelled,rejected)')
       .order('placed_at', { ascending: false });
     if (error) throw error;

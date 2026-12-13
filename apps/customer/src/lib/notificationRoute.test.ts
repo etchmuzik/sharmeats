@@ -32,6 +32,7 @@ describe('routes that must be reachable', () => {
     '/(tabs)/home',
     '/orders',
     '/(tabs)/orders',
+    '/(tabs)/cart',
     '/browse',
     '/rewards',
     '/profile',
