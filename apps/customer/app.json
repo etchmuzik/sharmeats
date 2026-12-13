@@ -14,7 +14,7 @@
     },
     "icon": "./assets/icon.png",
     "ios": {
-      "icon": "./assets/icon-ios-christmas.png",
+      "icon": "./assets/icon-ios.png",
       "supportsTablet": true,
       "bundleIdentifier": "eg.sharmeats.customer",
       "infoPlist": {
