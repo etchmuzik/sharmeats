@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { ZONES } from '@/data/zones';
-import { dictionaries, type Locale } from '@/i18n/dictionaries';
+import { type Locale } from '@/i18n/dictionaries';
 import { homeCopy } from './homeCopy';
 import { localized } from './routes';
 
@@ -17,7 +17,6 @@ const areaPages: Record<string, string> = { naama: 'naama-bay', nabq: 'nabq-bay'
 
 export default function HomeCoverage({ lang }: { lang: Locale }) {
   const [selected, select] = useState('naama');
-  const t = dictionaries[lang];
   const c = homeCopy[lang];
   const name = (zone: (typeof ZONES)[number]) => lang === 'ar' ? zone.ar : zone.en;
   const area = ZONES.find(zone => zone.id === selected) ?? ZONES[0];
@@ -25,8 +24,8 @@ export default function HomeCoverage({ lang }: { lang: Locale }) {
   return <section id="coverage" className="home-band home-coverage" aria-labelledby="coverage-title">
     <div className="home-wrap home-coverage-layout">
       <div>
-        <h2 id="coverage-title">{t.zones_t}</h2><p className="home-lede">{c.app}</p>
-        <div className="home-zone-rail" role="group" aria-label={c.zones} onScroll={event => {
+        <h2 id="coverage-title">{c.zones}</h2>
+        <div className="home-zone-rail" role="group" aria-label={c.zones} onScrollEnd={event => {
           const rail = event.currentTarget;
           const buttons = Array.from(rail.querySelectorAll<HTMLButtonElement>('button[data-zone]'));
           const bounds = rail.getBoundingClientRect();
@@ -44,10 +43,6 @@ export default function HomeCoverage({ lang }: { lang: Locale }) {
         </div>
         <div className="home-actions">
           <a href={localized(lang, '/delivery-areas/')} className="home-link">{c.checkLocation}<b aria-hidden="true">↗</b></a>
-        </div>
-        <div className="home-area-links">
-          {ZONES.filter(zone => areaPages[zone.id]).map(zone =>
-            <a key={zone.id} href={localized(lang, '/areas/' + areaPages[zone.id] + '/')}>{name(zone)}</a>)}
         </div>
       </div>
       <div className="home-map">

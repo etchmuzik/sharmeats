@@ -4,8 +4,6 @@ import { dictionaries, locales, localeLabels, type Locale } from '@/i18n/diction
 import { localized } from './routes';
 import { homeCopy } from './homeCopy';
 import HomeGallery from './HomeGallery';
-import HomeMotion from './HomeMotion';
-import { ZONES } from '@/data/zones';
 import HomePlatformLink from './HomePlatformLink';
 import { copy } from './guideData';
 import HomeCoverage from './HomeCoverage';
@@ -29,7 +27,6 @@ const legalLabels = {
   de: ['Nutzungsbedingungen', 'Datenschutz', 'Partnerbedingungen', 'Datenschutz für Fahrer', 'Datenschutz für Restaurants', 'Konto löschen'],
 };
 const languagesLabel = {en:'Language',ar:'اللغة',ru:'Язык',it:'Lingua',de:'Sprache'};
-const point = { en:'1%', ar:'١٪', ru:'1%', it:'1%', de:'1%' };
 const paymentCopy = {
   en:'Cash in Egyptian pounds is an option. Check your available payment methods before confirming the order.',
   ar:'تقدر تدفع كاش بالجنيه المصري. راجع طرق الدفع المتاحة قبل ما تأكد الطلب.',
@@ -59,7 +56,6 @@ export default function Home({ lang }: { lang: Locale }) {
     [t.faq_q4, t.faq_a4], [t.faq_q5, t.faq_a5], [t.faq_q6, t.faq_a6],
   ];
   return <div className="sharm-home" lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-    <HomeMotion/>
     <a className="home-skip" href="#kitchens">{c.skip}</a>
     <header className="home-header">
       <div className="home-wrap">
@@ -92,64 +88,49 @@ export default function Home({ lang }: { lang: Locale }) {
               </strong>
             </h1>
             <p>{c.intro}</p>
+            <HomePlatformLink badge={lang} iphoneHref={installUrl} iphoneLabel={c.apple}
+              androidHref={path('/restaurants/')} androidLabel={c.menus}/>
             <div className="home-actions">
-              <a href={path('/order/')} className="home-btn">{c.order}<b aria-hidden="true">↗</b></a>
+              <a href={path('/order/')} className="home-link">{c.order}<b aria-hidden="true">↗</b></a>
               <a href="#coverage" className="home-link">{c.zones}<b aria-hidden="true">↓</b></a>
             </div>
           </div>
           <HomeGallery lang={lang}/>
         </div>
-        <div className="home-tide" aria-hidden="true">
-          <div>{ZONES.map(zone => <span key={zone.id}>{lang === 'ar' ? zone.ar : zone.en}</span>)}</div>
-        </div>
       </section>
 
       <section className="home-band home-kitchens" id="kitchens" aria-labelledby="kitchens-title">
+        <svg className="home-swell" aria-hidden="true" viewBox="0 0 1440 72" preserveAspectRatio="none">
+          <path d="M0 36 Q180 -20 360 36 T720 36 T1080 36 T1440 36 V72 H0Z"/>
+        </svg>
         <div className="home-wrap">
-          <div className="home-duo"><h2 id="kitchens-title">{c.kitchens}</h2>
-            <a href={path('/restaurants/')} className="home-link">{c.menus}<b aria-hidden="true">↗</b></a></div>
+          <h2 id="kitchens-title">{c.kitchens}</h2>
           <div className="home-plates">
             {dishImages.map((file,i) => <figure key={file} className={'home-plate dish-' + file}>
-              <Image unoptimized src={'/home-media/coast-' + file + '.webp'} alt={c.dishes[i]} loading="lazy" decoding="async" width="850" height="850"/>
-              <figcaption><h3>{c.dishes[i]}</h3><p>{c.notes[i]}</p></figcaption>
+              <Image unoptimized src={'/home-media/coast-' + file + '.webp'} alt="" loading="lazy" decoding="async" width="850" height="850"/>
+              <figcaption>{c.dishes[i]}</figcaption>
             </figure>)}
           </div>
-          <a className="home-beach" href={path('/restaurants/') + '#naama-bay'}>
-            <Image unoptimized alt="" src="/home-media/after-the-beach.webp" width="1000" height="660" loading="lazy" decoding="async"/>
-            <span className="home-beach-type"><span>{coastalEditorial[lang][0]}</span><em>{coastalEditorial[lang][1]}</em></span>
-            <span className="home-beach-link">{coastalEditorial[lang][2]} <b aria-hidden="true">↗</b></span>
-          </a>
+          <a href={path('/restaurants/')} className="home-btn">{c.menus}<b aria-hidden="true">↗</b></a>
         </div>
       </section>
 
-      <section className="home-band home-how" id="how" aria-labelledby="how-title">
-        <div className="home-wrap home-two">
-          <div><h2 id="how-title">{t.hiw_t}</h2>
-            <div className="home-guide-links"><a className="home-link" href={path('/how-it-works/')}>{c.how}<b aria-hidden="true">↗</b></a>
-            <a className="home-link" href={path('/hotel-delivery/')}>{c.hotel}<b aria-hidden="true">↗</b></a></div>
-          </div>
-          <ol className="home-steps">
-            {[[t.s1t,c.handoff],[t.s2t,c.pricing],[t.s3t,t.s3b]].map(([title,body],i) =>
-              <li key={title}><b aria-hidden="true">{String(i + 1).padStart(2,'0')}</b><div><h3>{title}</h3><p>{body}</p></div></li>)}
-          </ol>
+      <a className="home-beach" href={path('/restaurants/') + '#naama-bay'}>
+        <Image unoptimized alt="" src="/home-media/after-the-beach.webp" width="1000" height="660" loading="lazy" decoding="async"/>
+        <div className="home-wrap">
+          <span className="home-beach-type"><span>{coastalEditorial[lang][0]}</span><em>{coastalEditorial[lang][1]}</em></span>
+          <span className="home-beach-link">{coastalEditorial[lang][2]} <b aria-hidden="true">↗</b></span>
         </div>
-      </section>
+      </a>
 
       <HomeCoverage lang={lang}/>
 
-      <section className="home-band home-rewards" id="rewards" aria-labelledby="rewards-title">
-        <div className="home-wrap home-two">
-          <div><h2 id="rewards-title">{t.rew_t}</h2><div className="home-number">{point[lang]}</div><p>{t.rw1b}</p></div>
-          <dl className="home-ledger">
-            {[[t.rw2t,t.rw2b],[t.rw3t,t.rw3b]].map(([title,body]) => <div key={title}><dt>{title}</dt><dd>{body}</dd></div>)}
-            <div><dt>{t.tr2t}</dt><dd>{t.tr2b} <Link href="/terms/">{legalLabels[lang][0]}</Link></dd></div>
-          </dl>
-        </div>
-      </section>
       <section className="home-band home-partners" id="partners" aria-labelledby="partners-title">
         <div className="home-wrap">
           <div className="home-partner-layout">
-            <Image unoptimized alt="" src="/home-media/coast-rider.webp" loading="lazy" decoding="async" width="850" height="850"/>
+            <div className="home-rider">
+              <Image unoptimized alt="" src="/home-media/coast-rider.webp" loading="lazy" decoding="async" width="850" height="850"/>
+            </div>
             <div><h2 id="partners-title">{c.partners}</h2>
               <div className="home-partner-links">
                 <a href="https://merchant.sharmeats.online/signup" className="home-link">{c.merchant}<b aria-hidden="true">↗</b></a>
@@ -158,9 +139,34 @@ export default function Home({ lang }: { lang: Locale }) {
               <a className="home-email" href="mailto:hello@sharmeats.online">hello@sharmeats.online</a>
             </div>
           </div>
-          <div className="home-faq home-two"><div><h2>{t.faq_t}</h2>
-            <a className="home-link" href="mailto:support@sharmeats.online">{c.help}<b aria-hidden="true">↗</b></a></div>
-            <div>{faqs.map(([question,answer]) => <details key={question}><summary>{question}<b aria-hidden="true">+</b></summary><p>{answer}</p></details>)}</div>
+          <div className="home-info">
+            <details id="how">
+              <summary>{t.hiw_k}<b aria-hidden="true">+</b></summary>
+              <ol>
+                <li>{c.handoff}</li>
+                <li>{c.pricing}</li>
+                <li>{t.s3b}</li>
+              </ol>
+              <div className="home-actions">
+                <a className="home-link" href={path('/how-it-works/')}>{c.how}<b aria-hidden="true">↗</b></a>
+                <a className="home-link" href={path('/hotel-delivery/')}>{c.hotel}<b aria-hidden="true">↗</b></a>
+              </div>
+            </details>
+            <details id="rewards">
+              <summary>{t.rew_k}<b aria-hidden="true">+</b></summary>
+              <dl>
+                {[[t.rw1t,t.rw1b],[t.rw2t,t.rw2b],[t.rw3t,t.rw3b]].map(([title,body]) =>
+                  <div key={title}><dt>{title}</dt><dd>{body}</dd></div>)}
+                <div><dt>{t.tr2t}</dt><dd>{t.tr2b} <Link href="/terms/">{legalLabels[lang][0]}</Link></dd></div>
+              </dl>
+            </details>
+            <details>
+              <summary>{t.faq_k}<b aria-hidden="true">+</b></summary>
+              {faqs.map(([question,answer]) => <details key={question}>
+                <summary>{question}<b aria-hidden="true">+</b></summary><p>{answer}</p>
+              </details>)}
+              <a className="home-link" href="mailto:support@sharmeats.online">{c.help}<b aria-hidden="true">↗</b></a>
+            </details>
           </div>
         </div>
       </section>
@@ -169,7 +175,9 @@ export default function Home({ lang }: { lang: Locale }) {
       <div className="home-foot-top"><Brand lang={lang}/><LanguageLinks lang={lang}/></div>
       <div className="home-foot-links">
         <a href={installUrl}>{c.apple}</a>
-        <a href={path('/order/')}>{c.order}</a><a href={path('/delivery-areas/')}>{c.checkLocation}</a>
+        <a href={path('/order/')}>{c.order}</a>
+        <a href={path('/how-it-works/')}>{c.how}</a>
+        <a href={path('/hotel-delivery/')}>{c.hotel}</a><a href={path('/delivery-areas/')}>{c.checkLocation}</a>
         <a href="https://www.instagram.com/sharmeats/">@sharmeats</a>
       </div>
       <div className="home-foot-legal">{legalPaths.map((href,i) => <a key={href} href={href}>{legalLabels[lang][i]}</a>)}</div>
