@@ -25,3 +25,7 @@ it('opens the conversation for the referenced job when a new order message arriv
   expect(driverAlertDestination({ event: 'new_message', orderId, route: '/home' })).toBe(`/job/${orderId}/chat`);
   expect(driverAlertDestination({ event: 'new_message', orderId: undefined })).toBeNull();
 });
+
+it('does not open the offer queue or job screen for a notification test', () => {
+  expect(driverAlertDestination({ event: 'notification_test', orderId: 'e2e10000-0000-4000-8000-000000000002', route: '/home' })).toBeNull();
+});

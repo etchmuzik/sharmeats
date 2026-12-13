@@ -22,6 +22,7 @@ import Constants from 'expo-constants';
 import { getSupabase, isSupabaseConfigured } from './supabase';
 import { captureError } from './lib/crash';
 import { revokePushIdentity } from './pushTokenLifecycle';
+import { requestNotificationTest, type NotificationTestResult } from '@sharmeats/notification-taps';
 
 let lastToken: string | null = null;
 let lastOwner: string | null = null;
@@ -144,8 +145,39 @@ async function registerDevice(requestPermission: boolean): Promise<OfferAlertSta
   }
 }
 
+type AlertTest = { status: OfferAlertStatus; result: NotificationTestResult };
+let pendingTest: { profileId: string; task: Promise<AlertTest> } | null = null;
+
+/** Only a deliberate tap may request a test. Re-read permissions and the
+ * current installation's Expo token, even if registration was cached. */
+export function testOfferAlerts(profileId: string): Promise<AlertTest> {
+  if (pendingTest?.profileId === profileId) return pendingTest.task;
+  const task = testCurrentInstallation(profileId).finally(() => {
+    if (pendingTest?.task === task) pendingTest = null;
+  });
+  pendingTest = { profileId, task };
+  return task;
+}
+
+async function testCurrentInstallation(profileId: string): Promise<AlertTest> {
+  if (!lastToken || lastOwner !== profileId) return { status: 'unavailable', result: 'unregistered' };
+  const status = await registerOfferAlerts(false);
+  if (status !== 'registered') return { status, result: 'unavailable' };
+  const token = lastToken;
+  if (!token || lastOwner !== profileId || pendingTest?.profileId !== profileId) return { status: 'unavailable', result: 'unregistered' };
+  const result = await requestNotificationTest('driver', token,
+    args => getSupabase().rpc('request_notification_test', args));
+  if (result === 'unregistered') {
+    // Let the existing recovery button restore a missing server mapping.
+    if (lastToken === token && lastOwner === profileId) lastOwner = null;
+    return { status: 'unavailable', result };
+  }
+  return { status, result };
+}
+
 /** Revoke this device's push identity, including after a cold process restart. */
 export async function unregisterPush(): Promise<boolean> {
+  pendingTest = null;
   const inMemoryToken = lastToken;
   // Drop the in-memory dedupe guard BEFORE revocation, unconditionally. If the
   // revocation fails the persisted key is kept for a later attempt, but

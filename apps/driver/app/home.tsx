@@ -37,7 +37,7 @@ import {
   stopStreaming,
 } from '../src/location';
 import { unreadCount } from '../src/messages';
-import { registerOfferAlerts, unregisterPush, type OfferAlertStatus } from '../src/push';
+import { registerOfferAlerts, testOfferAlerts, unregisterPush, type OfferAlertStatus } from '../src/push';
 import { font, radius, spacing } from '../src/theme';
 import { useThemeColors } from '../src/themeProvider';
 import { Icon } from '../src/components/Icon';
@@ -63,7 +63,7 @@ export default function Home() {
   const colors = useThemeColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { signOut } = useAuth();
+  const { signOut, session } = useAuth();
   const { toast } = useToast();
   const { direction, errorMessage, t, locale } = useI18n();
 
@@ -222,6 +222,19 @@ export default function Home() {
     });
     return () => { mounted = false; resume.remove(); sub.remove(); };
   }, [load]);
+
+  async function testAlerts() {
+    if (checkingAlerts || !session || offerAlerts !== 'registered') return;
+    setCheckingAlerts(true);
+    try {
+      const { status, result } = await testOfferAlerts(session.user.id);
+      setOfferAlerts(status);
+      if (status === 'disabled') toast(t('home.offerDisabled'), 'error');
+      else toast(t(`alerts.test.${result}`), result === 'queued' || result === 'rate_limited' ? 'info' : 'error');
+    } finally {
+      setCheckingAlerts(false);
+    }
+  }
 
   async function recoverOfferAlerts() {
     if (checkingAlerts) return;
@@ -482,9 +495,19 @@ export default function Home() {
 
       {/* Offers */}
       <View style={{ paddingHorizontal: spacing.xl }}>
-        <Text accessibilityRole="header" style={{ fontSize: font.sizes.xxl, fontWeight: '700', color: colors.ink, marginBottom: spacing.md, textAlign: direction.textAlign }}>
-          {offers.length > 0 ? t('home.newOffers', { count: offers.length }) : t('home.deliveryOffers')}
-        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: spacing.sm, marginBottom: spacing.md }}>
+          <Text accessibilityRole="header" style={{ fontSize: font.sizes.xxl, fontWeight: '700', color: colors.ink, textAlign: direction.textAlign }}>
+            {offers.length > 0 ? t('home.newOffers', { count: offers.length }) : t('home.deliveryOffers')}
+          </Text>
+          {offerAlerts === 'registered' && session && (
+            <Pressable testID="driver-test-alerts" accessibilityRole="button" accessibilityHint={t('alerts.testHint')}
+              disabled={checkingAlerts} accessibilityState={{ disabled: checkingAlerts, busy: checkingAlerts }} onPress={testAlerts}
+              style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+              {checkingAlerts ? <ActivityIndicator color={colors.accentText} /> : <Icon name="bell" size={17} color={colors.accentText} />}
+              <Text style={{ color: colors.accentText, fontSize: font.sizes.sm, fontWeight: '700', flexShrink: 1 }}>{t('alerts.test')}</Text>
+            </Pressable>
+          )}
+        </View>
         {online && offers.length === 0 && (offerAlerts === 'disabled' || offerAlerts === 'unavailable') && (
           <View style={{ marginBottom: spacing.md, paddingHorizontal: spacing.md, paddingTop: spacing.md, backgroundColor: colors.amberSoft, borderRadius: radius.lg }}>
             <Text accessibilityLiveRegion="polite" style={{ color: colors.amberText, textAlign: direction.textAlign }}>

@@ -50,6 +50,7 @@ import {
 import { parseRetryAttempts, sendCurrentRetryAttempts, type CurrentRetryTarget } from './retry.ts';
 import { expoProjectBatches, isExpoPushToken } from './projectBatches.ts';
 import { collectAudience, MARKETING_EVENTS, recordPromotionAttempts, settlePromotionChunk } from './marketing.ts';
+import { sendNotificationTest, type TestDevice } from './notificationTest.ts';
 import { alertPresentation, DELIVERY_NOTICE_EVENTS } from './deliveryNotice.ts';
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
@@ -59,7 +60,8 @@ interface TargetToken { id: string; token: string; user_id: string; expo_project
 interface PushBody {
   // SQL retry dispatcher contract. A retry carries exact attempt/token rows and
   // never re-enters the recipient fan-out path below.
-  mode?: 'retry';
+  mode?: 'retry' | 'notification_test';
+  requestId?: string;
   attempts?: unknown;
   event?: string;       // e.g. 'order_paid', 'order_accepted', 'order_out_for_delivery'
   // The order this push is about. REQUIRED for order events; may be empty for
@@ -126,6 +128,14 @@ Deno.serve(async (req: Request) => {
       body = await req.json();
     } catch {
       return new Response('bad json', { status: 400 });
+    }
+    if (body.mode === 'notification_test') {
+      return await sendNotificationTest(body.requestId, async (id) => {
+        const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+        const { data, error } = await admin.rpc('claim_notification_test', { p_request_id: id }).maybeSingle<TestDevice>();
+        if (error) throw error;
+        return data;
+      });
     }
     // Retry mode is deliberately handled before the fresh-send event contract.
     // Each row came from claim_push_retries and identifies ONE failed token. It

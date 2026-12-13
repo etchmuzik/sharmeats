@@ -121,6 +121,7 @@ test_files=(
   "supabase/tests/281_targeted_campaigns.test.sql"
   "supabase/tests/282_notification_outcomes.test.sql"
   "supabase/tests/283_promotion_settlement.test.sql"
+  "supabase/tests/285_notification_self_test.test.sql"
 )
 
 # Guard against silent orphaning.

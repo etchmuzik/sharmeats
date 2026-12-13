@@ -115,6 +115,10 @@ export const userRepo = {
     return delay(undefined);
   },
 
+  async requestNotificationTest(_token: string): Promise<'unavailable'> {
+    return 'unavailable';
+  },
+
   async unregisterPushToken(_token: string): Promise<void> {
     return delay(undefined);
   },

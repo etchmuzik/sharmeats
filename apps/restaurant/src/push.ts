@@ -20,6 +20,7 @@ import Constants from 'expo-constants';
 import { getSupabase, isSupabaseConfigured } from './supabase';
 import { captureError } from './lib/crash';
 import { revokePushIdentity } from './pushTokenLifecycle';
+import { requestNotificationTest, type NotificationTestResult } from '@sharmeats/notification-taps';
 
 let binding: { staffId: string; token: string } | null = null;
 const PUSH_TOKEN_STORAGE_KEY = '@sharmeats/restaurant/push-token';
@@ -133,6 +134,36 @@ async function registerDevice(
     captureError(error, { where: 'restaurant.registerForPush' });
     return 'unavailable';
   }
+}
+
+type AlertTest = { status: KitchenAlertStatus; result: NotificationTestResult };
+let pendingTest: { staffId: string; task: Promise<AlertTest> } | null = null;
+
+/** Only a deliberate tap may request a test. Re-read permissions and the
+ * current installation's Expo token, even if registration was cached. */
+export function testKitchenAlerts(staffId: string): Promise<AlertTest> {
+  if (pendingTest?.staffId === staffId) return pendingTest.task;
+  const task = testCurrentInstallation(staffId).finally(() => {
+    if (pendingTest?.task === task) pendingTest = null;
+  });
+  pendingTest = { staffId, task };
+  return task;
+}
+
+async function testCurrentInstallation(staffId: string): Promise<AlertTest> {
+  if (revocation || binding?.staffId !== staffId) return { status: 'unavailable', result: 'unregistered' };
+  const status = await registerForPush(staffId, false);
+  if (status !== 'registered') return { status, result: 'unavailable' };
+  if (revocation || binding?.staffId !== staffId) return { status: 'unavailable', result: 'unregistered' };
+  const { token } = binding;
+  const result = await requestNotificationTest('restaurant', token,
+    args => getSupabase().rpc('request_notification_test', args));
+  if (result === 'unregistered') {
+    // Let the existing recovery button restore a missing server mapping.
+    if (binding?.token === token && binding.staffId === staffId) binding = null;
+    return { status: 'unavailable', result };
+  }
+  return { status, result };
 }
 
 export async function openOrderAlertSettings(channel: boolean): Promise<void> {

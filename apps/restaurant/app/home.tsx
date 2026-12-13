@@ -588,10 +588,12 @@ export default function Home() {
                 <Text style={{ color: colors.accentText }}>{t('home.retry')}</Text>
               </Pressable>
             </View>}
-            {!signingOut && session && <KitchenAlertRecovery key={session.user.id} staffId={session.user.id} />}
-            <EditorialTitle accessibilityRole="header" style={[homeStyles.queueTitle, { writingDirection: direction }]}>
-              {t('queue.title')}
-            </EditorialTitle>
+            <View style={homeStyles.queueHeading}>
+              <EditorialTitle accessibilityRole="header" style={[homeStyles.queueTitle, { writingDirection: direction }]}>
+                {t('queue.title')}
+              </EditorialTitle>
+              {!signingOut && session && <KitchenAlertRecovery key={session.user.id} staffId={session.user.id} />}
+            </View>
             {worklist.active.length > 0 && <Text style={{ color: overdue ? colors.amberText : colors.ink2, fontWeight: '700', writingDirection: direction }}>
               {t('queue.workload', { count: worklist.active.length, overdue })}
             </Text>}
@@ -728,9 +730,12 @@ const useHomeStyles = makeStyles((colors) => ({
     justifyContent: 'center',
     paddingHorizontal: spacing.md,
   },
+  queueHeading: {
+    alignSelf: 'center', width: '100%', maxWidth: 840, marginTop: spacing.sm,
+    flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm,
+  },
   queueTitle: {
-    alignSelf: 'center', width: '100%', maxWidth: 840, marginTop: spacing.sm, color: colors.ink,
-    fontSize: 35, fontWeight: '800',
+    color: colors.ink, fontSize: 35, fontWeight: '800',
   },
   emptyIcon: {
     padding: spacing.lg, borderRadius: radius.xxl, backgroundColor: colors.accentSoft,

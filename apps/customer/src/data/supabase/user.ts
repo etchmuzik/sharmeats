@@ -1,3 +1,4 @@
+import { requestNotificationTest } from '@sharmeats/notification-taps';
 import { availabilityForIds } from './availability';
 import { getSupabase } from './client';
 import { rowToAddress, rowToPaymentMethod, rowToUser } from './mappers';
@@ -208,6 +209,10 @@ export const userRepoSupabase = {
       p_platform: platform,
     });
     if (error) throw error;
+  },
+
+  requestNotificationTest(token: string) {
+    return requestNotificationTest('customer', token, args => getSupabase().rpc('request_notification_test', args));
   },
 
   /** Remove this device's token (sign-out) so the next account doesn't get our pushes. */

@@ -5974,6 +5974,14 @@ export type Database = {
         Args: { p_event: string; p_id: string; p_order_id: string }
         Returns: boolean
       }
+      claim_notification_test: {
+        Args: { p_request_id: string }
+        Returns: {
+          app_surface: string
+          locale: string
+          token: string
+        }[]
+      }
       claim_push_retries: {
         Args: { p_limit?: number }
         Returns: {
@@ -6122,6 +6130,10 @@ export type Database = {
           received_at: string
           transport: string
         }[]
+      }
+      dispatch_kitchen_backup_status: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
       }
       dispatch_offer_at: {
         Args: { p_scheduled_for: string; p_sla_minutes: number }
@@ -7724,6 +7736,10 @@ export type Database = {
       report_order_handoff_issue: {
         Args: { p_kind: string; p_order_id: string; p_request_id: string }
         Returns: Json
+      }
+      request_notification_test: {
+        Args: { p_app_surface: string; p_token: string }
+        Returns: string
       }
       request_restaurant_claim: {
         Args: {

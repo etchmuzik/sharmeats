@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCallback } from 'react';
 import { Icon } from '../src/components/Icon';
 import { IconLabel } from '../src/components/IconLabel';
+import { PrimaryButton } from '../src/components/PrimaryButton';
 import { BackButton } from '../src/components/BackButton';
 import { font, radius, shadow } from '../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../src/themeProvider';
@@ -279,6 +280,24 @@ export default function Settings() {
           ) : null}
 
           <Text style={[styles.prefHint, dir.text]}>{t('profile.notificationsEssential')}</Text>
+          {push.canTest && (
+            <View style={{ marginTop: 12, gap: 6 }}>
+              <PrimaryButton
+                testID="settings-test-notifications"
+                label={t('push.testButton')}
+                variant="secondary"
+                icon="bell"
+                onPress={push.test}
+                disabled={push.coolingDown}
+                loading={push.busy}
+              />
+              {push.testResult && (
+                <Text style={[styles.prefHint, dir.text]} accessibilityLiveRegion="polite" accessibilityRole="alert">
+                  {t(`push.test.${push.testResult}`)}
+                </Text>
+              )}
+            </View>
+          )}
           <View style={[styles.prefRow, dir.row, { marginTop: 10 }]}>
             <View style={styles.prefLabel}>
               <Text style={[styles.rowText, dir.text]}>{t('profile.notificationsOrderUpdates')}</Text>

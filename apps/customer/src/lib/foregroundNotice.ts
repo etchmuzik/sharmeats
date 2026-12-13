@@ -7,7 +7,7 @@ export function foregroundNotice(event: unknown) {
     shouldShowAlert: !routine,
     shouldShowBanner: !routine,
     shouldShowList: true,
-    shouldPlaySound: needsReply,
+    shouldPlaySound: needsReply || event === 'notification_test',
     shouldSetBadge: false,
   };
 }
