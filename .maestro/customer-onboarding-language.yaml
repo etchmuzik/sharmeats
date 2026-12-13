@@ -29,6 +29,7 @@ tags:
       - tapOn:
           id: onboarding-locale-picker
       - tapOn: "English"
+- assertVisible: "Browse menus"
 - assertVisible: "After the beach"
 - assertVisible: "Proper hungry"
 - assertVisible: "Coffee break"
@@ -43,6 +44,7 @@ tags:
 - tapOn:
     id: onboarding-locale-picker
 - tapOn: "العربية"
+- assertVisible: "تصفّح المنيو"
 - assertVisible: "أقل من ١٠٠ جنيه"
 - assertVisible: "خلّي ده اختياري"
 - assertNotVisible: "Make this my Home"
@@ -64,3 +66,8 @@ tags:
 - assertVisible: "Under EGP 100"
 - assertVisible: "Make this my Home"
 - assertNotVisible: "خلّي ده اختياري"
+- tapOn:
+    id: onboarding-browse
+- extendedWaitUntil:
+    visible: "Search restaurants or dishes"
+    timeout: 15000

@@ -65,6 +65,10 @@ export default function Onboarding() {
     if (editing && router.canGoBack()) router.back();
     else router.replace('/(tabs)/home');
   };
+  const browseMenus = () => {
+    if (!session.isSignedIn) session.signIn('guest');
+    router.replace('/(tabs)/browse');
+  };
   const finish = () => {
     if (mood) session.setMoodPreference({ mood, under100 });
     leave();
@@ -97,10 +101,10 @@ export default function Onboarding() {
             style={({ pressed }) => [styles.tool, dir.row, (pressed || pickerOpen) && styles.toolSelected]}>
             <IconLabel icon="globe" style={styles.toolText}>{LOCALE_LABELS[session.locale]}</IconLabel>
           </Pressable>
-          <Pressable testID="onboarding-skip" accessibilityRole="button" onPress={leave}
+          {editing && <Pressable testID="onboarding-skip" accessibilityRole="button" onPress={leave}
             style={({ pressed }) => [styles.tool, dir.row, pressed && styles.toolSelected]}>
             <Text style={[styles.toolText, dir.text]}>{t('common.skip')}</Text><Icon name={forward} size={14} color={colors.ink} />
-          </Pressable>
+          </Pressable>}
         </View>
       </View>
       {pickerOpen && (
@@ -112,6 +116,13 @@ export default function Onboarding() {
           </Pressable>
         ))}</View>
       )}
+      {!editing && !mood && <View style={styles.entry}>
+        <PrimaryButton icon="search" testID="onboarding-browse" label={t('onboarding.browseMenus')} onPress={browseMenus} />
+        {!session.isSignedIn && <Pressable accessibilityRole="button" style={styles.footerLink}
+          testID="onboarding-signin" onPress={() => router.replace('/signin')}>
+          <IconLabel icon="signIn" style={styles.link}>{t('onboarding.signInWithWhatsApp')}</IconLabel>
+        </Pressable>}
+      </View>}
       {!mood ? (
         <>
           <View style={[styles.cover, { minHeight: onboardingHeroHeight(height) }]}>
@@ -158,12 +169,12 @@ export default function Onboarding() {
             <MoodPick mood={mood} under100={under100} preview />
           </View>
           <PrimaryButton icon="home" testID="onboarding-get-started" label={t('mood.finish')} onPress={finish} />
+          {!editing && <PrimaryButton variant="ghost" icon="search" testID="onboarding-browse"
+            label={t('onboarding.browseMenus')} onPress={browseMenus} />}
         </View>
       )}
       {editing && session.moodPreference && <Pressable accessibilityRole="button" style={styles.footerLink}
         testID="onboarding-standard" onPress={() => { session.setMoodPreference(null); leave(); }}><IconLabel icon="home" style={styles.link}>{t('mood.standard')}</IconLabel></Pressable>}
-      {!session.isSignedIn && <Pressable accessibilityRole="button" style={styles.footerLink}
-        testID="onboarding-signin" onPress={() => router.replace('/signin')}><IconLabel icon="signIn" style={styles.link}>{t('onboarding.haveAccount')}</IconLabel></Pressable>}
     </ScrollView>
   );
 }
@@ -171,6 +182,7 @@ export default function Onboarding() {
 const useStyles = makeStyles(c => ({
   screen: { flex: 1 },
   content: { width: '100%', maxWidth: 640, alignSelf: 'center', gap: 12 },
+  entry: { gap: 2 },
   top: { alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 },
   tools: { maxWidth: '100%', flexWrap: 'wrap', alignItems: 'center', backgroundColor: c.surface, borderRadius: 18, borderWidth: 1, borderColor: c.line, padding: 2 },
   tool: { minHeight: 44, minWidth: 44, maxWidth: '100%', justifyContent: 'center', alignItems: 'center', gap: 4, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 14 },
