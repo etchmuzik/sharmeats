@@ -1,25 +1,45 @@
 'use client';
 
-import Link from "next/link";
-import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { safeDisplayError } from '@/lib/displayError';
 import { SignOutButton } from '../SignOutButton';
 import { useToast } from '../Toast';
 import { Skeleton } from '../Skeleton';
+import {
+  campaignResult, destinationName, destinations, excludedCount, exclusions, languages,
+  type CampaignResult, type Restaurant,
+} from './targeting';
 
 type Phase =
   | { state: 'loading' }
   | { state: 'unauthorized' }
   | { state: 'ready'; displayName: string };
 
-type DeliveryStatus =
-  | 'dispatched'
-  | 'provider_accepted'
-  | 'delivered' // DEPRECATED (pre-mig-146 rows) — see DELIVERY_LABEL
-  | 'failed'
-  | 'not_attempted';
+const accepted = {
+  text: 'Accepted by push service',
+  tone: 'text-green',
+  hint: 'The push service accepted the request. Device receipt and display remain unconfirmed.',
+};
+const deliveryLabels = {
+  provider_accepted: accepted,
+  unconfirmed: {
+    text: 'Push service response unconfirmed',
+    tone: 'text-amber',
+    hint: 'The request may have gone through. Do not resend this campaign.',
+  },
+  partly_accepted: {
+    text: 'Partly accepted by push service',
+    tone: 'text-amber',
+    hint: 'The service accepted some requests. Device delivery is unknown. Do not resend the whole campaign.',
+  },
+  delivered: accepted, // Historical rows used this name for provider acceptance.
+  dispatched: { text: 'Sending…', tone: 'text-amber', hint: 'Waiting for the push service response.' },
+  failed: { text: 'Failed', tone: 'text-red', hint: 'The push request failed.' },
+  not_attempted: { text: 'Not sent', tone: 'text-ink3', hint: 'No eligible customers or push service unavailable.' },
+};
 
 interface Campaign {
   id: string;
@@ -27,224 +47,246 @@ interface Campaign {
   body: string;
   segment: string;
   segment_param: string | null;
+  target_locale: string | null;
+  destination: string;
   recipients: number;
   created_at: string;
-  // Added by mig 137. `recipients` is the segment size resolved BEFORE sending
-  // and cannot report failure — it used to be labelled "sent", which is how
-  // every campaign silently failing to deliver went unnoticed. Read the status.
-  delivery_status?: DeliveryStatus | null;
-  delivery_detail?: string | null;
-  // Added by mig 138: matched the segment but had not opted in to marketing
-  // (or were inside quiet hours). Surfaced so a smaller audience reads as
-  // consent working, not as a broken segment.
+  delivery_status?: keyof typeof deliveryLabels | null;
   suppressed_count?: number | null;
+  idempotency_key?: string | null;
 }
 
-/**
- * Operator labels for the transport outcome.
- *
- * NOT device delivery. `provider_accepted` means the expo-push edge function
- * returned 2xx, i.e. it accepted the request — it returns 200 even for "no
- * tokens" and "all recipients opted out", so it is not proof that any push was
- * sent, let alone displayed. This used to render as a green "Delivered", which
- * told operators something the system cannot know (mig 146).
- *
- * The deprecated `delivered` value is still mapped so pre-mig-146 rows, and any
- * row written by an admin build that predates this one, render as words rather
- * than a raw enum string.
- */
-const DELIVERY_LABEL: Record<DeliveryStatus, { text: string; tone: string; hint: string }> = {
-  provider_accepted: {
-    text: 'Accepted by push service',
-    tone: '#0a7c42',
-    hint: 'The push service accepted the request. This is not proof that a device received or displayed anything.',
-  },
-  delivered: {
-    text: 'Accepted by push service',
-    tone: '#0a7c42',
-    hint: 'Recorded before mig 146, when this state was mislabelled "Delivered". It means the push service accepted the request — not that a device received it.',
-  },
-  dispatched: { text: 'Sending…', tone: '#8a6d00', hint: 'Handed to the transport; outcome not known yet.' },
-  failed: { text: 'Failed', tone: '#b3261e', hint: 'The request did not reach the push service.' },
-  not_attempted: { text: 'Not sent', tone: '#5f6368', hint: 'No recipients, or the functions base URL is unset.' },
+// Keep warnings readable on touch screens as well as in the recovery toast.
+function deliveryWarning(status: Campaign['delivery_status']) {
+  return status === 'unconfirmed' || status === 'partly_accepted' ? deliveryLabels[status].hint : null;
+}
+
+const segments = [
+  { key: 'all', label: 'All customers' },
+  { key: 'lapsed', label: 'No order in the last N days' },
+  { key: 'never_ordered', label: 'Signed up, never ordered' },
+  { key: 'zone', label: 'By delivery zone' },
+];
+
+const initial = { title: '', body: '', segment: 'all', param: '', locale: '', destination: '/' };
+const field = 'w-full min-w-0 rounded-lg border border-line bg-white px-3 py-2 text-base font-normal text-ink disabled:opacity-60';
+const label = 'block min-w-0 space-y-1 text-sm font-semibold text-ink2';
+const errors = {
+  INVALID_DESTINATION: 'Choose an active restaurant or another destination, then preview again.',
+  INVALID_SEGMENT: 'Check the audience, zone and language.',
+  INVALID_DAYS: 'Enter a whole number of days from 1 to 3,650.',
+  INVALID_CAMPAIGN_COPY: 'Add a title of up to 80 characters and a message of up to 180 characters.',
 };
 
-/** What send_push_campaign returns (mig 148) — counts only, never identities. */
-interface CampaignResult {
-  campaign_id: string | null;
-  segment_size: number;
-  recipients: number;
-  suppressed_no_consent: number;
-  suppressed_quiet_hours: number;
-  suppressed_no_token: number;
-  dry_run: boolean;
+function Breakdown({ audience }: { audience: CampaignResult }) {
+  return (
+    <div role="status" className="rounded-xl border border-line bg-bg p-4 text-sm">
+      <div className="font-bold text-ink">
+        {audience.segment_size === 0
+          ? 'No customers match this audience.'
+          : `${audience.recipients} of ${audience.segment_size} customers eligible`}
+      </div>
+      <dl className="my-3 grid gap-x-6 gap-y-1 text-ink2 sm:grid-cols-2">
+        {exclusions.map(([key, description]) => (
+          <div key={key} className="flex items-baseline justify-between gap-3">
+            <dt>{description}</dt>
+            <dd className="font-semibold tabular-nums text-ink">{audience[key]}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="text-xs text-ink3">
+        {audience.dry_run ? 'Preview only. Eligibility is checked again when you send.' : 'No push was queued.'}
+      </p>
+    </div>
+  );
 }
-
-/**
- * Turn the breakdown into an operator instruction.
- *
- * The distinction is the whole point of mig 148: no_consent is PERMANENT
- * (retrying changes nothing) while quiet_hours is TEMPORARY (the same people
- * are reachable in a few hours). One combined "suppressed" number sent
- * operators to fix consent problems that did not exist.
- */
-function describeSuppression(r: CampaignResult | null | undefined): string {
-  if (!r) return '';
-  if (r.segment_size === 0) return 'No customers match this segment.';
-  const parts: string[] = [];
-  if (r.suppressed_no_consent > 0)
-    parts.push(`${r.suppressed_no_consent} have not opted in to marketing`);
-  if (r.suppressed_quiet_hours > 0)
-    parts.push(`${r.suppressed_quiet_hours} are in quiet hours (reachable later)`);
-  if (r.suppressed_no_token > 0) parts.push(`${r.suppressed_no_token} have no push token`);
-  return parts.length ? `${parts.join(', ')}.` : '';
-}
-
-const SEGMENTS = [
-  { key: 'all', label: 'All customers', needsParam: false },
-  { key: 'lapsed', label: 'Lapsed (no order in N days)', needsParam: true, paramLabel: 'Days', paramPlaceholder: '30' },
-  { key: 'never_ordered', label: 'Signed up, never ordered', needsParam: false },
-  { key: 'zone', label: 'By delivery zone', needsParam: true, paramLabel: 'Zone id', paramPlaceholder: 'naama' },
-] as const;
 
 export default function CampaignsPage() {
   const router = useRouter();
   const { toast } = useToast();
   const [phase, setPhase] = useState<Phase>({ state: 'loading' });
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
-  const [segment, setSegment] = useState<string>('all');
-  const [param, setParam] = useState('');
-  const [sending, setSending] = useState(false);
+  const [draft, setDraft] = useState(initial);
+  const { title, body, segment, param, locale, destination } = draft;
+  const [pending, setPending] = useState<'preview' | 'send' | null>(null);
   const [audience, setAudience] = useState<CampaignResult | null>(null);
-  // One key per composed campaign. Regenerated after a successful send, so the
-  // NEXT campaign is not treated as a replay of this one.
-  const [idempotencyKey, setIdempotencyKey] = useState<string>(() => crypto.randomUUID());
-  const [history, setHistory] = useState<Campaign[]>([]);
-
-  const loadHistory = useCallback(async () => {
-    const supabase = createSupabaseBrowserClient();
-    const { data, error } = await supabase.rpc('recent_push_campaigns', { p_limit: 20 });
-    if (error) {
-      toast(safeDisplayError(error, { fallback: 'Could not load campaigns. Please try again.' }), 'error');
-      return;
+  const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
+  const [restaurantError, setRestaurantError] = useState(false);
+  const [history, setHistory] = useState<Campaign[] | null>(null);
+  const [historyError, setHistoryError] = useState(false);
+  const inFlight = useRef(false);
+  const draftVersion = useRef(0);
+  const historyVersion = useRef(0);
+  // An ambiguous send can be retried with its original key, even after editing
+  // and reverting the draft. Different copy or targeting always gets a new key.
+  const attempts = useRef(new Map<string, string>());
+  const update = (change: Partial<typeof draft>) => {
+    draftVersion.current++;
+    setAudience(null);
+    setDraft(prev => ({ ...prev, ...change }));
+  };
+  const loadHistory = useCallback(async (): Promise<Campaign[] | null> => {
+    const version = ++historyVersion.current;
+    try {
+      const { data, error } = await createSupabaseBrowserClient().rpc('recent_push_campaigns', { p_limit: 20 });
+      if (error) throw error;
+      const recent = (data ?? []) as Campaign[];
+      if (version === historyVersion.current) {
+        setHistory(recent);
+        setHistoryError(false);
+      }
+      return recent;
+    } catch {
+      if (version === historyVersion.current) setHistoryError(true);
+      return null;
     }
-    setHistory((data as Campaign[]) ?? []);
-  }, [toast]);
+  }, []);
+
+  const loadRestaurants = useCallback(async () => {
+    try {
+      const { data, error } = await createSupabaseBrowserClient().from('restaurants')
+        .select('id, name').eq('is_active', true).order('name');
+      if (error) throw error;
+      setRestaurants((data ?? []) as Restaurant[]);
+      setRestaurantError(false);
+    } catch {
+      setRestaurantError(true);
+    }
+  }, []);
 
   useEffect(() => {
     const supabase = createSupabaseBrowserClient();
     let cancelled = false;
     (async () => {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
+      const { data: { session } } = await supabase.auth.getSession();
+      if (cancelled) return;
       if (!session) {
         router.replace('/login');
         return;
       }
       const { data: me } = await supabase.from('users').select('role, display_name').eq('id', session.user.id).single();
-      if ((me?.role as string | undefined) !== 'admin') {
-        if (!cancelled) setPhase({ state: 'unauthorized' });
+      if (cancelled) return;
+      if (me?.role !== 'admin') {
+        setPhase({ state: 'unauthorized' });
         return;
       }
-      await loadHistory();
-      if (!cancelled) setPhase({ state: 'ready', displayName: me?.display_name ?? 'Admin' });
-    })();
+      setPhase({ state: 'ready', displayName: me.display_name ?? 'Admin' });
+      void loadHistory();
+      void loadRestaurants();
+    })().catch(() => {
+      if (!cancelled) setPhase({ state: 'unauthorized' });
+    });
+    const invalidateDraft = () => { draftVersion.current++; };
+    const invalidate = () => {
+      if (document.visibilityState !== 'hidden') return;
+      invalidateDraft();
+      setAudience(null);
+    };
+    document.addEventListener('visibilitychange', invalidate);
     return () => {
       cancelled = true;
+      invalidateDraft();
+      document.removeEventListener('visibilitychange', invalidate);
     };
-  }, [router, loadHistory]);
+  }, [router, loadHistory, loadRestaurants]);
 
-  /**
-   * Audience preview (mig 148 dry run). Answers "who would actually receive
-   * this?" WITHOUT sending or recording anything, so an operator no longer has
-   * to push to a segment to learn its reach.
-   */
-  const preview = async () => {
-    setSending(true);
-    try {
-      const supabase = createSupabaseBrowserClient();
-      const { data, error } = await supabase.rpc('send_push_campaign', {
-        p_title: title.trim() || 'preview',
-        p_body: body.trim() || 'preview',
-        p_segment: segment,
-        p_segment_param: param.trim() || null,
-        p_dry_run: true,
-        p_idempotency_key: null,
-      });
-      if (error) throw error;
-      const r = (Array.isArray(data) ? data[0] : data) as CampaignResult | undefined;
-      setAudience(r ?? null);
-    } catch (e) {
-      toast(safeDisplayError(e, { fallback: 'Could not preview this campaign. Please try again.' }), 'error');
-    } finally {
-      setSending(false);
-    }
-  };
-
-  const send = async () => {
-    if (!title.trim() || !body.trim()) {
-      toast('Add a title and message first.', 'error');
+  const canSend = !!(title.trim() && body.trim() && (!audience || audience.recipients > 0));
+  const run = async (preview: boolean) => {
+    if (inFlight.current || (!preview && !canSend)) return;
+    const days = param.trim() || '30';
+    if (segment === 'lapsed' && (!/^\d{1,4}$/.test(days) || Number(days) < 1 || Number(days) > 3650)) {
+      toast(errors.INVALID_DAYS, 'error');
       return;
     }
-    if (!window.confirm(`Send this push to the \u201c${segment}\u201d segment now?`)) return;
-    setSending(true);
+    if (segment === 'zone' && !param.trim()) {
+      toast('Enter a delivery zone ID.', 'error');
+      return;
+    }
+    const target = destinationName(destination, restaurants);
+    const language = languages.find(l => l.value === locale)?.label;
+    if (!target || !language) {
+      toast(!target ? errors.INVALID_DESTINATION : errors.INVALID_SEGMENT, 'error');
+      return;
+    }
+    const params = {
+      p_title: title.trim() || 'preview',
+      p_body: body.trim() || 'preview',
+      p_segment: segment,
+      p_segment_param: segment === 'lapsed' ? days : segment === 'zone' ? param.trim() : null,
+      p_locale: locale || null,
+      p_destination: destination,
+    };
+    const signature = JSON.stringify(params);
+    const version = draftVersion.current;
+    inFlight.current = true;
+    let key: string | null = null;
     try {
       const supabase = createSupabaseBrowserClient();
+      let reach = audience;
+      if (preview || !reach?.dry_run) {
+        setPending('preview');
+        setAudience(null);
+        const { data, error } = await supabase.rpc('send_push_campaign', {
+          ...params, p_dry_run: true, p_idempotency_key: null,
+        });
+        if (version !== draftVersion.current) return;
+        if (error) throw error;
+        reach = campaignResult(data, true);
+        setAudience(reach);
+      }
+      if (preview || !reach.recipients || version !== draftVersion.current) return;
+      const group = segments.find(s => s.key === segment)?.label;
+      if (!window.confirm(
+        `Send “${params.p_title}” now?\n\n${group}${params.p_segment_param ? ' · ' + params.p_segment_param : ''} · ${language}\n${reach.recipients} eligible in the preview · Opens ${target}\n\nEligibility may change. This cannot be undone.`
+      )) return;
+
+      setPending('send');
+      setAudience(null);
+      key = attempts.current.get(signature) ?? crypto.randomUUID();
+      attempts.current.set(signature, key);
       const { data, error } = await supabase.rpc('send_push_campaign', {
-        p_title: title.trim(),
-        p_body: body.trim(),
-        p_segment: segment,
-        p_segment_param: param.trim() || null,
-        p_dry_run: false,
-        // Stable for THIS composed campaign, so a double-click or a retried
-        // request returns the first campaign instead of pushing twice. Push has
-        // no downstream dedupe the way an order does.
-        p_idempotency_key: idempotencyKey,
+        ...params, p_dry_run: false, p_idempotency_key: key,
       });
       if (error) throw error;
-
-      const r = (Array.isArray(data) ? data[0] : data) as CampaignResult | undefined;
-      const n = r?.recipients ?? 0;
-      // Deliberately NOT "sent": the push is dispatched asynchronously and
-      // settled by a cron minutes later. Claiming delivery here is what hid a
-      // total outage before (mig 137).
-      toast(
-        n === 0
-          ? `Nothing was sent. ${describeSuppression(r)}`
-          : `Queued for ${n} of ${r?.segment_size ?? n} in the segment. Status appears below within ~5 min.`,
-        n === 0 ? 'error' : 'success',
-      );
-      setTitle('');
-      setBody('');
-      setParam('');
-      setAudience(null);
-      // A new key for the next campaign, or the next send would be treated as
-      // a replay of this one and silently do nothing.
-      setIdempotencyKey(crypto.randomUUID());
+      const result = campaignResult(data, false);
+      attempts.current.delete(signature);
+      if (result.recipients === 0) {
+        if (excludedCount(result) === result.segment_size) {
+          setAudience(result);
+          toast('No customers are eligible now. Your draft is saved on this page.', 'info');
+        } else {
+          toast('Nothing was queued. Check the push service configuration before trying again.', 'error');
+        }
+      } else {
+        toast(`Queued for ${result.recipients} of ${result.segment_size} customers. Check recent campaigns for status.`, 'success');
+        setDraft(initial);
+      }
       await loadHistory();
-    } catch (e) {
-      toast(safeDisplayError(e, { fallback: 'Could not send this campaign. Please try again.' }), 'error');
+    } catch (error) {
+      // A dropped response can follow a committed send. Reconcile against
+      // the admin history without ever reissuing the send automatically.
+      const confirmed = key && (await loadHistory())?.find(c => c.idempotency_key === key);
+      if (confirmed) {
+        attempts.current.delete(signature);
+        const unsent = confirmed.delivery_status === 'not_attempted' || confirmed.delivery_status === 'failed';
+        if (!unsent) setDraft(initial);
+        const status = confirmed.delivery_status && deliveryLabels[confirmed.delivery_status];
+        const warning = deliveryWarning(confirmed.delivery_status);
+        toast(warning ? `${status?.text}. ${warning}` : `Campaign recorded. ${status?.text ?? 'Check recent campaigns for status.'}`,
+          unsent ? 'error' : 'info');
+      } else {
+        toast(safeDisplayError(error, {
+          known: errors,
+          fallback: !key ? 'Could not preview the audience. Try again.' :
+            'Send status unknown. Check recent campaigns. Retrying this exact draft here reuses the original request.',
+        }), 'error');
+      }
     } finally {
-      setSending(false);
+      inFlight.current = false;
+      setPending(null);
     }
   };
 
-  if (phase.state === 'loading') {
-    return (
-      <main className="min-h-screen bg-bg">
-        <header className="flex items-center justify-between border-b border-line bg-white px-6 py-4">
-          <Skeleton className="h-5 w-40" />
-        </header>
-        <div className="mx-auto max-w-3xl space-y-3 p-6">
-          <Skeleton className="h-40 w-full" />
-          <Skeleton className="h-24 w-full" />
-        </div>
-      </main>
-    );
-  }
-
+  if (phase.state === 'loading') return <main className="min-h-screen bg-bg p-6"><Skeleton className="h-40 w-full" /></main>;
   if (phase.state === 'unauthorized') {
     return (
       <main className="flex min-h-screen items-center justify-center bg-bg px-4 text-center">
@@ -252,9 +294,7 @@ export default function CampaignsPage() {
           <h1 className="text-xl font-bold">Admin only</h1>
           <p className="mt-2 text-ink2">Push campaigns require an admin account.</p>
           <div className="mt-6 flex justify-center gap-3">
-            <Link href="/" className="rounded-lg border border-line px-4 py-2 text-sm font-semibold">
-              Back to dispatch
-            </Link>
+            <Link href="/" className="rounded-lg border border-line px-4 py-2 text-sm font-semibold">Back to dispatch</Link>
             <SignOutButton />
           </div>
         </div>
@@ -262,167 +302,111 @@ export default function CampaignsPage() {
     );
   }
 
-  const seg = SEGMENTS.find((s) => s.key === segment);
-
   return (
     <main className="min-h-screen bg-bg">
       <header className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-white/90 px-6 py-4 backdrop-blur">
         <div>
-          <div className="text-lg font-extrabold">
-            Campaigns
-          </div>
+          <h1 className="text-lg font-extrabold">Campaigns</h1>
           <div className="text-xs text-ink3">Push notifications · {phase.displayName}</div>
         </div>
       </header>
-
-      <div className="mx-auto max-w-3xl space-y-6 p-6">
-        {/* Composer */}
+      <div className="mx-auto max-w-3xl space-y-6 p-4 sm:p-6">
         <section className="space-y-4 rounded-2xl border border-line bg-white p-5">
-          <div>
-            <label className="mb-1 block text-sm font-semibold text-ink2">Title</label>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              maxLength={80}
-              placeholder="Craving koshary? 🍲"
-              className="w-full rounded-lg border border-line px-3 py-2"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-semibold text-ink2">Message</label>
-            <textarea
-              value={body}
-              onChange={(e) => setBody(e.target.value)}
-              maxLength={180}
-              rows={3}
-              placeholder="Your favourites are one tap away. 20% off your next order today."
-              className="w-full rounded-lg border border-line px-3 py-2"
-            />
-          </div>
-          <div className="flex flex-wrap items-end gap-3">
-            <div>
-              <label className="mb-1 block text-sm font-semibold text-ink2">Audience</label>
-              <select
-                value={segment}
-                onChange={(e) => {
-                  setSegment(e.target.value);
-                  setParam('');
-                }}
-                className="rounded-lg border border-line px-3 py-2"
-              >
-                {SEGMENTS.map((s) => (
-                  <option key={s.key} value={s.key}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
+          <fieldset disabled={pending !== null} className="min-w-0 space-y-4">
+            <label className={label}>
+              <span>Title</span>
+              <input className={field} value={title} onChange={e => update({ title: e.target.value })}
+                dir="auto" maxLength={80} placeholder="Craving koshary?" />
+            </label>
+            <label className={label}>
+              <span>Message</span>
+              <textarea className={field} value={body} onChange={e => update({ body: e.target.value })}
+                dir="auto" maxLength={180} rows={3} placeholder="Write the notification customers will see." />
+            </label>
+            <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+              <label className={label}>
+                <span>Audience</span>
+                <select className={field} value={segment} onChange={e => update({ segment: e.target.value, param: '' })}>
+                  {segments.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
+                </select>
+              </label>
+              <label className={label}>
+                <span>Customer language</span>
+                <select className={field} value={locale} onChange={e => update({ locale: e.target.value })}>
+                  {languages.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
+                </select>
+              </label>
+              {(segment === 'lapsed' || segment === 'zone') && (
+                <label className={label}>
+                  <span>{segment === 'zone' ? 'Zone ID' : 'Days since last order'}</span>
+                  <input className={field} value={param} onChange={e => update({ param: e.target.value })}
+                    inputMode={segment === 'lapsed' ? 'numeric' : 'text'} placeholder={segment === 'lapsed' ? '30' : 'naama'} />
+                </label>
+              )}
+              <label className={label}>
+                <span>Open on tap</span>
+                <select className={field} value={destination} onChange={e => update({ destination: e.target.value })}>
+                  {destinations.map(d => <option key={d.value} value={d.value}>{d.label}</option>)}
+                  {restaurants.length > 0 && <optgroup label="Active restaurants">
+                    {restaurants.map(r => <option key={r.id} value={'/restaurant/' + r.id}>{r.name}</option>)}
+                  </optgroup>}
+                </select>
+              </label>
             </div>
-            {seg?.needsParam && (
-              <div>
-                <label className="mb-1 block text-sm font-semibold text-ink2">{seg.paramLabel}</label>
-                <input
-                  value={param}
-                  onChange={(e) => setParam(e.target.value)}
-                  placeholder={seg.paramPlaceholder}
-                  className="w-28 rounded-lg border border-line px-3 py-2"
-                />
-              </div>
-            )}
-            <button
-              onClick={preview}
-              disabled={sending}
-              className="rounded-lg border border-line px-4 py-2.5 text-sm font-bold text-ink2 disabled:opacity-50"
-              title="See who would receive this. Sends nothing."
-            >
-              Preview audience
-            </button>
-            <button
-              onClick={send}
-              disabled={sending}
-              className="rounded-lg bg-accent px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50"
-            >
-              {sending ? 'Sending…' : 'Send push'}
-            </button>
-          </div>
+            {restaurantError && <p role="alert" className="text-sm text-red">
+              Could not load active restaurants. <button className="underline" onClick={loadRestaurants}>Try again</button>
+            </p>}
+            <p className="text-xs text-ink3">
+              Customers receive the text as written. The language filter selects customers without translating your message.
+            </p>
+          </fieldset>
 
-          {/* Audience preview (mig 148 dry run). Counts only -- who was
-              suppressed is operationally necessary, WHICH customers were is
-              not, and would turn this screen into a consent browser. */}
-          {audience ? (
-            <div className="rounded-xl border border-line bg-white p-4 text-sm">
-              <div className="font-bold text-ink">
-                {audience.recipients} of {audience.segment_size} would receive this
-              </div>
-              {describeSuppression(audience) ? (
-                <div className="mt-1 text-ink2">{describeSuppression(audience)}</div>
-              ) : null}
-              {audience.suppressed_quiet_hours > 0 && audience.suppressed_no_consent === 0 ? (
-                <div className="mt-1 text-ink3">
-                  Quiet hours are temporary — the same customers are reachable later today.
-                </div>
-              ) : null}
-              <div className="mt-1 text-xs text-ink3">Nothing was sent.</div>
-            </div>
-          ) : null}
-          <p className="text-xs text-ink3">
-            Only reaches customers who <strong>opted in to promotions</strong> and are outside their
-            quiet hours — enforced server-side, so the count below may be far smaller than the
-            segment. Promotions are opt-in, so that number starts near zero and grows as customers
-            turn them on. Sends immediately — there’s no undo.
-          </p>
+          {audience && <Breakdown audience={audience} />}
+          <div className="flex flex-wrap items-center gap-3">
+            <button onClick={() => void run(true)} disabled={!!pending}
+              className="rounded-lg border border-line px-4 py-2.5 text-sm font-bold text-ink2 disabled:opacity-50">
+              {pending === 'preview' ? 'Checking audience…' : 'Preview audience'}
+            </button>
+            <button onClick={() => void run(false)} disabled={!!pending || !canSend}
+              className="rounded-lg bg-accent px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50">
+              {pending === 'send' ? 'Sending…' : 'Send push'}
+            </button>
+          </div>
+          <p className="text-xs text-ink3">Only customers who opted in to promotions qualify. You’ll confirm the audience before sending.</p>
         </section>
 
-        {/* History */}
         <section>
-          <h2 className="mb-3 text-sm font-bold text-ink2">Recent campaigns</h2>
-          {history.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-line bg-white p-8 text-center text-ink3">
-              No campaigns sent yet.
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {history.map((c) => (
-                <div key={c.id} className="rounded-xl border border-line bg-white p-4">
-                  <div className="flex items-start justify-between gap-4">
-                    <div>
-                      <div className="font-bold">{c.title}</div>
-                      <div className="text-sm text-ink2">{c.body}</div>
-                    </div>
-                    <div className="text-right text-xs text-ink3">
-                      {/* "{n} recipients" is the segment size resolved before
-                          sending — deliberately NOT called "sent", because it
-                          is written pre-send and cannot reflect a failure.
-                          delivery_status carries the real outcome (mig 137). */}
-                      <div className="font-semibold text-ink2">{c.recipients} recipients</div>
-                      {c.suppressed_count ? (
-                        <div title="Matched the segment but have not opted in to marketing, or were in quiet hours.">
-                          {c.suppressed_count} opted out
-                        </div>
-                      ) : null}
-                      {c.delivery_status ? (
-                        <div
-                          className="font-semibold"
-                          style={{ color: DELIVERY_LABEL[c.delivery_status]?.tone ?? '#5f6368' }}
-                          title={
-                            [DELIVERY_LABEL[c.delivery_status]?.hint, c.delivery_detail]
-                              .filter(Boolean)
-                              .join('\n\n') || undefined
-                          }
-                        >
-                          {DELIVERY_LABEL[c.delivery_status]?.text ?? c.delivery_status}
-                        </div>
-                      ) : null}
-                      <div>
-                        {c.segment}
-                        {c.segment_param ? ` · ${c.segment_param}` : ''}
-                      </div>
-                      <div>{new Date(c.created_at).toLocaleString()}</div>
-                    </div>
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-bold text-ink2">Recent campaigns</h2>
+            <button className="text-sm font-semibold text-sea" disabled={!!pending} onClick={() => void loadHistory()}>Refresh</button>
+          </div>
+          {historyError && <p role="alert" className="mb-3 text-sm text-red">Could not refresh campaign history.</p>}
+          {history?.length === 0 && !historyError && <p className="text-sm text-ink3">No campaigns recorded yet.</p>}
+          <div className="space-y-2">
+            {history?.map(c => {
+              const status = c.delivery_status && deliveryLabels[c.delivery_status];
+              const warning = deliveryWarning(c.delivery_status);
+              return (
+                <article key={c.id} className="grid min-w-0 gap-3 rounded-xl border border-line bg-white p-4 sm:grid-cols-[1fr_auto]">
+                  <div className="min-w-0 break-words">
+                    <h3 dir="auto" className="font-bold">{c.title}</h3>
+                    <p dir="auto" className="text-sm text-ink2">{c.body}</p>
+                    <p className="mt-2 text-xs text-ink3">
+                      {segments.find(s => s.key === c.segment)?.label ?? c.segment}
+                      {c.segment_param && ` · ${c.segment_param}`} · {languages.find(l => l.value === (c.target_locale ?? ''))?.label}
+                      {' · '}{destinationName(c.destination ?? '/', restaurants) ?? 'Restaurant'}
+                    </p>
                   </div>
-                </div>
-              ))}
-            </div>
-          )}
+                  <div className="text-xs text-ink3 sm:text-right">
+                    {status && <p className={`font-semibold ${status.tone}`} title={status.hint}>{status.text}</p>}
+                    {warning && <p className="my-1 max-w-xs text-ink2">{warning}</p>}
+                    <p>{c.recipients} eligible · {c.suppressed_count ?? 0} excluded</p>
+                    <p>{new Date(c.created_at).toLocaleString()}</p>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
         </section>
       </div>
     </main>

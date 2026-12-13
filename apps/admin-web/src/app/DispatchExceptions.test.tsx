@@ -30,3 +30,34 @@ it.each([
     expect(screen.queryByRole('button', { name: assign })).toBeNull();
   } finally { view.unmount(); }
 });
+
+it('focuses only the linked episode and shows the kitchen call after a confirmed claim', async () => {
+  const id = 'd34917a6-a7de-4174-a44c-346fc5742818';
+  const order = { id, restaurant_id: 'kitchen', short_code: 'LINKED', restaurant_name: 'Seaside', status: 'placed' } as OpsOrder;
+  const now = new Date().toISOString();
+  const issue = { order_id: id, episode: 2, opened_at: now, response_due_at: now,
+    reasons: ['restaurant_confirmation'], ownership: 'team', short_code: order.short_code,
+    restaurant_name: order.restaurant_name, status: order.status };
+  client.rpc.mockImplementation(async (name: string, args?: Record<string, unknown>) => {
+    if (name === 'manage_order_ops_exception' && args?.p_order_id === id && args?.p_episode === 2 && args?.p_action === 'claim') {
+      issue.ownership = 'mine';
+    }
+    return { data: name === 'order_ops_exception_queue' ? [{ ...issue }] : [], error: null };
+  });
+  const contact = { select: () => contact, eq: () => contact, maybeSingle: async () => ({ data: { phone: '+20 100 000 0000' }, error: null }) };
+  client.from.mockReturnValue(contact);
+  history.replaceState(null, '', '#review-' + id + '-1');
+  const view = render(<ToastProvider><DispatchExceptions orders={[order]} driverName={() => ''} select={vi.fn()} arabic={false} refreshKey={0} /></ToastProvider>);
+  try {
+    expect(await screen.findByText(/This review is no longer open/)).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /Call kitchen/ })).toBeNull();
+    history.replaceState(null, '', '#review-' + id + '-2');
+    fireEvent(window, new HashChangeEvent('hashchange'));
+    expect(document.activeElement?.id).toBe('review-' + id + '-2');
+    fireEvent.click(screen.getByRole('button', { name: 'Claim review' }));
+    expect((await screen.findByRole('link', { name: /Call kitchen/ })).getAttribute('href')).toBe('tel:+201000000000');
+  } finally {
+    view.unmount();
+    history.replaceState(null, '', '/');
+  }
+});

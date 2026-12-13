@@ -4,6 +4,7 @@ import {
   ActivityIndicator,
   AppState,
   type AppStateStatus,
+  Linking,
   Platform,
   Pressable,
   RefreshControl,
@@ -36,7 +37,7 @@ import {
   stopStreaming,
 } from '../src/location';
 import { unreadCount } from '../src/messages';
-import { registerForPush, unregisterPush } from '../src/push';
+import { registerOfferAlerts, unregisterPush, type OfferAlertStatus } from '../src/push';
 import { font, radius, spacing } from '../src/theme';
 import { useThemeColors } from '../src/themeProvider';
 import { Icon } from '../src/components/Icon';
@@ -69,7 +70,8 @@ export default function Home() {
   const [driver, setDriver] = useState<Awaited<ReturnType<typeof getMyDriver>>>(null);
   const [online, setOnlineState] = useState(false);
   const [activeJob, setActiveJob] = useState<Job | null>(null);
-  const [pushAvailable, setPushAvailable] = useState<boolean | null>(null);
+  const [offerAlerts, setOfferAlerts] = useState<OfferAlertStatus | null>(null);
+  const [checkingAlerts, setCheckingAlerts] = useState(false);
   const [offers, setOffers] = useState<Assignment[]>([]);
   // The assignment whose accept/decline RPC is in flight — locks that card's
   // buttons so a double-tap cannot fire a second driver_respond.
@@ -208,8 +210,8 @@ export default function Home() {
     if (Platform.OS === 'web') return;
     let mounted = true;
     const register = async (prompt: boolean) => {
-      const available = await registerForPush(prompt);
-      if (mounted) setPushAvailable(available);
+      const status = await registerOfferAlerts(prompt);
+      if (mounted) setOfferAlerts(status);
     };
     void register(true);
     const resume = AppState.addEventListener('change', state => {
@@ -220,6 +222,25 @@ export default function Home() {
     });
     return () => { mounted = false; resume.remove(); sub.remove(); };
   }, [load]);
+
+  async function recoverOfferAlerts() {
+    if (checkingAlerts) return;
+    setCheckingAlerts(true);
+    try {
+      if (offerAlerts === 'disabled') {
+        await Linking.openSettings(); // The foreground listener rechecks on return.
+      } else {
+        const status = await registerOfferAlerts(false);
+        setOfferAlerts(status);
+        if (status === 'unavailable') toast(t('home.offerFallback'), 'error');
+      }
+    } catch (error) {
+      captureError(error, { where: 'driver.home.offerSettings' });
+      toast(t('home.offerSettingsHelp'), 'error');
+    } finally {
+      setCheckingAlerts(false);
+    }
+  }
 
   async function toggleOnline(next: boolean) {
     if (next) {
@@ -464,10 +485,19 @@ export default function Home() {
         <Text accessibilityRole="header" style={{ fontSize: font.sizes.xxl, fontWeight: '700', color: colors.ink, marginBottom: spacing.md, textAlign: direction.textAlign }}>
           {offers.length > 0 ? t('home.newOffers', { count: offers.length }) : t('home.deliveryOffers')}
         </Text>
-        {online && pushAvailable === false && (
-          <Text style={{ color: colors.ink2, marginBottom: spacing.md, textAlign: direction.textAlign }}>
-            {t('home.offerFallback')}
-          </Text>
+        {online && offers.length === 0 && (offerAlerts === 'disabled' || offerAlerts === 'unavailable') && (
+          <View style={{ marginBottom: spacing.md, paddingHorizontal: spacing.md, paddingTop: spacing.md, backgroundColor: colors.amberSoft, borderRadius: radius.lg }}>
+            <Text accessibilityLiveRegion="polite" style={{ color: colors.amberText, textAlign: direction.textAlign }}>
+              {t(offerAlerts === 'disabled' ? 'home.offerDisabled' : 'home.offerFallback')}
+            </Text>
+            <Pressable accessibilityRole="button" disabled={checkingAlerts} onPress={recoverOfferAlerts}
+              accessibilityState={{ disabled: checkingAlerts, busy: checkingAlerts }}
+              style={{ minHeight: 48, justifyContent: 'center' }}>
+              <Text style={{ color: colors.ink, fontWeight: '700', textAlign: direction.textAlign }}>
+                {t(offerAlerts === 'disabled' ? 'home.offerSettings' : 'home.retryAlerts')}
+              </Text>
+            </Pressable>
+          </View>
         )}
         {offers.length === 0 && (
           <View

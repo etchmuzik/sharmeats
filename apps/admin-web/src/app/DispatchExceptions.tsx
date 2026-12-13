@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { dispatchOfferAt, groupDispatchExceptions, type DispatchExceptionRow, type DispatchOffer } from '@/lib/dispatch';
+import { kitchenPhone, reviewFragment } from '@/lib/dispatchReview';
 import { hasErrorMarker } from '@/lib/displayError';
 import { useToast } from './Toast';
 import { ItemRefund } from './ItemRefund';
@@ -93,6 +94,29 @@ export function historyLabel(value: string, arabic: boolean) {
   return states[value]?.[arabic ? 1 : 0] ?? value;
 }
 
+/** Only the confirmed owner sees a call action, avoiding two dispatchers calling at once. */
+function KitchenCall({ restaurantId, arabic }: { restaurantId: string; arabic: boolean }) {
+  const [phone, setPhone] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    let active = true;
+    const read = async () => {
+      try {
+        const { data, error } = await createSupabaseBrowserClient().from('restaurants')
+          .select('phone').eq('id', restaurantId).maybeSingle();
+        if (active) setPhone(error ? null : kitchenPhone(data?.phone));
+      } catch {
+        if (active) setPhone(null);
+      }
+    };
+    void read();
+    return () => { active = false; };
+  }, [restaurantId]);
+  if (phone === undefined) return null;
+  return phone
+    ? <a className="assign-button" href={'tel:' + phone}>{arabic ? 'اتصل بالمطعم' : 'Call kitchen'} <bdi>{phone}</bdi></a>
+    : <span>{arabic ? 'رقم المطعم غير متاح. راجع بيانات المطعم.' : 'Kitchen number unavailable. Check the restaurant listing.'}</span>;
+}
+
 export function DispatchExceptions({
   pendingOffers = {},
   orders,
@@ -119,6 +143,17 @@ export function DispatchExceptions({
   const [offers, setOffers] = useState<DispatchOffer[]>([]);
   const [history, setHistory] = useState<'loading' | 'ready' | 'error'>('loading');
   const [retry, setRetry] = useState(0);
+  const [linked, setLinked] = useState('');
+  useEffect(() => {
+    const follow = () => setLinked(reviewFragment(window.location.hash));
+    follow();
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  }, []);
+  const linkedOpen = !!linked && issues?.some(issue => linked === '#review-' + issue.order_id + '-' + issue.episode);
+  useEffect(() => {
+    if (linkedOpen) document.getElementById(linked.slice(1))?.focus();
+  }, [linked, linkedOpen]);
   useEffect(() => {
     let active = true;
     let reading = false;
@@ -254,12 +289,16 @@ export function DispatchExceptions({
       setRetry((value) => value + 1);
     }
   }
-  if (report === 'ready' && groups.length === 0) return null;
+  const missingReview = linked && report === 'ready' && issues !== null && !linkedOpen;
+  if (report === 'ready' && groups.length === 0 && !missingReview) return null;
   return (
     <section className="board-panel" aria-label={text('Dispatch exceptions', 'مشاكل التوزيع')}>
       <div className="panel-heading">
         <h2>{text('Needs dispatch review', 'يحتاج مراجعة مسؤول التوزيع')}</h2>
       </div>
+      {missingReview && <p role="status" className="p-4">
+        {text('This review is no longer open. Check the current queue before calling.', 'انتهت هذه المتابعة. راجع قائمة الطلبات الحالية قبل الاتصال.')}
+      </p>}
       {report === 'loading' && (
         <p role="status" className="p-4">
           {text('Checking delayed orders…', 'جارٍ فحص الطلبات المتأخرة…')}
@@ -275,13 +314,16 @@ export function DispatchExceptions({
       )}
       {groups.map(({ issue, order, orderId, code, restaurant, reasons: causes, age }) => {
         const expanded = open === orderId;
+        const id = issue ? 'review-' + orderId + '-' + issue.episode : undefined;
+        const kitchen = causes.includes('restaurant_confirmation');
         const pending = offers.find(
           (offer) => offer.status === 'offered' && offer.driver_id === order?.assigned_driver_id,
         );
         const payable =
           order && (order.payment_method === 'cash_on_delivery' || order.payment_status === 'paid');
         return (
-          <article className="order-ticket" key={orderId}>
+          <article id={id} tabIndex={-1} key={id ?? orderId}
+            className={id && linked === '#' + id ? 'order-ticket is-selected' : 'order-ticket'}>
             <div className="ticket-top">
               <strong className="ticket-code">{code}</strong>
               <span>
@@ -311,17 +353,20 @@ export function DispatchExceptions({
                     ? text('You', 'أنت')
                     : issue.ownership === 'colleague'
                       ? issue.owner_name || text('Another dispatcher', 'مسؤول توزيع آخر')
-                      : text('Dispatch team', 'فريق التوزيع')}
+                      : text('Unclaimed', 'لم يستلم أحد المتابعة')}
                 </p>
                 <p>
                   {text('Response due', 'آخر موعد للمتابعة')} ·{' '}
                   <time dateTime={issue.response_due_at}>{time(issue.response_due_at)}</time>
                 </p>
                 {report === 'ready' && (
-                  <div className="flex flex-wrap gap-4">
+                  <div className="mt-2 flex flex-wrap items-center gap-4">
+                    {kitchen && issue.ownership === 'mine' && order?.restaurant_id && issue.status === order.status && (
+                      <KitchenCall key={order.restaurant_id} restaurantId={order.restaurant_id} arabic={arabic} />
+                    )}
                     {issue.ownership === 'team' && (
                       <button
-                        className="underline py-2"
+                        className={kitchen ? 'assign-button' : 'underline py-2'}
                         disabled={busy}
                         onClick={() => manage(issue, 'claim')}
                       >

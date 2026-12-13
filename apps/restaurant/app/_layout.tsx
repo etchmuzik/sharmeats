@@ -120,10 +120,15 @@ function RestaurantStack() {
     };
   }, [profileId, preferredLocale]);
 
+  // Ask once on sign-in, including when a cold tap goes directly to a ticket.
+  // Queue refreshes and navigation changes never initiate permission prompts.
+  useEffect(() => {
+    if (profileId) void registerForPush(profileId);
+  }, [profileId]);
+
   useEffect(() => {
     if (Platform.OS === 'web' || !profileId) return;
     configureNotificationHandler();
-    void registerForPush();
     return listenForNotificationTaps(
       expoTapSource(navigation, AppState, Notifications),
       handledTaps.current,

@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import * as Notifications from 'expo-notifications';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { configureNotificationHandler, registerForPush } from './push';
+import { configureNotificationHandler, registerForPush, registerOfferAlerts } from './push';
 
 const fake = vi.hoisted(() => {
   const currentOffer = vi.fn();
@@ -35,7 +35,10 @@ it('denied phone permission removes the old token and reports in-app fallback wi
     status: 'denied', canAskAgain: false,
   } as Awaited<ReturnType<typeof Notifications.getPermissionsAsync>>);
   vi.mocked(AsyncStorage.getItem).mockResolvedValue('ExponentPushToken[old-device]');
-  expect(await registerForPush()).toBe(false);
+  const [registered, status] = await Promise.all([registerForPush(), registerOfferAlerts(false)]);
+  expect(registered).toBe(false);
+  expect(status).toBe('disabled');
+  expect(Notifications.getPermissionsAsync).toHaveBeenCalledOnce();
   expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
   expect(Notifications.getExpoPushTokenAsync).not.toHaveBeenCalled();
   expect(fake.deleteToken).toHaveBeenCalledWith('token', 'ExponentPushToken[old-device]');

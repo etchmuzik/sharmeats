@@ -22,7 +22,7 @@ import { font, radius, shadow } from '../../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../../src/themeProvider';
 import { useT } from '../../src/i18n';
 import { useDirection } from '../../src/lib/direction';
-import { db } from '../../src/data';
+import { db, isBackendLive } from '../../src/data';
 import { SavedOrdersCapError } from '../../src/data/repositories/savedOrders';
 import type { Order, OrderStatus, Restaurant } from '../../src/data/types';
 import { formatEgp, formatNumber } from '../../src/lib/format';
@@ -589,7 +589,7 @@ export default function OrderTracking() {
       <ScrollView
         style={[styles.sheet, terminal && { marginTop: 10 }]}
         contentContainerStyle={{ padding: 20, paddingBottom: 60 + insets.bottom }}>
-        {['accepted','preparing','ready','picked_up','out_for_delivery'].includes(order.status) && (
+        {isBackendLive && ['accepted','preparing','ready','picked_up','out_for_delivery'].includes(order.status) && (
           <HandoffContactCard key={order.id} orderId={order.id} address={order.addressSnapshot} />
         )}
         {['placed','accepted','preparing','ready','cancelled','rejected'].includes(order.status) && (

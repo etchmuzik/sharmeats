@@ -13,6 +13,8 @@ describe('locale-aware formatting', () => {
   it('shows a coarse inbox age in the customer’s language', () => {
     const queued = '2026-11-27T12:00:00Z';
     const now = Date.parse('2026-11-30T13:00:00Z');
+    expect(formatInboxAge('2026-11-30T12:56:00Z', 'en', now)).toBe('4 min');
+    expect(formatInboxAge('2026-11-30T10:00:00Z', 'de', now)).toContain('3');
     expect(formatInboxAge(queued, 'en', now)).toBe('3d');
     expect(formatInboxAge(queued, 'ar', now)).toBe('٣ أيام');
     expect(formatInboxAge('invalid', 'ar', now)).toBe('');

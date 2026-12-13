@@ -12,7 +12,7 @@
  *  - On sign-out call unregisterPush() so the next staffer on this device does
  *    not receive the previous account's orders.
  */
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
@@ -21,7 +21,7 @@ import { getSupabase, isSupabaseConfigured } from './supabase';
 import { captureError } from './lib/crash';
 import { revokePushIdentity } from './pushTokenLifecycle';
 
-let lastToken: string | null = null;
+let binding: { staffId: string; token: string } | null = null;
 const PUSH_TOKEN_STORAGE_KEY = '@sharmeats/restaurant/push-token';
 
 function easProjectId(): string | undefined {
@@ -45,81 +45,121 @@ export function configureNotificationHandler(): void {
   });
 }
 
-let registration: Promise<void> | null = null;
+export type KitchenAlertStatus = 'unsupported' | 'registered' | 'permission' | 'disabled' | 'channel' | 'quiet' | 'unavailable';
+let revocation: Promise<boolean> | null = null;
+let registration: { staffId: string; result: Promise<KitchenAlertStatus> } | null = null;
 
-export function registerForPush(requestPermission = true): Promise<void> {
-  registration ??= registerDevice(requestPermission).finally(() => { registration = null; });
-  return registration;
+// Serialize only writes. Sign-out can discard a pending permission dialog or
+// token fetch immediately, but must revoke after any RPC already in flight.
+let pendingWrite = Promise.resolve();
+function writeIdentity<T>(write: () => Promise<T>): Promise<T> {
+  const result = pendingWrite.then(write);
+  pendingWrite = result.then(() => {}, () => {});
+  return result;
 }
 
-async function registerDevice(requestPermission: boolean): Promise<void> {
-  if (!isSupabaseConfigured()) return;
-  if (Platform.OS === 'web' || !Device.isDevice) return;
+export function registerForPush(staffId: string, requestPermission = true): Promise<KitchenAlertStatus> {
+  if (!staffId || revocation || !isSupabaseConfigured() || Platform.OS === 'web' || !Device.isDevice) {
+    return Promise.resolve('unsupported');
+  }
+  if (registration?.staffId === staffId) return registration.result;
+  const current = () => registration?.result === result;
+  const result: Promise<KitchenAlertStatus> = registerDevice(staffId, requestPermission, current)
+    .finally(() => { if (current()) registration = null; });
+  registration = { staffId, result };
+  return result;
+}
+
+async function registerDevice(
+  staffId: string, requestPermission: boolean, current: () => boolean,
+): Promise<KitchenAlertStatus> {
   try {
+    let status: KitchenAlertStatus = 'registered';
     if (Platform.OS === 'android') {
-      // MAX importance + sound so a new order surfaces loudly on the counter tablet.
-      await Notifications.setNotificationChannelAsync('orders', {
+      // Expo returns the OS channel, including any overrides made by staff.
+      const channel = await Notifications.setNotificationChannelAsync('orders', {
         name: 'New orders',
         importance: Notifications.AndroidImportance.MAX,
         vibrationPattern: [0, 300, 200, 300],
         sound: 'default',
       });
+      if (!channel && Platform.Version >= 26) throw new Error('Missing order notification channel');
+      if (channel?.importance === Notifications.AndroidImportance.NONE) status = 'channel';
+      else if (channel && (channel.importance < Notifications.AndroidImportance.DEFAULT || channel.sound === null)) status = 'quiet';
     }
 
-    let { status, canAskAgain } = await Notifications.getPermissionsAsync();
-    if (requestPermission && status === 'undetermined' && canAskAgain) {
-      ({ status } = await Notifications.requestPermissionsAsync());
+    let permission = await Notifications.getPermissionsAsync();
+    if (!current()) return 'unsupported';
+    if (requestPermission && permission.status === 'undetermined' && permission.canAskAgain) {
+      permission = await Notifications.requestPermissionsAsync();
+      if (!current()) return 'unsupported';
     }
-    if (status !== 'granted') {
-      await unregisterPush();
-      return;
+    if (permission.status !== 'granted') {
+      if (permission.status === 'undetermined' && permission.canAskAgain) return 'permission';
+      await writeIdentity(async () => { if (current()) await revokeDevice(); });
+      return 'disabled';
     }
-
+    // Keep the token for other channels when only order alerts have been muted.
+    if (permission.ios?.allowsSound === false || permission.ios?.allowsAlert === false) status = 'quiet';
     const projectId = easProjectId();
     if (!projectId) throw new Error('Missing Expo project for push registration');
-    const { data: token } = await Notifications.getExpoPushTokenAsync(
-      { projectId },
-    );
-    if (!token || token === lastToken) return;
-
+    const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId });
+    if (!current()) return 'unsupported';
+    if (!token) return 'unavailable';
     const sb = getSupabase();
-    const {
-      data: { user },
-    } = await sb.auth.getUser();
-    if (!user) return; // not signed in yet; home screen re-runs this after auth
-    // The RPC transfers this physical device token away from any prior account.
-    // A direct (user_id, token) upsert leaves the same token on both accounts.
-    const { error } = await sb.rpc('register_app_push_token', {
-      p_app_surface: 'restaurant',
-      p_project_id: projectId,
-      p_token: token,
-      p_platform: Platform.OS as 'ios' | 'android',
+    const { data: { user } } = await sb.auth.getUser();
+    if (user?.id !== staffId) return 'unavailable';
+    return await writeIdentity(async () => {
+      if (!current()) return 'unsupported';
+      if (binding?.staffId === staffId && binding.token === token) return status;
+      // The scoped RPC transfers this installation away from any previous staffer.
+      const { error } = await sb.rpc('register_app_push_token', {
+        p_app_surface: 'restaurant',
+        p_project_id: projectId,
+        p_token: token,
+        p_platform: Platform.OS as 'ios' | 'android',
+      });
+      if (error) {
+        captureError(error, { where: 'restaurant.registerForPush.rpc', code: error.code });
+        return 'unavailable';
+      }
+      binding = { staffId, token };
+      await AsyncStorage.setItem(PUSH_TOKEN_STORAGE_KEY, token).catch((storageError) => {
+        captureError(storageError, { where: 'restaurant.registerForPush.persistToken' });
+      });
+      return status;
     });
-    if (error) {
-      // Best-effort — never block on push registration — but a failure here
-      // means this kitchen gets NO new-order buzz, so it must be visible in
-      // Sentry (PGRST202 = register_push_token migration not applied yet).
-      captureError(error, { where: 'restaurant.registerForPush.rpc', code: error.code });
-      return;
-    }
-    lastToken = token;
-    await AsyncStorage.setItem(PUSH_TOKEN_STORAGE_KEY, token).catch((storageError) => {
-      captureError(storageError, { where: 'restaurant.registerForPush.persistToken' });
-    });
-  } catch {
-    // Push is best-effort — never block the app on it.
+  } catch (error) {
+    captureError(error, { where: 'restaurant.registerForPush' });
+    return 'unavailable';
   }
 }
 
+export async function openOrderAlertSettings(channel: boolean): Promise<void> {
+  const packageName = Constants.expoConfig?.android?.package;
+  if (Platform.OS === 'android' && Platform.Version >= 26 && packageName) {
+    const extras = [{ key: 'android.provider.extra.APP_PACKAGE', value: packageName }];
+    if (channel) extras.push({ key: 'android.provider.extra.CHANNEL_ID', value: 'orders' });
+    try {
+      await Linking.sendIntent(channel ? 'android.settings.CHANNEL_NOTIFICATION_SETTINGS' : 'android.settings.APP_NOTIFICATION_SETTINGS', extras);
+      return;
+    } catch {
+      // Some tablet vendors expose notification controls only through app settings.
+    }
+  }
+  await Linking.openSettings();
+}
+
 /** Revoke this tablet's push identity, including after a cold process restart. */
-export async function unregisterPush(): Promise<boolean> {
-  const inMemoryToken = lastToken;
-  // Drop the in-memory dedupe guard BEFORE revocation, unconditionally. If the
-  // revocation fails the persisted key is kept for a later attempt, but
-  // registerForPush() must never skip register_push_token for the NEXT staff
-  // account because the token "looks the same" — that leaves the tablet mapped
-  // to the departing account.
-  lastToken = null;
+export function unregisterPush(): Promise<boolean> {
+  registration = null;
+  revocation ??= writeIdentity(revokeDevice).finally(() => { revocation = null; });
+  return revocation;
+}
+
+async function revokeDevice(): Promise<boolean> {
+  const inMemoryToken = binding?.token ?? null;
+  binding = null;
   return revokePushIdentity({
     inMemoryToken,
     readStoredToken: () => AsyncStorage.getItem(PUSH_TOKEN_STORAGE_KEY),

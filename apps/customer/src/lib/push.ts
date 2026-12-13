@@ -31,6 +31,7 @@ import {
   type PrimerContext,
 } from './pushPermission';
 import { routeForNotification, routeDestination } from './notificationRoute';
+import { foregroundNotice } from './foregroundNotice';
 import { openAttributionWindow } from './notificationAttribution';
 import { revokePushIdentity } from './pushTokenLifecycle';
 
@@ -45,16 +46,9 @@ function easProjectId(): string | undefined {
   return fromExtra ?? fromEas;
 }
 
-/** Foreground presentation: show order updates as banners while the app is open. */
 export function configureNotificationHandler(): void {
   Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldShowAlert: true,
-      shouldShowBanner: true,
-      shouldShowList: true,
-      shouldPlaySound: false,
-      shouldSetBadge: false,
-    }),
+    handleNotification: async notification => foregroundNotice(notification.request.content.data?.event),
   });
 }
 

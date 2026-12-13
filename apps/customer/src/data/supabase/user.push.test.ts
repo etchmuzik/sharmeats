@@ -46,3 +46,26 @@ describe('push token ownership', () => {
     expect(mocks.rpc).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('customer inbox', () => {
+  it('uses server counts, a stable cursor and independent read state', async () => {
+    mocks.rpc.mockResolvedValueOnce({ data: 7, error: null });
+    expect(await userRepoSupabase.unreadNotificationCount()).toBe(7);
+    expect(mocks.rpc).toHaveBeenCalledWith('my_unread_notification_count');
+    const queuedAt = '2026-12-13T12:00:00Z';
+    await userRepoSupabase.notificationInbox({ queuedAt, id: 'm-1' });
+    expect(mocks.rpc).toHaveBeenCalledWith('my_notification_inbox', {
+      p_limit: 20, p_before_id: 'm-1', p_before_queued: queuedAt,
+    });
+    await userRepoSupabase.markNotificationRead('m-1');
+    expect(mocks.rpc).toHaveBeenCalledWith('mark_notification_read', { p_message_id: 'm-1' });
+    expect(mocks.rpc).toHaveBeenCalledTimes(3);
+  });
+
+  it('makes load and read failures distinguishable from an empty or read inbox', async () => {
+    mocks.rpc.mockResolvedValue({ error: { message: 'offline' } });
+    await expect(userRepoSupabase.notificationInbox()).rejects.toMatchObject({ message: 'offline' });
+    await expect(userRepoSupabase.unreadNotificationCount()).rejects.toMatchObject({ message: 'offline' });
+    await expect(userRepoSupabase.markNotificationRead('m-1')).rejects.toMatchObject({ message: 'offline' });
+  });
+});

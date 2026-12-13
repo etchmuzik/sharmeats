@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { Icon } from './Icon';
 import { usePathname, useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
+import { reviewFragment } from '@/lib/dispatchReview';
 import { mfaGate, mfaRouteRedirect } from '@/lib/mfa';
 import { resolveOpsAccess } from '@/lib/webState';
 import { useOpsLanguage } from '@/lib/opsLanguage';
@@ -65,7 +66,7 @@ export function OpsShell({ children }: { children: React.ReactNode }) {
       try {
         if (clearLocal) await supabase.auth.signOut({ scope: 'local' });
       } finally {
-        if (active) router.replace(path);
+        if (active) router.replace(path + reviewFragment(window.location.hash));
       }
     }
 

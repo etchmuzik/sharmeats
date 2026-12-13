@@ -1,65 +1,46 @@
-/**
- * Notification inbox — flag, copy resolution and tap routing (Package 03 Slice H).
- *
- * ================= WHY THERE IS A FLAG AT ALL =================
- * The spec gates this slice on the transport being truthful and on pilot evidence,
- * and NEITHER is met: push_messages is empty because the expo-push deploy that
- * writes it has not happened. An always-on inbox would therefore render blank for
- * every customer, which reads as a broken feature rather than an empty one.
- *
- * So it ships behind EXPO_PUBLIC_INBOX_ENABLED, defaulting OFF. Turn it on once
- * real messages exist.
- *
- * ================= WHERE THE TEXT COMES FROM =================
- * The server returns an EVENT, not a body (mig 179): ordinary events store no copy
- * and localize at dispatch from the edge function's copy table. Rather than
- * re-author all of that copy in the app bundle — two sources of truth for one
- * sentence, guaranteed to drift — the inbox shows a short CATEGORY LABEL per event
- * plus, for campaigns, the authored body verbatim. See EVENT_LABELS below.
- */
 import type { InboxMessage } from '../data/types';
-import { isAllowedRoute } from './notificationRoute';
+import { routeForNotification } from './notificationRoute';
 
-/**
- * Is the inbox switched on?
- *
- * Read at call time rather than module load so a test can flip it. Anything other
- * than the exact string 'true' is off — a typo must leave the feature dark rather
- * than half-enable it, the same fail-closed rule the lifecycle mode uses.
- */
+/** Live requests work independently of push history. Explicitly disable the
+ * inbox in builds that don't yet provide its history RPCs. */
 export function isInboxEnabled(): boolean {
-  return process.env.EXPO_PUBLIC_INBOX_ENABLED === 'true';
+  const configured = process.env.EXPO_PUBLIC_INBOX_ENABLED;
+  return configured === undefined || configured === 'true';
 }
+
+export const INBOX_PAGE_SIZE = 20;
 
 /** What one row displays. `t()` resolves the key; literals are used verbatim. */
 export interface InboxCopyKeys {
   /** A short CATEGORY label, not a reproduction of the push sentence. */
   titleKey: string;
+  detailKey?: string;
   /** Campaign text, already authored for that send — shown verbatim. */
   literalBody?: string;
 }
 
-/**
- * Which label an event carries.
- *
- * ================= WHY A LABEL AND NOT THE PUSH SENTENCE =================
- * The obvious design re-renders the notification's own words here. That would mean
- * re-authoring every event's title and body in the app bundle — 17 events x 2
- * strings x 5 locales — while the SAME strings already live in the edge function's
- * copy.ts, which is where the push text actually comes from.
- *
- * Two sources of truth for one sentence drift. Someone improves the push copy, the
- * inbox keeps saying the old thing, and the customer sees two different texts for
- * one notification — the exact inconsistency the inbox is supposed to resolve.
- *
- * So the inbox shows a short category label ("Order update", "Reward", "Reminder")
- * and, for campaigns, the authored body verbatim. It cannot drift from the push
- * because it is not trying to reproduce it. If the product later wants the full
- * sentence, the right fix is to STORE the rendered copy on push_messages at
- * dispatch — one source, written once — not to duplicate the table.
- */
+// Past events have no active CTA, even when the original push requested a reply.
+const EVENT_DETAILS: Record<string, string> = {
+  order_accepted: 'status.accepted',
+  order_ready: 'status.ready',
+  order_picked_up: 'status.picked_up',
+  order_out_for_delivery: 'status.out_for_delivery',
+  order_delivered: 'status.delivered',
+  order_rejected: 'status.rejected',
+  order_cancelled: 'status.cancelled',
+  order_paid: 'order.paid',
+  order_refunded: 'order.refunded',
+  payment_failed: 'order.paymentFailed',
+  driver_assigned: 'inbox.driverAssigned',
+  customer_handoff_request: 'inbox.driverRequest',
+  order_item_decision: 'substitution.title',
+  support_reply: 'profile.support',
+  new_message: 'inbox.labelOrder',
+};
+
 const EVENT_LABELS: Record<string, string> = {
   order_paid: 'inbox.labelOrder',
+  order_item_decision: 'inbox.labelOrder',
   order_accepted: 'inbox.labelOrder',
   order_ready: 'inbox.labelOrder',
   order_picked_up: 'inbox.labelOrder',
@@ -85,30 +66,14 @@ export function inboxCopyKeys(m: InboxMessage): InboxCopyKeys {
   return {
     // An unrecognised event gets the generic label rather than a raw i18n key.
     titleKey: EVENT_LABELS[m.event] ?? 'inbox.labelGeneric',
-    // Campaign body only: it was authored for that send and IS the real text.
-    literalBody: m.customBody || undefined,
+    detailKey: EVENT_DETAILS[m.event],
+    literalBody: m.event === 'campaign' ? m.customBody || undefined : undefined,
   };
 }
 
-/**
- * Where a row's tap should go, or null if nowhere safe.
- *
- * REUSES the Slice F allow-list rather than defining a second one. A separate list
- * would drift, and the two would disagree about which destinations are safe — the
- * inbox would then become a way to reach screens the push layer refuses (/signin,
- * /delete-account). One list, one rule.
- *
- * The order fallback is deliberate and matches the push: a message about an order
- * with no explicit route still opens that order.
- */
+// Use the exact same allow-list and chat/support fallbacks as native taps.
 export function inboxRoute(m: InboxMessage): string | null {
-  if (m.route && isAllowedRoute(m.route)) return m.route;
-  if (m.event === 'support_reply') return '/support';
-  if (m.orderId) {
-    const candidate = `/order/${m.orderId}`;
-    return isAllowedRoute(candidate) ? candidate : null;
-  }
-  return null;
+  return routeForNotification({ event: m.event, route: m.route, orderId: m.orderId });
 }
 
 /**
