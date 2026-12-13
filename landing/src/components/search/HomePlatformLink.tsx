@@ -8,22 +8,28 @@ type Props = {
   iphoneHref: string; iphoneLabel: string;
   androidHref: string; androidLabel: string;
   badge?: Locale;
+  offerAndroid?: boolean;
 };
 
 const subscribe = () => () => {};
 const isAndroid = () => /\bAndroid\b/i.test(navigator.userAgent);
 const serverSnapshot = () => false;
 
-export default function HomePlatformLink({ iphoneHref, iphoneLabel, androidHref, androidLabel, badge }: Props) {
+export default function HomePlatformLink({ iphoneHref, iphoneLabel, androidHref, androidLabel, badge, offerAndroid }: Props) {
   const android = useSyncExternalStore(subscribe, isAndroid, serverSnapshot);
 
   if (badge && !android) {
-    return <a className="home-download" href={iphoneHref}>
+    const iphone = <a className="home-download" href={iphoneHref}>
       <Image unoptimized src={'/app-store/' + badge + '.svg'} width={180} height={60}
         loading="eager" alt={iphoneLabel + ' — App Store'}/>
       <Image unoptimized className="home-qr" src="/app-store/qr.svg" width={123} height={123}
         loading="eager" alt=""/>
     </a>;
+    if (!offerAndroid) return iphone;
+    return <div className="flex flex-wrap items-center gap-5">
+      {iphone}
+      <a href={androidHref} className="home-link">{androidLabel}<b aria-hidden="true">↗</b></a>
+    </div>;
   }
 
   return <a className={badge ? 'home-btn' : 'home-btn home-nav-app'} href={android ? androidHref : iphoneHref}>

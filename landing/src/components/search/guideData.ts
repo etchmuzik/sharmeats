@@ -4,6 +4,7 @@ import ru from './copy/ru.json';
 import it from './copy/it.json';
 import de from './copy/de.json';
 import type { Lang } from './routes';
+import { androidRelease } from '@/data/androidRelease';
 
 export const copy: Record<Lang, typeof en> = { en, ar, ru, it, de };
 export const pilots = {
@@ -38,6 +39,11 @@ export function money(lang: Lang, amount: number) {
   }).format(amount);
 }
 
+export function orderSummary(lang: Lang) {
+  const { order } = copy[lang];
+  return androidRelease ? order.android.summary : order.summary;
+}
+
 export function guideMeta(lang: Lang, path: string) {
   const c = copy[lang];
   const pages = {
@@ -46,7 +52,7 @@ export function guideMeta(lang: Lang, path: string) {
     'hotel-delivery': c.hotels,
     'how-it-works': c.how,
     restaurants: c.restaurants,
-    order: c.order,
+    order: { ...c.order, summary: orderSummary(lang) },
     'areas/naama-bay': c.naama,
     'areas/nabq-bay': c.nabq,
     'areas/hadaba': c.hadaba,

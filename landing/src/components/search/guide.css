@@ -87,7 +87,7 @@
 }
 .sg-crumb a,
 .sg-main > a:not(.sg-button),
-.sg-answer a,
+.sg-answer a:not(.sg-button),
 .sg-actions > a:not(.sg-button),
 .sg-fees a {
   text-decoration: underline;
@@ -127,10 +127,45 @@
 }
 .sg-answer > div {
   max-width: 58ch;
+  min-width: 0;
 }
 .sg-answer a {
   display: inline-block;
   margin-top: 8px;
+}
+.sg-answer .sg-button {
+  margin: 16px 0 6px;
+}
+.sg-version {
+  font-size: 14px;
+  color: #4c6057;
+}
+[dir="rtl"] .sg-version {
+  text-align: right;
+}
+.sg-install {
+  list-style: decimal;
+  padding-inline-start: 1.3em;
+  margin-block: 18px;
+}
+.sg-install li + li {
+  margin-top: 8px;
+}
+.sg-integrity {
+  margin-top: 18px;
+  font-size: 14px;
+}
+.sg-integrity summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.sg-integrity dt {
+  margin-top: 12px;
+}
+.sg-integrity dd {
+  overflow-wrap: anywhere;
+  font-family: monospace;
+  user-select: all;
 }
 .sg-actions {
   margin-bottom: 18px;

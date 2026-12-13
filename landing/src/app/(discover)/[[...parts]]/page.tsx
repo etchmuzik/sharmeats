@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { androidRelease } from '@/data/androidRelease';
 import Home from '@/components/search/Home';
 import { Catalog } from '@/components/search/Catalog';
 import { Guide, GuideFrame } from '@/components/search/Guide';
@@ -150,6 +151,15 @@ export default async function Page({ params }: { params: Promise<Params> }) {
               installUrl: appStoreUrl,
               offers: { '@type': 'Offer', price: '0', priceCurrency: 'EGP' },
             },
+            ...(androidRelease ? [{
+              '@type': 'SoftwareApplication',
+              name: 'Sharm Eats',
+              operatingSystem: 'Android',
+              softwareVersion: androidRelease.version,
+              applicationCategory: 'LifestyleApplication',
+              installUrl: origin + localized(lang, 'order') + '#android',
+              offers: { '@type': 'Offer', price: '0', priceCurrency: 'EGP' },
+            }] : []),
           ]),
     ],
   };
