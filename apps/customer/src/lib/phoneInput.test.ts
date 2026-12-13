@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { toE164 } from './phoneInput';
+import { phoneDigits, toE164, toLatinDigits } from './phoneInput';
 
 describe('toE164', () => {
   it.each([
@@ -29,5 +29,32 @@ describe('toE164', () => {
     // A tourist who leaves out the country code must not be sent to a +20 number.
     expect(toE164('07700 900123')).toBe('+07700900123');
     expect(toE164('+07700 900123')).toBe('+07700900123');
+  });
+});
+
+describe('Arabic digits', () => {
+  it.each([
+    // Arabic-Indic, as typed on an Arabic keyboard.
+    ['٠١٠٠١٢٣٤٥٦٧', '+201001234567'],
+    ['+٢٠ ١٠٠ ١٢٣ ٤٥٦٧', '+201001234567'],
+    ['٠٠٤٤ ٧٧٠٠ ٩٠٠١٢٣', '+447700900123'],
+    // Eastern Arabic (Persian/Urdu keyboards).
+    ['۰۱۰۰۱۲۳۴۵۶۷', '+201001234567'],
+    // Mixed scripts in one value.
+    ['+20 ١٠٠ 123 ٤٥٦٧', '+201001234567'],
+  ])('normalizes %s to %s', (typed, expected) => {
+    expect(toE164(typed)).toBe(expected);
+  });
+
+  it('keeps every digit when counting a typed number', () => {
+    expect(phoneDigits('٠١٠٠١٢٣٤٥٦٧')).toBe('01001234567');
+    expect(phoneDigits('۰۱۰ ۰۱۲۳ ۴۵۶۷')).toBe('01001234567');
+    expect(phoneDigits('+20 (100) 123-4567')).toBe('201001234567');
+  });
+
+  it('rewrites only digits and leaves other text alone', () => {
+    expect(toLatinDigits('٠١٢٣٤٥٦٧٨٩')).toBe('0123456789');
+    expect(toLatinDigits('۰۱۲۳۴۵۶۷۸۹')).toBe('0123456789');
+    expect(toLatinDigits('رقم ٥')).toBe('رقم 5');
   });
 });

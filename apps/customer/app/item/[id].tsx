@@ -37,7 +37,7 @@ import {
   type MenuItem,
   type Restaurant,
 } from '../../src/data/types';
-import { useCart } from '../../src/store/cart';
+import { useCart, wouldReplaceBasket } from '../../src/store/cart';
 import { kitchenNoteTranslations, useT } from '../../src/i18n';
 import { choiceForOption, customizationAllergyConflicts, editableLineNote, kitchenLineNote, lineAllergens, removedIngredients, validModifierCount } from '../../src/lib/itemCustomization';
 import { formatEgp } from '../../src/lib/format';
@@ -261,7 +261,7 @@ export default function ItemModal() {
   const restaurantOpen = effectiveIsOpen(restaurant);
   const venueBlocksAdd = !isEditing && !restaurantOpen && restaurant.availability !== null && !scheduledOrdersEnabled();
 
-  const saveLine = () => {
+  const saveLine = (replaceBasket = false) => {
     if (submitLock.current || stockStale || stockChanged || venueBlocksAdd || !item.isAvailable || !requiredOk || blocked) return;
     submitLock.current = true;
 
@@ -275,7 +275,7 @@ export default function ItemModal() {
     if (isEditing && lineId) {
       updateLine(lineId, { ...payload, name: item.name, basePriceEgp: item.priceEgp });
     } else {
-      addToCart({
+      const result = addToCart({
         itemId: item.id,
         restaurantId: restaurant.id,
         restaurantName: restaurant.name,
@@ -283,7 +283,13 @@ export default function ItemModal() {
         basePriceEgp: item.priceEgp,
         image: item.image,
         ...payload,
-      });
+      }, { replaceBasket });
+      if (result === 'needs_replace') {
+        // The basket changed to another restaurant after the check in onSubmit.
+        submitLock.current = false;
+        confirmReplaceBasket();
+        return;
+      }
       track('add_to_cart', {
         restaurantId: restaurant.id,
         itemId: item.id,
@@ -304,13 +310,35 @@ export default function ItemModal() {
     confirmationTimer.current = setTimeout(goBack, feedback.navigationDelayMs);
   };
 
+  // A basket holds one restaurant. Adding from another one replaces it, so ask
+  // first and keep the basket unless the customer chooses to replace it.
+  const confirmReplaceBasket = () => {
+    const cart = useCart.getState();
+    const venueName = (name: string) => locale === 'ar' ? '\u2068' + name + '\u2069' : name;
+    showAlert(
+      t('orders.reorderReplaceTitle'),
+      t('orders.reorderReplaceBody', {
+        current: venueName(cart.restaurantName ?? ''),
+        next: venueName(restaurant.name),
+      }),
+      [
+        { text: t('orders.reorderKeep'), style: 'cancel' },
+        { text: t('orders.reorderReplace'), style: 'destructive', onPress: () => saveLine(true) },
+      ],
+    );
+  };
+
   const onSubmit = () => {
+    if (!isEditing && wouldReplaceBasket(useCart.getState(), restaurant.id)) {
+      confirmReplaceBasket();
+      return;
+    }
     if (editingLine) {
       const { changes } = checkReorder([editingLine], [item]);
       if (changes.length) {
         showAlert(t('orders.reorderChangesTitle'), describeReorderChanges(changes, t, amount => formatEgp(amount, locale)), [
           { text: t('common.cancel'), style: 'cancel' },
-          { text: t('item.updateLine', { amount: formatEgp(linePrice, locale) }), onPress: saveLine },
+          { text: t('item.updateLine', { amount: formatEgp(linePrice, locale) }), onPress: () => saveLine() },
         ]);
         return;
       }

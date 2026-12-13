@@ -22,6 +22,7 @@ import { syncFavoritesFromServer } from '../src/lib/favorites';
 import { db } from '../src/data';
 import { captureError } from '../src/lib/analytics';
 import { customerErrorKey } from '../src/lib/customerError';
+import { phoneDigits } from '../src/lib/phoneInput';
 
 const LEN = 6;
 
@@ -158,7 +159,7 @@ export default function Otp() {
           ref={input}
           value={code}
           onChangeText={(txt) => {
-            const next = txt.replace(/\D/g, '').slice(0, LEN);
+            const next = phoneDigits(txt).slice(0, LEN);
             setCode(next);
             if (next.length === LEN) setTimeout(() => verify(next), 220);
           }}
