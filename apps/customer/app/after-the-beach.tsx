@@ -10,7 +10,6 @@ import { db } from '../src/data';
 import type { MenuItem, Restaurant } from '../src/data/types';
 import { useT } from '../src/i18n';
 import { useDirection } from '../src/lib/direction';
-import { useChristmas } from '../src/lib/useChristmas';
 import { useCoastalType } from '../src/lib/useCoastalType';
 import { formatEgp } from '../src/lib/format';
 import { seafoodTerms } from '../src/lib/mealBudget';
@@ -29,7 +28,6 @@ export default function BeachCollection() {
   const styles = useStyles();
   const colors = useThemeColors();
   const face = useCoastalType();
-  const christmas = useChristmas();
   const insets = useSafeAreaInsets();
   const [attempt,setAttempt] = useState(0);
   const [collection,setCollection] = useState<Collection>({status:'loading'});
@@ -55,10 +53,10 @@ export default function BeachCollection() {
   return <ScrollView style={styles.screen} contentContainerStyle={{paddingTop:insets.top+8,paddingBottom:insets.bottom+24}}>
     <ThemedStatusBar />
     <View style={[styles.top,dir.row]}><BackButton /></View>
-    <Image accessible={false} source={christmas ? require('../assets/coastal/christmas-by-the-sea.webp') : require('../assets/coastal/beach.webp')}
-      style={[styles.cover, christmas && dir.isRtl && { transform: [{ scaleX: -1 }] }]}/>
+    <Image accessible={false} source={require('../assets/coastal/beach.webp')}
+      style={styles.cover}/>
     <View style={styles.body}>
-      <Text accessibilityRole="header" style={[styles.title,dir.text,{fontFamily:face.regular}]}>{t(christmas ? 'christmas.title' : 'coast.collectionTitle')}</Text>
+      <Text accessibilityRole="header" style={[styles.title,dir.text,{fontFamily:face.regular}]}>{t('coast.collectionTitle')}</Text>
       {collection.status==='loading' && <ActivityIndicator color={colors.sea} accessibilityLabel={t('common.loading')}/>}
       {collection.status==='error' && <View><Text style={[styles.meta,dir.text]}>{t('common.error')}</Text>
         <Pressable accessibilityRole="button" style={styles.button} onPress={()=>setAttempt(a=>a+1)}><IconLabel icon="refresh" style={styles.buttonText}>{t('common.retry')}</IconLabel></Pressable></View>}
@@ -69,7 +67,7 @@ export default function BeachCollection() {
           {dish.image ? <Image source={{uri:dish.image}} style={styles.thumb}/> : <View style={[styles.thumb,styles.placeholder]}><Icon name="seafood" size={24} color={colors.ink2}/></View>}
           <View style={{flex:1}}><Text style={[styles.name,dir.text]}>{dish.name}</Text><Text style={[styles.meta,dir.text]}>{kitchen.name}</Text></View>
           <Text style={styles.price}>{formatEgp(dish.priceEgp,locale)}</Text>
-        </Pressable>) : christmas && collection.kitchens.length ? (
+        </Pressable>) : collection.kitchens.length ? (
           <View style={{ gap: 12 }}>
             {collection.kitchens.slice(0, 6).map(restaurant =>
               <RestaurantCard key={restaurant.id} restaurant={restaurant} />)}
@@ -80,7 +78,7 @@ export default function BeachCollection() {
               </Pressable>
             )}
           </View>
-        ) : <View><Text style={[styles.meta,dir.text]}>{t(christmas ? 'christmas.empty' : 'coast.collectionEmpty')}</Text>
+        ) : <View><Text style={[styles.meta,dir.text]}>{t('coast.collectionEmpty')}</Text>
           <Pressable accessibilityRole="button" style={styles.button} onPress={()=>router.push('/(tabs)/browse')}><IconLabel icon="search" style={styles.buttonText}>{t('tabs.browse')}</IconLabel></Pressable></View>)}
     </View>
   </ScrollView>;
