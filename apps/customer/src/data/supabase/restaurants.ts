@@ -1,7 +1,7 @@
 import { getSupabase } from './client';
 import { availabilitySlots, withAvailability } from './availability';
 import { rowToRestaurant, type RestaurantRow } from './mappers';
-import type { Cuisine, Restaurant, Review, VerticalId } from '../types';
+import type { Cuisine, Restaurant, Review, SponsoredEvent, SponsoredPlacement, SponsoredSlot, VerticalId } from '../types';
 
 /**
  * Exactly the columns rowToRestaurant reads — nothing wider.
@@ -29,6 +29,23 @@ export const RESTAURANT_COLUMNS =
   'website, merchant_type, vertical_id';
 
 export const restaurantsRepoSupabase = {
+  async sponsored(slot: SponsoredSlot): Promise<SponsoredPlacement | null> {
+    const { data, error } = await getSupabase().rpc('active_sponsored_placement', { p_slot: slot });
+    if (error) throw error;
+    const row = Array.isArray(data) && data.length === 1 ? data[0] : null;
+    if (typeof row?.placement_id !== 'string' || !row.placement_id ||
+        typeof row.restaurant_id !== 'string' || !row.restaurant_id ||
+        !Number.isSafeInteger(row.remaining_seconds) || row.remaining_seconds <= 0) return null;
+    return { id: row.placement_id, restaurantId: row.restaurant_id, remainingSeconds: row.remaining_seconds };
+  },
+
+  async recordSponsoredEvent(placementId: string, event: SponsoredEvent): Promise<void> {
+    const { error } = await getSupabase().rpc('record_sponsored_event', {
+      p_placement_id: placementId, p_event: event,
+    });
+    if (error) throw error;
+  },
+
   availabilitySlots,
   async list(filter?: { cuisine?: Cuisine; query?: string; verticalId?: VerticalId }): Promise<Restaurant[]> {
     let q = getSupabase().from('restaurants').select(RESTAURANT_COLUMNS).eq('is_active', true);

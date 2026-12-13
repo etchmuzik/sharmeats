@@ -127,6 +127,14 @@ export interface RestaurantAvailability {
   scheduleConfigured: boolean;
 }
 
+export type SponsoredSlot = 'home' | 'browse';
+export type SponsoredEvent = 'view' | 'tap';
+export interface SponsoredPlacement {
+  id: string;
+  restaurantId: string;
+  remainingSeconds: number;
+}
+
 export interface Restaurant {
   id: string;
   slug: string;

@@ -23,6 +23,7 @@ const arNav: Record<string, string> = {
   'Delivery operations': 'عمليات التوصيل', Support: 'الدعم', KYC: 'التحقق من الهوية',
   Onboarding: 'طلبات الانضمام', 'Cooks and chefs': 'الطهاة', Integrations: 'التكاملات',
   Security: 'الأمان', Menu: 'القائمة', Campaigns: 'الحملات', Scorecards: 'بطاقات الأداء',
+  'Sponsored placements': 'الإعلانات المدفوعة',
   Finance: 'الحسابات', 'Driver payouts': 'مستحقات السائقين', Cash: 'النقدية', 'Founding rates': 'نسب التأسيس',
 };
 
