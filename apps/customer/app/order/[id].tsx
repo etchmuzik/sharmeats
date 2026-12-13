@@ -3,7 +3,8 @@ import { IconLabel } from '../../src/components/IconLabel';
 import { receiptShowsItemDecision } from '../../src/data/orderItemRecovery';
 import { useOrderAlert } from '../../src/components/OrderAlert';
 import type { OrderRecoveryStage, OrderSyncStatus } from '../../src/data/types';
-import { receiptDeliveryTiming, terminalReceipt, receiptEventTime, receiptAmounts, receiptLineTotal, receiptPaymentKey, receiptPaymentLabel } from '../../src/lib/orderReceipt';
+import { receiptDeliveryTiming, terminalReceipt, receiptEventTime, receiptAmounts, receiptLineTotal, receiptPaymentLabel } from '../../src/lib/orderReceipt';
+import { deliveryClock, lastStageAt, orderPaymentKey } from '../../src/lib/orderExperience';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Image, Linking, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -93,6 +94,7 @@ export default function OrderTracking() {
   const [recovery, setRecovery] = useState<OrderRecoveryStage | null>(null);
   const [showCelebration, setShowCelebration] = useState(shouldCelebrate(celebrate));
   const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
   const [now, setNow] = useState(Date.now());
   const [copied, setCopied] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -126,6 +128,10 @@ export default function OrderTracking() {
     let hasNewerResult = false;
     if (receiptRoute.current !== id) {
       receiptRoute.current = id;
+      setShowHistory(false);
+      setSaveName('');
+      setSaveDone(false);
+      setSaveDismissed(false);
       setOrder(null);
       setLoadState('loading');
       setSyncStatus('live');
@@ -225,7 +231,7 @@ export default function OrderTracking() {
   useEffect(() => {
     // Only for a LIVE order: a delivered/cancelled one is not a moment where
     // "tell me when it arrives" means anything.
-    if (!order || order.status === 'delivered' || order.status === 'cancelled') return;
+    if (!order || terminalReceipt(order)) return;
     if (primerAsked) return;
     let cancelled = false;
     void (async () => {
@@ -434,8 +440,10 @@ export default function OrderTracking() {
   const displayStatus = order.status === 'picked_up' ? 'out_for_delivery' : order.status;
   const stepIndex = STEPS.findIndex((s) => s.key === displayStatus);
 
-  const remainingMs = order.etaAt - now;
-  const remainingMin = Math.max(0, Math.ceil(remainingMs / 60_000));
+  const clock = deliveryClock(order, now);
+  const lastAt = lastStageAt(order);
+  const paymentKey = orderPaymentKey(order);
+  const reviewLabel = order.ratingFood || order.ratingDelivery ? t('review.edit') : t('order.rateOrder');
   // What the engine actually credits (mig 062): 10% of SUBTOTAL, floored, 100 cap.
   const lateCreditEgp = slaCreditEgp(order.subtotalEgp);
   const timing = receiptDeliveryTiming(order, locale);
@@ -472,68 +480,114 @@ export default function OrderTracking() {
     ]);
   };
 
+  const orderSummary = (
+    <View style={styles.summary}>
+      <Text style={[styles.summaryTitle, dir.text]}>{order.restaurantName}</Text>
+      {order.items.map((it) => (
+        <View key={it.lineId} testID={`receipt-line-${it.lineId}`} style={[styles.summaryLine, dir.row]}>
+          <Text style={styles.summaryQ}>{formatNumber(it.quantity, locale)}×</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.summaryItem, dir.text]}>{it.name}</Text>
+            {(it.modifierChoices ?? []).map((c, index) => (
+              <Text key={c.optionId || index} style={[styles.summarySub, dir.text]}>
+                {c.modifierName && `${c.modifierName} · `}{c.optionName}
+                {c.priceDeltaEgp !== 0 && ` (${c.priceDeltaEgp > 0 ? '+' : ''}${formatEgp(c.priceDeltaEgp, locale)})`}
+              </Text>
+            ))}
+            {!!it.notes && <Text style={[styles.summarySub, dir.text]}>{it.notes}</Text>}
+          </View>
+          <Text style={styles.summaryFeeVal}>{formatEgp(receiptLineTotal(it), locale)}</Text>
+        </View>
+      ))}
+      {receiptAmounts(order).map(row => (
+        <View key={row.key} style={[styles.summaryFeeRow, dir.row]}>
+          <Text style={[styles.summaryFeeLabel, dir.text]}>{t(row.key, { code: order.promoCode ?? '' })}</Text>
+          <Text style={styles.summaryFeeVal}>{formatEgp(row.amount, locale)}</Text>
+        </View>
+      ))}
+      <View style={[styles.summaryTotal, dir.row]}>
+        <Text style={{ fontSize: font.sizes['2xl'], fontWeight: font.weights.bold, color: colors.ink }}>
+          {t('checkout.total')}
+        </Text>
+        <Text style={{ fontSize: font.sizes['2xl'], fontWeight: font.weights.extrabold, color: colors.ink }}>
+          {formatEgp(order.totalEgp, locale)}
+        </Text>
+      </View>
+      <Text style={[styles.summarySub, dir.text]}>
+        {t(paymentKey)} ·{' '}
+        {receiptPaymentLabel(order, t)}
+      </Text>
+    </View>
+  );
+
   return (
     <View testID="order-tracking-screen" style={{ flex: 1 }}>
       <ThemedStatusBar />
 
-      <View style={styles.map}>
-        <MapView
-          ref={mapRef}
-          style={StyleSheet.absoluteFill}
-          onPanDrag={() => {
-            // The user took control — stop auto-fitting so the camera never
-            // fights their fingers for the rest of this tracking session.
-            userPannedRef.current = true;
-          }}
-          initialRegion={{
-            latitude: destination.lat,
-            longitude: destination.lng,
-            latitudeDelta: 0.04,
-            longitudeDelta: 0.04,
-          }}>
-          {order.addressSnapshot.lat != null && order.addressSnapshot.lng != null && (
-          <Marker
-            coordinate={{ latitude: destination.lat, longitude: destination.lng }}
-            anchor={{ x: 0.5, y: 0.5 }}>
-            <View style={styles.destMarker}>
-              <Icon
-                name="location"
-                size={24}
-                accessibilityLabel={t('order.deliveryLocation')}
-              />
-            </View>
-          </Marker>
-          )}
-          {driverLoc && order.rider && (
+      {terminal ? (
+        <View style={[dir.row, { paddingHorizontal: 16, paddingTop: insets.top + 8 }]}>
+          <BackButton onPress={() => router.replace('/(tabs)/orders')} />
+        </View>
+      ) : (
+        <View style={styles.map}>
+          <MapView
+            ref={mapRef}
+            style={StyleSheet.absoluteFill}
+            onPanDrag={() => {
+              // The user took control — stop auto-fitting so the camera never
+              // fights their fingers for the rest of this tracking session.
+              userPannedRef.current = true;
+            }}
+            initialRegion={{
+              latitude: destination.lat,
+              longitude: destination.lng,
+              latitudeDelta: 0.04,
+              longitudeDelta: 0.04,
+            }}>
+            {order.addressSnapshot.lat != null && order.addressSnapshot.lng != null && (
             <Marker
-              coordinate={{ latitude: driverLoc.lat, longitude: driverLoc.lng }}
+              coordinate={{ latitude: destination.lat, longitude: destination.lng }}
               anchor={{ x: 0.5, y: 0.5 }}>
-              <View style={[styles.riderMarker, driverIsStale && styles.riderMarkerStale]}>
+              <View style={styles.destMarker}>
                 <Icon
-                  name={vehicleIconName(order.rider.vehicle)}
-                  size={18}
-                  color={colors.onAccent}
-                  accessibilityLabel={t('order.driverLocation')}
+                  name="location"
+                  size={24}
+                  accessibilityLabel={t('order.deliveryLocation')}
                 />
               </View>
             </Marker>
+            )}
+            {driverLoc && order.rider && (
+              <Marker
+                coordinate={{ latitude: driverLoc.lat, longitude: driverLoc.lng }}
+                anchor={{ x: 0.5, y: 0.5 }}>
+                <View style={[styles.riderMarker, driverIsStale && styles.riderMarkerStale]}>
+                  <Icon
+                    name={vehicleIconName(order.rider.vehicle)}
+                    size={18}
+                    color={colors.onAccent}
+                    accessibilityLabel={t('order.driverLocation')}
+                  />
+                </View>
+              </Marker>
+            )}
+          </MapView>
+          {driverLoc && (
+            <GlassSurface tone="light" style={[styles.liveBadge, dir.row]}>
+              <View style={[styles.liveDot, driverIsStale && { backgroundColor: colors.amber }]} />
+              <Text style={styles.liveText}>
+                {driverIsStale ? t('order.trackingReconnecting') : t('order.live')}
+              </Text>
+            </GlassSurface>
           )}
-        </MapView>
-        {driverLoc && (
-          <GlassSurface tone="light" style={[styles.liveBadge, dir.row]}>
-            <View style={[styles.liveDot, driverIsStale && { backgroundColor: colors.amber }]} />
-            <Text style={styles.liveText}>
-              {driverIsStale ? t('order.trackingReconnecting') : t('order.live')}
-            </Text>
-          </GlassSurface>
-        )}
-        <View style={[styles.mapNav, { top: insets.top + 6 }]}>
-          <BackButton tint="light" material="glass" onPress={() => router.replace('/(tabs)/orders')} />
+          <View style={[styles.mapNav, { top: insets.top + 6 }]}>
+            <BackButton tint="light" material="glass" onPress={() => router.replace('/(tabs)/orders')} />
+          </View>
         </View>
-      </View>
+      )}
 
       <ScrollView
-        style={styles.sheet}
+        style={[styles.sheet, terminal && { marginTop: 10 }]}
         contentContainerStyle={{ padding: 20, paddingBottom: 60 + insets.bottom }}>
         {['accepted','preparing','ready','picked_up','out_for_delivery'].includes(order.status) && (
           <HandoffContactCard key={order.id} orderId={order.id} address={order.addressSnapshot} />
@@ -548,9 +602,6 @@ export default function OrderTracking() {
             <Text accessibilityLiveRegion="polite" style={[dir.text, { color: colors.ink }]}>
               {t(recoveryMessage[recovery])}
             </Text>
-            <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/help', params: { orderId: order.id, orderCode: order.shortCode } })}>
-              <IconLabel icon="help" style={[styles.helpLinkText, dir.text]}>{t('order.getHelp')}</IconLabel>
-            </Pressable>
           </View>
         )}
         {(syncStatus === 'offline' || syncStatus === 'polling') && (
@@ -558,7 +609,7 @@ export default function OrderTracking() {
             {t(syncStatus === 'offline' ? 'order.statusOffline' : 'order.statusPolling')}
           </Text>
         )}
-        <View style={styles.grabber} />
+        {!terminal && <View style={styles.grabber} />}
 
         <View style={[styles.etaRow, dir.row]}>
           <View style={{ flex: 1 }}>
@@ -572,10 +623,12 @@ export default function OrderTracking() {
                   {t(terminal.key)}
                 </Text>
               </View>
+            ) : clock.overdue ? (
+              <Text accessibilityLiveRegion="polite" style={[styles.late, dir.text]}>{t('order.overdue')}</Text>
             ) : order.scheduledFor ? (
               <>
                 <Text style={[styles.etaLbl, dir.text]}>{t('order.scheduledFor')}</Text>
-                <Text style={[styles.etaBig, dir.text]}>
+                <Text style={[styles.late, dir.text]}>
                   {timing.arrival}
                 </Text>
               </>
@@ -583,13 +636,13 @@ export default function OrderTracking() {
               <>
                 <Text style={[styles.etaLbl, dir.text]}>{t('order.arriving')}</Text>
                 <Text style={[styles.etaBig, dir.text]}>
-                  {formatNumber(remainingMin, locale)}{' '}<Text style={styles.etaMin}>{t('order.min')}</Text>
+                  {formatNumber(clock.minutes, locale)}{' '}<Text style={styles.etaMin}>{t('order.min')}</Text>
                 </Text>
               </>
             )}
           </View>
-          <View style={{ alignItems: dir.isRtl ? 'flex-start' : 'flex-end' }}>
-            {!terminal && timing.creditDeadline && (
+          <View style={{ maxWidth: '46%', alignItems: dir.isRtl ? 'flex-start' : 'flex-end' }}>
+            {!terminal && !clock.overdue && timing.creditDeadline && (
               <View style={styles.slaChip}>
                 <Text style={styles.slaText}>{t('order.slaChip')}</Text>
               </View>
@@ -609,6 +662,13 @@ export default function OrderTracking() {
           </View>
         </View>
 
+        {!terminal && (
+          <Text style={[styles.slaLine, dir.text]} accessibilityLiveRegion="polite">
+            {lastAt === undefined ? t(`status.${order.status}`) : t('order.lastConfirmed', {
+              status: t(`status.${order.status}`), time: cairoTime(lastAt, locale, true),
+            })}
+          </Text>
+        )}
         {terminal?.at !== undefined && (
           <Text testID="order-receipt-event-time" style={[styles.slaLine, dir.text]}>{receiptEventTime(terminal.at, locale)}</Text>
         )}
@@ -625,30 +685,59 @@ export default function OrderTracking() {
         {/* Cancelled / rejected terminal state replaces the step timeline. */}
         {isCancelled && (
           <View style={styles.cancelledCard}>
-            <IconLabel icon={orderStatusIcon[order.status]} style={styles.cancelledTitle}>{t('order.cancelledTitle')}</IconLabel>
+            <IconLabel icon={orderStatusIcon[order.status]} style={styles.cancelledTitle}>{t(paymentKey)}</IconLabel>
             <Text style={[styles.cancelledBody, dir.text]}>
-              {t(order.status === 'rejected' ? 'order.rejectedBody' : 'order.cancelledBody')}
+              {t(order.status === 'rejected' ? 'order.declineReason' : 'order.cancelReason')}
             </Text>
           </View>
         )}
 
+        <Pressable
+          onPress={() => {
+            tap();
+            router.push({ pathname: '/help', params: { orderId: order.id, orderCode: order.shortCode } });
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={t('order.getHelp')}
+          style={styles.helpLink}>
+          <IconLabel icon="help" style={styles.helpLinkText}>{t('order.getHelp')}</IconLabel>
+        </Pressable>
+
+        {order.status === 'delivered' && (
+          <Pressable
+            onPress={() => router.push(`/order/${order.id}/review`)}
+            accessibilityRole="button"
+            accessibilityLabel={reviewLabel}
+            style={styles.reviewBtn}>
+            <IconLabel icon="rating" style={styles.reviewBtnText}>{reviewLabel}</IconLabel>
+          </Pressable>
+        )}
+
+        {terminal && orderSummary}
+        {order.status === 'delivered' && (
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: showHistory }}
+            onPress={() => setShowHistory(open => !open)} style={styles.helpLink}>
+            <IconLabel icon="history" style={styles.helpLinkText}>{t('order.tracking')}</IconLabel>
+          </Pressable>
+        )}
         {/* Timeline */}
-        {!isCancelled && (
+        {(!terminal || (order.status === 'delivered' && showHistory)) && (
         <View style={styles.timeline}>
           {STEPS.map((s, i) => {
             const status = i < stepIndex ? 'done' : i === stepIndex ? 'now' : 'pending';
-            const histEntry = order.history.find((h) => h.status === s.key);
+            const histEntry = order.history.find((h) => h.status === s.key) ??
+              (s.key === 'out_for_delivery' ? order.history.find(h => h.status === 'picked_up') : undefined);
             const at = timestampMs(histEntry?.at);
             const detail = [at === undefined ? null : cairoTime(at, locale), histEntry?.note].filter(Boolean).join(' · ');
             const isOnTheWay = s.key === 'out_for_delivery';
             return (
               <View key={s.key} style={[styles.step, dir.row]}>
-                {i > 0 && (
+                {i < STEPS.length - 1 && (
                   <View
                     style={[
                       styles.connector,
                       dir.isRtl ? styles.connectorRtl : styles.connectorLtr,
-                      (status === 'done' || (i <= stepIndex && i > 0)) && { backgroundColor: colors.green },
+                      status === 'done' && { backgroundColor: colors.green },
                     ]}
                   />
                 )}
@@ -669,7 +758,13 @@ export default function OrderTracking() {
                   </Text>
                   {!!detail && <Text style={[styles.stTime, dir.text]}>{detail}</Text>}
                 </View>
-                {status === 'now' && <Icon name={orderStatusIcon[s.key]} size={30} />}
+                <View style={status === 'pending' && styles.pendingArt}>
+                  <Icon
+                    name={orderStatusIcon[status === 'now' ? order.status : s.key]}
+                    size={status === 'now' ? 44 : 30}
+                    appearance="artwork"
+                  />
+                </View>
               </View>
             );
           })}
@@ -718,7 +813,10 @@ export default function OrderTracking() {
                     setSaveDone(true);
                   } catch (e) {
                     if (e instanceof SavedOrdersCapError) {
-                      showAlert(t('order.saveOrderTitle'), t('order.saveOrderCapMsg'));
+                      showAlert(t('order.saveOrderTitle'), t('order.saveOrderCapMsg'), [
+                        { text: t('common.cancel'), style: 'cancel' },
+                        { text: t('saved.title'), onPress: () => router.push({ pathname: '/saved', params: { tab: 'meals' } }) },
+                      ]);
                     } else {
                       showAlert(t('order.saveOrderTitle'), t('common.retry'));
                     }
@@ -806,7 +904,7 @@ export default function OrderTracking() {
         )}
 
         {/* Rider card */}
-        {!isCancelled && order.rider && (
+        {!terminal && order.rider && (
           <View style={[styles.riderCard, dir.row]}>
             <Image source={{ uri: order.rider.photo }} style={styles.riderPh} />
             <View style={{ flex: 1 }}>
@@ -820,10 +918,9 @@ export default function OrderTracking() {
                 <View style={styles.plate}>
                   <Text style={styles.plateText}>{order.rider.plate}</Text>
                 </View>
-                <Text style={styles.riderMetaText}>·</Text>
-                <IconLabel icon="star" size={14} style={styles.riderMetaText}>
-                  {formatNumber(order.rider.rating ?? 5, locale)}
-                </IconLabel>
+                {Number.isFinite(order.rider.rating) && <IconLabel icon="star" size={14} style={styles.riderMetaText}>
+                  {formatNumber(order.rider.rating, locale)}
+                </IconLabel>}
               </View>
             </View>
             <View style={[{ flexDirection: 'row', gap: 8 }, dir.row]}>
@@ -850,44 +947,7 @@ export default function OrderTracking() {
           </View>
         )}
 
-        {/* Order summary */}
-        <View style={styles.summary}>
-          <Text style={[styles.summaryTitle, dir.text]}>{order.restaurantName}</Text>
-          {order.items.map((it) => (
-            <View key={it.lineId} testID={`receipt-line-${it.lineId}`} style={[styles.summaryLine, dir.row]}>
-              <Text style={styles.summaryQ}>{formatNumber(it.quantity, locale)}×</Text>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.summaryItem, dir.text]}>{it.name}</Text>
-                {(it.modifierChoices ?? []).map((c, index) => (
-                  <Text key={c.optionId || index} style={[styles.summarySub, dir.text]}>
-                    {c.modifierName && `${c.modifierName} · `}{c.optionName}
-                    {c.priceDeltaEgp !== 0 && ` (${c.priceDeltaEgp > 0 ? '+' : ''}${formatEgp(c.priceDeltaEgp, locale)})`}
-                  </Text>
-                ))}
-                {!!it.notes && <Text style={[styles.summarySub, dir.text]}>{it.notes}</Text>}
-              </View>
-              <Text style={styles.summaryFeeVal}>{formatEgp(receiptLineTotal(it), locale)}</Text>
-            </View>
-          ))}
-          {receiptAmounts(order).map(row => (
-            <View key={row.key} style={[styles.summaryFeeRow, dir.row]}>
-              <Text style={[styles.summaryFeeLabel, dir.text]}>{t(row.key, { code: order.promoCode ?? '' })}</Text>
-              <Text style={styles.summaryFeeVal}>{formatEgp(row.amount, locale)}</Text>
-            </View>
-          ))}
-          <View style={[styles.summaryTotal, dir.row]}>
-            <Text style={{ fontSize: font.sizes['2xl'], fontWeight: font.weights.bold, color: colors.ink }}>
-              {t('checkout.total')}
-            </Text>
-            <Text style={{ fontSize: font.sizes['2xl'], fontWeight: font.weights.extrabold, color: colors.ink }}>
-              {formatEgp(order.totalEgp, locale)}
-            </Text>
-          </View>
-          <Text style={[styles.summarySub, dir.text]}>
-            {t(receiptPaymentKey(order))} ·{' '}
-            {receiptPaymentLabel(order, t)}
-          </Text>
-        </View>
+        {!terminal && orderSummary}
 
         {/* Restaurant contact — shown only here (post-order), never while
             browsing. Lets the customer reach the venue about THIS order. */}
@@ -944,16 +1004,6 @@ export default function OrderTracking() {
           </View>
         )}
 
-        {order.status === 'delivered' && (
-          <Pressable
-            onPress={() => router.push(`/order/${order.id}/review`)}
-            accessibilityRole="button"
-            accessibilityLabel={t('order.rateOrder')}
-            style={styles.reviewBtn}>
-            <IconLabel icon="rating" style={styles.reviewBtnText}>{t('order.rateOrder')}</IconLabel>
-          </Pressable>
-        )}
-
         {canCancel && (
           <Pressable
             onPress={confirmCancel}
@@ -964,17 +1014,6 @@ export default function OrderTracking() {
             <IconLabel icon="cancel" style={styles.cancelBtnText}>{t('order.cancelOrder')}</IconLabel>
           </Pressable>
         )}
-
-        <Pressable
-          onPress={() => {
-            tap();
-            router.push({ pathname: '/help', params: { orderId: order.id, orderCode: order.shortCode } });
-          }}
-          accessibilityRole="button"
-          accessibilityLabel={t('order.getHelp')}
-          style={styles.helpLink}>
-          <IconLabel icon="help" style={styles.helpLinkText}>{t('order.getHelp')}</IconLabel>
-        </Pressable>
 
         {/* Dev-only shortcut to fast-forward an order to delivered. __DEV__ is
             false in production builds, so a real customer never sees this — in
@@ -1123,9 +1162,10 @@ const useStyles = makeStyles((colors) => ({
   grabber: { width: 38, height: 4, borderRadius: 2, backgroundColor: colors.line, alignSelf: 'center', marginBottom: 14 },
 
   etaRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
-  etaLbl: { fontSize: font.sizes.sm, color: colors.ink2, fontWeight: font.weights.bold, letterSpacing: 0.6, textTransform: 'uppercase' },
-  receiptHeading: { alignItems: 'center', gap: 6 },
+  etaLbl: { flexShrink: 1, fontSize: font.sizes.sm, color: colors.ink2, fontWeight: font.weights.bold, letterSpacing: 0.6, textTransform: 'uppercase' },
+  receiptHeading: { flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   etaBig: { fontSize: 36, fontWeight: font.weights.extrabold, color: colors.ink, marginTop: 4, letterSpacing: -1 },
+  late: { fontSize: font.sizes['4xl'], fontWeight: font.weights.extrabold, color: colors.ink },
   etaMin: { fontSize: font.sizes.lg, color: colors.ink2, fontWeight: font.weights.bold },
   slaChip: { backgroundColor: colors.seaSoft, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.pill },
   slaText: { color: colors.sea, fontSize: font.sizes.sm, fontWeight: font.weights.bold },
@@ -1133,8 +1173,9 @@ const useStyles = makeStyles((colors) => ({
   slaLine: { marginTop: 10, fontSize: font.sizes.md, color: colors.ink2, lineHeight: 18 },
 
   timeline: { marginTop: 18 },
+  pendingArt: { opacity: 0.55 },
   step: { flexDirection: 'row', gap: 12, paddingVertical: 6, position: 'relative' },
-  connector: { position: 'absolute', top: -2, width: 2, height: 12, backgroundColor: colors.line },
+  connector: { position: 'absolute', top: 28, bottom: -6, width: 2, backgroundColor: colors.line },
   // Bullets column hugs the reading edge, so the connector line moves with it.
   connectorLtr: { left: 10 },
   connectorRtl: { right: 10 },

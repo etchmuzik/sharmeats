@@ -100,16 +100,7 @@ tags:
     visible:
       id: checkout-payment
     timeout: 20000
-- tapOn:
-    id: checkout-payment
-- extendedWaitUntil:
-    visible:
-      id: payment-method-cash
-    timeout: 15000
-- tapOn:
-    id: payment-method-cash
-- tapOn:
-    id: payment-picker-save
+# This cash-only build selects cash inline, with no intermediate picker.
 - extendedWaitUntil:
     visible:
       id: checkout-place-order

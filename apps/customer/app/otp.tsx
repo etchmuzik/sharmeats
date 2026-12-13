@@ -164,7 +164,8 @@ export default function Otp() {
             if (next.length === LEN) setTimeout(() => verify(next), 220);
           }}
           keyboardType="number-pad"
-          maxLength={LEN}
+          autoComplete="one-time-code"
+          textContentType="oneTimeCode"
           autoFocus
           caretHidden
           accessibilityLabel={t('otp.codeInput')}

@@ -1,6 +1,7 @@
 import { Text, TextInput, View } from 'react-native';
 import { font, radius, shadow } from '../theme';
 import { makeStyles, useThemeColors } from '../themeProvider';
+import { useDirection } from '../lib/direction';
 import { useT } from '../i18n';
 import type { AllergyKey } from '../data/types';
 import { Icon } from './Icon';
@@ -15,20 +16,21 @@ export function KitchenBriefing({ allergens, notes, onChangeNotes }: Props) {
   const colors = useThemeColors();
   const styles = useStyles();
   const t = useT();
+  const dir = useDirection();
   const hasAllergens = allergens.length > 0;
 
   return (
     <View style={styles.card}>
-      <View style={styles.titleRow}>
+      <View style={[styles.titleRow, dir.row]}>
         <Icon name="receipt" size={20} color={colors.ink} />
-        <Text style={styles.title}>{t('checkout.kitchenBriefingTitle')}</Text>
+        <Text style={[styles.title, dir.text]}>{t('checkout.kitchenBriefingTitle')}</Text>
       </View>
-      <Text style={styles.desc}>{t('checkout.kitchenBriefingDesc')}</Text>
+      <Text style={[styles.desc, dir.text]}>{t('checkout.kitchenBriefingDesc')}</Text>
 
       {hasAllergens && (
-        <View style={styles.allergyBox}>
+        <View style={[styles.allergyBox, dir.row]}>
           <Icon name="warning" size={20} color={colors.red} />
-          <Text style={styles.allergyText}>
+          <Text style={[styles.allergyText, dir.text]}>
             {t('checkout.allergiesSummary', {
               allergens: allergens.map((a) => t(`allergy.${a}`)).join(', '),
             })}
@@ -43,7 +45,7 @@ export function KitchenBriefing({ allergens, notes, onChangeNotes }: Props) {
         placeholderTextColor={colors.ink3}
         multiline
         accessibilityLabel={t('checkout.kitchenBriefingTitle')}
-        style={styles.input}
+        style={[styles.input, dir.text]}
       />
     </View>
   );

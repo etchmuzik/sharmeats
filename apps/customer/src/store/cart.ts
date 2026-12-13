@@ -36,7 +36,7 @@ interface CartState extends KitchenDraft {
     notes?: string;
     customerNote?: string;
     allergens?: AllergyKey[];
-  }, options?: { replaceBasket?: boolean }) => AddResult;
+  }, approved?: CartSnapshot) => boolean;
   updateLine: (
     lineId: string,
     patch: {
@@ -96,19 +96,21 @@ interface CartState extends KitchenDraft {
   setServerVersion: (version: number) => void;
 }
 
-/**
- * `needs_replace` means the item belongs to another restaurant and the basket still
- * holds lines: nothing changed. Ask the customer first, then call `add` again with
- * `{ replaceBasket: true }`.
- */
-export type AddResult = 'added' | 'needs_replace';
-
 /** True when adding from `restaurantId` would throw away the basket's current lines. */
 export function wouldReplaceBasket(
   cart: Pick<CartState, 'restaurantId' | 'lines'>,
   restaurantId: string,
 ): boolean {
   return cart.lines.length > 0 && cart.restaurantId !== restaurantId;
+}
+
+type CartSnapshot = Pick<CartState, 'lines' | 'restaurantId' | 'checkoutKey' | 'kitchenNotes' | 'aggregateAllergens' | 'allergyReviewRequired'>;
+
+/** Ignore background server-version writes, but never apply a dialog to a different order. */
+export function sameBasket(a: CartSnapshot, b: CartSnapshot) {
+  return a.lines === b.lines && a.restaurantId === b.restaurantId && a.checkoutKey === b.checkoutKey
+    && a.kitchenNotes === b.kitchenNotes && a.aggregateAllergens === b.aggregateAllergens
+    && a.allergyReviewRequired === b.allergyReviewRequired;
 }
 
 type StoredCart = KitchenDraft & Pick<CartState, 'restaurantId' | 'restaurantName' | 'lines' | 'checkoutKey'>;
@@ -227,12 +229,12 @@ export const useCart = create<CartState>((set, get) => ({
     set({ hydrated: true });
   },
 
-  add: (item, options) => {
+  add: (item, approved) => {
     const current = get();
-    // Single-restaurant cart. Another restaurant's item replaces the basket only
-    // once the customer has said so, so their picks are never dropped silently.
-    if (wouldReplaceBasket(current, item.restaurantId) && !options?.replaceBasket) return 'needs_replace';
+    // A new venue needs express approval for the exact basket shown to the customer.
     const sameRestaurant = current.restaurantId === item.restaurantId;
+    if (approved && !sameBasket(current, approved)) return false;
+    if (!approved && wouldReplaceBasket(current, item.restaurantId)) return false;
     const baseLines = sameRestaurant ? current.lines : [];
 
     // Merge if same item + identical modifier set + no notes + identical allergens.
@@ -288,7 +290,7 @@ export const useCart = create<CartState>((set, get) => ({
     set(next);
     persist();
     get().syncToServer();
-    return 'added';
+    return true;
   },
 
   loadFromOrder: (input) => {

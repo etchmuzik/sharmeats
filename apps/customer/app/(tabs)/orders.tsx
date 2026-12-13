@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState, useCallback } from 'react';
-import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
+import { useTabsClearance, useTabsScroll } from '../../src/navigation/TabsScroll';
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { font, radius, shadow, type Palette } from '../../src/theme';
@@ -11,7 +12,9 @@ import { EmptyState } from '../../src/components/EmptyState';
 import { db } from '../../src/data';
 import type { Order, OrderStatus } from '../../src/data/types';
 import { useT } from '../../src/i18n';
-import { formatEgp, formatTime } from '../../src/lib/format';
+import { mealSummary } from '../../src/lib/orderExperience';
+import { receiptEventTime } from '../../src/lib/orderReceipt';
+import { formatEgp, formatNumber } from '../../src/lib/format';
 import { tap } from '../../src/haptics';
 import { useReorder } from '../../src/hooks/useReorder';
 import { track } from '../../src/lib/analytics';
@@ -27,7 +30,7 @@ const STATUS_LABEL: Record<OrderStatus, string> = {
   out_for_delivery: 'status.out_for_delivery',
   delivered: 'status.delivered',
   cancelled: 'status.cancelled',
-  rejected: 'status.cancelled',
+  rejected: 'status.rejected',
 };
 
 /** Status pill colors, as a function of the active palette. */
@@ -51,12 +54,17 @@ export default function OrdersTab() {
   const STATUS_COLOR = useMemo(() => statusColors(colors), [colors]);
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const onTabsScroll = useTabsScroll();
+  const clearance = useTabsClearance();
   const t = useT();
   const locale = useSession((s) => s.locale);
   const dir = useDirection();
   const [active, setActive] = useState<Order[]>([]);
   const [past, setPast] = useState<Order[]>([]);
-  const [refreshing, setRefreshing] = useState(false);
+  const request = useRef(0);
+  const [refreshing, setRefreshing] = useState(true);
+  const [activeError, setActiveError] = useState(false);
+  const [pastError, setPastError] = useState(false);
   const { review, checking: reordering } = useReorder('orders_tab');
 
   const reorder = (o: Order) => {
@@ -65,29 +73,30 @@ export default function OrdersTab() {
   };
 
   const refresh = useCallback(async () => {
+    const token = ++request.current;
     setRefreshing(true);
-    try {
-      const [a, p] = await Promise.all([db.orders.listActive(), db.orders.listPast()]);
-      setActive(a);
-      setPast(p);
-    } catch {
-      // Network/Supabase error — keep whatever we already have rather than
-      // wedging the screen. The pull-to-refresh control retries on demand.
-    } finally {
-      // Always clear the spinner so pull-to-refresh never hangs.
-      setRefreshing(false);
+    // Live tracking must not wait on a slow or failed history query.
+    async function read(load: () => Promise<Order[]>, update: (orders: Order[]) => void, error: (value: boolean) => void) {
+      try {
+        const rows = await load();
+        if (request.current !== token) return;
+        update(rows);
+        error(false);
+      } catch {
+        if (request.current === token) error(true);
+      }
     }
+    await Promise.all([
+      read(() => db.orders.listActive(), setActive, setActiveError),
+      read(() => db.orders.listPast(), setPast, setPastError),
+    ]);
+    if (request.current === token) setRefreshing(false);
   }, []);
 
-  useEffect(() => {
-    refresh();
-  }, [refresh]);
-
-  useFocusEffect(
-    useCallback(() => {
-      refresh();
-    }, [refresh]),
-  );
+  useFocusEffect(useCallback(() => {
+    void refresh();
+    return () => { request.current++; };
+  }, [refresh]));
 
   // Subscribe to active orders so the list updates as status changes.
   //
@@ -121,9 +130,12 @@ export default function OrdersTab() {
     return () => unsubs.forEach((fn) => fn());
   }, [activeIds, refresh]);
 
+  // A delivered order can briefly be in both snapshots. A terminal result wins.
+  const completed = new Set(past.map(order => order.id));
+  const current = active.filter(order => !completed.has(order.id));
   const data = [
-    ...(active.length > 0 ? [{ kind: 'header' as const, title: t('orders.titleActive') }] : []),
-    ...active.map((o) => ({ kind: 'order' as const, order: o })),
+    ...(current.length > 0 ? [{ kind: 'header' as const, title: t('orders.titleActive') }] : []),
+    ...current.map((o) => ({ kind: 'order' as const, order: o })),
     ...(past.length > 0 ? [{ kind: 'header' as const, title: t('orders.titlePast') }] : []),
     ...past.map((o) => ({ kind: 'order' as const, order: o })),
   ];
@@ -136,20 +148,33 @@ export default function OrdersTab() {
       </View>
 
       <FlatList
-        ListHeaderComponent={<KitchenBookingLink />}
+        onScroll={onTabsScroll} scrollEventThrottle={32}
+        ListHeaderComponent={<>
+          {(activeError || pastError) && <View style={styles.card} accessibilityRole="alert">
+            {activeError && <Text style={[styles.meta, dir.text]}>{t('orders.activeFailed')}</Text>}
+            {pastError && <Text style={[styles.meta, dir.text]}>{t('orders.pastFailed')}</Text>}
+            <Pressable accessibilityRole="button" onPress={refresh} disabled={refreshing}
+              style={{ minHeight: 44, justifyContent: 'center' }}>
+              <IconLabel icon="refresh" style={styles.reorderText}>{t('common.retry')}</IconLabel>
+            </Pressable>
+          </View>}
+          <KitchenBookingLink />
+        </>}
         data={data}
         keyExtractor={(it, i) => (it.kind === 'order' ? it.order.id : `h-${i}`)}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 120 + insets.bottom, gap: 10 }}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: Math.max(120 + insets.bottom, clearance), gap: 10 }}
         renderItem={({ item }) => {
           if (item.kind === 'header') {
             return <Text style={[styles.sectionH, dir.text]}>{item.title}</Text>;
           }
           const o = item.order;
-          const isPast = o.status === 'delivered' || o.status === 'cancelled';
+          const isPast = o.status === 'delivered' || o.status === 'cancelled' || o.status === 'rejected';
+          const meal = mealSummary(o.items, locale);
           return (
             <View style={styles.card}>
               <Pressable
+                accessibilityRole="button"
                 onPress={() => {
                   tap();
                   router.push(`/order/${o.id}` as never);
@@ -163,10 +188,10 @@ export default function OrdersTab() {
                     </IconLabel>
                   </View>
                 </View>
-                <Text style={[styles.meta, dir.text]}>
-                  {t('orders.itemsCount', { n: o.items.length })} ·{' '}
-                  {formatTime(new Date(o.placedAt), locale)} · #{o.shortCode}
-                </Text>
+                <Text style={[styles.meta, dir.text]}>{receiptEventTime(o.placedAt, locale)} · #{o.shortCode}</Text>
+                {!!meal.names && <Text style={[styles.meta, dir.text]} numberOfLines={2}>
+                  {meal.count === 1 ? t('orders.oneItem') : t('orders.itemsCount', { n: formatNumber(meal.count, locale) })} · {meal.names}
+                </Text>}
                 <Text style={[styles.tot, dir.text]}>{formatEgp(o.totalEgp, locale)}</Text>
               </Pressable>
               {isPast && (
@@ -190,12 +215,12 @@ export default function OrdersTab() {
             </View>
           );
         }}
-        ListEmptyComponent={
-          <EmptyState
+        ListEmptyComponent={refreshing ? <ActivityIndicator color={colors.accent} accessibilityLabel={t('common.loading')} /> :
+          activeError || pastError ? null : <EmptyState
             icon="orderReceipt"
             title={t('empty.orders.title')}
             body={t('empty.orders.body')}
-            cta={{ label: t('empty.orders.cta'), onPress: () => router.push('/(tabs)/home') }}
+            cta={{ label: t('empty.orders.cta'), onPress: () => router.push('/(tabs)/browse') }}
           />
         }
       />
@@ -234,6 +259,7 @@ const useStyles = makeStyles((colors) => ({
   tot: { fontSize: font.sizes['4xl'], fontWeight: font.weights.extrabold, color: colors.ink, marginTop: 8 },
   bottomRow: { marginTop: 8, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center' },
   reorderBtn: {
+    minHeight: 44, justifyContent: 'center',
     paddingHorizontal: 12,
     paddingVertical: 7,
     backgroundColor: colors.accentSoft,
@@ -241,6 +267,6 @@ const useStyles = makeStyles((colors) => ({
   },
   reorderBtnBusy: { opacity: 0.6 },
   reorderText: { color: colors.accentText, fontSize: font.sizes.lg, fontWeight: font.weights.bold },
-  statusPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill },
+  statusPill: { maxWidth: '46%', paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill },
   statusText: { fontSize: font.sizes.xs, fontWeight: font.weights.bold, letterSpacing: 0.4, textTransform: 'uppercase' },
 }));

@@ -38,7 +38,10 @@ name: Customize a pizza in the native customer app
 - assertVisible: ".*Margherita DOP.*"
 - assertVisible: ".*Gluten-free.*"
 - assertVisible: ".*2 × Extra mozzarella.*"
-- assertVisible: ${DOUBLE_CHECKOUT}
+# The line shows the item price. Checkout can now include address-dependent fees.
+- assertVisible: ${DOUBLE_LINE_PRICE}
+- assertVisible:
+    id: cart-checkout
 - takeScreenshot: ${SCREEN}-two-portions
 - tapOn: ".*Margherita DOP.*2 × Extra mozzarella.*"
 - extendedWaitUntil:
@@ -59,7 +62,11 @@ name: Customize a pizza in the native customer app
 - assertVisible: ".*Gluten-free.*"
 - assertVisible: ".*Extra mozzarella.*"
 - assertNotVisible: ".*2 × Extra mozzarella.*"
-- assertVisible: ${CHECKOUT_PRICE}
+- assertVisible: ${LINE_PRICE}
+- assertVisible:
+    id: cart-checkout
 - takeScreenshot: ${SCREEN}
+- tapOn: ${CLEAR_CART}
+- assertVisible: ${CLEAR_PROMPT}
 - tapOn: ${CLEAR_CART}
 - assertVisible: ${EMPTY_CART}

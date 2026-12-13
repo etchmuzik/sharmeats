@@ -63,9 +63,24 @@ async function placeBrowserOrder(page, metro, result, onPlaced) {
   const removal = ar ? 'بدون: Onion' : 'No: Onion';
   await page.goto(metro.url + '/item/' + menuId, { waitUntil: 'domcontentloaded' });
   const add = page.getByTestId('item-add-to-cart');
-  await add.waitFor();
-  assert.equal(await add.isEnabled(), false, 'A required size is missing');
-  await page.getByRole('radio', { name: 'Size: Large' }).click();
+  // Before a required choice, the footer guides the customer to that group.
+  // Wait for the profile read so a transient loading state cannot pass this check.
+  const chooseSize = add.and(page.getByRole('button', {
+    name: ar ? 'اختار Size' : 'Choose Size', exact: true, disabled: false,
+  }));
+  const large = page.getByRole('radio', { name: 'Size: Large' });
+  const storedCart = () => page.evaluate(() => localStorage.getItem('@sharmeats:cart:v1'));
+  await chooseSize.waitFor();
+  assert.ok(await add.isEnabled(), 'The required size action must be available');
+  const before = await storedCart();
+  assert.equal(JSON.parse(before ?? '{}').lines?.length ?? 0, 0, 'Start with an empty basket');
+  await chooseSize.click();
+  await chooseSize.waitFor();
+  assert.equal(new URL(page.url()).pathname, '/item/' + menuId, 'Choosing a size must stay on this dish');
+  assert.equal(await large.isChecked(), false, 'Guidance must not choose a size for the customer');
+  assert.equal(await storedCart(), before, 'Guidance must not write an incomplete meal to the basket');
+  await large.click();
+  assert.ok(await large.isChecked(), 'The customer selected the required size');
   await page.getByRole('checkbox', { name: 'Extras: Cheese' }).click();
   const increaseCheese = page.getByRole('button', { name: ar ? 'زيادة الكمية · Cheese' : 'Increase quantity · Cheese', exact: true });
   await page.getByRole('checkbox', { name: 'Ingredients: Onion' }).click();
@@ -112,6 +127,7 @@ async function placeBrowserOrder(page, metro, result, onPlaced) {
   const singleLabel = await singleExtra.getAttribute('aria-label');
   assert.match(doubleLabel, ar ? /الكمية [1١]/ : /Quantity 1/);
   assert.match(singleLabel, ar ? /الكمية [2٢]/ : /Quantity 2/);
+  assert.ok(singleLabel.includes(ar ? 'لكل وجبة · Large · Cheese · Onion' : 'Per meal · Large · Cheese · Onion'));
   assert.ok(doubleLabel.includes(note) && !singleLabel.includes(note));
   const [feasibility] = await Promise.all([
     page.waitForResponse(r => r.request().method() === 'POST' && r.url() === api.origin + '/rest/v1/rpc/delivery_feasibility'),

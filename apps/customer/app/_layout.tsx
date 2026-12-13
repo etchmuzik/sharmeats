@@ -17,6 +17,7 @@ import { configureNotificationHandler, registerForPush, useNotificationRouting }
 import { syncFavoriteItemsFromServer, syncFavoriteRestaurantsFromServer, syncFavoritesFromServer } from '../src/lib/favorites';
 import { ScreenErrorBoundary } from '../src/components/ScreenErrorBoundary';
 import { ThemeProvider, ThemedStatusBar, useThemeColors } from '../src/themeProvider';
+import { useOrderActivity } from '../src/hooks/useOrderActivity';
 import { useT } from '../src/i18n';
 
 // App-wide safety net: any uncaught render error in any route degrades to a
@@ -172,6 +173,7 @@ export default function RootLayout() {
  * frame on every push in dark mode.
  */
 function RootNavigator() {
+  useOrderActivity();
   const colors = useThemeColors();
   const t = useT();
   if (isBackendLive && !isSupabaseConfigured()) {

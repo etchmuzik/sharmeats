@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ItemFlag, MenuItem } from '../data/types';
 import {
+  dishTerms,
   escapeCatalogPattern,
   itemMatchesEveryFlag,
   orderCatalogItems,
@@ -45,5 +46,19 @@ describe('itemMatchesEveryFlag', () => {
 
     expect(itemMatchesEveryFlag(dish, ['vegetarian', 'glutenfree'])).toBe(true);
     expect(itemMatchesEveryFlag(dish, ['vegetarian', 'spicy'])).toBe(false);
+  });
+});
+
+describe('dish aliases in Browse', () => {
+  it.each([['pizza','بيتزا'], ['burger','برجر'], ['burger','برغر'], ['koshari','كشري'], ['pasta','مكرونه']])(
+    'links %s to %s in either direction, prioritizing what was typed', (english, arabic) => {
+      expect(dishTerms('  ' + english.toUpperCase())[0]).toBe(english);
+      expect(dishTerms(english)).toContain(arabic);
+      expect(dishTerms(arabic)[0]).toBe(arabic);
+      expect(dishTerms(arabic)).toContain(english);
+    });
+  it('keeps multi-word merchant names and unknown terms literal', () => {
+    expect(dishTerms('Pizza Paradise')).toEqual(['pizza paradise']);
+    expect(dishTerms('مطعم كشري')).toEqual(['مطعم كشري']);
   });
 });

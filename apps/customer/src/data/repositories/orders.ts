@@ -1,3 +1,4 @@
+import { consumeMockReward, mockRewardValue } from './rewards';
 import type { ItemDecision, ItemRecovery } from '../orderItemRecovery';
 import { DEFAULT_USER } from '../mock/user';
 import { pickRandomRider } from '../mock/riders';
@@ -28,7 +29,7 @@ import type {
  */
 function mockPromoDiscount(code: string | undefined, subtotal: number): number {
   if (!code) return 0;
-  if (code.trim().toUpperCase() !== 'WELCOME10') return 0;
+  if (code.trim().toUpperCase() !== 'WELCOME10') return mockRewardValue(code, subtotal);
   return Math.min(Math.round(subtotal * 0.1), 50);
 }
 
@@ -215,6 +216,7 @@ export const ordersRepo = {
       discountEgp: discount > 0 ? discount : undefined,
       promoCode: discount > 0 ? input.promoCode?.trim().toUpperCase() : undefined,
     };
+    if (discount && input.promoCode) consumeMockReward(input.promoCode);
     orders.set(id, o);
     if (input.idempotencyKey) checkoutReceipts.set(input.idempotencyKey, id);
     scheduleStatusProgression(id);

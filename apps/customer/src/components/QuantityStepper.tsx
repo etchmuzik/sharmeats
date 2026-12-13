@@ -27,23 +27,13 @@ export function QuantityStepper({ value, onChange, min = 0, max = 99, label, siz
   const sm = size === 'sm';
   const canDecrease = value > min;
   const canIncrease = value < max;
-  // Visuals stay 26-36pt; hitSlop pads each +/- button to a >=44pt effective
-  // tap target (HIG minimum). Slops of adjacent controls stay non-overlapping
-  // because the value label between them is >=24pt wide.
-  const btnWidth = sm ? 26 : 32;
-  const btnHeight = sm ? 28 : 36;
-  const slopX = Math.ceil((44 - btnWidth) / 2);
-  const slopY = Math.ceil((44 - btnHeight) / 2);
-  const btnHitSlop = { top: slopY, bottom: slopY, left: slopX, right: slopX };
+  // The real controls stay 44 pt even when the compact outline is smaller.
+  // A child hitSlop alone cannot extend outside its parent.
   return (
-    <View
-      style={[
-        styles.wrap, dir.row,
-        { height: btnHeight, paddingHorizontal: sm ? 2 : 4 },
-      ]}>
+    <View style={[styles.wrap, dir.row]}>
+      <View pointerEvents="none" style={[styles.outline, { top: sm ? 5 : 1, bottom: sm ? 5 : 1 }]} />
       <PressableScale
         haptic="none"
-        hitSlop={btnHitSlop}
         disabled={!canDecrease}
         accessibilityRole="button"
         accessibilityLabel={forItem(t('quantity.decrease'))}
@@ -54,7 +44,7 @@ export function QuantityStepper({ value, onChange, min = 0, max = 99, label, siz
             onChange(value - 1);
           }
         }}
-        style={[styles.btn, { width: btnWidth }, !canDecrease && styles.btnDisabled]}>
+        style={[styles.btn, !canDecrease && styles.btnDisabled]}>
         <Icon name="remove" size={sm ? 16 : 20} />
       </PressableScale>
       <Text
@@ -64,7 +54,6 @@ export function QuantityStepper({ value, onChange, min = 0, max = 99, label, siz
       </Text>
       <PressableScale
         haptic="none"
-        hitSlop={btnHitSlop}
         disabled={!canIncrease}
         accessibilityRole="button"
         accessibilityLabel={forItem(t('quantity.increase'))}
@@ -75,7 +64,7 @@ export function QuantityStepper({ value, onChange, min = 0, max = 99, label, siz
             onChange(value + 1);
           }
         }}
-        style={[styles.btn, { width: btnWidth }, !canIncrease && styles.btnDisabled]}>
+        style={[styles.btn, !canIncrease && styles.btnDisabled]}>
         <Icon name="add" size={sm ? 16 : 20} />
       </PressableScale>
     </View>
@@ -86,12 +75,17 @@ const useStyles = makeStyles((colors) => ({
   wrap: {
     flexDirection: 'row',
     alignItems: 'center',
+    minHeight: 44,
+  },
+  outline: {
+    position: 'absolute',
+    left: 0, right: 0,
     backgroundColor: colors.surface,
     borderRadius: radius.pill,
     borderWidth: 1,
     borderColor: colors.line,
   },
-  btn: { alignItems: 'center', justifyContent: 'center', height: '100%' },
+  btn: { alignItems: 'center', justifyContent: 'center', minHeight: 44, width: 44 },
   btnDisabled: { opacity: 0.35 },
   v: { minWidth: 24, textAlign: 'center', fontWeight: font.weights.bold, color: colors.ink },
 }));

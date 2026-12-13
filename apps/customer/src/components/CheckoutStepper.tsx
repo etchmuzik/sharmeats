@@ -1,49 +1,49 @@
+import { Pressable, View } from 'react-native';
 import { IconLabel } from './IconLabel';
-import type { IconName } from './Icon';
 import { useDirection } from '../lib/direction';
-import { View } from 'react-native';
-import { font } from '../theme';
+import { font, radius } from '../theme';
 import { makeStyles } from '../themeProvider';
 import { useT } from '../i18n';
 
-/**
- * Static progress indicator. Checkout IS the "Details" step — Cart and
- * Payment are the prior/next screens in the existing flow. Purely visual;
- * carries no navigation or state of its own.
- */
-export function CheckoutStepper() {
+type Destination = 'address' | 'contact' | 'cash';
+
+/** Shortcuts within the checkout form, never a promise that an order is placed. */
+export function CheckoutStepper({ onJump, selected }: {
+  onJump: (key: Destination) => void;
+  selected: Destination | null;
+}) {
   const styles = useStyles();
   const dir = useDirection();
   const t = useT();
+  const steps = [
+    { key: 'address', icon: 'location', label: t('checkout.deliverTo') },
+    { key: 'contact', icon: 'phone', label: t('checkout.contactTitle') },
+    { key: 'cash', icon: 'wallet', label: t('checkout.stepperPayment') },
+  ] as const;
   return (
     <View style={[styles.row, dir.row]}>
-      <Step icon="cart" label={t('checkout.stepperCart')} current />
-      <View style={styles.line} />
-      <Step icon="doc" label={t('checkout.stepperDetails')} current />
-      <View style={styles.line} />
-      <Step icon="card" label={t('checkout.stepperPayment')} />
+      {steps.map(step => (
+        <Pressable key={step.key} accessibilityRole="button" accessibilityLabel={step.label}
+          style={[styles.step, selected === step.key && styles.next]} onPress={() => onJump(step.key)}>
+          <IconLabel icon={step.icon} size={16} style={styles.label}>{step.label}</IconLabel>
+        </Pressable>
+      ))}
     </View>
   );
 }
 
-function Step({ icon, label, current = false }: { icon: IconName; label: string; current?: boolean }) {
-  const styles = useStyles();
-  return <IconLabel icon={icon} size={18} style={[styles.label, current ? styles.labelFilled : styles.labelEmpty]}>{label}</IconLabel>;
-}
-
-const useStyles = makeStyles((colors) => ({
+const useStyles = makeStyles(colors => ({
   row: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 4,
     justifyContent: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 16,
+    paddingVertical: 4,
+    paddingHorizontal: 8,
     backgroundColor: colors.bgSoft,
     borderBottomWidth: 1,
     borderBottomColor: colors.line,
   },
-  label: { fontSize: font.sizes.xs, flexShrink: 1 },
-  labelFilled: { color: colors.ink2, fontWeight: font.weights.bold },
-  labelEmpty: { color: colors.ink3 },
-  line: { width: 16, height: 1, backgroundColor: colors.line, marginHorizontal: 6 },
+  step: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 44, paddingHorizontal: 5 },
+  next: { backgroundColor: colors.accentSoft, borderRadius: radius.md },
+  label: { fontSize: font.sizes.sm, fontWeight: font.weights.semibold, color: colors.ink },
 }));

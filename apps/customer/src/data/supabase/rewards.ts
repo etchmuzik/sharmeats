@@ -1,8 +1,18 @@
+import { readRewardCodes, type RewardCode } from '../../lib/rewardCodes';
 import { getSupabase } from './client';
 import { rowToRewardsHistoryEntry, rowToRewardsStatus } from './mappers';
 import type { RewardsHistoryEntry, RewardsStatus } from '../types';
 
 export const rewardsRepoSupabase = {
+  async listCodes(): Promise<RewardCode[] | null> {
+    // No client-supplied owner and no direct promo_codes reads. Null denotes
+    // a server still on the previous version. Manual entry stays available.
+    const { data, error } = await getSupabase().rpc('my_reward_codes');
+    if (error?.code === 'PGRST202' || error?.code === '42883') return null;
+    if (error) throw error;
+    return readRewardCodes(data);
+  },
+
   async getStatus(): Promise<RewardsStatus> {
     const { data, error } = await getSupabase().rpc('my_loyalty_status');
     if (error) throw error;

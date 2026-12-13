@@ -354,6 +354,21 @@ describe('basket-scoped kitchen briefing', () => {
     expect(db.cart.upsert).toHaveBeenLastCalledWith(expect.objectContaining({ kitchenNotes: 'في علبة منفصلة', aggregateAllergens: ['sesame'] }));
   });
 
+  it('requires current, explicit consent before replacing a different restaurant basket', () => {
+    rebuild();
+    const old = useCart.getState();
+    const other = { ...LINE, restaurantId: 'other' };
+    expect(old.add(other)).toBe(false);
+    expect(useCart.getState().lines).toBe(old.lines);
+    old.setKitchenDraft(old.lines, { kitchenNotes: 'new note' });
+    expect(old.add(other, old)).toBe(false);
+    const approved = useCart.getState();
+    expect(approved.kitchenNotes).toBe('new note');
+    approved.setServerVersion(8);
+    expect(approved.add(other, approved)).toBe(true);
+    expect(useCart.getState()).toMatchObject({ restaurantId: 'other', kitchenNotes: '', aggregateAllergens: [] });
+  });
+
   it('rejects a stale edit or delayed disk read after switching venue, replacing a same-venue basket or emptying it', async () => {
     rebuild();
     const old = useCart.getState();
@@ -361,7 +376,7 @@ describe('basket-scoped kitchen briefing', () => {
     let resolveRead!: (raw: string) => void;
     vi.mocked(storage.getItem).mockImplementationOnce(() => new Promise(resolve => { resolveRead = resolve; }));
     const reading = old.hydrate();
-    old.add({ ...LINE, restaurantId: 'other' }, { replaceBasket: true });
+    old.add({ ...LINE, restaurantId: 'other' }, old);
     resolveRead(JSON.stringify(old));
     await reading;
     old.setKitchenDraft(old.lines, { kitchenNotes: 'late' });
@@ -401,9 +416,9 @@ describe('adding from another restaurant', () => {
   });
 
   it('leaves the basket alone and asks first when it holds another restaurant\'s lines', () => {
-    expect(useCart.getState().add(LINE)).toBe('added');
+    expect(useCart.getState().add(LINE)).toBe(true);
     const before = useCart.getState();
-    expect(useCart.getState().add({ ...LINE, itemId: 'i2', restaurantId: 'r2', restaurantName: 'Other' })).toBe('needs_replace');
+    expect(useCart.getState().add({ ...LINE, itemId: 'i2', restaurantId: 'r2', restaurantName: 'Other' })).toBe(false);
     const after = useCart.getState();
     expect(after.restaurantId).toBe('r1');
     expect(after.lines).toBe(before.lines);
@@ -412,7 +427,7 @@ describe('adding from another restaurant', () => {
 
   it('replaces the basket once the customer confirms', () => {
     useCart.getState().add(LINE);
-    expect(useCart.getState().add({ ...LINE, itemId: 'i2', restaurantId: 'r2', restaurantName: 'Other' }, { replaceBasket: true })).toBe('added');
+    expect(useCart.getState().add({ ...LINE, itemId: 'i2', restaurantId: 'r2', restaurantName: 'Other' }, useCart.getState())).toBe(true);
     const cart = useCart.getState();
     expect(cart.restaurantId).toBe('r2');
     expect(cart.restaurantName).toBe('Other');
@@ -420,8 +435,8 @@ describe('adding from another restaurant', () => {
   });
 
   it('needs no confirmation for an empty basket or the same restaurant', () => {
-    expect(useCart.getState().add({ ...LINE, restaurantId: 'r2' })).toBe('added');
-    expect(useCart.getState().add({ ...LINE, itemId: 'i3', restaurantId: 'r2' })).toBe('added');
+    expect(useCart.getState().add({ ...LINE, restaurantId: 'r2' })).toBe(true);
+    expect(useCart.getState().add({ ...LINE, itemId: 'i3', restaurantId: 'r2' })).toBe(true);
     expect(useCart.getState().lines).toHaveLength(2);
   });
 

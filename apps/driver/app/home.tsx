@@ -526,9 +526,9 @@ export default function Home() {
       {earnings && <EarningsGrid earnings={earnings} />}
       <View style={{ marginHorizontal: spacing.xl, marginTop: spacing.xxl }}>
         <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: font.sizes.xxl, fontWeight: '700', marginBottom: spacing.sm, textAlign: direction.textAlign }}>{t('home.account')}</Text>
-        <QuickLink icon="receipt" label={t('home.deliveryHistory')} onPress={() => router.push('/history')} />
+        <QuickLink icon="history" label={t('home.deliveryHistory')} onPress={() => router.push('/history')} />
         <QuickLink icon="trophy" label={t('home.myTier')} onPress={() => router.push('/tier')} />
-        <QuickLink icon="person" label={t('home.verificationDocuments')} onPress={() => router.push('/kyc')} />
+        <QuickLink icon="document" label={t('home.verificationDocuments')} onPress={() => router.push('/kyc')} />
       </View>
 
       {/* Legal */}
@@ -595,7 +595,7 @@ function QuickLink({
   label,
   onPress,
 }: {
-  icon: 'receipt' | 'trophy' | 'person';
+  icon: 'history' | 'trophy' | 'document';
   label: string;
   onPress: () => void;
 }) {

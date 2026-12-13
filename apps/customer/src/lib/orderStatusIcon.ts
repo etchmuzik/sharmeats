@@ -8,7 +8,7 @@ export const orderStatusIcon = {
   ready: 'mealReady',
   picked_up: 'scooter',
   out_for_delivery: 'deliveryRoute',
-  delivered: 'check',
+  delivered: 'delivered',
   cancelled: 'cancel',
   rejected: 'cancel',
 } as const satisfies Record<OrderStatus, IconName>;

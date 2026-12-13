@@ -1,5 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { ChristmasBadge } from '../../src/components/ChristmasBadge';
+import { useChristmas } from '../../src/lib/useChristmas';
+import { useTabsClearance, useTabsScroll } from '../../src/navigation/TabsScroll';
+import { useCallback, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import * as Clipboard from 'expo-clipboard';
+import { RewardCodes, useWalletOwner } from '../../src/components/RewardCodes';
+import { useOrderAlert } from '../../src/components/OrderAlert';
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IconLabel } from '../../src/components/IconLabel';
 import { Icon, type IconName } from '../../src/components/Icon';
@@ -43,58 +50,68 @@ export default function RewardsTab() {
   const colors = useThemeColors();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
+  const onTabsScroll = useTabsScroll();
+  const clearance = useTabsClearance();
   const t = useT();
+  const christmas = useChristmas();
   const dir = useDirection();
   const locale = useSession((s) => s.locale);
-  const [state, setState] = useState<ViewState>({ kind: 'loading' });
+  const showAlert = useOrderAlert();
+  const owner = useWalletOwner();
+  const [read, setRead] = useState<{ owner: typeof owner; value: ViewState } | null>(null);
+  const state: ViewState = read?.owner === owner ? read.value : { kind: 'loading' };
   const [redeeming, setRedeeming] = useState(false);
+  const pending = useRef(false);
+  const generation = useRef(0);
 
   const load = useCallback(async () => {
-    setState({ kind: 'loading' });
+    const token = ++generation.current;
+    setRead(null);
     try {
       const [status, history, creditEgp] = await Promise.all([
-        db.rewards.getStatus(),
-        db.rewards.listHistory(20),
-        db.rewards.getCreditBalanceEgp(),
+        db.rewards.getStatus(), db.rewards.listHistory(20), db.rewards.getCreditBalanceEgp(),
       ]);
-      setState({ kind: 'loaded', status, history, creditEgp });
+      if (token === generation.current && owner.current()) {
+        setRead({ owner, value: { kind: 'loaded', status, history, creditEgp } });
+      }
     } catch {
-      setState({ kind: 'error' });
+      if (token === generation.current && owner.current()) setRead({ owner, value: { kind: 'error' } });
     }
-  }, []);
+  }, [owner]);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     void load();
-  }, [load]);
+    return () => { generation.current++; };
+  }, [load]));
 
-  const redeem = async (points: number) => {
-    if (state.kind !== 'loaded' || redeeming) return;
+  const redeem = async (kind: 'points' | 'credit', amount: number) => {
+    if (state.kind !== 'loaded' || pending.current || amount <= 0 || !owner.current()) return;
+    const token = generation.current;
+    const active = () => token === generation.current && owner.current();
+    const credit = kind === 'credit';
+    pending.current = true;
     tap();
     setRedeeming(true);
     try {
-      const code = await db.rewards.redeem(points);
+      const code = await (credit ? db.rewards.redeemCredit(amount) : db.rewards.redeem(amount));
+      if (!active()) return;
       success();
-      Alert.alert(t('rewards.title'), t('rewards.redeemSuccess', { code }));
-      await load();
+      // Also offer Copy on the receipt, including servers predating the list RPC.
+      showAlert(t(credit ? 'wallet.title' : 'rewards.title'),
+        t(credit ? 'wallet.redeemSuccess' : 'rewards.redeemSuccess', { code }), [
+          { text: t('common.back'), style: 'cancel' },
+          { text: t('wallet.copy'), onPress: () => {
+            if (owner.current()) void Clipboard.setStringAsync(code)
+              .then(written => { if (owner.current()) showAlert(t(written ? 'wallet.copied' : 'common.error')); })
+              .catch(() => { if (owner.current()) showAlert(t('common.error')); });
+          } },
+        ]);
     } catch {
-      Alert.alert(t('rewards.title'), t('rewards.redeemInsufficient'));
+      if (active()) showAlert(t(credit ? 'wallet.title' : 'rewards.title'), t('wallet.redeemError'));
     } finally {
-      setRedeeming(false);
-    }
-  };
-
-  const redeemCredit = async (amountEgp: number) => {
-    if (state.kind !== 'loaded' || redeeming || amountEgp <= 0) return;
-    tap();
-    setRedeeming(true);
-    try {
-      const code = await db.rewards.redeemCredit(amountEgp);
-      success();
-      Alert.alert(t('wallet.title'), t('wallet.redeemSuccess', { code }));
-      await load();
-    } catch {
-      Alert.alert(t('wallet.title'), t('rewards.redeemInsufficient'));
-    } finally {
+      // A timeout can conceal a successful redemption. Re-read before retrying.
+      if (active()) await load();
+      pending.current = false;
       setRedeeming(false);
     }
   };
@@ -140,9 +157,11 @@ export default function RewardsTab() {
     <View style={{ flex: 1 }}>
       <ThemedStatusBar />
       <ScrollView
+        style={{ marginTop: insets.top }}
+        onScroll={onTabsScroll} scrollEventThrottle={32}
         contentContainerStyle={{
-          paddingTop: insets.top + 14,
-          paddingBottom: 120 + insets.bottom,
+          paddingTop: 14,
+          paddingBottom: Math.max(120 + insets.bottom, clearance),
           paddingHorizontal: 20,
         }}>
         <Text style={[styles.title, dir.text]}>{t('rewards.title')}</Text>
@@ -150,7 +169,7 @@ export default function RewardsTab() {
         <View style={styles.walletCard}>
           <View style={[styles.balanceHead, dir.row]}>
             <View style={styles.walletCircle}>
-              <Icon name="creditBalance" size={26} color={colors.onAccent} />
+              <Icon name="creditBalance" size={38} appearance="artwork" />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.walletBalance}>{t('wallet.balance', { amount: formatEgp(creditEgp, locale) })}</Text>
@@ -161,12 +180,12 @@ export default function RewardsTab() {
             <Pressable
               disabled={redeeming}
               onPress={() =>
-                Alert.alert(
+                showAlert(
                   t('wallet.title'),
                   t('wallet.redeemConfirm', { amount: formatEgp(creditEgp, locale) }),
                   [
                     { text: t('common.cancel'), style: 'cancel' },
-                    { text: t('wallet.redeemButton'), onPress: () => void redeemCredit(creditEgp) },
+                    { text: t('wallet.redeemButton'), onPress: () => void redeem('credit', creditEgp) },
                   ],
                 )
               }
@@ -184,14 +203,23 @@ export default function RewardsTab() {
           )}
         </View>
 
+        <RewardCodes />
+
         <View style={styles.balanceCard}>
           <View style={[styles.balanceHead, dir.row]}>
-            <View style={styles.giftCircle}>
-              <Icon name="gift" size={28} color={colors.sea} />
-            </View>
+            {christmas ? <ChristmasBadge name="gift" /> : (
+              <View style={styles.giftCircle}>
+                <Icon name="gift" size={42} appearance="artwork" />
+              </View>
+            )}
             <View style={{ flex: 1 }}>
-              <Text style={styles.balancePoints}>{t('rewards.pointsBalance', { points: status.pointsBalance })}</Text>
-              <Text style={styles.tierLabel}>
+              {christmas && (
+                <Text style={[dir.text, { fontSize: 14, fontWeight: '600', color: colors.green, marginBottom: 3 }]}>
+                  {t('christmas.greeting')}
+                </Text>
+              )}
+              <Text style={[styles.balancePoints, dir.text]}>{t('rewards.pointsBalance', { points: status.pointsBalance })}</Text>
+              <Text style={[styles.tierLabel, dir.text]}>
                 {t('rewards.tier', { tier: t(`rewards.tier${capitalize(status.tier)}`) })}
               </Text>
             </View>
@@ -234,7 +262,10 @@ export default function RewardsTab() {
 
         <Pressable
           disabled={redeeming || !canRedeem}
-          onPress={() => redeem(REDEEM_POINTS)}
+          onPress={() => showAlert(t('rewards.title'), t('rewards.redeemConfirm', { points: REDEEM_POINTS }), [
+            { text: t('common.cancel'), style: 'cancel' },
+            { text: t('rewards.redeemButton'), onPress: () => void redeem('points', REDEEM_POINTS) },
+          ])}
           accessibilityRole="button"
           accessibilityLabel={t('rewards.redeemButton')}
           style={[styles.redeemBtn, { backgroundColor: canRedeem ? colors.accent : colors.line }]}>
@@ -277,7 +308,7 @@ function PerkRow({ icon, text, dir, last }: { icon: IconName; text: string; dir:
   const styles = useStyles();
   return (
     <View style={[styles.perkRow, dir.row, !last && { borderBottomWidth: 1, borderBottomColor: colors.line }]}>
-      <Icon name={icon} size={20} color={colors.amber} />
+      <Icon name={icon} size={28} appearance="artwork" />
       <Text style={[styles.perkText, dir.text]}>{text}</Text>
     </View>
   );
@@ -330,7 +361,7 @@ const useStyles = makeStyles((colors) => ({
     width: 52,
     height: 52,
     borderRadius: 26,
-    backgroundColor: 'rgba(255,255,255,0.22)',
+    backgroundColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
   },

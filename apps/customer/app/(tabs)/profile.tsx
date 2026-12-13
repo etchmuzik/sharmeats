@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useTabsClearance, useTabsScroll } from '../../src/navigation/TabsScroll';
+import { useCallback, useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { font, radius, shadow } from '../../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../../src/themeProvider';
@@ -10,6 +11,7 @@ import { useDirection } from '../../src/lib/direction';
 import { useSession } from '../../src/store/session';
 import { tap, warn } from '../../src/haptics';
 import { db } from '../../src/data';
+import { PrimaryButton } from '../../src/components/PrimaryButton';
 import { LegalRows } from '../../src/components/LegalRows';
 import { useUnreadBadges } from '../../src/hooks/useUnreadBadges';
 import type { User } from '../../src/data/types';
@@ -30,34 +32,36 @@ export default function ProfileTab() {
   const styles = useStyles();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const onTabsScroll = useTabsScroll();
+  const clearance = useTabsClearance();
   const t = useT();
   const dir = useDirection();
   const locale = useSession((s) => s.locale);
   const currency = useSession((s) => s.currency);
   const phone = useSession((s) => s.phone);
-  const [me, setMe] = useState<User | null>(null);
+  const [profile, setProfile] = useState<{ owner: string | null; user: User } | null>(null);
+  const me = profile?.owner === phone ? profile.user : null;
   const unread = useUnreadBadges();
 
-  useEffect(() => {
-    db.user.getMe().then(setMe);
-  }, []);
+  useFocusEffect(useCallback(() => {
+    let current = true;
+    db.user.getMe().then(user => {
+      if (current) setProfile({ owner: phone, user });
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [phone]));
 
   const displayName = me?.displayName && me.displayName !== 'Guest' ? me.displayName : null;
-  const profilePhone = phone === 'guest' ? null : phone || me?.phone;
+  const guest = !phone || phone === 'guest';
+  const profilePhone = guest ? null : phone;
 
-  const rows: Row[] = [
+  const account: Row[] = [
     { icon: 'edit', label: t('profile.editProfile'), onPress: () => router.push('/edit-profile') },
     { icon: 'location', label: t('profile.addresses'), onPress: () => router.push('/address/picker') },
-    { icon: 'card', label: t('profile.payment'), onPress: () => router.push('/payment/picker') },
-    {
-      icon: 'globe',
-      label: t('profile.language'),
-      value: LOCALE_LABELS[locale],
-      onPress: () => router.push('/settings'),
-    },
-    { icon: 'currency', label: t('profile.currency'), value: currency, onPress: () => router.push('/settings') },
-    { icon: 'bell', label: t('profile.notifications'), onPress: () => router.push('/settings') },
-    { icon: 'appearance', label: t('profile.appearance'), onPress: () => router.push('/settings') },
+    { icon: 'warning', label: t('profile.allergies'), onPress: () => router.push('/settings/allergies') },
+    { icon: 'globe', label: t('journey.preferences'), value: LOCALE_LABELS[locale] + ' · ' + currency, onPress: () => router.push('/settings') },
+  ];
+  const savings: Row[] = [
     { icon: 'favorite', label: t('saved.title'), onPress: () => router.push('/saved') },
     {
       icon: 'gift',
@@ -65,6 +69,8 @@ export default function ProfileTab() {
       onPress: () => router.push(ACCOUNT_ROUTES.rewards),
     },
     { icon: 'share', label: t('profile.invite'), onPress: () => router.push('/invite') },
+  ];
+  const help: Row[] = [
     { icon: 'chat', label: t('profile.support'), badge: unread.support, onPress: () => router.push('/support') },
     { icon: 'help', label: t('profile.help'), onPress: () => router.push('/help') },
     {
@@ -106,8 +112,8 @@ export default function ProfileTab() {
   return (
     <View style={{ flex: 1 }}>
       <ThemedStatusBar />
-      <ScrollView contentContainerStyle={{ paddingBottom: 120 + insets.bottom }}>
-        <View style={[styles.head, { paddingTop: insets.top + 14 }]}>
+      <ScrollView style={{ marginTop: insets.top }} onScroll={onTabsScroll} scrollEventThrottle={32} contentContainerStyle={{ paddingBottom: Math.max(120 + insets.bottom, clearance) }}>
+        <View style={[styles.head, { paddingTop: 14 }]}>
           <View style={styles.avatar}>
             {displayName ? (
               <Text style={styles.avatarInitial}>{displayName.charAt(0).toUpperCase()}</Text>
@@ -115,11 +121,18 @@ export default function ProfileTab() {
               <Icon name="person" size={40} color={colors.sea} />
             )}
           </View>
-          <Text style={styles.name}>{displayName ?? t('profile.guest')}</Text>
-          {Boolean(profilePhone) && <Text style={styles.phone}>{profilePhone}</Text>}
+          <Text style={styles.name}>{displayName ?? profilePhone ?? t('profile.guest')}</Text>
+          {guest && <PrimaryButton style={{marginTop: 12}} icon="signIn" label={t('journey.signin')} onPress={() => router.push('/signin')} />}
+          {!!displayName && !!profilePhone && <Text style={styles.phone}>{profilePhone}</Text>}
         </View>
 
-        <View style={styles.section}>
+        {[
+          { title: t('profile.title'), rows: account },
+          { title: t('journey.savings'), rows: savings },
+          { title: t('profile.help'), rows: help },
+        ].map(({title, rows}) => <View key={title}>
+          <Text accessibilityRole="header" style={[styles.sectionLabel, dir.text]}>{title}</Text>
+          <View style={styles.section}>
           {rows.map((r, i) => (
             <Pressable
               key={r.label}
@@ -150,7 +163,8 @@ export default function ProfileTab() {
               <Icon name={dir.isRtl ? 'chevronBack' : 'chevronForward'} size={18} color={colors.ink3} />
             </Pressable>
           ))}
-        </View>
+          </View>
+        </View>)}
 
         <Text style={[styles.sectionLabel, dir.text]}>{t('legal.section')}</Text>
         <View style={styles.section}>
@@ -162,10 +176,10 @@ export default function ProfileTab() {
 }
 
 const useStyles = makeStyles((colors) => ({
-  head: { paddingHorizontal: 24, paddingBottom: 22, alignItems: 'center' },
+  head: { paddingHorizontal: 24, paddingBottom: 2, alignItems: 'center' },
   avatar: {
-    width: 88,
-    height: 88,
+    width: 70,
+    height: 70,
     borderRadius: 44,
     overflow: 'hidden',
     backgroundColor: colors.seaSoft,
@@ -200,7 +214,7 @@ const useStyles = makeStyles((colors) => ({
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, gap: 14 },
   rowIcon: { width: 26, alignItems: 'center' },
   rowLabel: { flex: 1, fontSize: font.sizes.xl, color: colors.ink, fontWeight: font.weights.semibold },
-  rowValue: { fontSize: font.sizes.lg, color: colors.ink2, marginHorizontal: 4 },
+  rowValue: { maxWidth: '42%', fontSize: font.sizes.lg, color: colors.ink2, marginHorizontal: 4 },
   rowBadge: {
     minWidth: 20,
     height: 20,

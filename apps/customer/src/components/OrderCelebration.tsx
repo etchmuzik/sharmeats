@@ -1,3 +1,5 @@
+import { ChristmasBadge } from './ChristmasBadge';
+import { useChristmas } from '../lib/useChristmas';
 import { useEffect } from 'react';
 import { Text, View, Pressable, AccessibilityInfo } from 'react-native';
 import Animated, { Easing, useSharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated';
@@ -33,6 +35,7 @@ export function OrderCelebration({ visible, etaText, paymentMethodKind, onDone }
 }) {
   const styles = useStyles();
   const t = useT();
+  const christmas = useChristmas();
   const enter = useSharedValue(0);
 
   useEffect(() => {
@@ -84,9 +87,11 @@ export function OrderCelebration({ visible, etaText, paymentMethodKind, onDone }
       accessibilityLabel={t('order.statusPlaced')}
       accessibilityHint={message}>
       <Animated.View style={[styles.card, cardStyle]}>
-        <View style={styles.statusMark}>
-          <Icon name="check" size={24} color={styles.statusIcon.color} />
-        </View>
+        {christmas ? <ChristmasBadge name="check" /> : (
+          <View style={styles.statusMark}>
+            <Icon name="verified" size={38} appearance="artwork" />
+          </View>
+        )}
         <Text style={styles.title}>{t('order.statusPlaced')}</Text>
         <Text style={styles.sub}>
           {message}
@@ -100,7 +105,6 @@ const useStyles = makeStyles((colors) => ({
   scrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(19,19,19,0.55)', alignItems: 'center', justifyContent: 'center', zIndex: 100 },
   card: { alignItems: 'center', backgroundColor: colors.surface, borderRadius: radius.xxxl, paddingVertical: spacing.xxxl, paddingHorizontal: spacing.xxl, gap: spacing.sm, ...shadow.card },
   statusMark: { width: 48, height: 48, borderRadius: radius.pill, backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center' },
-  statusIcon: { color: colors.green },
   title: { fontSize: font.sizes['7xl'], fontWeight: font.weights.black, color: colors.ink, marginTop: spacing.xs },
   sub: { fontSize: font.sizes.xl, color: colors.ink2, textAlign: 'center', maxWidth: 240, lineHeight: 20 },
 }));

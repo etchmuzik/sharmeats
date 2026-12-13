@@ -5,6 +5,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
   Text,
   TextInput,
   View,
@@ -16,6 +17,7 @@ import { font, radius } from '../../../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../../../src/themeProvider';
 import { useT } from '../../../src/i18n';
 import { useDirection } from '../../../src/lib/direction';
+import { mergeMessages } from '../../../src/lib/orderExperience';
 import { tap } from '../../../src/haptics';
 import { db } from '../../../src/data';
 import type { MessageSenderRole, OrderMessage } from '../../../src/data/types';
@@ -29,10 +31,13 @@ const roleLabelKey: Record<MessageSenderRole, string> = {
 };
 
 export default function OrderChatScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  return <Thread key={id} orderId={id} />;
+}
+
+function Thread({ orderId }: { orderId: string }) {
   const colors = useThemeColors();
   const styles = useStyles();
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const orderId = String(id);
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const t = useT();
@@ -43,6 +48,10 @@ export default function OrderChatScreen() {
   const [loading, setLoading] = useState(true);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  const [readFailed, setReadFailed] = useState(false);
+  const [sendFailed, setSendFailed] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const input = useRef<TextInput>(null);
 
   const upsert = useCallback((incoming: OrderMessage) => {
     setMessages((prev) => {
@@ -53,27 +62,32 @@ export default function OrderChatScreen() {
 
   useEffect(() => {
     let active = true;
+    setLoading(true);
+    setReadFailed(false);
+    const markRead = () => { void db.messages.markRead(orderId).catch(() => {}); };
     (async () => {
       try {
         const history = await db.messages.list(orderId);
-        if (active) setMessages(history);
-        await db.messages.markRead(orderId);
+        if (!active) return;
+        setMessages(previous => mergeMessages(previous, history));
+        markRead();
       } catch {
-        // thread may be empty or not yet authorized; show empty state
+        if (active) setReadFailed(true);
       } finally {
         if (active) setLoading(false);
       }
     })();
     // Live updates for new messages while the screen is open.
     const unsub = db.messages.subscribe(orderId, (m) => {
+      if (!active) return;
       upsert(m);
-      void db.messages.markRead(orderId);
+      markRead();
     });
     return () => {
       active = false;
       unsub();
     };
-  }, [orderId, upsert]);
+  }, [orderId, upsert, revision]);
 
   useEffect(() => {
     if (messages.length > 0) {
@@ -86,12 +100,13 @@ export default function OrderChatScreen() {
     if (!body || sending) return;
     tap();
     setSending(true);
-    setDraft('');
+    setSendFailed(false);
     try {
       const msg = await db.messages.send(orderId, body);
       upsert(msg);
+      setDraft('');
     } catch {
-      setDraft(body); // restore on failure so the user doesn't lose their text
+      setSendFailed(true);
     } finally {
       setSending(false);
     }
@@ -112,6 +127,10 @@ export default function OrderChatScreen() {
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={insets.top + 44}>
+        <Text style={[styles.context, dir.text]}>{t('chat.audience')}</Text>
+        {readFailed && <Pressable style={styles.retry} accessibilityRole="button" onPress={() => setRevision(r => r + 1)}>
+          <Text style={[styles.retryText, dir.text]}>{t('chat.loadFailed')} · {t('common.retry')}</Text>
+        </Pressable>}
         {loading ? (
           <View style={styles.center}>
             <ActivityIndicator color={colors.accent} />
@@ -122,7 +141,7 @@ export default function OrderChatScreen() {
             data={messages}
             keyExtractor={(m) => m.id}
             contentContainerStyle={{ padding: 16, paddingBottom: 12, gap: 8 }}
-            ListEmptyComponent={
+            ListEmptyComponent={readFailed ? null :
               <View style={styles.emptyWrap}>
                 <Text style={[styles.emptyText, dir.text]}>{t('chat.empty')}</Text>
               </View>
@@ -141,11 +160,23 @@ export default function OrderChatScreen() {
           />
         )}
 
-        <View style={[styles.composer, { paddingBottom: insets.bottom + 8 }]}>
+        {sendFailed && <Text accessibilityRole="alert" style={[styles.context, dir.text]}>{t('chat.sendFailed')}</Text>}
+        {!draft && !sending && <ScrollView horizontal keyboardShouldPersistTaps="handled"
+          style={{ flexGrow: 0 }} contentContainerStyle={[styles.replies, dir.row]} showsHorizontalScrollIndicator={false}>
+          {['chat.reception', 'chat.gate', 'chat.arrival'].map(key => (
+            <Pressable key={key} accessibilityRole="button" style={styles.reply}
+              onPress={() => { setDraft(t(key)); input.current?.focus(); }}>
+              <Text style={styles.retryText}>{t(key)}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>}
+        <View style={[styles.composer, dir.row, { paddingBottom: insets.bottom + 8 }]}>
           <TextInput
+            ref={input}
+            editable={!sending}
             style={[styles.input, dir.text]}
             value={draft}
-            onChangeText={setDraft}
+            onChangeText={text => { setDraft(text); setSendFailed(false); }}
             placeholder={t('chat.placeholder')}
             placeholderTextColor={colors.ink3}
             multiline
@@ -180,6 +211,11 @@ const useStyles = makeStyles((colors) => ({
     borderBottomColor: colors.line,
   },
   headerTitle: { fontSize: font.sizes['2xl'], fontWeight: font.weights.bold, color: colors.ink },
+  context: { color: colors.ink2, paddingHorizontal: 16, paddingVertical: 8, fontSize: font.sizes.md },
+  retry: { minHeight: 44, paddingHorizontal: 16, justifyContent: 'center' },
+  retryText: { color: colors.accentText, fontWeight: font.weights.semibold },
+  replies: { gap: 8, paddingHorizontal: 12, paddingVertical: 8 },
+  reply: { backgroundColor: colors.accentSoft, borderRadius: radius.pill, minHeight: 44, justifyContent: 'center', paddingHorizontal: 14 },
   emptyWrap: { paddingTop: 60, alignItems: 'center' },
   emptyText: { color: colors.ink3, fontSize: font.sizes.lg, textAlign: 'center', paddingHorizontal: 40 },
   bubbleRow: { flexDirection: 'row' },

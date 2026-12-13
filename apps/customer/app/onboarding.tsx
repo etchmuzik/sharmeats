@@ -82,6 +82,13 @@ export default function Onboarding() {
   const forward = dir.isRtl ? 'chevronBack' : 'chevronForward';
   const back = dir.isRtl ? 'chevronForward' : 'chevronBack';
 
+  const signIn = !session.isSignedIn && (
+    <Pressable accessibilityRole="button" style={styles.footerLink} testID="onboarding-signin"
+      onPress={() => router.replace('/signin')}>
+      <IconLabel icon="signIn" style={styles.link}>{t('onboarding.haveAccount')}</IconLabel>
+    </Pressable>
+  );
+
   return (
     <ScrollView ref={scroll} style={styles.screen} keyboardShouldPersistTaps="handled"
       contentContainerStyle={[styles.content, {
@@ -97,10 +104,9 @@ export default function Onboarding() {
             style={({ pressed }) => [styles.tool, dir.row, (pressed || pickerOpen) && styles.toolSelected]}>
             <IconLabel icon="globe" style={styles.toolText}>{LOCALE_LABELS[session.locale]}</IconLabel>
           </Pressable>
-          <Pressable testID="onboarding-skip" accessibilityRole="button" onPress={leave}
-            style={({ pressed }) => [styles.tool, dir.row, pressed && styles.toolSelected]}>
-            <Text style={[styles.toolText, dir.text]}>{t('common.skip')}</Text><Icon name={forward} size={14} color={colors.ink} />
-          </Pressable>
+          {editing && <Pressable accessibilityRole="button" onPress={leave} style={styles.tool}>
+            <Text style={styles.toolText}>{t('common.cancel')}</Text>
+          </Pressable>}
         </View>
       </View>
       {pickerOpen && (
@@ -124,6 +130,9 @@ export default function Onboarding() {
               </Text>
             </View>
           </View>
+          {!editing && <PrimaryButton testID="onboarding-skip" icon="search"
+            label={t(session.isSignedIn && session.phone !== 'guest' ? 'tabs.home' : 'journey.guest')} onPress={leave} />}
+          {signIn}
           <View style={styles.choices}>{moods.map((key, index) => (
             <Pressable key={key} testID={'onboarding-mood-' + key} accessibilityRole="button" accessibilityLabel={t('mood.' + key)}
               onPress={() => choose(key)} style={({ pressed }) => [styles.choice, dir.row, index > 0 && styles.separator, pressed && styles.pressed]}>
@@ -162,8 +171,7 @@ export default function Onboarding() {
       )}
       {editing && session.moodPreference && <Pressable accessibilityRole="button" style={styles.footerLink}
         testID="onboarding-standard" onPress={() => { session.setMoodPreference(null); leave(); }}><IconLabel icon="home" style={styles.link}>{t('mood.standard')}</IconLabel></Pressable>}
-      {!session.isSignedIn && <Pressable accessibilityRole="button" style={styles.footerLink}
-        testID="onboarding-signin" onPress={() => router.replace('/signin')}><IconLabel icon="signIn" style={styles.link}>{t('onboarding.haveAccount')}</IconLabel></Pressable>}
+      {mood && signIn}
     </ScrollView>
   );
 }

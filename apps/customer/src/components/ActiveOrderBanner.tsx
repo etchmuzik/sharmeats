@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Text, View } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -6,12 +6,14 @@ import { db } from '../data';
 import type { Order } from '../data/types';
 import { useT } from '../i18n';
 import { useDirection } from '../lib/direction';
+import { deliveryClock } from '../lib/orderExperience';
 import { confirmedDeliveryTime } from '../lib/openHours';
 import { useSession } from '../store/session';
 import { font, radius, shadow } from '../theme';
 import { makeStyles } from '../themeProvider';
 import { PressableScale } from './PressableScale';
 import { Icon } from './Icon';
+import { orderStatusIcon } from '../lib/orderStatusIcon';
 
 const TAB_BAR_GAP = 10;
 
@@ -22,7 +24,9 @@ const TERMINAL: Order['status'][] = ['delivered', 'cancelled', 'rejected'];
  * Mounted only inside the tabs layout, so the dedicated tracking screen never
  * shows a duplicate. Best-effort: any load error simply hides the banner.
  */
-export function ActiveOrderBanner({ inline = false, menuHeight = 62 }: { inline?: boolean; menuHeight?: number }) {
+export function ActiveOrderBanner({ inline = false, menuHeight = 62, onHeightChange }: {
+  inline?: boolean; menuHeight?: number; onHeightChange?: (height: number) => void;
+}) {
   const styles = useStyles();
   const router = useRouter();
   const pathname = usePathname();
@@ -33,10 +37,12 @@ export function ActiveOrderBanner({ inline = false, menuHeight = 62 }: { inline?
   const [order, setOrder] = useState<Order | null>(null);
   const [now, setNow] = useState(Date.now());
 
+  const request = useRef(0);
   const load = useCallback(async () => {
+    const token = ++request.current;
     try {
       const active = await db.orders.listActive();
-      setOrder(active[0] ?? null);
+      if (request.current === token) setOrder(active[0] ?? null);
     } catch {
       // Banner is decorative — never surface errors here.
     }
@@ -51,7 +57,7 @@ export function ActiveOrderBanner({ inline = false, menuHeight = 62 }: { inline?
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => {
-      if (s === 'active') load();
+      if (s === 'active') { setNow(Date.now()); load(); }
     });
     return () => sub.remove();
   }, [load]);
@@ -63,52 +69,61 @@ export function ActiveOrderBanner({ inline = false, menuHeight = 62 }: { inline?
     const unsub = db.orders.subscribe(
       order.id,
       (o) => {
-        if (TERMINAL.includes(o.status)) load();
-        else setOrder(o);
+        if (TERMINAL.includes(o.status)) { setOrder(null); load(); }
+        else { request.current++; setOrder(o); }
       },
       'banner',
     );
     return unsub;
   }, [order?.id, load]);
 
-  // Tick the countdown once a minute while visible.
+  // Refresh on the next minute boundary, including the moment the ETA expires.
   useEffect(() => {
     if (!order) return;
-    const iv = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(iv);
-  }, [order?.id]);
+    const remaining = (order.scheduledFor ?? order.etaAt) - Date.now();
+    if (remaining <= 0) return;
+    const timer = setTimeout(() => setNow(Date.now()), (remaining % 60_000 || 60_000) + 20);
+    return () => clearTimeout(timer);
+  }, [order?.id, order?.etaAt, order?.scheduledFor, now]);
+
+  useEffect(() => {
+    if (!order) onHeightChange?.(0);
+  }, [!!order, onHeightChange]);
 
   if (!order) return null;
 
-  const remainingMin = Math.max(0, Math.ceil((order.etaAt - now) / 60_000));
-  const etaText = order.scheduledFor
+  const clock = deliveryClock(order, Math.max(now, Date.now()));
+  const etaText = clock.overdue ? t('order.overdue') : order.scheduledFor
     ? confirmedDeliveryTime(order.scheduledFor, locale)
-    : t('banner.etaMin', { n: remainingMin });
+    : t('banner.etaMin', { n: clock.minutes });
 
+  const status = t(`status.${order.status}`);
+  const headline = clock.overdue ? `${etaText} · ${status}` : `${status} · ${etaText}`;
   return (
     <PressableScale
+      onLayout={event => onHeightChange?.(event.nativeEvent.layout.height)}
       haptic="tap"
       onPress={() => {
         router.push(`/order/${order.id}`);
       }}
       accessibilityRole="button"
-      accessibilityLabel={`${t(`status.${order.status}`)} · ${order.restaurantName}`}
+      accessibilityLabel={`${headline} · ${order.restaurantName}`}
       style={[
         styles.wrap,
         dir.row,
         inline ? styles.inline : { bottom: Math.max(insets.bottom, 14) + menuHeight + TAB_BAR_GAP },
       ]}>
-      <View style={styles.pulse} />
+      <Icon name={orderStatusIcon[order.status]} size={34} appearance="artwork" />
       <View style={{ flex: 1 }}>
         <Text style={[styles.status, dir.text]} numberOfLines={1}>
-          {t(`status.${order.status}`)} · {etaText}
+          {headline}
         </Text>
         <Text style={[styles.restaurant, dir.text]} numberOfLines={1}>
           {order.restaurantName}
         </Text>
       </View>
       <View style={[styles.trackBtn, dir.row]}>
-        <Icon name="deliveryRoute" size={22} />
+        <Icon name="deliveryRoute" size={18} color={styles.trackText.color} appearance="symbol" />
         <Text style={styles.trackText}>{t('banner.track')}</Text>
       </View>
     </PressableScale>
@@ -129,12 +144,6 @@ const useStyles = makeStyles((colors) => ({
     ...shadow.card,
   },
   inline: { position: 'relative', left: 0, right: 0, marginHorizontal: 16, marginTop: 8 },
-  pulse: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: colors.green,
-  },
   status: { color: colors.onInk, fontSize: font.sizes.md, fontWeight: font.weights.bold },
   restaurant: { color: colors.onInkMuted, fontSize: font.sizes.sm, marginTop: 1 },
   trackBtn: {
