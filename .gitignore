@@ -40,6 +40,13 @@ new style/
 # service-account JSONs, and anything under a per-app credentials/ dir are secrets.
 # EAS reads them from disk at submit time; they live locally / in EAS, not in git.
 **/credentials/
+credentials.json
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
 *.p8
 *service-account*.json
 # Firebase names its downloaded service-account key "<project>-firebase-adminsdk-<id>.json"

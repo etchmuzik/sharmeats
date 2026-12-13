@@ -78,6 +78,26 @@ same names and are still copied into `out/` — that is correct and expected.
 `out/.htaccess` ships from `public/.htaccess` and supplies the AASA
 `Content-Type` header that a static export cannot set through `headers()`.
 
+### Android downloads
+
+`src/data/android-release.json` controls the links and instructions at
+`/order/#android` and its four translated routes. With `"release": null`,
+the public site retains the menu directory and the iPhone link. A partial
+manifest fails the build.
+
+Before enabling downloads, verify the release APK's production settings,
+signing certificate, clean installation, launch and update path. Upload that
+file separately to `/app/sharm-eats-<version>-<build>.apk` on
+`https://sharmeats.online` and compare its public bytes with the original.
+Keep APKs and signing material out of Git. Use a new filename for each build.
+
+Set `release` to the verified `version`, numeric `build`, minimum OS version
+`minAndroid` (a string), `packageId`, numeric `bytes`, and lowercase hex
+`sha256` (file) and `signerSha256` (certificate). Build with
+`bash scripts/build-hostinger.sh` to check links in the exported HTML. After
+deploying, run `node scripts/check-downloads.mjs --live` to check all five
+languages, then stream and hash the published APK without following redirects.
+
 ## What's NOT here yet
 
 - No 360dialog WhatsApp confirm-message integration (Phase 0 day 4 — see `../docs/whatsapp-business-setup.md`).

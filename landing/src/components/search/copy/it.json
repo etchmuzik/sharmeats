@@ -60,7 +60,23 @@
     "androidNav": "Menu",
     "androidTitle": "Usi Android?",
     "androidHelp": "Su Android non è ancora possibile ordinare con Sharm Eats. Scegli una zona e apri il menu sul sito del ristorante, se disponibile. Contatta il ristorante per sapere come ordinare e se consegna al tuo indirizzo.",
-    "androidMenus": "Sfoglia i menu dei ristoranti"
+    "androidMenus": "Sfoglia i menu dei ristoranti",
+    "android": {
+      "summary": "Scarica Sharm Eats per iPhone o Android. Inserisci il tuo indirizzo per verificare la consegna. Puoi ordinare quando un ristorante è aperto e ha piatti disponibili.",
+      "app": "Scarica per Android",
+      "title": "Sharm Eats per Android",
+      "source": "Scarica l’APK ufficiale direttamente da Sharm Eats. Su Google Play è ancora in corso il test chiuso.",
+      "download": "Scarica APK",
+      "steps": [
+        "Apri il file APK scaricato sul telefono.",
+        "Se Android te lo chiede, consenti le installazioni da questo browser e tocca «Installa». Lascia attivo Play Protect.",
+        "Al termine, revoca al browser il permesso di installazione. Apri Sharm Eats Direct e inserisci l’indirizzo di consegna."
+      ],
+      "updates": "Per aggiornare l’app, scarica da qui l’ultimo APK e installalo sopra la versione attuale. Se usi la versione di prova di Google Play, aggiornala da Google Play.",
+      "details": "Verifica dell’APK e del certificato di firma",
+      "package": "Nome del pacchetto",
+      "signer": "Certificato di firma"
+    }
   },
   "restaurants": {
     "title": "Ristoranti a Sharm el Sheikh per zona",

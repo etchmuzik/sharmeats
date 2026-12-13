@@ -3,7 +3,8 @@ import Link from 'next/link';
 import { restaurantReferences } from './catalogData';
 import { venueGuides } from './venueGuides';
 import { ZONES } from '@/data/zones';
-import { copy, baseFees, money, pilots, type Pilot } from './guideData';
+import { androidRelease } from '@/data/androidRelease';
+import { copy, baseFees, money, orderSummary, pilots, type Pilot } from './guideData';
 import { localized, languages, type Lang } from './routes';
 import './guide.css';
 
@@ -124,6 +125,46 @@ function Answer({
   );
 }
 
+function AndroidDownload({ lang }: { lang: Lang }) {
+  const order = copy[lang].order;
+  const release = androidRelease;
+  if (!release) {
+    return (
+      <Answer id="android" title={order.androidTitle}>
+        <p>{order.androidHelp}</p>
+        <a href={localized(lang, 'restaurants')}>{order.androidMenus}</a>
+      </Answer>
+    );
+  }
+  const t = order.android;
+  const size = new Intl.NumberFormat(lang, {
+    style: 'unit', unit: 'megabyte', maximumFractionDigits: 1,
+  }).format(release.bytes / 1_000_000);
+  return (
+    <Answer id="android" title={t.title}>
+      <p>{t.source}</p>
+      <a className="sg-button" download href={release.path}>
+        {t.download} · <bdi>{size}</bdi>
+      </a>
+      <p className="sg-version" dir="ltr">
+        {release.packageId.endsWith('.direct') ? 'Sharm Eats Direct' : 'Sharm Eats'} {release.version} ({release.build}) · Android {release.minAndroid}+
+      </p>
+      <ol className="sg-install">
+        {t.steps.map(step => <li key={step}>{step}</li>)}
+      </ol>
+      <p>{t.updates}</p>
+      <details className="sg-integrity">
+        <summary>{t.details}</summary>
+        <dl>
+          <dt>{t.package}</dt><dd dir="ltr">{release.packageId}</dd>
+          <dt>APK · SHA-256</dt><dd dir="ltr">{release.sha256}</dd>
+          <dt>{t.signer} · SHA-256</dt><dd dir="ltr">{release.signerSha256}</dd>
+        </dl>
+      </details>
+    </Answer>
+  );
+}
+
 function AreaLinks({ lang }: { lang: Lang }) {
   const c = copy[lang];
   return (
@@ -220,17 +261,16 @@ export function Guide({ lang, path }: { lang: Lang; path: string }) {
     return (
       <>
         <h1>{c.order.title}</h1>
-        <p className="sg-deck">{c.order.summary}</p>
+        <p className="sg-deck">{orderSummary(lang)}</p>
         <div className="sg-actions">
           <a className="sg-button" href={appLink}>
             {c.nav.app}
           </a>
-          <a href="#android">{c.order.androidTitle}</a>
+          <a href="#android" className={androidRelease ? 'sg-button' : undefined}>
+            {androidRelease ? c.order.android.app : c.order.androidTitle}
+          </a>
         </div>
-        <Answer id="android" title={c.order.androidTitle}>
-          <p>{c.order.androidHelp}</p>
-          <a href={localized(lang, 'restaurants')}>{c.order.androidMenus}</a>
-        </Answer>
+        <AndroidDownload lang={lang} />
         <Answer title={c.order.next}>{c.order.step}</Answer>
         <Answer title={c.order.total}>{c.order.end}</Answer>
       </>

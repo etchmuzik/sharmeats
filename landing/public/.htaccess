@@ -39,6 +39,14 @@
   RewriteRule ^(.*)$ $1/index.html [L]
 </IfModule>
 
+# Versioned customer downloads are uploaded separately from the site export.
+<FilesMatch "^sharm-eats-[0-9]+\.[0-9]+\.[0-9]+-[0-9]+\.apk$">
+  ForceType application/vnd.android.package-archive
+  <IfModule mod_headers.c>
+    Header set Content-Disposition "attachment"
+  </IfModule>
+</FilesMatch>
+
 # Apple universal links: the AASA file has no extension and MUST be served as
 # application/json, or iOS ignores it.
 <IfModule mod_headers.c>

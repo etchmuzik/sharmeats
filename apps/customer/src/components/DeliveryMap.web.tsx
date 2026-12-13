@@ -1,6 +1,7 @@
 import { Children, cloneElement, createContext, isValidElement, forwardRef, useCallback, useContext, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
 import { Draggable, Map, Overlay, type PigeonProps, type TileComponentProps } from 'pigeon-maps';
 import { useT } from '../i18n';
+import { tapLandsOnStreetMap, type StackNode } from '../lib/mapTap';
 
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 18;
@@ -110,9 +111,9 @@ const DeliveryMap = forwardRef<MapHandle, MapProps>(function DeliveryMap({ initi
         onClick={({ pixel, latLng }) => {
           if (!onPress) return;
           const bounds = container.current?.getBoundingClientRect();
-          const loadedAtTap = !unavailable || bounds && document.elementsFromPoint(bounds.left + pixel[0], bounds.top + pixel[1]).some(node =>
-            node instanceof HTMLImageElement && node.dataset.streetTile === 'active' && node.complete && node.naturalWidth > 0);
-          if (loadedAtTap) onPress(eventAt(latLng));
+          if (!bounds) return;
+          const stack = document.elementsFromPoint(bounds.left + pixel[0], bounds.top + pixel[1]) as unknown as StackNode[];
+          if (tapLandsOnStreetMap(stack, unavailable)) onPress(eventAt(latLng));
         }}>
         {Children.map(children, child => {
           if (!isValidElement<MarkerProps>(child) || child.type !== Marker) return child;

@@ -53,8 +53,12 @@ function appVersion(): string {
 
 /** May we ask the OS this time? Returns the refusal reason for analytics. */
 export async function reviewPromptEligibility(): Promise<
-  { eligible: true } | { eligible: false; reason: 'cooldown' | 'same_version' | 'lifetime_cap' }
+  { eligible: true } | { eligible: false; reason: 'cooldown' | 'same_version' | 'lifetime_cap' | 'direct' }
 > {
+  // The website APK has no Play listing. In-app order feedback still works.
+  if (Constants.expoConfig?.android?.package === 'eg.sharmeats.customer.direct') {
+    return { eligible: false, reason: 'direct' };
+  }
   const s = await read();
   if (s.promptCount >= LIFETIME_CAP) return { eligible: false, reason: 'lifetime_cap' };
   if (s.lastPromptedAt) {

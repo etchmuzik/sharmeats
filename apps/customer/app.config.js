@@ -20,15 +20,69 @@
 //
 // Setup steps: docs/ANDROID-PUSH-FCM.md
 
+const { readFileSync } = require('node:fs');
 const appJson = require('./app.json');
+
+const directPackage = 'eg.sharmeats.customer.direct';
+
+function firebaseConfig(path, variable) {
+  try {
+    return JSON.parse(readFileSync(path, 'utf8'));
+  } catch {
+    // File paths and parser messages can include sensitive EAS material.
+    throw new Error(`Invalid Firebase config in ${variable}`);
+  }
+}
+
+function checkDirectRelease(servicesFile) {
+  const env = process.env;
+  if (
+    env.EXPO_PUBLIC_USE_SUPABASE !== 'true' ||
+    env.EXPO_PUBLIC_SUPABASE_URL !== 'https://ilqpsebcfbaoaogimhud.supabase.co' ||
+    !env.EXPO_PUBLIC_SUPABASE_ANON_KEY?.trim() ||
+    env.EXPO_PUBLIC_PAYMENTS_CARD_ENABLED !== 'false' ||
+    env.EXPO_PUBLIC_SCHEDULED_ORDERS_ENABLED !== 'false'
+  ) {
+    throw new Error('Direct releases require the production backend and payment settings');
+  }
+  const direct = firebaseConfig(servicesFile, 'GOOGLE_SERVICES_JSON_DIRECT');
+  const client = direct.client?.find(c => c.client_info?.android_client_info?.package_name === directPackage);
+  if (!client?.client_info?.mobilesdk_app_id || !client.api_key?.some(key => key.current_key) ||
+      !direct.project_info?.project_number || !direct.project_info?.project_id) {
+    throw new Error('GOOGLE_SERVICES_JSON_DIRECT must contain the Direct Android Firebase client');
+  }
+  if (env.GOOGLE_SERVICES_JSON) {
+    const play = firebaseConfig(env.GOOGLE_SERVICES_JSON, 'GOOGLE_SERVICES_JSON');
+    if (direct.project_info.project_number !== play.project_info?.project_number ||
+        direct.project_info.project_id !== play.project_info?.project_id) {
+      throw new Error('Direct and Play must use the same production Firebase project');
+    }
+  }
+}
 
 module.exports = () => {
   const expo = { ...appJson.expo };
-  const googleServicesFile = process.env.GOOGLE_SERVICES_JSON;
+  // EAS CLI resolves the package locally using profile env, before it has
+  // access to worker-only secret files. Use this marker for Direct OTA too.
+  const profile = process.env.EAS_BUILD_PROFILE;
+  const platform = process.env.EAS_BUILD_PLATFORM;
+  const direct = process.env.SHARMEATS_DISTRIBUTION === 'direct' || profile === 'direct';
+  if (direct) {
+    if ((profile && profile !== 'direct') || (platform && platform !== 'android')) {
+      throw new Error('Direct distribution is only available for the direct Android profile');
+    }
+    expo.name = 'Sharm Eats Direct';
+    expo.scheme = 'sharmeats-direct';
+    expo.android = { ...expo.android, package: directPackage };
+    expo.runtimeVersion = `${expo.version}-direct`;
+    expo.updates = { ...expo.updates, requestHeaders: { 'expo-channel-name': 'direct' } };
+  }
+  const servicesVariable = direct ? 'GOOGLE_SERVICES_JSON_DIRECT' : 'GOOGLE_SERVICES_JSON';
+  const googleServicesFile = process.env[servicesVariable];
   const mapsApiKey = process.env.GOOGLE_MAPS_API_KEY_ANDROID;
   // This opt-in is limited to disposable local/CI builds, never an EAS profile.
   const privateQaFixtures = process.env.SHARMEATS_PRIVATE_QA_FIXTURES === '1';
-  if (privateQaFixtures && process.env.EAS_BUILD_PROFILE) {
+  if (privateQaFixtures && (profile || direct)) {
     throw new Error('Private QA fixtures cannot be enabled in an EAS build');
   }
   if (privateQaFixtures) {
@@ -39,19 +93,17 @@ module.exports = () => {
   // scoped to an Android production build. Failing an iOS production build on
   // a missing Android key would break the release path (and burn a capped
   // build credit after upload) for a value that build never reads.
-  if (
-    process.env.EAS_BUILD_PROFILE === 'production' &&
-    process.env.EAS_BUILD_PLATFORM === 'android'
-  ) {
+  if ((profile === 'production' || direct) && platform === 'android') {
     const missing = [
-      !googleServicesFile && 'GOOGLE_SERVICES_JSON',
-      !mapsApiKey && 'GOOGLE_MAPS_API_KEY_ANDROID',
+      !googleServicesFile?.trim() && servicesVariable,
+      !mapsApiKey?.trim() && 'GOOGLE_MAPS_API_KEY_ANDROID',
     ].filter(Boolean);
     if (missing.length > 0) {
       throw new Error(
         `Customer production build is missing required EAS environment: ${missing.join(', ')}`,
       );
     }
+    if (direct) checkDirectRelease(googleServicesFile);
   }
 
   if (googleServicesFile) {
