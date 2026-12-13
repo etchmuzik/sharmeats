@@ -5,6 +5,7 @@ import { ActivityIndicator, AppState, Platform, View } from 'react-native';
 import { Stack, useNavigationContainerRef, useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import { configureNotificationHandler, registerForPush } from '../src/push';
+import { liveDriverProfileId } from '../src/driverAccess';
 import { driverAlertDestination } from '../src/orderAlert';
 import { CoastalTypeProvider } from '../src/components/CoastalType';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -30,21 +31,12 @@ export default function RootLayout() {
   useEffect(() => {
     if (!isSupabaseConfigured()) return;
     const sb = getSupabase();
-    const receipt = Platform.OS === 'web' ? null : Notifications.addNotificationReceivedListener((notification) => {
-      if (AppState.currentState !== 'active') return;
-      const id = notification.request.content.data?.messageId;
-      if (typeof id !== 'string' || !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) return;
-      void sb.rpc('record_notification_received', { p_message_id: id }).then(({ error }) => {
-        if (error && error.code !== 'PGRST202') captureError(error, { where: 'push.foregroundReceipt' });
-      }, (error: unknown) => captureError(error, { where: 'push.foregroundReceipt' }));
-    });
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') sb.auth.startAutoRefresh();
       else sb.auth.stopAutoRefresh();
     });
     if (AppState.currentState === 'active') sb.auth.startAutoRefresh();
     return () => {
-      receipt?.remove();
       sub.remove();
       sb.auth.stopAutoRefresh();
     };
@@ -86,12 +78,22 @@ function DriverStack() {
   const router = useRouter();
   const navigation = useNavigationContainerRef();
   const handledTaps = useRef(new Set<string>());
-  const profileId = session?.user.id;
+  // A review account has an authenticated home screen but no live profile.
+  const profileId = liveDriverProfileId(session?.user);
   useEffect(() => {
     if (Platform.OS === 'web' || !profileId) return;
+    const sb = getSupabase();
+    const receipt = Notifications.addNotificationReceivedListener((notification) => {
+      if (AppState.currentState !== 'active') return;
+      const id = notification.request.content.data?.messageId;
+      if (typeof id !== 'string' || !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) return;
+      void sb.rpc('record_notification_received', { p_message_id: id }).then(({ error }) => {
+        if (error && error.code !== 'PGRST202') captureError(error, { where: 'push.foregroundReceipt' });
+      }, (error: unknown) => captureError(error, { where: 'push.foregroundReceipt' }));
+    });
     configureNotificationHandler();
     void registerForPush();
-    return listenForNotificationTaps(
+    const stopTaps = listenForNotificationTaps(
       expoTapSource(navigation, AppState, Notifications),
       handledTaps.current,
       data => {
@@ -105,6 +107,11 @@ function DriverStack() {
       },
       error => captureError(error, { where: 'driver.notificationTap' }),
     );
+    return () => {
+      stopTaps();
+      receipt.remove();
+      Notifications.setNotificationHandler(null);
+    };
   }, [profileId, router, navigation]);
 
   useEffect(() => {
@@ -121,13 +128,13 @@ function DriverStack() {
   }, [profileId]);
 
   useEffect(() => {
-    if (loading || session) return;
+    if (loading || profileId) return;
     // Covers expiry/revocation and cold-start logout, not only the Home button.
     void (async () => {
       await stopIdleHeartbeat().catch(() => undefined);
       await stopStreaming().catch(() => undefined);
     })();
-  }, [loading, session]);
+  }, [loading, profileId]);
 
   // A protected route can only be selected after the persisted session has loaded.
   if (loading) return (
@@ -166,6 +173,8 @@ function DriverStack() {
             headerShown: false, statusBarStyle: 'auto',
           }}
         />
+      </Stack.Protected>
+      <Stack.Protected guard={Boolean(profileId)}>
         <Stack.Screen name="job/[id]" options={{ title: t('nav.delivery') }} />
         <Stack.Screen name="job/[id]/chat" options={{ title: t('nav.chat') }} />
         <Stack.Screen

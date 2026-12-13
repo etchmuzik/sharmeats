@@ -3,6 +3,7 @@ import type { LocationObject } from 'expo-location';
 
 const mock = vi.hoisted(() => ({
   store: new Map<string, string>(),
+  review: false,
   define: vi.fn(),
   rpc: vi.fn(async () => ({ error: null })),
   send: vi.fn(async () => 'ok'),
@@ -20,7 +21,9 @@ vi.mock('expo-task-manager', () => ({
 }));
 vi.mock('./supabase', () => ({
   getSupabase: () => ({
-    auth: { getSession: async () => ({ data: { session: {} } }) },
+    auth: { getSession: async () => ({ data: { session: { user: {
+      id: 'device-owner', app_metadata: { sharmeats_driver_demo: mock.review },
+    } } } }) },
     rpc: mock.rpc,
     channel: () => ({
       subscribe: (callback: (status: string) => void) => callback('SUBSCRIBED'),
@@ -38,6 +41,7 @@ const fix = (timestamp: number) => ({
   coords: { latitude: 27.9, longitude: 34.3, accuracy: 15, altitude: null, altitudeAccuracy: null, heading: null, speed: null },
 });
 beforeEach(() => {
+  mock.review = false;
   mock.store.clear();
   mock.rpc.mockClear();
   mock.send.mockClear();
@@ -63,6 +67,15 @@ it('keeps between-job presence and stale batches out of the route meter', async 
   mock.rpc.mockClear();
   mock.store.set(ACTIVE_ORDER_STORAGE_KEY, 'next-order');
   await run([fix(Date.now() - 300_000)]);
+  expect(mock.rpc).not.toHaveBeenCalled();
+  expect(mock.send).not.toHaveBeenCalled();
+});
+
+it('discards old device tracking markers during a review shift', async () => {
+  mock.review = true;
+  mock.store.set(ACTIVE_ORDER_STORAGE_KEY, 'previous-account');
+  mock.store.set(DRIVER_ONLINE_STORAGE_KEY, '1');
+  await run([fix(Date.now())]);
   expect(mock.rpc).not.toHaveBeenCalled();
   expect(mock.send).not.toHaveBeenCalled();
 });
