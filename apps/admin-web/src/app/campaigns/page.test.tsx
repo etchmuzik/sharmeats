@@ -185,3 +185,25 @@ it('ignores a late preview for an edited draft without ever sending', async () =
   expect(window.confirm).not.toHaveBeenCalled();
   expect(mocks.send).toHaveBeenCalledTimes(1);
 });
+
+it.each([
+  ['unconfirmed', 'Push service response unconfirmed', 'The request may have gone through. Do not resend this campaign.'],
+  ['partly_accepted', 'Partly accepted by push service', 'The service accepted some requests. Device delivery is unknown. Do not resend the whole campaign.'],
+])('shows %s in history and after a lost reply without retrying or reporting delivery', async (delivery_status, label, warning) => {
+  await compose();
+  await checkReach();
+  mocks.send.mockImplementationOnce(async ({ p_idempotency_key }) => {
+    mocks.history.mockResolvedValueOnce({ data: [{
+      id: 'campaign', title: 'A new menu', body: 'Browse the menu.', segment: 'all', recipients: 3,
+      created_at: '2026-12-13T12:00:00Z', idempotency_key: p_idempotency_key, delivery_status,
+    }] });
+    throw new Error('Timeout');
+  });
+  fireEvent.click(sendButton());
+  expect(await screen.findByText(label)).toBeTruthy();
+  expect(screen.getByText(warning)).toBeTruthy();
+  expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining(warning), 'info');
+  expect(screen.queryByText(/^Delivered$/i)).toBeNull();
+  expect(sendButton().disabled).toBe(true);
+  expect(mocks.send).toHaveBeenCalledTimes(2);
+});

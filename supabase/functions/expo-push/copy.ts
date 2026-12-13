@@ -8,8 +8,7 @@
 //
 // Rules for these strings:
 // - Short: push notifications get truncated on small lock screens.
-// - English strings for pre-existing events are byte-identical to the old
-//   hardcoded COPY map so behavior is unchanged for en users.
+// - Distinguish assignment, pickup and travel to the customer on the lock screen.
 // - Translations reuse the customer app locale JSONs where an equivalent
 //   string exists (order status names etc.).
 
@@ -46,7 +45,7 @@ export const COPY: Record<Locale, Record<string, PushCopy>> = {
     order_paid: { title: 'Payment confirmed', body: 'Your order is confirmed and sent to the kitchen.' },
     order_accepted: { title: 'Order accepted', body: 'The restaurant is preparing your order.' },
     order_ready: { title: 'Order ready', body: 'Your order is ready and waiting for pickup.' },
-    order_picked_up: { title: 'On the way', body: 'Your driver has picked up your order.' },
+    order_picked_up: { title: 'Order picked up', body: 'Your driver has picked up your order.' },
     order_out_for_delivery: { title: 'Out for delivery', body: 'Your driver is heading to you.' },
     order_delivered: { title: 'Delivered', body: 'Enjoy your meal! Tap to rate your order.' },
     new_offer: { title: 'New delivery offer', body: 'You have a new job. Tap to accept.' },
@@ -60,7 +59,7 @@ export const COPY: Record<Locale, Record<string, PushCopy>> = {
     new_message: { title: 'New message', body: 'You have a new message about your order. Tap to reply.' },
     support_reply: { title: 'Support replied', body: 'Our team answered your message. Tap to read it.' },
     support_new_message: { title: 'New support message', body: 'A customer needs help. Tap to respond.' },
-    driver_assigned: { title: 'Driver on the way', body: 'A driver is heading to the restaurant for your order.' },
+    driver_assigned: { title: 'Driver assigned', body: 'A driver is heading to the restaurant for your order.' },
     order_ready_pickup: { title: 'Order ready for pickup', body: 'An order is ready — head to the restaurant to collect it.' },
     low_rating: { title: 'Low rating received', body: 'A customer left a low rating on a recent order. Tap to review.' },
     tier_promoted: { title: 'You leveled up!', body: 'You reached a new rewards tier. Tap to see your new perks.' },
@@ -86,7 +85,7 @@ export const COPY: Record<Locale, Record<string, PushCopy>> = {
     order_paid: { title: 'تم تأكيد الدفع', body: 'تم تأكيد طلبك وإرساله إلى المطبخ.' },
     order_accepted: { title: 'المطعم قبل طلبك', body: 'جاري تحضير طلبك الآن.' },
     order_ready: { title: 'الطلب جاهز', body: 'طلبك جاهز وبانتظار الاستلام.' },
-    order_picked_up: { title: 'في الطريق إليك', body: 'السائق استلم طلبك.' },
+    order_picked_up: { title: 'السائق استلم طلبك', body: 'تقدر تتابع حالة التوصيل من التطبيق.' },
     order_out_for_delivery: { title: 'خرج للتوصيل', body: 'السائق في الطريق إليك.' },
     order_delivered: { title: 'تم التسليم', body: 'بالهنا والشفا! اضغط لتقييم طلبك.' },
     new_offer: { title: 'عرض توصيل جديد', body: 'لديك مهمة جديدة. اضغط للقبول.' },
@@ -100,7 +99,7 @@ export const COPY: Record<Locale, Record<string, PushCopy>> = {
     new_message: { title: 'رسالة جديدة', body: 'لديك رسالة جديدة بخصوص طلبك. اضغط للرد.' },
     support_reply: { title: 'رد عليك الدعم', body: 'فريقنا رد على رسالتك. اضغط لقراءته.' },
     support_new_message: { title: 'رسالة دعم جديدة', body: 'عميل يحتاج إلى مساعدة. اضغط للرد.' },
-    driver_assigned: { title: 'السائق في الطريق', body: 'سائق متجه إلى المطعم لاستلام طلبك.' },
+    driver_assigned: { title: 'تم تعيين سائق', body: 'سائق متجه إلى المطعم لاستلام طلبك.' },
     order_ready_pickup: { title: 'طلب جاهز للاستلام', body: 'هناك طلب جاهز. توجه إلى المطعم لاستلامه.' },
     low_rating: { title: 'تقييم منخفض', body: 'ترك عميل تقييمًا منخفضًا على طلب حديث. اضغط للمراجعة.' },
     tier_promoted: { title: 'ترقيت لمستوى جديد!', body: 'وصلت إلى مستوى مكافآت جديد. اضغط لعرض مزاياك.' },
@@ -124,7 +123,7 @@ export const COPY: Record<Locale, Record<string, PushCopy>> = {
     order_paid: { title: 'Оплата подтверждена', body: 'Ваш заказ подтверждён и отправлен на кухню.' },
     order_accepted: { title: 'Ресторан принял заказ', body: 'Ваш заказ уже готовится.' },
     order_ready: { title: 'Заказ готов', body: 'Ваш заказ готов и ждёт получения.' },
-    order_picked_up: { title: 'Уже в пути', body: 'Курьер забрал ваш заказ.' },
+    order_picked_up: { title: 'Заказ забрали', body: 'Курьер забрал ваш заказ.' },
     order_out_for_delivery: { title: 'Курьер едет к вам', body: 'Курьер уже направляется к вам.' },
     order_delivered: { title: 'Доставлено', body: 'Приятного аппетита! Нажмите, чтобы оценить заказ.' },
     new_offer: { title: 'Новая доставка', body: 'Есть новый заказ на доставку. Нажмите, чтобы принять.' },
@@ -138,7 +137,7 @@ export const COPY: Record<Locale, Record<string, PushCopy>> = {
     new_message: { title: 'Новое сообщение', body: 'Новое сообщение по вашему заказу. Нажмите, чтобы ответить.' },
     support_reply: { title: 'Ответ поддержки', body: 'Наша команда ответила на ваше сообщение. Нажмите, чтобы прочитать.' },
     support_new_message: { title: 'Новое обращение', body: 'Клиенту нужна помощь. Нажмите, чтобы ответить.' },
-    driver_assigned: { title: 'Курьер в пути', body: 'Курьер едет в ресторан за вашим заказом.' },
+    driver_assigned: { title: 'Курьер назначен', body: 'Курьер едет в ресторан за вашим заказом.' },
     order_ready_pickup: { title: 'Заказ готов к выдаче', body: 'Заказ готов. Заберите его в ресторане.' },
     low_rating: { title: 'Низкая оценка', body: 'Клиент поставил низкую оценку недавнему заказу. Нажмите, чтобы посмотреть.' },
     tier_promoted: { title: 'Новый уровень!', body: 'Вы достигли нового уровня наград. Нажмите, чтобы увидеть бонусы.' },
@@ -162,7 +161,7 @@ export const COPY: Record<Locale, Record<string, PushCopy>> = {
     order_paid: { title: 'Pagamento confermato', body: 'Il tuo ordine è confermato e inviato alla cucina.' },
     order_accepted: { title: 'Ordine accettato', body: 'Il ristorante sta preparando il tuo ordine.' },
     order_ready: { title: 'Ordine pronto', body: 'Il tuo ordine è pronto per il ritiro.' },
-    order_picked_up: { title: 'In arrivo', body: 'Il corriere ha ritirato il tuo ordine.' },
+    order_picked_up: { title: 'Ordine ritirato', body: 'Il corriere ha ritirato il tuo ordine.' },
     order_out_for_delivery: { title: 'In consegna', body: 'Il corriere sta arrivando da te.' },
     order_delivered: { title: 'Consegnato', body: 'Buon appetito! Tocca per valutare il tuo ordine.' },
     new_offer: { title: 'Nuova consegna disponibile', body: 'Hai un nuovo incarico. Tocca per accettare.' },
@@ -176,7 +175,7 @@ export const COPY: Record<Locale, Record<string, PushCopy>> = {
     new_message: { title: 'Nuovo messaggio', body: 'Hai un nuovo messaggio sul tuo ordine. Tocca per rispondere.' },
     support_reply: { title: "L'assistenza ha risposto", body: 'Il nostro team ha risposto al tuo messaggio. Tocca per leggerlo.' },
     support_new_message: { title: 'Nuova richiesta di assistenza', body: 'Un cliente ha bisogno di aiuto. Tocca per rispondere.' },
-    driver_assigned: { title: 'Corriere in arrivo', body: 'Un corriere sta andando al ristorante per il tuo ordine.' },
+    driver_assigned: { title: 'Corriere assegnato', body: 'Un corriere sta andando al ristorante per il tuo ordine.' },
     order_ready_pickup: { title: 'Ordine pronto per il ritiro', body: 'Un ordine è pronto. Vai al ristorante per ritirarlo.' },
     low_rating: { title: 'Valutazione bassa ricevuta', body: 'Un cliente ha lasciato una valutazione bassa su un ordine recente. Tocca per vedere.' },
     tier_promoted: { title: 'Sei salito di livello!', body: 'Hai raggiunto un nuovo livello premi. Tocca per vedere i vantaggi.' },
@@ -200,7 +199,7 @@ export const COPY: Record<Locale, Record<string, PushCopy>> = {
     order_paid: { title: 'Zahlung bestätigt', body: 'Deine Bestellung ist bestätigt und in der Küche.' },
     order_accepted: { title: 'Bestellung angenommen', body: 'Das Restaurant bereitet deine Bestellung zu.' },
     order_ready: { title: 'Bestellung fertig', body: 'Deine Bestellung ist fertig und wartet auf Abholung.' },
-    order_picked_up: { title: 'Unterwegs zu dir', body: 'Dein Fahrer hat deine Bestellung abgeholt.' },
+    order_picked_up: { title: 'Bestellung abgeholt', body: 'Dein Fahrer hat deine Bestellung abgeholt.' },
     order_out_for_delivery: { title: 'In Zustellung', body: 'Dein Fahrer ist auf dem Weg zu dir.' },
     order_delivered: { title: 'Geliefert', body: 'Guten Appetit! Tippe, um deine Bestellung zu bewerten.' },
     new_offer: { title: 'Neuer Lieferauftrag', body: 'Du hast einen neuen Auftrag. Tippe zum Annehmen.' },
@@ -214,7 +213,7 @@ export const COPY: Record<Locale, Record<string, PushCopy>> = {
     new_message: { title: 'Neue Nachricht', body: 'Du hast eine neue Nachricht zu deiner Bestellung. Tippe zum Antworten.' },
     support_reply: { title: 'Support hat geantwortet', body: 'Unser Team hat auf deine Nachricht geantwortet. Tippe zum Lesen.' },
     support_new_message: { title: 'Neue Support-Anfrage', body: 'Ein Kunde braucht Hilfe. Tippe zum Antworten.' },
-    driver_assigned: { title: 'Fahrer unterwegs', body: 'Ein Fahrer ist auf dem Weg zum Restaurant für deine Bestellung.' },
+    driver_assigned: { title: 'Fahrer zugewiesen', body: 'Ein Fahrer ist auf dem Weg zum Restaurant für deine Bestellung.' },
     order_ready_pickup: { title: 'Bestellung abholbereit', body: 'Eine Bestellung ist fertig. Fahre zum Restaurant und hole sie ab.' },
     low_rating: { title: 'Niedrige Bewertung erhalten', body: 'Ein Kunde hat eine niedrige Bewertung hinterlassen. Tippe zum Ansehen.' },
     tier_promoted: { title: 'Level aufgestiegen!', body: 'Du hast eine neue Prämienstufe erreicht. Tippe für deine neuen Vorteile.' },
@@ -281,7 +280,7 @@ const VERTICAL_COPY: Partial<
       order_accepted: { title: 'Order accepted', body: 'The store is picking your items.' },
       order_delivered: { title: 'Delivered', body: 'Your order has arrived. Tap to rate it.' },
       order_rejected: { title: 'Order declined', body: 'The store could not take your order. Open your order for details.' },
-      driver_assigned: { title: 'Driver on the way', body: 'A driver is heading to the store for your order.' },
+      driver_assigned: { title: 'Driver assigned', body: 'A driver is heading to the store for your order.' },
       order_ready_pickup: { title: 'Order ready for pickup', body: 'An order is ready — head to the store to collect it.' },
     },
     ar: {
@@ -289,7 +288,7 @@ const VERTICAL_COPY: Partial<
       order_accepted: { title: 'تم قبول الطلب', body: 'المتجر يجهّز منتجاتك.' },
       order_delivered: { title: 'تم التوصيل', body: 'وصل طلبك. اضغط للتقييم.' },
       order_rejected: { title: 'تم رفض الطلب', body: 'تعذر على المتجر قبول طلبك. افتح طلبك لمعرفة التفاصيل.' },
-      driver_assigned: { title: 'السائق في الطريق', body: 'السائق متوجه إلى المتجر لاستلام طلبك.' },
+      driver_assigned: { title: 'تم تعيين سائق', body: 'السائق متوجه إلى المتجر لاستلام طلبك.' },
       order_ready_pickup: { title: 'الطلب جاهز للاستلام', body: 'هناك طلب جاهز — توجه إلى المتجر لاستلامه.' },
     },
     ru: {
@@ -297,7 +296,7 @@ const VERTICAL_COPY: Partial<
       order_accepted: { title: 'Заказ принят', body: 'Магазин собирает ваши товары.' },
       order_delivered: { title: 'Доставлено', body: 'Ваш заказ доставлен. Нажмите, чтобы оценить.' },
       order_rejected: { title: 'Заказ отклонён', body: 'Магазин не смог принять заказ. Откройте заказ, чтобы узнать подробности.' },
-      driver_assigned: { title: 'Курьер в пути', body: 'Курьер направляется в магазин за вашим заказом.' },
+      driver_assigned: { title: 'Курьер назначен', body: 'Курьер направляется в магазин за вашим заказом.' },
       order_ready_pickup: { title: 'Заказ готов к выдаче', body: 'Заказ готов — заберите его в магазине.' },
     },
     it: {
@@ -305,7 +304,7 @@ const VERTICAL_COPY: Partial<
       order_accepted: { title: 'Ordine accettato', body: 'Il negozio sta preparando i tuoi articoli.' },
       order_delivered: { title: 'Consegnato', body: 'Il tuo ordine è arrivato. Tocca per valutarlo.' },
       order_rejected: { title: 'Ordine rifiutato', body: 'Il negozio non ha potuto accettare l\'ordine. Apri l’ordine per i dettagli.' },
-      driver_assigned: { title: 'Corriere in arrivo', body: 'Un corriere sta andando al negozio per il tuo ordine.' },
+      driver_assigned: { title: 'Corriere assegnato', body: 'Un corriere sta andando al negozio per il tuo ordine.' },
       order_ready_pickup: { title: 'Ordine pronto per il ritiro', body: 'Un ordine è pronto — vai al negozio a ritirarlo.' },
     },
     de: {
@@ -313,7 +312,7 @@ const VERTICAL_COPY: Partial<
       order_accepted: { title: 'Bestellung angenommen', body: 'Der Laden stellt deine Artikel zusammen.' },
       order_delivered: { title: 'Geliefert', body: 'Deine Bestellung ist angekommen. Tippe zum Bewerten.' },
       order_rejected: { title: 'Bestellung abgelehnt', body: 'Der Laden konnte die Bestellung nicht annehmen. Öffne deine Bestellung für weitere Details.' },
-      driver_assigned: { title: 'Fahrer unterwegs', body: 'Ein Fahrer ist auf dem Weg zum Laden für deine Bestellung.' },
+      driver_assigned: { title: 'Fahrer zugewiesen', body: 'Ein Fahrer ist auf dem Weg zum Laden für deine Bestellung.' },
       order_ready_pickup: { title: 'Bestellung abholbereit', body: 'Eine Bestellung ist fertig. Fahre zum Laden und hole sie ab.' },
     },
   },
@@ -323,7 +322,7 @@ const VERTICAL_COPY: Partial<
       order_accepted: { title: 'Order accepted', body: 'The pharmacy is preparing your order.' },
       order_delivered: { title: 'Delivered', body: 'Your order has arrived. Tap to rate it.' },
       order_rejected: { title: 'Order declined', body: 'The pharmacy could not take your order. Open your order for details.' },
-      driver_assigned: { title: 'Driver on the way', body: 'A driver is heading to the pharmacy for your order.' },
+      driver_assigned: { title: 'Driver assigned', body: 'A driver is heading to the pharmacy for your order.' },
       order_ready_pickup: { title: 'Order ready for pickup', body: 'An order is ready — head to the pharmacy to collect it.' },
     },
     ar: {
@@ -331,7 +330,7 @@ const VERTICAL_COPY: Partial<
       order_accepted: { title: 'تم قبول الطلب', body: 'الصيدلية تجهّز طلبك.' },
       order_delivered: { title: 'تم التوصيل', body: 'وصل طلبك. اضغط للتقييم.' },
       order_rejected: { title: 'تم رفض الطلب', body: 'تعذر على الصيدلية قبول طلبك. افتح طلبك لمعرفة التفاصيل.' },
-      driver_assigned: { title: 'السائق في الطريق', body: 'السائق متوجه إلى الصيدلية لاستلام طلبك.' },
+      driver_assigned: { title: 'تم تعيين سائق', body: 'السائق متوجه إلى الصيدلية لاستلام طلبك.' },
       order_ready_pickup: { title: 'الطلب جاهز للاستلام', body: 'هناك طلب جاهز — توجه إلى الصيدلية لاستلامه.' },
     },
     ru: {
@@ -339,7 +338,7 @@ const VERTICAL_COPY: Partial<
       order_accepted: { title: 'Заказ принят', body: 'Аптека готовит ваш заказ.' },
       order_delivered: { title: 'Доставлено', body: 'Ваш заказ доставлен. Нажмите, чтобы оценить.' },
       order_rejected: { title: 'Заказ отклонён', body: 'Аптека не смогла принять заказ. Откройте заказ, чтобы узнать подробности.' },
-      driver_assigned: { title: 'Курьер в пути', body: 'Курьер направляется в аптеку за вашим заказом.' },
+      driver_assigned: { title: 'Курьер назначен', body: 'Курьер направляется в аптеку за вашим заказом.' },
       order_ready_pickup: { title: 'Заказ готов к выдаче', body: 'Заказ готов — заберите его в аптеке.' },
     },
     it: {
@@ -347,7 +346,7 @@ const VERTICAL_COPY: Partial<
       order_accepted: { title: 'Ordine accettato', body: 'La farmacia sta preparando il tuo ordine.' },
       order_delivered: { title: 'Consegnato', body: 'Il tuo ordine è arrivato. Tocca per valutarlo.' },
       order_rejected: { title: 'Ordine rifiutato', body: 'La farmacia non ha potuto accettare l\'ordine. Apri l’ordine per i dettagli.' },
-      driver_assigned: { title: 'Corriere in arrivo', body: 'Un corriere sta andando in farmacia per il tuo ordine.' },
+      driver_assigned: { title: 'Corriere assegnato', body: 'Un corriere sta andando in farmacia per il tuo ordine.' },
       order_ready_pickup: { title: 'Ordine pronto per il ritiro', body: 'Un ordine è pronto — vai in farmacia a ritirarlo.' },
     },
     de: {
@@ -355,7 +354,7 @@ const VERTICAL_COPY: Partial<
       order_accepted: { title: 'Bestellung angenommen', body: 'Die Apotheke bereitet deine Bestellung vor.' },
       order_delivered: { title: 'Geliefert', body: 'Deine Bestellung ist angekommen. Tippe zum Bewerten.' },
       order_rejected: { title: 'Bestellung abgelehnt', body: 'Die Apotheke konnte die Bestellung nicht annehmen. Öffne deine Bestellung für weitere Details.' },
-      driver_assigned: { title: 'Fahrer unterwegs', body: 'Ein Fahrer ist auf dem Weg zur Apotheke für deine Bestellung.' },
+      driver_assigned: { title: 'Fahrer zugewiesen', body: 'Ein Fahrer ist auf dem Weg zur Apotheke für deine Bestellung.' },
       order_ready_pickup: { title: 'Bestellung abholbereit', body: 'Eine Bestellung ist fertig. Fahre zur Apotheke und hole sie ab.' },
     },
   },
@@ -371,7 +370,7 @@ const GENERIC_BY_EVENT: Record<Locale, Record<string, PushCopy>> = {
     order_accepted: { title: 'Order accepted', body: 'Your order is being prepared.' },
     order_delivered: { title: 'Delivered', body: 'Your order has arrived. Tap to rate it.' },
     order_rejected: { title: 'Order declined', body: 'Your order could not be accepted. Open your order for details.' },
-    driver_assigned: { title: 'Driver on the way', body: 'A driver is collecting your order.' },
+    driver_assigned: { title: 'Driver assigned', body: 'A driver is collecting your order.' },
     order_ready_pickup: { title: 'Order ready for pickup', body: 'An order is ready for collection.' },
   },
   ar: {
@@ -379,7 +378,7 @@ const GENERIC_BY_EVENT: Record<Locale, Record<string, PushCopy>> = {
     order_accepted: { title: 'تم قبول الطلب', body: 'يجري تجهيز طلبك.' },
     order_delivered: { title: 'تم التوصيل', body: 'وصل طلبك. اضغط للتقييم.' },
     order_rejected: { title: 'تم رفض الطلب', body: 'تعذر قبول طلبك. افتح طلبك لمعرفة التفاصيل.' },
-    driver_assigned: { title: 'السائق في الطريق', body: 'السائق في طريقه لاستلام طلبك.' },
+    driver_assigned: { title: 'تم تعيين سائق', body: 'السائق في طريقه لاستلام طلبك.' },
     order_ready_pickup: { title: 'الطلب جاهز للاستلام', body: 'هناك طلب جاهز للاستلام.' },
   },
   ru: {
@@ -387,7 +386,7 @@ const GENERIC_BY_EVENT: Record<Locale, Record<string, PushCopy>> = {
     order_accepted: { title: 'Заказ принят', body: 'Ваш заказ готовится.' },
     order_delivered: { title: 'Доставлено', body: 'Ваш заказ доставлен. Нажмите, чтобы оценить.' },
     order_rejected: { title: 'Заказ отклонён', body: 'Ваш заказ не может быть принят. Откройте заказ, чтобы узнать подробности.' },
-    driver_assigned: { title: 'Курьер в пути', body: 'Курьер забирает ваш заказ.' },
+    driver_assigned: { title: 'Курьер назначен', body: 'Курьер забирает ваш заказ.' },
     order_ready_pickup: { title: 'Заказ готов к выдаче', body: 'Заказ готов к выдаче.' },
   },
   it: {
@@ -395,7 +394,7 @@ const GENERIC_BY_EVENT: Record<Locale, Record<string, PushCopy>> = {
     order_accepted: { title: 'Ordine accettato', body: 'Il tuo ordine è in preparazione.' },
     order_delivered: { title: 'Consegnato', body: 'Il tuo ordine è arrivato. Tocca per valutarlo.' },
     order_rejected: { title: 'Ordine rifiutato', body: 'Il tuo ordine non è stato accettato. Apri l’ordine per i dettagli.' },
-    driver_assigned: { title: 'Corriere in arrivo', body: 'Un corriere sta ritirando il tuo ordine.' },
+    driver_assigned: { title: 'Corriere assegnato', body: 'Un corriere sta ritirando il tuo ordine.' },
     order_ready_pickup: { title: 'Ordine pronto per il ritiro', body: 'Un ordine è pronto per il ritiro.' },
   },
   de: {
@@ -403,7 +402,7 @@ const GENERIC_BY_EVENT: Record<Locale, Record<string, PushCopy>> = {
     order_accepted: { title: 'Bestellung angenommen', body: 'Deine Bestellung wird vorbereitet.' },
     order_delivered: { title: 'Geliefert', body: 'Deine Bestellung ist angekommen. Tippe zum Bewerten.' },
     order_rejected: { title: 'Bestellung abgelehnt', body: 'Deine Bestellung konnte nicht angenommen werden. Öffne deine Bestellung für weitere Details.' },
-    driver_assigned: { title: 'Fahrer unterwegs', body: 'Ein Fahrer holt deine Bestellung ab.' },
+    driver_assigned: { title: 'Fahrer zugewiesen', body: 'Ein Fahrer holt deine Bestellung ab.' },
     order_ready_pickup: { title: 'Bestellung abholbereit', body: 'Eine Bestellung ist abholbereit.' },
   },
 };

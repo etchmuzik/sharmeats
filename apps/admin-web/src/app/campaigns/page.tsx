@@ -25,6 +25,16 @@ const accepted = {
 };
 const deliveryLabels = {
   provider_accepted: accepted,
+  unconfirmed: {
+    text: 'Push service response unconfirmed',
+    tone: 'text-amber',
+    hint: 'The request may have gone through. Do not resend this campaign.',
+  },
+  partly_accepted: {
+    text: 'Partly accepted by push service',
+    tone: 'text-amber',
+    hint: 'The service accepted some requests. Device delivery is unknown. Do not resend the whole campaign.',
+  },
   delivered: accepted, // Historical rows used this name for provider acceptance.
   dispatched: { text: 'Sending…', tone: 'text-amber', hint: 'Waiting for the push service response.' },
   failed: { text: 'Failed', tone: 'text-red', hint: 'The push request failed.' },
@@ -44,6 +54,11 @@ interface Campaign {
   delivery_status?: keyof typeof deliveryLabels | null;
   suppressed_count?: number | null;
   idempotency_key?: string | null;
+}
+
+// Keep warnings readable on touch screens as well as in the recovery toast.
+function deliveryWarning(status: Campaign['delivery_status']) {
+  return status === 'unconfirmed' || status === 'partly_accepted' ? deliveryLabels[status].hint : null;
 }
 
 const segments = [
@@ -255,7 +270,9 @@ export default function CampaignsPage() {
         const unsent = confirmed.delivery_status === 'not_attempted' || confirmed.delivery_status === 'failed';
         if (!unsent) setDraft(initial);
         const status = confirmed.delivery_status && deliveryLabels[confirmed.delivery_status];
-        toast(`Campaign recorded. ${status?.text ?? 'Check recent campaigns for status.'}`, unsent ? 'error' : 'info');
+        const warning = deliveryWarning(confirmed.delivery_status);
+        toast(warning ? `${status?.text}. ${warning}` : `Campaign recorded. ${status?.text ?? 'Check recent campaigns for status.'}`,
+          unsent ? 'error' : 'info');
       } else {
         toast(safeDisplayError(error, {
           known: errors,
@@ -368,6 +385,7 @@ export default function CampaignsPage() {
           <div className="space-y-2">
             {history?.map(c => {
               const status = c.delivery_status && deliveryLabels[c.delivery_status];
+              const warning = deliveryWarning(c.delivery_status);
               return (
                 <article key={c.id} className="grid min-w-0 gap-3 rounded-xl border border-line bg-white p-4 sm:grid-cols-[1fr_auto]">
                   <div className="min-w-0 break-words">
@@ -381,6 +399,7 @@ export default function CampaignsPage() {
                   </div>
                   <div className="text-xs text-ink3 sm:text-right">
                     {status && <p className={`font-semibold ${status.tone}`} title={status.hint}>{status.text}</p>}
+                    {warning && <p className="my-1 max-w-xs text-ink2">{warning}</p>}
                     <p>{c.recipients} eligible · {c.suppressed_count ?? 0} excluded</p>
                     <p>{new Date(c.created_at).toLocaleString()}</p>
                   </div>

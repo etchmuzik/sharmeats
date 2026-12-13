@@ -5946,6 +5946,16 @@ export type Database = {
         Args: { p_install_id: string }
         Returns: undefined
       }
+      claim_campaign_push: {
+        Args: { p_campaign_id: string; p_id: string }
+        Returns: {
+          custom_body: string
+          custom_title: string
+          expires_at: string
+          recipient_user_ids: string[]
+          route: string
+        }[]
+      }
       claim_driver_offer_retries: {
         Args: { p_attempt_ids: string[] }
         Returns: {
@@ -7981,6 +7991,10 @@ export type Database = {
           p_provider_txn_id: string
         }
         Returns: Json
+      }
+      settle_promotion_attempts: {
+        Args: { p_message_id: string; p_outcomes: Json }
+        Returns: undefined
       }
       settle_push_attempt: {
         Args: {

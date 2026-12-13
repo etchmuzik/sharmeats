@@ -96,6 +96,7 @@ declare
   base text;
   secret text;
   request_id bigint;
+  outbox_id uuid;
   available boolean;
 begin
   if actor is null or public.auth_role()::text is distinct from 'admin'
@@ -180,12 +181,20 @@ begin
   returning id into campaign_id;
 
   if available then
-    insert into public.lifecycle_sends(user_id,lifecycle_event,subject_id,would_send,holdout_group,mode)
-      select uid,'campaign',campaign_id,true,'treatment','live' from unnest(audience) uid;
+    -- Commit a recoverable message together with the budget and pg_net job.
+    -- A crash before the first attempt is recovered by the existing outbox
+    -- sweep. After that, only individual, exact-token attempts can retry.
+    insert into public.push_messages(event,campaign_id,recipient_user_ids,route,custom_title,custom_body,
+      category,idempotency_key,status,expires_at)
+    values('campaign',campaign_id,audience,p_destination,btrim(p_title),btrim(p_body),
+      'marketing','evt:campaign|campaign:'||campaign_id,'processing',now()+interval '6 hours')
+    returning id into outbox_id;
+    insert into public.lifecycle_sends(user_id,lifecycle_event,subject_id,would_send,holdout_group,mode,message_id)
+      select uid,'campaign',campaign_id,true,'treatment','live',outbox_id from unnest(audience) uid;
     insert into public.lifecycle_sends(user_id,lifecycle_event,subject_id,would_send,suppression_reason,holdout_group,mode)
       select uid,'campaign',campaign_id,false,'holdout','control','live' from unnest(controls) uid;
     select net.http_post(url:=base||'/expo-push',
-      body:=jsonb_build_object('event','campaign','campaignId',campaign_id,'route',p_destination,
+      body:=jsonb_build_object('event','campaign','campaignId',campaign_id,'messageId',outbox_id,'route',p_destination,
         'title',btrim(p_title),'body',btrim(p_body),'recipientUserIds',audience),
       headers:=jsonb_build_object('Content-Type','application/json','x-internal-secret',secret))
       into request_id;
@@ -198,4 +207,76 @@ begin
 end $$;
 revoke all on function public.send_push_campaign(text,text,text,text,boolean,text,text,text) from public,anon,authenticated;
 grant execute on function public.send_push_campaign(text,text,text,text,boolean,text,text,text) to authenticated;
+-- A delayed HTTP request and a recovered outbox request share this lock.
+-- Read the original audience and copy from the record, never from a replay.
+create function public.claim_campaign_push(p_id uuid,p_campaign_id uuid)
+returns table(recipient_user_ids uuid[],route text,custom_title text,custom_body text,expires_at timestamptz)
+language sql security definer set search_path='' as $$
+  update public.push_messages m set edge_claimed_at=clock_timestamp()
+   where m.id=p_id and m.campaign_id=p_campaign_id and m.event='campaign' and m.category='marketing'
+     and m.status='processing' and m.edge_claimed_at is null and m.expires_at>clock_timestamp()
+     and not exists(select from public.push_attempts a where a.message_id=m.id)
+   returning m.recipient_user_ids,m.route,m.custom_title,m.custom_body,m.expires_at;
+$$;
+revoke all on function public.claim_campaign_push(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.claim_campaign_push(uuid,uuid) to service_role;
+
+-- pg_net can time out while the worker is still receiving tickets. Give
+-- actual attempts precedence and keep uncertain campaigns recoverable.
+alter table public.push_campaigns drop constraint if exists push_campaigns_delivery_status_chk;
+alter table public.push_campaigns add constraint push_campaigns_delivery_status_chk
+  check(delivery_status in ('dispatched','provider_accepted','delivered','failed','not_attempted',
+                            'unconfirmed','partly_accepted'));
+create or replace function public.reconcile_push_campaigns()
+returns integer language plpgsql security definer set search_path='' as $$
+declare
+  changed integer:=0;
+  item record;
+begin
+  for item in
+    with results as (
+      select c.id,case
+        when m.status='complete' then 'provider_accepted'
+        when m.status='partly_failed' then 'partly_accepted'
+        when m.status='suppressed' then 'not_attempted'
+        when m.status='failed' and m.settled_at is not null then 'failed'
+        when r.id is not null and (r.status_code is null or r.status_code not between 200 and 299)
+          then 'unconfirmed'
+        when m.id is null and r.status_code between 200 and 299 then 'provider_accepted'
+        when c.created_at<now()-interval '12 hours' then 'unconfirmed'
+      end as outcome
+      from public.push_campaigns c
+      left join net._http_response r on r.id=c.net_request_id
+      left join public.push_messages m on m.campaign_id=c.id and m.event='campaign'
+        and m.idempotency_key='evt:campaign|campaign:'||c.id
+      where c.delivery_status in ('dispatched','unconfirmed','partly_accepted')
+        and (c.delivery_status='dispatched' or c.created_at>now()-interval '1 day')
+    )
+    update public.push_campaigns c set delivery_status=s.outcome,
+      delivery_detail=case s.outcome
+        when 'unconfirmed' then 'Transport outcome unknown. Do not resend.'
+        when 'not_attempted' then 'Audience no longer eligible or request expired.'
+        when 'partly_accepted' then 'Only some device attempts were accepted.'
+        when 'failed' then 'No push attempts succeeded.'
+        else 'Push service accepted the request. Device display is unknown.' end,
+      settled_at=case when s.outcome='unconfirmed' then null else now() end
+    from results s where c.id=s.id and s.outcome is not null and c.delivery_status<>s.outcome
+    returning c.id,c.delivery_status
+  loop
+    changed:=changed+1;
+    if item.delivery_status in ('failed','unconfirmed') then
+      begin
+        perform public.ops_alert('Push campaign '||item.id||' is '||item.delivery_status||'. Check history before retrying.');
+      exception when others then null;
+      end;
+    end if;
+  end loop;
+  return changed;
+end $$;
+revoke all on function public.reconcile_push_campaigns() from public,anon,authenticated;
+grant execute on function public.reconcile_push_campaigns() to service_role;
+comment on function public.reconcile_push_campaigns() is
+  'Reconciles campaign transport from the durable message and pg_net. A timeout is unconfirmed until attempt outcomes arrive.';
+comment on column public.push_campaigns.delivery_status is
+  'Transport only. Partial acceptance and unconfirmed requests are distinct from failure. Device display is unknown.';
 notify pgrst,'reload schema';

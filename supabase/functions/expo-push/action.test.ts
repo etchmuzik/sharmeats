@@ -54,3 +54,14 @@ Deno.test('live replies expire with the case and stale requests never reach the 
   assertEquals(outcomes.get('expired'),'permanent_failed');
   assertEquals(outcomes.get('current'),'expo_accepted');
 });
+
+Deno.test('assignment, collection and travel to the customer have distinct lock-screen titles', () => {
+  for (const locale of SUPPORTED_LOCALES) {
+    for (const vertical of ['food', 'pharmacy', 'grocery', 'other']) {
+      const titles = ['driver_assigned', 'order_picked_up', 'order_out_for_delivery']
+        .map(event => resolveCopy(event, locale, vertical).title);
+      assertEquals(new Set(titles).size, 3);
+      if (locale === 'en') assertEquals(titles, ['Driver assigned', 'Order picked up', 'Out for delivery']);
+    }
+  }
+});

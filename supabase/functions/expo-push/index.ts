@@ -49,7 +49,7 @@ import {
 } from './outbox.ts';
 import { parseRetryAttempts, sendCurrentRetryAttempts, type CurrentRetryTarget } from './retry.ts';
 import { expoProjectBatches, isExpoPushToken } from './projectBatches.ts';
-import { collectAudience, MARKETING_EVENTS, TARGET_PAGE } from './marketing.ts';
+import { collectAudience, MARKETING_EVENTS, recordPromotionAttempts, settlePromotionChunk } from './marketing.ts';
 import { DELIVERY_NOTICE_EVENTS } from './deliveryNotice.ts';
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
@@ -99,6 +99,7 @@ interface ExpoTicket {
 interface ExpoMessage {
   to: string;
   sound: 'default';
+  expiration?: number;
   title: string;
   body: string;
   // `route`, when the sender supplies one, is an explicit in-app destination
@@ -260,8 +261,25 @@ Deno.serve(async (req: Request) => {
 
     // The database has already persisted a unique row for this transition. Only
     // one edge invocation may fan it out, including after a duplicate HTTP call.
-    const queuedId = body.enqueuedMessageId;
-    if (queuedId && !await claimQueuedOrderMessage(admin, queuedId, body.event, orderId)) {
+    const campaignMessage = body.event === 'campaign' ? body.messageId : undefined;
+    const queuedId = campaignMessage ?? body.enqueuedMessageId;
+    let campaignExpiry: number | undefined;
+    if (campaignMessage) {
+      if (!body.campaignId || orderId) return new Response('invalid campaign', { status: 400 });
+      const { data, error } = await admin.rpc('claim_campaign_push', {
+        p_id: campaignMessage, p_campaign_id: body.campaignId,
+      }).maybeSingle();
+      if (error) throw error;
+      if (!data) return new Response('ok (campaign already handled or expired)');
+      const row = data as {
+        recipient_user_ids: string[]; route: string; custom_title: string; custom_body: string; expires_at: string;
+      };
+      body.recipientUserIds = row.recipient_user_ids;
+      body.route = row.route;
+      body.title = row.custom_title;
+      body.body = row.custom_body;
+      campaignExpiry = Math.floor(Date.parse(row.expires_at) / 1000);
+    } else if (queuedId && !await claimQueuedOrderMessage(admin, queuedId, body.event, orderId)) {
       return new Response('ok (queued message already handled or expired)', { status: 200 });
     }
 
@@ -419,10 +437,10 @@ Deno.serve(async (req: Request) => {
       tokenId: t.id ?? null,
     }));
     const attempts = [];
-    if (outboxMsg) {
-      for (let start = 0; start < seeds.length; start += TARGET_PAGE) {
-        attempts.push(...await recordAttempts(admin, outboxMsg.id, seeds.slice(start, start + TARGET_PAGE)));
-      }
+    if (outboxMsg && marketing) {
+      attempts.push(...await recordPromotionAttempts(admin, outboxMsg.id, seeds));
+    } else if (outboxMsg) {
+      attempts.push(...await recordAttempts(admin, outboxMsg.id, seeds));
     }
     if ((queuedId || marketing) && (attempts.length !== seeds.length || attempts.some(attempt => !attempt.attemptId))) {
       // Avoid an untracked provider send. The database can recover an empty
@@ -444,6 +462,7 @@ Deno.serve(async (req: Request) => {
       const message: ExpoMessage = {
         to: t.token,
         sound: 'default',
+        ...(campaignExpiry ? { expiration: campaignExpiry } : {}),
         title: customTitle ?? copy.title,
         body: customBody ?? copy.body,
         data: {
@@ -466,12 +485,13 @@ Deno.serve(async (req: Request) => {
     const deadTokens: string[] = [];
     let sent = 0;
     let total = 0;
-    // [P03-D] Every attempt's outcome is collected here and written once at the
-    // end, so a partial batch failure is recorded per token rather than lost.
-    const outcomes: AttemptOutcome[] = [];
+    // The untracked operational fallback rolls up the whole message at once.
+    // Promotions always have tracked attempts and can settle chunk by chunk.
+    const operationalOutcomes: AttemptOutcome[] = [];
     for (const [locale, messages] of messagesByLocale) {
       total += messages.length;
       for (const chunk of expoProjectBatches(messages, entry => entry.project)) {
+        const outcomes: AttemptOutcome[] = marketing ? [] : operationalOutcomes;
         try {
           const res = await fetch(EXPO_PUSH_URL, {
             method: 'POST',
@@ -557,13 +577,14 @@ Deno.serve(async (req: Request) => {
               errorDetail: 'network error sending to Expo',
             });
           }
+        } finally {
+          // Includes HTTP failures that continue directly to the next chunk.
+          if (marketing && outboxMsg) await settlePromotionChunk(admin, outboxMsg.id, outcomes);
         }
       }
     }
 
-    // [P03-C/D] Persist every outcome and roll the message up. `complete` means
-    // Expo accepted all attempts — NOT delivered and NOT seen.
-    if (outboxMsg) await settleAttempts(admin, outboxMsg.id, outcomes);
+    if (outboxMsg && !marketing) await settleAttempts(admin, outboxMsg.id, operationalOutcomes);
 
     // [M2] Prune tokens Expo says are dead so we stop pushing to them.
     if (deadTokens.length > 0) {

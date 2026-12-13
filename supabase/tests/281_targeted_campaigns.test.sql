@@ -13,11 +13,12 @@ create table platform_settings(key text primary key,value jsonb);
 create schema vault;
 create table vault.decrypted_secrets(name text,decrypted_secret text);
 create schema net;
+create table net._http_response(id bigint primary key,status_code int);
 create table net.requests(id bigserial,url text,body jsonb);
 create function net.http_post(url text,body jsonb,headers jsonb) returns bigint language sql as $$
  insert into net.requests(url,body) values ($1,$2) returning id
 $$;
-create table push_campaigns(id uuid primary key default gen_random_uuid(),title text,body text,segment text,
+create table push_campaigns(id uuid primary key default gen_random_uuid(),created_at timestamptz default now(),title text,body text,segment text,
   segment_param text,recipients int,sent_by uuid,delivery_status text,delivery_detail text,settled_at timestamptz,
   net_request_id bigint,suppressed_count int,suppressed_blocked int default 0,segment_size int,suppressed_no_consent int,
   suppressed_quiet_hours int,suppressed_no_token int,idempotency_key text);
@@ -31,6 +32,8 @@ do $test$
 declare sender uuid:=gen_random_uuid(); person uuid:=gen_random_uuid(); venue uuid:=gen_random_uuid();
   req jsonb; result record; replay record; user_id_arg uuid; idx int; token_id uuid; msg uuid; att uuid;
 begin
+  assert not has_function_privilege('authenticated','claim_campaign_push(uuid,uuid)','execute');
+  assert not has_function_privilege('authenticated','reconcile_push_campaigns()','execute');
   assert not has_function_privilege('anon','send_push_campaign(text,text,text,text,boolean,text,text,text)','execute');
   insert into users(id,role) values(sender,'admin');
   insert into restaurants values(venue,true,'food');
@@ -71,17 +74,43 @@ begin
     and req->'recipientUserIds'=to_jsonb(array[person]);
   select * into strict replay from send_push_campaign('A','B','all',null,false,'one','ar','/restaurant/'||venue);
   assert replay.campaign_id=result.campaign_id and (select count(*)=1 from net.requests);
+  msg:=(req->>'messageId')::uuid;
+  assert exists(select from lifecycle_sends where message_id=msg and user_id=person);
+  assert not exists(select from claim_campaign_push(msg,gen_random_uuid()));
+  assert exists(select from claim_campaign_push(msg,result.campaign_id) where recipient_user_ids=array[person] and custom_title='A');
+  assert not exists(select from claim_campaign_push(msg,result.campaign_id));
+  insert into net._http_response select id,null from net.requests;
+  assert reconcile_push_campaigns()=1;
+  assert (select delivery_status='unconfirmed' from push_campaigns where id=result.campaign_id);
+  assert reconcile_push_campaigns()=0;
+  -- A crashed worker that never recorded attempts can be reclaimed once.
+  update push_messages set queued_at=now()-interval '11 minutes',edge_claimed_at=now()-interval '11 minutes' where id=msg;
+  assert reclaim_stuck_push_messages()=1;
+  assert dispatch_push_outbox()=1;
+  select body into strict req from net.requests order by id desc limit 1;
+  assert req->>'messageId'=msg::text and req->>'campaignId'=result.campaign_id::text and req->>'title'='A';
+  assert exists(select from claim_campaign_push(msg,result.campaign_id));
+  assert not exists(select from claim_campaign_push(msg,result.campaign_id));
+  update push_messages set status='partly_failed' where id=msg;
+  assert reconcile_push_campaigns()=1;
+  assert (select delivery_status='partly_accepted' from push_campaigns where id=result.campaign_id);
+  update push_messages set status='complete' where id=msg;
+  assert reconcile_push_campaigns()=1;
+  assert (select delivery_status='provider_accepted' from push_campaigns where id=result.campaign_id);
+  assert reconcile_push_campaigns()=0;
   select * into strict replay from send_push_campaign('A','B','all',null,true,'two','ar','/');
   assert replay.recipients=0 and replay.suppressed_cap=1;
   update platform_settings set value='100' where key='lifecycle_holdout_pct';
   select * into strict replay from send_push_campaign('A','B','never_ordered',null,true,'three','ru','/browse');
   assert replay.recipients=0 and replay.suppressed_holdout=1;
   select id into strict token_id from push_tokens where user_id=person;
-  insert into push_messages(event,route,status,expires_at,recipient_user_ids) values
-    ('campaign','/restaurant/'||venue,'partly_failed',now()+interval '1 hour',array[person]) returning id into msg;
+  update push_messages set status='partly_failed' where id=msg;
   insert into push_attempts(message_id,recipient_user_id,push_token_id,token_snapshot,status)
     values(msg,person,token_id,'ExpoPushToken[device-0]','processing') returning id into att;
-  assert exists(select from scoped_push_retry_targets(array[att]));
+  assert exists(select from scoped_push_retry_targets(array[att]) t where t.campaign_id=result.campaign_id);
+  update push_messages set edge_claimed_at=null,status='processing' where id=msg;
+  assert not exists(select from claim_campaign_push(msg,result.campaign_id));
+  update push_messages set status='partly_failed' where id=msg;
   update restaurants set is_active=false;
   assert not exists(select from scoped_push_retry_targets(array[att]));
   update restaurants set is_active=true;
