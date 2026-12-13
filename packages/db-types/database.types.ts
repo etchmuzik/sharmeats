@@ -4189,6 +4189,77 @@ export type Database = {
           },
         ]
       }
+      restaurant_claims: {
+        Row: {
+          claimant_role: string
+          contact_name: string
+          contact_phone: string
+          created_at: string
+          decided_at: string | null
+          decided_by: string | null
+          decision_reason: string | null
+          id: string
+          note: string | null
+          profile_id: string
+          restaurant_id: string
+          status: string
+          terms_version: string
+        }
+        ComputedFields: never
+        Insert: {
+          claimant_role: string
+          contact_name: string
+          contact_phone: string
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_reason?: string | null
+          id?: string
+          note?: string | null
+          profile_id: string
+          restaurant_id: string
+          status?: string
+          terms_version: string
+        }
+        Update: {
+          claimant_role?: string
+          contact_name?: string
+          contact_phone?: string
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_reason?: string | null
+          id?: string
+          note?: string | null
+          profile_id?: string
+          restaurant_id?: string
+          status?: string
+          terms_version?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "restaurant_claims_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "restaurant_claims_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "ranking_integrity_audit"
+            referencedColumns: ["restaurant_id"]
+          },
+          {
+            foreignKeyName: "restaurant_claims_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: false
+            referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       restaurant_loyalty: {
         Row: {
           commission_discount_pct: number
@@ -5477,6 +5548,15 @@ export type Database = {
         }
         Returns: undefined
       }
+      admin_decide_restaurant_claim: {
+        Args: { p_approve: boolean; p_claim_id: string; p_reason?: string }
+        Returns: {
+          decided_claim: string
+          decided_status: string
+          other_claims_closed: number
+          restaurant_name: string
+        }[]
+      }
       admin_delete_restaurant: { Args: { p_id: string }; Returns: undefined }
       admin_grant_cod_override: {
         Args: { p_driver_id: string; p_hours?: number; p_reason: string }
@@ -5504,6 +5584,29 @@ export type Database = {
           linked_staff_role: string
           previous_role: string
           restaurant_name: string
+        }[]
+      }
+      admin_list_restaurant_claims: {
+        Args: { p_status?: string }
+        Returns: {
+          claim_id: string
+          claimant_email: string
+          claimant_role: string
+          contact_name: string
+          contact_phone: string
+          created_at: string
+          decided_at: string
+          decision_reason: string
+          listing_phone: string
+          listing_place_id: string
+          note: string
+          restaurant_address: string
+          restaurant_has_staff: boolean
+          restaurant_id: string
+          restaurant_is_active: boolean
+          restaurant_name: string
+          restaurant_zone: string
+          status: string
         }[]
       }
       admin_menyo_dead_letter: {
@@ -5570,6 +5673,15 @@ export type Database = {
       admin_set_commission: {
         Args: { p_pct: number; p_restaurant_id: string }
         Returns: undefined
+      }
+      admin_set_driver_state: {
+        Args: { p_active?: boolean; p_driver_id: string; p_verified?: boolean }
+        Returns: {
+          driver_id: string
+          is_active: boolean
+          is_verified: boolean
+          status: string
+        }[]
       }
       admin_set_founding_rate_until: {
         Args: { p_restaurant_id: string; p_until: string }
@@ -6519,6 +6631,17 @@ export type Database = {
         }
         Returns: undefined
       }
+      list_claimable_restaurants: {
+        Args: { p_search?: string }
+        Returns: {
+          address: string
+          cuisine_label: string
+          name: string
+          restaurant_id: string
+          zone: string
+          zone_name: string
+        }[]
+      }
       log_cod_limit_event: {
         Args: {
           p_driver_id: string
@@ -6872,6 +6995,17 @@ export type Database = {
         }[]
       }
       my_referral_code: { Args: Record<PropertyKey, never>; Returns: string }
+      my_restaurant_claim: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          claim_id: string
+          created_at: string
+          decision_reason: string
+          restaurant_id: string
+          restaurant_name: string
+          status: string
+        }[]
+      }
       my_restaurant_settlements: {
         Args: { p_limit?: number }
         Returns: {
@@ -7512,6 +7646,17 @@ export type Database = {
       report_order_handoff_issue: {
         Args: { p_kind: string; p_order_id: string; p_request_id: string }
         Returns: Json
+      }
+      request_restaurant_claim: {
+        Args: {
+          p_claimant_role: string
+          p_contact_name: string
+          p_contact_phone: string
+          p_note: string
+          p_restaurant_id: string
+          p_terms_version: string
+        }
+        Returns: string
       }
       require_admin: { Args: Record<PropertyKey, never>; Returns: undefined }
       resolve_service_area: { Args: { p_point: unknown }; Returns: string }
@@ -8451,6 +8596,10 @@ export type Database = {
           order_count: number
           vertical_id: string
         }[]
+      }
+      withdraw_restaurant_claim: {
+        Args: { p_claim_id: string }
+        Returns: undefined
       }
     }
     Enums: {
