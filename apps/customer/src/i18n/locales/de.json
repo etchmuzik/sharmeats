@@ -433,6 +433,7 @@
   "address.pinTitle": "Standort festlegen",
   "address.pinHint": "Ziehe den Pin oder tippe auf die Karte, um deinen genauen Standort festzulegen.",
   "address.pinned": "Standort festgelegt",
+  "address.locationUse": "GPS für deinen Lieferort und Vorschläge in der Nähe auf der Startseite und unter Adressen nutzen, solange die App geöffnet ist.",
   "address.locateMe": "Meinen aktuellen Standort verwenden",
   "address.locating": "Standort wird ermittelt…",
   "address.nearArea": "In der Nähe von {area}",

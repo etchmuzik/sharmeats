@@ -37,6 +37,9 @@ interface SessionState {
    */
   themeMode: ThemeMode;
   selectedAddressId: string | null;
+  /** Legacy GPS grants covered the address editor only. Store consent, never the fix. */
+  nearbySuggestionsEnabled: boolean;
+  enableNearbySuggestions: () => void;
   allergyNudgeDismissed: boolean;
   /** Saved restaurant ids. Local-first; synced with the backend in live mode. */
   favoriteIds: string[];
@@ -130,6 +133,7 @@ type PersistedSession = Pick<
   | 'currency'
   | 'themeMode'
   | 'selectedAddressId'
+  | 'nearbySuggestionsEnabled'
   | 'allergyNudgeDismissed'
   | 'favoriteIds'
   | 'syncedFavoriteIds'
@@ -152,6 +156,7 @@ function snapshot(s: SessionState): PersistedSession {
     currency: s.currency,
     themeMode: s.themeMode,
     selectedAddressId: s.selectedAddressId,
+    nearbySuggestionsEnabled: s.nearbySuggestionsEnabled,
     allergyNudgeDismissed: s.allergyNudgeDismissed,
     favoriteIds: s.favoriteIds,
     syncedFavoriteIds: s.syncedFavoriteIds,
@@ -187,6 +192,7 @@ export const useSession = create<SessionState>((set, get) => ({
   // it made checkout silently unresolvable. null is the honest empty state and
   // lets checkout show an explicit "add address" CTA.
   selectedAddressId: null,
+  nearbySuggestionsEnabled: false,
   allergyNudgeDismissed: false,
   favoriteIds: [],
   syncedFavoriteIds: [],
@@ -226,6 +232,7 @@ export const useSession = create<SessionState>((set, get) => ({
           // pinning existing users to light forever.
           themeMode: (parsed.themeMode as ThemeMode) ?? 'system',
           selectedAddressId: parsed.selectedAddressId ?? null,
+          nearbySuggestionsEnabled: parsed.nearbySuggestionsEnabled === true,
           allergyNudgeDismissed: parsed.allergyNudgeDismissed ?? false,
           favoriteIds: Array.isArray(parsed.favoriteIds) ? parsed.favoriteIds : [],
           // Upgrade path: a session persisted by an older build has no
@@ -292,6 +299,7 @@ export const useSession = create<SessionState>((set, get) => ({
       favoriteIdentityVersion: state.favoriteIdentityVersion + 1,
       ...(switchingAccount ? {
         selectedAddressId: null,
+        nearbySuggestionsEnabled: false,
         favoriteIds: [], syncedFavoriteIds: [], pendingFavoriteRemovals: [],
         favoriteItemIds: [], syncedFavoriteItemIds: [], favoriteItemRestaurantIds: {},
         pendingFavoriteItemRemovals: [], favoriteItemsOwner: null,
@@ -310,6 +318,7 @@ export const useSession = create<SessionState>((set, get) => ({
       isSignedIn: false,
       phone: null,
       selectedAddressId: null,
+      nearbySuggestionsEnabled: false,
       favoriteIds: [],
       syncedFavoriteIds: [],
       pendingFavoriteRemovals: [],
@@ -346,6 +355,12 @@ export const useSession = create<SessionState>((set, get) => ({
 
   setThemeMode: (themeMode) => {
     set({ themeMode });
+    persist(snapshot(get()));
+  },
+
+  enableNearbySuggestions: () => {
+    if (get().nearbySuggestionsEnabled) return;
+    set({ nearbySuggestionsEnabled: true });
     persist(snapshot(get()));
   },
 

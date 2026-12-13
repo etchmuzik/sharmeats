@@ -80,6 +80,7 @@ export function MapPinPicker({ location, onInteractionChange, areaName, pinRequi
         </Pressable>}
       </View>
 
+      {!location.optedIn && <Text style={[styles.hint, dir.text]}>{t('address.locationUse')}</Text>}
       <View style={[styles.mapWrap, { height: noMap ? 98 : 214 }]}
         onTouchStart={() => { location.cancel(); onInteractionChange(true); }}
         onTouchEnd={() => onInteractionChange(false)}

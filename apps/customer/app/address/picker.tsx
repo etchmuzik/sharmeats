@@ -135,6 +135,7 @@ function AddressList() {
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 140 + insets.bottom, gap: 10 }}>
         <PrimaryButton testID="address-current" icon="location" label={t('address.locateMe')}
           variant="secondary" onPress={() => startLocatedAddress(active)} />
+        {!location.optedIn && <Text style={[styles.cardSub, dir.text]}>{t('address.locationUse')}</Text>}
         {showNearby && (
           <Pressable accessibilityRole="button" testID="address-nearby"
             style={[styles.suggestion, dir.row]}

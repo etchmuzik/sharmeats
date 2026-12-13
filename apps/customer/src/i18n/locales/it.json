@@ -433,6 +433,7 @@
   "address.pinTitle": "Posiziona la tua posizione",
   "address.pinHint": "Trascina il punto o tocca la mappa per indicare il punto esatto.",
   "address.pinned": "Posizione fissata",
+  "address.locationUse": "Usa il GPS per la consegna e i suggerimenti nelle vicinanze nella Home e in Indirizzi mentre usi l’app.",
   "address.locateMe": "Usa la mia posizione attuale",
   "address.locating": "Rilevamento posizione…",
   "address.nearArea": "Vicino a {area}",

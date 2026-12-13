@@ -112,6 +112,7 @@ function HomeContents() {
 
   const hydrated = useSession(s => s.hydrated);
   const startLocatedAddress = useStartLocatedAddress();
+  const optedIn = useSession(s => s.nearbySuggestionsEnabled);
   const ranked = useMemo(() => discover(restaurants, zone, origin), [restaurants, zone, origin]);
   const offers = ranked.filter(r => !!r.promo && effectiveIsOpen(r));
   const favoriteRail = ranked.filter(r => favoriteIds.includes(r.id));
@@ -210,6 +211,7 @@ function HomeContents() {
                 {origin
                   ? zone ? t('address.nearArea', { area: t('zone.' + zone) }) : t('address.located')
                   : t('address.locateMe')}
+                {!origin && !optedIn && <Text style={styles.locationHint}>{'\n'}{t('address.locationUse')}</Text>}
               </Text>
               {origin && <Text style={[styles.locationText, dir.text, { fontWeight: font.weights.bold }]}>
                 {t('address.setPin')}
@@ -522,6 +524,7 @@ const useStyles = makeStyles((colors) => ({
     minHeight: 44, marginTop: 6, paddingHorizontal: 12, paddingVertical: 8, gap: 10,
     borderRadius: radius.lg, backgroundColor: colors.seaSoft, alignItems: 'center', justifyContent: 'space-between',
   },
+  locationHint: { fontSize: font.sizes.sm, fontWeight: font.weights.medium, color: colors.ink2 },
   locationText: { flexShrink: 1, fontSize: font.sizes.base, fontWeight: font.weights.semibold, color: colors.sea },
   searchRow: { marginTop: 8, gap: 8, alignItems: 'center' },
   bell: {

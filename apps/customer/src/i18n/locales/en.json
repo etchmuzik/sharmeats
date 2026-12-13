@@ -433,6 +433,7 @@
   "address.pinTitle": "Pin your location",
   "address.pinHint": "Drag the pin or tap the map to set your exact spot.",
   "address.pinned": "Location pinned",
+  "address.locationUse": "Use GPS for your pin and nearby suggestions on Home and in Addresses while the app is open.",
   "address.locateMe": "Use my current location",
   "address.locating": "Getting your location…",
   "address.nearArea": "Near {area}",

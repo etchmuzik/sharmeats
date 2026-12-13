@@ -24,6 +24,7 @@ export function useStartLocatedAddress() {
 
 export function useDeliveryLocation(mode: 'suggest' | 'draft' | 'retain' | 'off') {
   const owner = useSession(s => s.phone);
+  const optedIn = useSession(s => s.nearbySuggestionsEnabled);
   const [pin, setPin] = useState<Pin | null>(null);
   const [error, setError] = useState<LocationError | null>(null);
   const [pending, setPending] = useState<'silent' | 'request' | null>(null);
@@ -67,14 +68,19 @@ export function useDeliveryLocation(mode: 'suggest' | 'draft' | 'retain' | 'off'
         setError('outside');
         return;
       }
-      if (mode === 'draft') edited.current = true;
+      if (mode === 'draft') {
+        edited.current = true;
+        // An old address-only grant must not silently opt anyone into discovery.
+        const session = useSession.getState();
+        if (intent === 'request' && session.phone === owner) session.enableNearbySuggestions();
+      }
       setPin({ point: result.point, accuracy: result.accuracy });
     } else if (result.status === 'unavailable') {
       if (intent === 'request') setError('failed');
     } else {
       setError(result.status);
     }
-  }, [mode]);
+  }, [mode, owner]);
 
   useEffect(() => {
     if (mode === 'off') setPin(null);
@@ -82,7 +88,7 @@ export function useDeliveryLocation(mode: 'suggest' | 'draft' | 'retain' | 'off'
   useEffect(() => { setPin(null); }, [owner]);
 
   useFocusEffect(useCallback(() => {
-    if (mode === 'off') return;
+    if (mode === 'off' || (mode === 'suggest' && !optedIn)) return;
     const start = () => {
       if (mode === 'retain' || edited.current || request.current || AppState.currentState === 'background') return;
       const explicit = mode === 'draft' && requestUntil > Date.now();
@@ -100,10 +106,10 @@ export function useDeliveryLocation(mode: 'suggest' | 'draft' | 'retain' | 'off'
     });
     // A tab change may reuse a fix. Backgrounding always drops it.
     return () => { listener.remove(); cancel(); };
-  }, [mode, owner, cancel, locate]));
+  }, [mode, owner, cancel, locate, optedIn]));
 
   return {
-    pin: mode === 'off' ? null : pin,
+    pin: mode === 'off' ? null : pin, optedIn,
     error, locating: !!pending, requesting: pending === 'request', placePin, cancel,
     locate: () => void locate('request'),
   };
