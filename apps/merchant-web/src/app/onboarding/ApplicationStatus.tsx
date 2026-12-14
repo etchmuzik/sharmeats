@@ -10,7 +10,7 @@ import { safeDisplayError } from '@/lib/displayError';
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
-import type { StaffOnboardingRow } from '@/lib/onboarding';
+import { MERCHANT_TERMS_VERSION, type StaffOnboardingRow } from '@/lib/onboarding';
 import {
   type KycDocument, RESTAURANT_DOC_TYPES, listMyKycDocuments, uploadKycDocument,
 } from '@/lib/kyc';
@@ -25,10 +25,16 @@ export function ApplicationStatus({
   const [docs, setDocs] = useState<KycDocument[] | null>(null);
   const [uploading, setUploading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // null while unknown; only an explicit false shows the terms step.
+  const [termsAccepted, setTermsAccepted] = useState<boolean | null>(null);
+  const [termsTicked, setTermsTicked] = useState(false);
+  const [accepting, setAccepting] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
       setDocs(await listMyKycDocuments(supabase, staff.restaurant_id));
+      const checklist = await supabase.rpc('partner_onboarding_checklist', { p_restaurant_id: staff.restaurant_id });
+      if (!checklist.error) setTermsAccepted((checklist.data as { terms_accepted?: boolean } | null)?.terms_accepted === true);
       // Auto-advance: when admin approves (or the status otherwise leaves
       // submitted/rejected), reload so the root page re-routes to the dashboard.
       const { data } = await supabase
@@ -72,6 +78,21 @@ export function ApplicationStatus({
     }
   }
 
+  async function acceptTerms() {
+    if (!termsTicked) return;
+    setAccepting(true);
+    setError(null);
+    const { error: e } = await supabase.rpc('accept_partner_terms', {
+      p_restaurant_id: staff.restaurant_id, p_terms_version: MERCHANT_TERMS_VERSION,
+    });
+    setAccepting(false);
+    if (e) {
+      setError(safeDisplayError(e, { fallback: text('Could not record your acceptance. Try again.', 'تعذّر تسجيل موافقتك. حاول مرة أخرى.') }));
+      return;
+    }
+    setTermsAccepted(true);
+  }
+
   return (
     <MerchantApplication signOut>
       <div className="flex items-center justify-between">
@@ -90,6 +111,23 @@ export function ApplicationStatus({
         <li className="rounded-xl border border-line p-4 text-sm">
           <span className="font-bold">{text('Application submitted.', 'تم تقديم الطلب.')}</span>
         </li>
+
+        {termsAccepted === false && (
+          <li className="rounded-xl border border-accent p-4 text-sm">
+            <p className="font-bold">{text('Accept the partner terms', 'الموافقة على شروط الشركاء')}</p>
+            <label className="mt-2 flex items-start gap-2 text-ink2">
+              <input type="checkbox" checked={termsTicked} onChange={(e) => setTermsTicked(e.target.checked)} />
+              <span>
+                {text('I accept the', 'أوافق على')} <a className="font-medium text-accent hover:underline" href="https://sharmeats.online/partner-terms"
+                  target="_blank" rel="noopener noreferrer">{text('partner terms', 'شروط الشركاء')}</a> {text('on behalf of this business.', 'نيابةً عن المطعم.')}
+              </span>
+            </label>
+            <button type="button" disabled={!termsTicked || accepting} onClick={() => void acceptTerms()}
+              className="mt-3 rounded-xl bg-accent px-4 py-2 font-semibold text-white disabled:opacity-50">
+              {accepting ? text('Saving…', 'جارٍ الحفظ…') : text('Accept', 'موافقة')}
+            </button>
+          </li>
+        )}
 
         <li className="rounded-xl border border-line p-4 text-sm">
           <p className="font-bold">

@@ -40,6 +40,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: '/support', label: 'Support', icon: 'headset', roles: ['admin'], group: 'Operations' },
   { href: '/riders', label: 'Riders & logins', icon: 'users', roles: ['admin'], group: 'Operations' },
   { href: '/kyc', label: 'KYC', icon: 'verify', roles: ['admin'], group: 'Operations' },
+  { href: '/onboard-now', label: 'Sign up a restaurant', icon: 'door', roles: ['admin'], group: 'Operations' },
   { href: '/onboarding', label: 'Onboarding', icon: 'door', roles: ['admin'], group: 'Operations' },
   { href: '/claims', label: 'Restaurant claims', icon: 'verify', roles: ['admin'], group: 'Operations' },
   { href: '/kitchen-providers', label: 'Cooks and chefs', icon: 'kitchen', roles: ['admin'], group: 'Operations' },

@@ -75,3 +75,64 @@ export function readyForApproval(row?: RiderReadiness): boolean {
   return row?.login_ok === true && row.documents_ok === true &&
     Object.keys(RIDER_DOCUMENTS).every(key => row.documents?.[key as keyof typeof RIDER_DOCUMENTS] === 'approved');
 }
+
+const ONBOARD_MESSAGES: Record<string, string> = {
+  proof_required: 'Write how you checked the owner (6 to 160 characters), for example what document you saw.',
+  invalid_role: 'Pick owner or manager.',
+  invalid_restaurant_name: 'Enter the restaurant name.',
+  zone_required: 'Pick the area.',
+  location_required: 'Tap "Use my location" while standing in the restaurant.',
+  payout_required: 'Check the payout details: holder name plus a valid wallet number, or bank name and Egyptian IBAN. Or leave payout empty for now.',
+  restaurant_not_found: 'That listing could not be found. Search again.',
+  hide_before_link: 'That listing is already visible or not available. Pick another, or ask an admin to hide it first.',
+  already_claimed: 'Someone already manages this restaurant.',
+  claim_pending: 'This restaurant has a claim waiting. Decide it on the Restaurant claims page first.',
+  restaurant_exists: 'A restaurant with this name already exists. Search for it instead of creating a new one.',
+  zone_not_served: 'We do not deliver in that area yet.',
+  geo_out_of_area: 'That location is outside Sharm el-Sheikh. Try "Use my location" again inside the restaurant.',
+  invalid_phone: 'Enter an Egyptian mobile for the owner (010, 011, 012 or 015).',
+  invalid_name: 'Enter the owner’s full name.',
+  account_exists: 'This mobile already has a login. Use Riders & logins or ask the owner to sign in.',
+};
+
+export type OnboardResult =
+  | { ok: true; email: string; password: string; restaurantId: string }
+  | { ok: false; message: string };
+
+export interface OnboardRequest {
+  owner_name: string;
+  owner_phone: string;
+  owner_role: 'owner' | 'manager';
+  proof: string;
+  restaurant_id?: string;
+  name?: string;
+  phone?: string;
+  zone?: string;
+  lat?: number;
+  lng?: number;
+  address?: string;
+  payout_method?: 'bank' | 'wallet';
+  payout_holder?: string;
+  payout_wallet?: string;
+  payout_bank_name?: string;
+  payout_iban?: string;
+}
+
+export function onboardErrorMessage(code: string | undefined): string {
+  return (code && ONBOARD_MESSAGES[code]) || accountErrorMessage(code);
+}
+
+/** One call: makes the owner's login and links it to a hidden restaurant. */
+export async function onboardRestaurant(client: SupabaseClient, request: OnboardRequest): Promise<OnboardResult> {
+  const { data, error } = await client.functions.invoke('admin-accounts', { body: { action: 'onboard_restaurant', ...request } });
+  if (error) {
+    let code: string | undefined;
+    const ctx = (error as { context?: Response }).context;
+    if (ctx && typeof ctx.json === 'function') {
+      try { code = ((await ctx.json()) as { error?: string }).error; } catch { code = undefined; }
+    }
+    return { ok: false, message: onboardErrorMessage(code ?? 'check_login') };
+  }
+  if (!data?.email || !data?.password || !data?.restaurant_id) return { ok: false, message: onboardErrorMessage('check_login') };
+  return { ok: true, email: data.email, password: data.password, restaurantId: data.restaurant_id };
+}

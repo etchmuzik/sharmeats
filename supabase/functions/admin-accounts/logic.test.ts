@@ -1,5 +1,5 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
-import { classifyRpcError, egyptianMobile, parseRider, riderLoginEmail, temporaryPassword } from './logic.ts';
+import { classifyOnboardError, classifyRpcError, egyptianMobile, ownerLoginEmail, parseOnboard, parseRider, riderLoginEmail, temporaryPassword } from './logic.ts';
 
 Deno.test('parseRider accepts a rider without email and builds a login from the phone', () => {
   const r = parseRider({ name: ' Omar ', phone: '+20 100 123 4567', vehicle: 'motorbike', plate: 'ABC 123' });
@@ -50,4 +50,43 @@ Deno.test('classifyRpcError names the refusals the dashboard explains', () => {
   assertEquals(classifyRpcError({ message: 'RIDER_PHONE_EXISTS' }), { status: 409, error: 'rider_phone_exists' });
   assertEquals(classifyRpcError({ message: 'NOT_ELIGIBLE' }), { status: 409, error: 'not_eligible' });
   assertEquals(classifyRpcError({ message: 'other' }), { status: 500, error: 'failed' });
+});
+
+Deno.test('parseOnboard links an existing listing with only the owner and proof', () => {
+  const r = parseOnboard({ owner_name: ' Hany ', owner_phone: '0100 123 4567', proof: 'Met at counter, CR 4411',
+    restaurant_id: '0b6f1c1e-2a3b-4c5d-8e9f-001122334455' });
+  assert(r.ok);
+  if (!r.ok) return;
+  assertEquals(r.value.ownerRole, 'owner');
+  assertEquals(r.value.name, null);
+  assertEquals(r.value.payout, null);
+  assertEquals(ownerLoginEmail(r.value.ownerPhone), 'owner-201001234567@owners.sharmeats.online');
+});
+
+Deno.test('parseOnboard needs name, zone and location for a new restaurant', () => {
+  const base = { owner_name: 'Hany', owner_phone: '01001234567', proof: 'Met at counter' };
+  assertEquals(parseOnboard({ ...base, zone: 'naama', lat: 27.9, lng: 34.3 }), { ok: false, error: 'invalid_restaurant_name' });
+  assertEquals(parseOnboard({ ...base, name: 'Koshary', lat: 27.9, lng: 34.3 }), { ok: false, error: 'zone_required' });
+  assertEquals(parseOnboard({ ...base, name: 'Koshary', zone: 'naama' }), { ok: false, error: 'location_required' });
+  const r = parseOnboard({ ...base, name: 'Koshary', zone: 'naama', lat: 27.9, lng: 34.3 });
+  assert(r.ok);
+  if (r.ok) assertEquals(r.value.phone, '+201001234567');
+});
+
+Deno.test('parseOnboard refuses weak proof, bad roles and bad payout', () => {
+  const base = { owner_name: 'Hany', owner_phone: '01001234567', proof: 'Met at counter',
+    restaurant_id: '0b6f1c1e-2a3b-4c5d-8e9f-001122334455' };
+  assertEquals(parseOnboard({ ...base, proof: 'ok' }), { ok: false, error: 'proof_required' });
+  assertEquals(parseOnboard({ ...base, owner_role: 'admin' }), { ok: false, error: 'invalid_role' });
+  assertEquals(parseOnboard({ ...base, restaurant_id: 'x' }), { ok: false, error: 'restaurant_not_found' });
+  assertEquals(parseOnboard({ ...base, payout_method: 'wallet', payout_holder: 'Hany', payout_wallet: '123' }), { ok: false, error: 'payout_required' });
+  assertEquals(parseOnboard({ ...base, payout_method: 'bank', payout_holder: 'Hany', payout_bank_name: 'CIB', payout_iban: 'EG12' }), { ok: false, error: 'payout_required' });
+  const w = parseOnboard({ ...base, payout_method: 'wallet', payout_holder: 'Hany', payout_wallet: '0101 111 2222' });
+  assert(w.ok);
+  if (w.ok) assertEquals(w.value.payout?.wallet, '+201011112222');
+});
+
+Deno.test('classifyOnboardError names the database refusal', () => {
+  assertEquals(classifyOnboardError({ message: 'ALREADY_CLAIMED' }), { status: 409, error: 'already_claimed' });
+  assertEquals(classifyOnboardError({ message: 'MFA_REQUIRED' }).error, 'mfa_required');
 });

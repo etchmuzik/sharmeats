@@ -1,11 +1,15 @@
-// Dispatch creates password logins for riders only. Restaurant owners must
-// complete the independent proof-of-ownership flow. No invitation is sent.
+// Dispatch creates password logins for riders, and for restaurant owners an
+// admin has verified in person (onboard_restaurant). Remote owners still use
+// the claim flow. No invitation is sent.
 // The caller is checked before touching Auth and again in provision_driver.
 // Never log or cache issued passwords, and never delete a login on a timeout.
 
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import {
+  classifyOnboardError,
   classifyRpcError,
+  ownerLoginEmail,
+  parseOnboard,
   parseRider,
   riderLoginEmail,
   temporaryPassword,
@@ -137,6 +141,57 @@ Deno.serve(async (req: Request) => {
       const { data: updated, error: updErr } = await admin.auth.admin.updateUserById(driver.profile_id, { password });
       if (updErr || !updated?.user) return json({ error: 'failed' }, 500);
       return json({ email: updated.user.email, password }, 200);
+    }
+
+    if (body.action === 'onboard_restaurant') {
+      const parsed = parseOnboard(body);
+      if (!parsed.ok) return json({ error: parsed.error }, 400);
+      const o = parsed.value;
+      const email = ownerLoginEmail(o.ownerPhone);
+      const password = temporaryPassword();
+
+      const { data: created, error: createErr } = await admin.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: true,
+        user_metadata: { display_name: o.ownerName },
+      });
+      if (createErr || !created?.user) {
+        if (isEmailTaken(createErr)) return json({ error: 'account_exists', email }, 409);
+        console.error('[admin-accounts] create owner login failed', { status: (createErr as { status?: number })?.status });
+        return json({ error: 'failed' }, 500);
+      }
+
+      const { data: restaurantId, error: onboardErr } = await userClient.rpc('admin_onboard_restaurant_on_the_spot', {
+        p_owner_profile_id: created.user.id,
+        p_owner_role: o.ownerRole,
+        p_proof_reference: o.proof,
+        p_restaurant_id: o.restaurantId,
+        p_name: o.name,
+        p_phone: o.phone,
+        p_zone: o.zone,
+        p_lat: o.lat,
+        p_lng: o.lng,
+        p_address: o.address,
+        p_payout_method: o.payout?.method ?? null,
+        p_payout_holder: o.payout?.holder ?? null,
+        p_payout_wallet: o.payout?.wallet ?? null,
+        p_payout_bank_name: o.payout?.bankName ?? null,
+        p_payout_iban: o.payout?.iban ?? null,
+      });
+      if (onboardErr || !restaurantId) {
+        // Same rule as riders: a lost reply after COMMIT is recovered from a
+        // fresh read; only a definitive SQL refusal deletes the new login.
+        const { data: link, error: readErr } = await admin.from('merchant_staff')
+          .select('restaurant_id').eq('profile_id', created.user.id).maybeSingle();
+        if (link?.restaurant_id) return json({ email, password, restaurant_id: link.restaurant_id }, 200);
+        if (readErr || onboardErr?.code !== '23514') return json({ error: 'check_login' }, 503);
+        const { error: cleanupErr } = await admin.auth.admin.deleteUser(created.user.id);
+        if (cleanupErr) return json({ error: 'check_login' }, 503);
+        const c = classifyOnboardError(onboardErr);
+        return json({ error: c.error }, c.status);
+      }
+      return json({ email, password, restaurant_id: restaurantId }, 200);
     }
 
     // Fail closed for cached dashboards that still expose the old action.
