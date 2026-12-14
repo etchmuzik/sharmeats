@@ -72,3 +72,97 @@ export function classifyRpcError(err: { message?: string } | null): { status: nu
   if (m.includes('INVALID_PHONE')) return { status: 400, error: 'invalid_phone' };
   return { status: 500, error: 'failed' };
 }
+
+/** Restaurant owners onboarded in person get a login made from their mobile on
+ *  a domain that receives no mail; it is created confirmed, so nothing is sent. */
+export const OWNER_LOGIN_DOMAIN = 'owners.sharmeats.online';
+
+export interface OnboardInput {
+  ownerName: string;
+  ownerPhone: string;
+  ownerRole: 'owner' | 'manager';
+  proof: string;
+  restaurantId: string | null;
+  name: string | null;
+  phone: string | null;
+  zone: string | null;
+  lat: number | null;
+  lng: number | null;
+  address: string | null;
+  payout: {
+    method: 'bank' | 'wallet';
+    holder: string;
+    wallet: string | null;
+    bankName: string | null;
+    iban: string | null;
+  } | null;
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+export function parseOnboard(body: Record<string, unknown>): Parsed<OnboardInput> {
+  const ownerName = str(body.owner_name);
+  const ownerPhone = egyptianMobile(str(body.owner_phone));
+  const ownerRole = body.owner_role === 'manager' ? 'manager' : body.owner_role === 'owner' || body.owner_role === undefined ? 'owner' : null;
+  const proof = str(body.proof);
+  const restaurantId = str(body.restaurant_id) || null;
+  if (ownerName.length < 2 || ownerName.length > 80) return { ok: false, error: 'invalid_name' };
+  if (!ownerPhone) return { ok: false, error: 'invalid_phone' };
+  if (!ownerRole) return { ok: false, error: 'invalid_role' };
+  if (proof.length < 6 || proof.length > 160) return { ok: false, error: 'proof_required' };
+  if (restaurantId && !UUID_RE.test(restaurantId)) return { ok: false, error: 'restaurant_not_found' };
+
+  let name: string | null = null, phone: string | null = null, zone: string | null = null;
+  let lat: number | null = null, lng: number | null = null;
+  if (!restaurantId) {
+    name = str(body.name);
+    phone = str(body.phone) || ownerPhone;
+    zone = str(body.zone);
+    lat = num(body.lat);
+    lng = num(body.lng);
+    if (name.length < 2 || name.length > 120) return { ok: false, error: 'invalid_restaurant_name' };
+    if (!zone) return { ok: false, error: 'zone_required' };
+    if (lat === null || lng === null) return { ok: false, error: 'location_required' };
+  } else if (str(body.phone)) {
+    phone = str(body.phone);
+  }
+
+  let payout: OnboardInput['payout'] = null;
+  const method = str(body.payout_method);
+  if (method) {
+    if (method !== 'bank' && method !== 'wallet') return { ok: false, error: 'payout_required' };
+    const holder = str(body.payout_holder);
+    const wallet = method === 'wallet' ? egyptianMobile(str(body.payout_wallet)) : null;
+    const iban = method === 'bank' ? str(body.payout_iban).replace(/\s/g, '').toUpperCase() : null;
+    const bankName = method === 'bank' ? str(body.payout_bank_name) : null;
+    if (holder.length < 2 || (method === 'wallet' && !wallet)
+      || (method === 'bank' && (!/^EG\d{27}$/.test(iban ?? '') || (bankName ?? '').length < 2))) {
+      return { ok: false, error: 'payout_required' };
+    }
+    payout = { method, holder, wallet, bankName, iban };
+  }
+
+  return {
+    ok: true,
+    value: {
+      ownerName, ownerPhone, ownerRole, proof, restaurantId, name, phone, zone, lat, lng,
+      address: str(body.address) || null, payout,
+    },
+  };
+}
+
+export function ownerLoginEmail(phone: string): string {
+  return `owner-${phone.slice(1)}@${OWNER_LOGIN_DOMAIN}`;
+}
+
+/** Refusals from admin_onboard_restaurant_on_the_spot, as codes the dashboard words. */
+export function classifyOnboardError(err: { message?: string } | null): { status: number; error: string } {
+  const m = err?.message ?? '';
+  for (const code of ['HIDE_BEFORE_LINK', 'ALREADY_CLAIMED', 'CLAIM_PENDING', 'RESTAURANT_EXISTS', 'ZONE_NOT_SERVED',
+    'GEO_OUT_OF_AREA', 'PAYOUT_REQUIRED', 'PROOF_REQUIRED', 'INVALID_PHONE', 'INVALID_NAME', 'INVALID_ROLE']) {
+    if (m.includes(code)) return { status: 409, error: code.toLowerCase() };
+  }
+  return classifyRpcError(err);
+}
