@@ -162,15 +162,21 @@ The customer taps *Resend*, which starts a fresh hook call with a fresh budget.
 
 ### What the customer sees
 
-Supabase turns a hook `400` or `403` into a `500` **[docs]**. The hook's own
-messages may never reach the screen **[verify]**: the app shows its own copy via
-`customerErrorKey` **[code]**, now reworded to mention the country code and
-WhatsApp. Either way:
+Supabase Auth reads a hook's body only when the hook answers HTTP 200 or 202
+**[code: supabase/auth#2380, Auth 2.187+]**. Any other status reaches the app as a
+bare 500, and a `400` arrives as "Invalid payload sent to hook" with the hook's
+own sentence thrown away (that is what happened on 2026-12-14). So every refusal
+after the signature check answers **HTTP 200** with
+`{ "error": { "http_code": …, "message": … } }`; Auth then gives the app that
+`http_code` and message. The app matches the country sentence and shows its own
+copy via `customerErrorKey` **[code]**. Only an unsigned or bad call (401) and a
+missing hook secret (500) keep a real HTTP status, since those are not answers
+for Auth to pass on.
 
-| Case | Hook returns | Customer sees |
+| Case | Hook returns (`http_code` in a 200 body) | Customer sees |
 |---|---|---|
 | Sent | 200 `{}` | OTP screen |
-| Country not allowed | 400 + message | generic "couldn't send" copy, *Resend* |
+| Country not allowed | 400 + message | "Phone sign-in isn't available for numbers from this country yet. You can still order as a guest." |
 | Kapso 429 / 423 / 409 (rate limit, project under review, send in flight) | 502, no `retry-after` | generic error; *Resend* |
 | No `sms.phone` in the payload | 500, nothing sent | generic error |
 | Kapso 402 (billing), 401/404 (bad key or number id), Meta 4xx | 502, logs provider code | generic error; ops alerted from logs |

@@ -64,6 +64,19 @@ function signedRequest(body: string, signedAt = new Date()): Request {
   });
 }
 
+/**
+ * A refusal meant for the app. Supabase Auth reads a hook's body only on HTTP 200/202;
+ * any other status reaches the app as a bare 500 ("Invalid payload sent to hook" for a
+ * 400) and the message is lost. So refusals answer 200 with the app's status inside.
+ */
+async function refusal(res: Response): Promise<{ http_code: number; message: string }> {
+  assertEquals(res.status, 200, "Supabase Auth only reads the error body of a 200");
+  const body = await res.json();
+  assert(body.error, "a refusal carries an error object");
+  assertEquals(typeof body.error.message, "string");
+  return body.error;
+}
+
 type Template = {
   name: string;
   language: { code: string };
@@ -126,7 +139,7 @@ Deno.test("without sms.phone nothing is sent, even when the account has a number
   for (const user of [{ phone: "201212345678" }, { phone: "201212345678", new_phone: "201001234567" }]) {
     const { deps, calls, logs } = harness();
     const res = await handleSendSms(signedRequest(payload({}, user)), deps);
-    assertEquals(res.status, 500, JSON.stringify(user));
+    assertEquals((await refusal(res)).http_code, 500, JSON.stringify(user));
     assertEquals(calls.length, 0);
     assert(logs.some((line) => line.includes("sms.phone")));
     assertFalse(logs.join("\n").includes("201212345678"));
@@ -151,16 +164,19 @@ Deno.test("the template language follows the app language when that translation 
 Deno.test("a number outside the country allowlist is refused and costs nothing", async () => {
   const { deps, calls } = harness(undefined, { ...ENV, WHATSAPP_OTP_COUNTRIES: "20,44" });
   const res = await handleSendSms(signedRequest(payload({ phone: "4915123456789" })), deps);
-  assertEquals(res.status, 400);
-  const body = await res.json();
-  assertEquals(body.error.http_code, 400);
+  const error = await refusal(res);
+  assertEquals(error.http_code, 400);
+  assert(error.message.includes("country"));
   assertEquals(calls.length, 0);
 });
 
 Deno.test("a malformed number or code is refused before calling Kapso", async () => {
   const bad = harness();
-  assertEquals((await handleSendSms(signedRequest(payload({ phone: "12345" })), bad.deps)).status, 400);
-  assertEquals((await handleSendSms(signedRequest(payload({ phone: "201001234567", otp: "12ab" })), bad.deps)).status, 400);
+  const shortNumber = await refusal(await handleSendSms(signedRequest(payload({ phone: "12345" })), bad.deps));
+  assertEquals(shortNumber.http_code, 400);
+  assert(shortNumber.message.includes("country code"));
+  const badCode = await refusal(await handleSendSms(signedRequest(payload({ phone: "201001234567", otp: "12ab" })), bad.deps));
+  assertEquals(badCode.http_code, 400);
   assertEquals(bad.calls.length, 0);
 });
 
@@ -194,11 +210,11 @@ Deno.test("a Kapso rejection logs its status and code but never the key, number 
     )
   );
   const res = await handleSendSms(signedRequest(payload({ phone: "201001234567" })), deps);
-  assertEquals(res.status, 502);
-  const body = await res.json();
-  assertFalse(body.error.message.includes("131026"));
+  const error = await refusal(res);
+  assertEquals(error.http_code, 502);
+  assertFalse(error.message.includes("131026"));
   assert(logs.some((line) => line.includes("131026") && line.includes("400")));
-  const everything = JSON.stringify(body) + logs.join("\n");
+  const everything = JSON.stringify(error) + logs.join("\n");
   assertFalse(everything.includes(API_KEY));
   assertFalse(everything.includes("561166"));
   assertFalse(everything.includes("201001234567"));
@@ -211,8 +227,8 @@ Deno.test("Kapso rate limits and holds are not retried automatically, so no code
   for (const status of [409, 423, 429]) {
     const { deps, calls, logs } = harness(() => Response.json({ error: "slow down", code: "x" }, { status }));
     const res = await handleSendSms(signedRequest(payload({ phone: "201001234567" })), deps);
-    assertEquals(res.status, 502, String(status));
     assertEquals(res.headers.get("retry-after"), null, String(status));
+    assertEquals((await refusal(res)).http_code, 502, String(status));
     assertEquals(calls.length, 1);
     assert(logs.some((line) => line.includes(String(status))));
   }
@@ -220,15 +236,15 @@ Deno.test("Kapso rate limits and holds are not retried automatically, so no code
 
 Deno.test("a 200 without a message id is not treated as sent", async () => {
   const { deps } = harness(() => Response.json({ messages: [] }));
-  assertEquals((await handleSendSms(signedRequest(payload({ phone: "201001234567" })), deps)).status, 502);
+  assertEquals((await refusal(await handleSendSms(signedRequest(payload({ phone: "201001234567" })), deps))).http_code, 502);
 });
 
 Deno.test("a network failure or non-JSON reply from Kapso is a 502, not a crash", async () => {
   const down = harness(() => Promise.reject(new TypeError("connection reset")));
-  assertEquals((await handleSendSms(signedRequest(payload({ phone: "201001234567" })), down.deps)).status, 502);
+  assertEquals((await refusal(await handleSendSms(signedRequest(payload({ phone: "201001234567" })), down.deps))).http_code, 502);
 
   const html = harness(() => new Response("<html>maintenance</html>", { status: 502 }));
-  assertEquals((await handleSendSms(signedRequest(payload({ phone: "201001234567" })), html.deps)).status, 502);
+  assertEquals((await refusal(await handleSendSms(signedRequest(payload({ phone: "201001234567" })), html.deps))).http_code, 502);
 });
 
 Deno.test("missing configuration fails closed; only the log names the setting", async () => {
@@ -236,8 +252,9 @@ Deno.test("missing configuration fails closed; only the log names the setting", 
   delete env.KAPSO_OTP_TEMPLATE;
   const { deps, calls, logs } = harness(undefined, env);
   const res = await handleSendSms(signedRequest(payload({ phone: "201001234567" })), deps);
-  assertEquals(res.status, 500);
-  assertFalse(JSON.stringify(await res.json()).includes("KAPSO"));
+  const error = await refusal(res);
+  assertEquals(error.http_code, 500);
+  assertFalse(JSON.stringify(error).includes("KAPSO"));
   assert(logs.some((line) => line.includes("KAPSO_OTP_TEMPLATE")));
   assertFalse(logs.join("\n").includes(API_KEY));
   assertEquals(calls.length, 0);
@@ -252,7 +269,7 @@ Deno.test("invalid optional settings fail closed instead of widening or guessing
   for (const extra of invalid) {
     const { deps, calls } = harness(undefined, { ...ENV, ...extra });
     const res = await handleSendSms(signedRequest(payload({ phone: "201001234567" })), deps);
-    assertEquals(res.status, 500, JSON.stringify(extra));
+    assertEquals((await refusal(res)).http_code, 500, JSON.stringify(extra));
     assertEquals(calls.length, 0);
   }
 });
