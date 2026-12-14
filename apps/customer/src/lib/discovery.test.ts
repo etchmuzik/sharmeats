@@ -25,6 +25,14 @@ describe('Home discovery', () => {
     expect(close.distanceMeters).toBe(5000);
   });
 
+  it('ranks by an approximate origin without showing its distances', () => {
+    const near = { ...venue('near', true), ...origin, lat: 27.911, distanceMeters: 900 };
+    const far = { ...venue('far', true), ...origin, lat: 27.95, distanceMeters: 100 };
+    expect(discover([far, near], undefined, origin, true).map(r => [r.id, r.distanceMeters])).toEqual([
+      ['near', 0], ['far', 0],
+    ]);
+  });
+
   it('hides catalog distances for missing or invalid pickup pins and retains stable zone ranking', () => {
     const venues = [
       { ...venue('other', true, 'hadaba'), distanceMeters: 110 },

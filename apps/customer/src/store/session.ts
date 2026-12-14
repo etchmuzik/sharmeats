@@ -39,7 +39,11 @@ interface SessionState {
   selectedAddressId: string | null;
   /** Legacy GPS grants covered the address editor only. Store consent, never the fix. */
   nearbySuggestionsEnabled: boolean;
+  /** Set when the customer turns suggestions off in Settings. An address
+   * pin then never turns them back on; only the Settings switch can. */
+  nearbySuggestionsDeclined: boolean;
   enableNearbySuggestions: () => void;
+  setNearbySuggestions: (enabled: boolean) => void;
   allergyNudgeDismissed: boolean;
   /** Saved restaurant ids. Local-first; synced with the backend in live mode. */
   favoriteIds: string[];
@@ -134,6 +138,7 @@ type PersistedSession = Pick<
   | 'themeMode'
   | 'selectedAddressId'
   | 'nearbySuggestionsEnabled'
+  | 'nearbySuggestionsDeclined'
   | 'allergyNudgeDismissed'
   | 'favoriteIds'
   | 'syncedFavoriteIds'
@@ -157,6 +162,7 @@ function snapshot(s: SessionState): PersistedSession {
     themeMode: s.themeMode,
     selectedAddressId: s.selectedAddressId,
     nearbySuggestionsEnabled: s.nearbySuggestionsEnabled,
+    nearbySuggestionsDeclined: s.nearbySuggestionsDeclined,
     allergyNudgeDismissed: s.allergyNudgeDismissed,
     favoriteIds: s.favoriteIds,
     syncedFavoriteIds: s.syncedFavoriteIds,
@@ -193,6 +199,7 @@ export const useSession = create<SessionState>((set, get) => ({
   // lets checkout show an explicit "add address" CTA.
   selectedAddressId: null,
   nearbySuggestionsEnabled: false,
+  nearbySuggestionsDeclined: false,
   allergyNudgeDismissed: false,
   favoriteIds: [],
   syncedFavoriteIds: [],
@@ -233,6 +240,7 @@ export const useSession = create<SessionState>((set, get) => ({
           themeMode: (parsed.themeMode as ThemeMode) ?? 'system',
           selectedAddressId: parsed.selectedAddressId ?? null,
           nearbySuggestionsEnabled: parsed.nearbySuggestionsEnabled === true,
+          nearbySuggestionsDeclined: parsed.nearbySuggestionsDeclined === true,
           allergyNudgeDismissed: parsed.allergyNudgeDismissed ?? false,
           favoriteIds: Array.isArray(parsed.favoriteIds) ? parsed.favoriteIds : [],
           // Upgrade path: a session persisted by an older build has no
@@ -300,6 +308,7 @@ export const useSession = create<SessionState>((set, get) => ({
       ...(switchingAccount ? {
         selectedAddressId: null,
         nearbySuggestionsEnabled: false,
+        nearbySuggestionsDeclined: false,
         favoriteIds: [], syncedFavoriteIds: [], pendingFavoriteRemovals: [],
         favoriteItemIds: [], syncedFavoriteItemIds: [], favoriteItemRestaurantIds: {},
         pendingFavoriteItemRemovals: [], favoriteItemsOwner: null,
@@ -319,6 +328,7 @@ export const useSession = create<SessionState>((set, get) => ({
       phone: null,
       selectedAddressId: null,
       nearbySuggestionsEnabled: false,
+      nearbySuggestionsDeclined: false,
       favoriteIds: [],
       syncedFavoriteIds: [],
       pendingFavoriteRemovals: [],
@@ -359,8 +369,13 @@ export const useSession = create<SessionState>((set, get) => ({
   },
 
   enableNearbySuggestions: () => {
-    if (get().nearbySuggestionsEnabled) return;
+    if (get().nearbySuggestionsEnabled || get().nearbySuggestionsDeclined) return;
     set({ nearbySuggestionsEnabled: true });
+    persist(snapshot(get()));
+  },
+
+  setNearbySuggestions: (enabled) => {
+    set({ nearbySuggestionsEnabled: enabled, nearbySuggestionsDeclined: !enabled });
     persist(snapshot(get()));
   },
 

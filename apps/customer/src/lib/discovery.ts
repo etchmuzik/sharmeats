@@ -7,9 +7,11 @@ export function discover(
   restaurants: readonly Restaurant[],
   zone?: string,
   origin?: { lat: number; lng: number } | null,
+  approximate = false,
 ) {
   // Straight-line distances are for discovery only. Keep the catalog intact
-  // and hide its static distances when we can locate the customer.
+  // and hide its static distances when we can locate the customer. An
+  // approximate origin still ranks, but its distances would overstate precision.
   const point = origin && hasValidPin(origin) ? origin : null;
   const ranked = restaurants.map(restaurant => ({
     restaurant,
@@ -20,7 +22,7 @@ export function discover(
     (a.distance ?? Number.MAX_SAFE_INTEGER) - (b.distance ?? Number.MAX_SAFE_INTEGER) ||
     (zone ? Number(b.restaurant.zone === zone) - Number(a.restaurant.zone === zone) : 0));
   return ranked.map(({ restaurant, distance }) =>
-    point ? { ...restaurant, distanceMeters: Math.round(distance ?? 0) } : restaurant);
+    point ? { ...restaurant, distanceMeters: approximate ? 0 : Math.round(distance ?? 0) } : restaurant);
 }
 
 export function recentMeals(history: Order[], restaurants: Restaurant[]) {

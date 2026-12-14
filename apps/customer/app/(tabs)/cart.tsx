@@ -277,7 +277,7 @@ export default function CartTab() {
     [menuItems, cartItemIds, restaurantId],
   );
 
-  const { origin, zone } = useDiscoveryLocation();
+  const { origin, approximate, zone } = useDiscoveryLocation();
   const [candidates, setCandidates] = useState<Restaurant[]>([]);
   useEffect(() => {
     if (lines.length > 0) return;
@@ -287,7 +287,7 @@ export default function CartTab() {
     }).catch(() => { if (!cancelled) setCandidates([]); });
     return () => { cancelled = true; };
   }, [lines.length]);
-  const nearby = useMemo(() => discover(candidates, zone, origin).slice(0, 4), [candidates, zone, origin]);
+  const nearby = useMemo(() => discover(candidates, zone, origin, approximate).slice(0, 4), [candidates, zone, origin, approximate]);
 
   if (lines.length === 0) {
     return (

@@ -262,10 +262,10 @@ export default function BrowseTab() {
     track('search_performed', { queryLength: q.length });
   }, [debouncedQuery]);
 
-  const { origin, zone } = useDiscoveryLocation();
+  const { origin, approximate, zone } = useDiscoveryLocation();
   const filtered = useMemo(() => {
     const q = query.toLowerCase().trim();
-    const catalog = origin || zone ? discover(all, zone, origin) : all;
+    const catalog = origin || zone ? discover(all, zone, origin, approximate) : all;
     const result = catalog.filter((r) => {
       if (openNow && !effectiveIsOpen(r)) return false;
       if (cuisine !== 'all' && !r.cuisines.includes(cuisine as Cuisine)) return false;
@@ -287,7 +287,7 @@ export default function BrowseTab() {
     else if (sort === 'fee') result.sort((a, b) => a.deliveryFeeEgp - b.deliveryFeeEgp);
     else if (sort === 'fastest') result.sort((a, b) => a.prepTimeLow - b.prepTimeLow);
     return result;
-  }, [all, cuisine, query, activeFlags, activeFlagKey, flagResult, openNow, sort, locale, origin, zone]);
+  }, [all, cuisine, query, activeFlags, activeFlagKey, flagResult, openNow, sort, locale, origin, approximate, zone]);
 
   const trimmedQuery = query.trim();
 

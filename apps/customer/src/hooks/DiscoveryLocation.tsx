@@ -4,11 +4,13 @@ import { useSession } from '../store/session';
 import { db } from '../data';
 import type { Address, Hotel, Zone } from '../data/types';
 import { hasValidPin } from '../lib/nearbyAddress';
-import type { LocationPoint } from '../lib/deviceLocation';
+import { PIN_ACCURACY_METERS, type LocationPoint } from '../lib/deviceLocation';
 import { useDeliveryLocation, useNearbyArea } from './useDeliveryLocation';
 
 type Discovery = {
   origin: LocationPoint | null;
+  /** The origin is an approximate device fix: rank by it, never show distances. */
+  approximate: boolean;
   zone?: Zone;
   address: Address | null;
   hotel: Hotel | null;
@@ -16,7 +18,7 @@ type Discovery = {
 };
 
 const DiscoveryContext = createContext<Discovery>({
-  origin: null, address: null, hotel: null, refreshAddress: () => {},
+  origin: null, approximate: false, address: null, hotel: null, refreshAddress: () => {},
 });
 
 export const useDiscoveryLocation = () => useContext(DiscoveryContext);
@@ -55,10 +57,12 @@ export function DiscoveryLocation({ children }: { children: ReactNode }) {
   const origin = selected
     ? address && hasValidPin(address) ? address : null
     : location.pin?.point ?? null;
-  const area = useNearbyArea(origin);
+  const approximate = !selected && (location.pin?.accuracy ?? 0) > PIN_ACCURACY_METERS;
+  // A landmark guess from a kilometre-wide fix would name the wrong area.
+  const area = useNearbyArea(approximate ? null : origin);
 
   return <DiscoveryContext.Provider value={{
-    origin, zone: hotel?.zone ?? area ?? undefined, address, hotel,
+    origin, approximate, zone: hotel?.zone ?? area ?? undefined, address, hotel,
     refreshAddress: () => refresh(n => n + 1),
   }}>{children}</DiscoveryContext.Provider>;
 }

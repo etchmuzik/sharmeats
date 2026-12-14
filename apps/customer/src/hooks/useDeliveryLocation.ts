@@ -59,7 +59,9 @@ export function useDeliveryLocation(mode: 'suggest' | 'draft' | 'retain' | 'off'
     if (mode === 'suggest') setPin(null);
     setPending(intent);
     setError(null);
-    const result: LocationResult = await locateDevice(intent, controller.signal);
+    // Ranking restaurants tolerates an approximate fix. A pin never does.
+    const precision = mode === 'suggest' ? 'area' : 'pin';
+    const result: LocationResult = await locateDevice(intent, controller.signal, precision);
     if (controller.signal.aborted || result.status === 'cancelled') return;
     request.current = null;
     setPending(null);
@@ -86,6 +88,11 @@ export function useDeliveryLocation(mode: 'suggest' | 'draft' | 'retain' | 'off'
     if (mode === 'off') setPin(null);
   }, [mode]);
   useEffect(() => { setPin(null); }, [owner]);
+  // Switching suggestions off in Settings drops any discovery fix at once.
+  // The address editor keeps its pin: that read was an explicit tap.
+  useEffect(() => {
+    if (!optedIn && mode !== 'draft') setPin(null);
+  }, [optedIn, mode]);
 
   useFocusEffect(useCallback(() => {
     if (mode === 'off' || (mode === 'suggest' && !optedIn)) return;
