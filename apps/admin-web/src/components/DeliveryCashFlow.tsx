@@ -25,6 +25,11 @@ const custodyColumns = [
 const commercialColumns = [
   ['prepaid', 'Prepaid sales'],
   ['commission', 'Restaurant commission'],
+  ['prepaid_refunded', 'Prepaid refunds'],
+  ['earnings', 'Driver earnings'],
+  ['merchant_due', 'Restaurant accrual'],
+  ['merchant_receipt', 'Received from venues'],
+  ['held_orders', 'Orders for review (count)'],
   ['driver_payout', 'Driver payouts'],
   ['merchant_payout', 'Merchant payouts'],
 ] as const;
@@ -62,6 +67,11 @@ const names: Record<string, string> = {
   write_off: 'Write-off',
   prepaid_sale: 'Delivered prepaid sale',
   commission: 'Restaurant commission',
+  prepaid_refunded: 'Prepaid refund',
+  earnings: 'Driver earnings',
+  merchant_due: 'Restaurant accrual',
+  merchant_receipt: 'Received from venue',
+  held_order: 'Order for review',
   driver_payout: 'Driver payout',
   merchant_payout: 'Merchant payout',
 };
@@ -102,6 +112,7 @@ function RefundRecord({ entry, onRecord }: { entry: Entry; onRecord: () => void 
         safeDisplayError(cause, {
           fallback: 'Could not record this refund. Check the receipt and remaining collected cash.',
           known: {
+            EXCEEDS_DRIVER_CASH: 'The driver no longer holds enough cash. Check the hand-in ledger.',
             EXCEEDS_CASH_COLLECTED: 'The amount exceeds the remaining cash collected for this order.',
             CASH_REFUND_RECEIPT_MISMATCH:
               'This receipt already records a different amount. Check the original refund.',
@@ -113,7 +124,7 @@ function RefundRecord({ entry, onRecord }: { entry: Entry; onRecord: () => void 
     }
   }
   if (entry.refundable_now == null) return <p>Refundable balance unavailable.</p>;
-  if (entry.refundable_now <= 0) return <p>All collected cash has been refunded.</p>;
+  if (entry.refundable_now <= 0) return <p>No cash currently available for a driver refund.</p>;
   if (!open)
     return (
       <div>
@@ -170,7 +181,7 @@ function BalanceTable({
         </th>
         {columns.map(([field]) => (
           <td key={field} className="px-3 py-2 text-right tabular-nums">
-            {amount.format(data[field])}
+            {data[field] == null ? '—' : amount.format(data[field])}
           </td>
         ))}
       </tr>
@@ -308,8 +319,7 @@ function CashReport({ start, end, companyId, driverId, refreshToken }: Props) {
           <h3 className="font-semibold">Sales, commissions and bank payouts · EGP</h3>
           <BalanceTable report={report} columns={commercialColumns} />
           <p className="text-xs text-ink2">
-            Prepaid sales are gross paid card sales recognized at delivery, before card refunds. Commission
-            uses the frozen order amount. Payouts include positive statements marked paid during the period.
+            Sales and earnings accrue on delivery. Payouts and receipts reflect recorded transfers, including partial payments. Review held orders before finalizing a statement.
           </p>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-semibold">Source entries</h3>

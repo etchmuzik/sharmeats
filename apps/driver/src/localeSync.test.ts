@@ -51,6 +51,14 @@ describe('syncLocaleToProfile (driver)', () => {
     }
   });
 
+  it('keeps the review account language choice local', async () => {
+    getUser.mockResolvedValue({ data: { user: {
+      id: 'review', app_metadata: { sharmeats_driver_demo: true },
+    } } });
+    expect(await syncLocaleToProfile('ar')).toBe(false);
+    expect(from).not.toHaveBeenCalled();
+  });
+
   it('is a no-op when no driver is signed in', async () => {
     getUser.mockResolvedValue({ data: { user: null } });
 

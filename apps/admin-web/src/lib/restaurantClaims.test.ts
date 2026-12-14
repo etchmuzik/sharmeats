@@ -39,3 +39,18 @@ describe('loadRestaurantClaims', () => {
     await expect(loadRestaurantClaims(client, 'approved')).rejects.toThrow('NOT_AUTHORIZED');
   });
 });
+
+it('requires independent authority, account, payout, priced menu and each latest document', async () => {
+  const { claimReady } = await import('./restaurantClaims');
+  const good = {
+    verified: true, email: 'owner@example.invalid', account_ready: true, payout_ready: true, method: 'wallet' as const,
+    holder: 'Fixture', last4: '0000', priced_menu: true,
+    docs: { commercial_reg: 'approved', tax_card: 'approved', food_license: 'approved' },
+  };
+  expect(claimReady(good)).toBe(true);
+  for (const key of ['verified','account_ready','payout_ready','priced_menu']) {
+    expect(claimReady({ ...good, [key]: false })).toBe(false);
+  }
+  expect(claimReady({ ...good, docs: { ...good.docs, food_license: 'pending' } })).toBe(false);
+  expect(claimReady()).toBe(false);
+});

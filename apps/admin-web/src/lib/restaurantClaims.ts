@@ -64,7 +64,15 @@ export function samePhone(a: string | null, b: string | null): boolean {
 const DECIDE_COPY: Record<string, string> = {
   ALREADY_CLAIMED: 'This restaurant already has an owner account.',
   ALREADY_A_MERCHANT: 'This account is already linked to another restaurant.',
-  NOT_ELIGIBLE: 'This account cannot become a restaurant login (it is not a customer account).',
+  NOT_ELIGIBLE: 'Verify the account is an active customer with a confirmed email and current partner terms.',
+  PROOF_REQUIRED: 'Record the independent authority check first.',
+  OTHER_REVIEW_PENDING: 'Another applicant is already submitting evidence. Resolve that review first.',
+  HIDE_BEFORE_LINK: 'This must be a hidden third-party food listing without a pending or rejected application.',
+  KYC_INCOMPLETE: 'Review all three current business documents before approving.',
+  PAYOUT_REQUIRED: 'The claimant must supply payout details first.',
+  PAYOUT_REVIEW_REQUIRED: 'Existing payout details differ. Resolve with finance before granting access.',
+  MENU_EMPTY: 'Add an available menu item with a price first.',
+  TERMS_REQUIRED: 'The applicant must accept the current partner terms.',
   CLAIM_NOT_PENDING: 'This claim was already decided or withdrawn.',
   REASON_REQUIRED: 'A reason is required to reject a claim.',
   MFA_REQUIRED: 'Sign in again with your authenticator code to decide claims.',
@@ -76,4 +84,21 @@ export function decideErrorCopy(message: string): string {
     if (message.includes(code)) return DECIDE_COPY[code];
   }
   return 'Could not update this claim. Please try again.';
+}
+
+export interface ReviewStatus {
+  verified: boolean;
+  email: string | null;
+  account_ready: boolean;
+  payout_ready: boolean;
+  method: 'bank' | 'wallet';
+  holder: string | null;
+  last4: string | null;
+  priced_menu: boolean;
+  docs: Record<string, string>;
+}
+
+export function claimReady(review?: ReviewStatus) {
+  return Boolean(review?.verified && review.account_ready && review.payout_ready && review.priced_menu
+    && ['commercial_reg', 'tax_card', 'food_license'].every(key => review.docs[key] === 'approved'));
 }

@@ -213,13 +213,28 @@ export async function getMyDriver() {
   } = await sb.auth.getUser();
   if (authError) throw new DriverFetchError(authError.message);
   if (!user) return null;
+  const { data: access, error: stateError } = await sb.rpc('my_driver_state');
+  if (stateError) throw new DriverFetchError(stateError.message);
+  const current = access?.[0];
+  if (current?.state === 'not_a_driver') return null;
+  if (!['pending', 'verified', 'suspended'].includes(current?.state)) {
+    throw new DriverFetchError('Driver access could not be verified');
+  }
   const { data, error } = await sb
     .from('drivers')
-    .select('id, name, status, vehicle, rating, is_verified')
+    .select('id, name, status, vehicle, rating, is_verified, is_active')
     .eq('profile_id', user.id)
     .maybeSingle();
   if (error) throw new DriverFetchError(error.message);
-  return data;
+  if (!data) return null;
+  // A legacy approval flag alone cannot authorize new work. The RPC checks
+  // account restrictions and the latest reviewed documents on the server.
+  return {
+    ...data,
+    suspended: current.state === 'suspended' || !data.is_active,
+    is_verified: current.state === 'verified' && data.is_verified && data.is_active,
+    hasLiveJob: current.has_live_job === true,
+  };
 }
 
 /** Set the driver's availability (online/offline). */
@@ -229,11 +244,15 @@ export async function setOnline(online: boolean): Promise<void> {
     data: { user },
   } = await sb.auth.getUser();
   if (!user) throw new Error('Not authenticated');
-  const { error } = await sb
+  const status = online ? 'online' : 'offline';
+  const { data, error } = await sb
     .from('drivers')
-    .update({ status: online ? 'online' : 'offline' })
-    .eq('profile_id', user.id);
+    .update({ status })
+    .eq('profile_id', user.id)
+    .select('status')
+    .single();
   if (error) throw error;
+  if (data?.status !== status) throw new Error('Driver availability could not be confirmed');
 }
 
 /**
@@ -423,9 +442,22 @@ export interface EarningsSummary {
   codOwed: number | null;
 }
 
+// A phone can use a different timezone. Cairo can also skip midnight at DST.
+export function cairoDayStart(now: Date): Date {
+  const clock = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', day: '2-digit', month: '2-digit', year: 'numeric' });
+  const day = clock.format(now);
+  let end = now.getTime();
+  let start = end - 26 * 3600000;
+  while (end - start > 1) {
+    const mid = Math.floor((start + end) / 2);
+    if (clock.format(new Date(mid)) === day) end = mid;
+    else start = mid;
+  }
+  return new Date(end);
+}
+
 export async function getEarnings(driverId: string): Promise<EarningsSummary> {
-  const since = new Date();
-  since.setHours(0, 0, 0, 0);
+  const since = cairoDayStart(new Date());
   const sb = getSupabase();
   const { data, error } = await sb
     .from('driver_earnings')

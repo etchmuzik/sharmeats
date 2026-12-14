@@ -41,6 +41,7 @@ export default function KycReviewPage() {
   const { toast } = useToast();
   const [phase, setPhase] = useState<Phase>({ state: 'loading' });
   const [filter, setFilter] = useState<'pending' | 'all'>('pending');
+  const [loaded, setLoaded] = useState<Record<string, boolean>>({});
   const [docs, setDocs] = useState<KycDoc[]>([]);
 
   const loadDocs = useCallback(async () => {
@@ -71,6 +72,7 @@ export default function KycReviewPage() {
         return { ...r, subject_name, signed_url: signed?.signedUrl ?? null };
       }),
     );
+    setLoaded({});
     setDocs(resolved);
   }, [filter, toast]);
 
@@ -155,6 +157,7 @@ export default function KycReviewPage() {
             KYC
           </div>
           <div className="text-xs text-ink3">Document review · {phase.displayName}</div>
+          <Link className="text-sm underline" href="/riders">Rider approvals</Link>
         </div>
       </header>
 
@@ -214,17 +217,23 @@ export default function KycReviewPage() {
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={d.signed_url}
+                      onLoad={() => setLoaded(current => ({ ...current, [d.id]: true }))}
+                      onError={() => setLoaded(current => ({ ...current, [d.id]: false }))}
                       alt={d.doc_type}
                       className="max-h-64 rounded-lg border border-line object-contain"
                     />
                   </a>
                 )}
 
+                {d.status === 'pending' && (!d.signed_url || loaded[d.id] === false) && (
+                  <button onClick={loadDocs} className="mt-3 text-sm underline">Document unavailable. Reload files</button>
+                )}
                 {d.status === 'pending' && (
                   <div className="mt-3 flex gap-2">
                     <button
+                      disabled={!d.signed_url || !loaded[d.id]}
                       onClick={() => review(d.id, true)}
-                      className="rounded-lg bg-green-600 px-4 py-2 text-sm font-bold text-white"
+                      className="rounded-lg bg-green-600 disabled:opacity-40 px-4 py-2 text-sm font-bold text-white"
                     >
                       Approve
                     </button>

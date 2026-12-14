@@ -30,7 +30,6 @@ import {
   type Job,
 } from '../src/jobs';
 import {
-  pingOnce,
   refreshLocationOnResume,
   startIdleHeartbeat,
   stopIdleHeartbeat,
@@ -58,8 +57,18 @@ import { captureError } from '../src/lib/crash';
 import { runDriverSignOut } from '../src/signOutFlow';
 import { ensurePresenceDisclosure } from '../src/presenceDisclosure';
 import { confirmDriverAction } from '../src/confirmDriverAction';
+import { isReviewAccount } from '../src/driverAccess';
+import { ReviewShift } from '../src/components/ReviewShift';
 
 export default function Home() {
+  const { session, signOut } = useAuth();
+  if (!session) return null;
+  // Branch before mounting any subscriptions, permissions or production reads.
+  if (isReviewAccount(session.user)) return <ReviewShift key={session.user.id} onSignOut={signOut} />;
+  return <LiveHome key={session.user.id} />;
+}
+
+function LiveHome() {
   const colors = useThemeColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -85,6 +94,7 @@ export default function Home() {
   // [H-BIZ1] true = a fetch failed (network), distinct from "not a driver".
   const [loadError, setLoadError] = useState(false);
   const onlineRef = useRef(false);
+  const changingShift = useRef(false);
 
   const workRequest = useRef(0);
   const profileRequest = useRef(0);
@@ -94,6 +104,8 @@ export default function Home() {
       const [job, pending] = await Promise.all([getActiveJob(driverId), getOffers(driverId)]);
       if (request !== workRequest.current) return;
       setActiveJob(job);
+      setDriver(current => current?.id === driverId && current.hasLiveJob !== Boolean(job)
+        ? { ...current, hasLiveJob: Boolean(job) } : current);
       setOffers(pending);
       setLoadError(false);
     } catch (error) {
@@ -110,14 +122,21 @@ export default function Home() {
       setDriver(d);
       if (!d) {
         ++workRequest.current;
+        onlineRef.current = false;
+        setOnlineState(false);
         setOffers([]);
         setActiveJob(null);
         setUnsettled([]);
         setLoadError(false);
         return;
       }
-      setOnlineState(d.status !== 'offline');
-      onlineRef.current = d.status !== 'offline';
+      // Android permission screens can foreground the app mid-toggle.
+      // Do not overwrite a shift change with the previous server status.
+      if (!changingShift.current) {
+        const available = d.is_verified && d.status !== 'offline';
+        setOnlineState(available);
+        onlineRef.current = available;
+      }
       await Promise.all([
         refreshWork(d.id),
         getUnsettledDeliveries(d.id).then((deliveries) => {
@@ -207,7 +226,7 @@ export default function Home() {
 
   // Tapping an alert when the queue is already open should refresh immediately.
   useEffect(() => {
-    if (Platform.OS === 'web') return;
+    if (Platform.OS === 'web' || !driver || driver.suspended) return;
     let mounted = true;
     const register = async (prompt: boolean) => {
       const status = await registerOfferAlerts(prompt);
@@ -221,7 +240,7 @@ export default function Home() {
       if (response.notification.request.content.data?.event === 'new_offer') void load();
     });
     return () => { mounted = false; resume.remove(); sub.remove(); };
-  }, [load]);
+  }, [load, driver?.id, driver?.suspended]);
 
   async function testAlerts() {
     if (checkingAlerts || !session || offerAlerts !== 'registered') return;
@@ -256,41 +275,42 @@ export default function Home() {
   }
 
   async function toggleOnline(next: boolean) {
-    if (next) {
-      const web = Platform.OS === 'web';
-      const disclosed = await ensurePresenceDisclosure(() => confirmDriverAction(
-        t('presence.title'), t(web ? 'tracking.browserBody' : 'presence.body'), t('presence.notNow'), t('common.continue'),
-      ), web);
-      if (!disclosed) return;
-    }
-    tapMedium();
-    setOnlineState(next);
-    onlineRef.current = next;
+    if (changingShift.current || !driver?.is_verified || activeJob || driver.hasLiveJob) return;
+    changingShift.current = true;
     try {
       if (next) {
-        // Prove we can maintain presence before advertising availability.
+        const web = Platform.OS === 'web';
+        const disclosed = await ensurePresenceDisclosure(() => confirmDriverAction(
+          t('presence.title'), t(web ? 'tracking.browserBody' : 'presence.body'), t('presence.notNow'), t('common.continue'),
+        ), web);
+        if (!disclosed) return;
+        // Obtain a fresh fix and establish background presence before showing
+        // the driver as online. Wait for the actual database status as well.
         await startIdleHeartbeat('request');
         await setOnline(true);
-        await pingOnce('online');
       } else {
+        await setOnline(false);
         await stopIdleHeartbeat();
         await stopStreaming();
-        await setOnline(false);
-        await pingOnce('offline');
       }
+      tapMedium();
+      onlineRef.current = next;
+      setOnlineState(next);
+      await load();
     } catch (e) {
-      setOnlineState(!next); // revert on failure
-      onlineRef.current = !next;
       if (next) {
         await stopIdleHeartbeat().catch(() => undefined);
         await setOnline(false).catch(() => undefined);
-      } else {
-        await setOnline(true).catch(() => undefined);
-        await startIdleHeartbeat().catch(() => undefined);
       }
       captureError(e, { where: 'driver.home.toggleOnline', next });
       notifyError();
       toast(errorMessage('online', e), 'error');
+      // An offline request may have committed before the response was lost.
+      // Re-read the server instead of sending a contradictory online request.
+      changingShift.current = false;
+      await load();
+    } finally {
+      changingShift.current = false;
     }
   }
 
@@ -298,7 +318,10 @@ export default function Home() {
   // the same device doesn't receive the previous account's offers.
   async function handleSignOut() {
     const result = await runDriverSignOut({
-      stopPresence: async () => stopIdleHeartbeat(),
+      stopPresence: async () => {
+        await stopIdleHeartbeat();
+        if (driver && onlineRef.current && !activeJob && !driver.hasLiveJob) await setOnline(false);
+      },
       stopStreaming,
       unregisterPush,
       signOut,
@@ -471,7 +494,7 @@ export default function Home() {
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5, alignItems: 'center' }}>
             {!!driver.vehicle && <Text style={{ color: colors.ink2, fontSize: font.sizes.sm }}>{driver.vehicle}</Text>}
             {driver.rating != null && <><Icon name="star" size={13} color={colors.star} /><Text style={{ color: colors.ink2, fontSize: font.sizes.sm }}>{driver.rating}</Text></>}
-            {!driver.is_verified && <Text style={{ color: colors.amberText, fontSize: font.sizes.sm }}>{t('home.pendingVerification')}</Text>}
+            {!driver.is_verified && !driver.suspended && <Text style={{ color: colors.amberText, fontSize: font.sizes.sm }}>{t('home.pendingVerification')}</Text>}
           </View>
         </View>
       </View>
@@ -482,7 +505,16 @@ export default function Home() {
           </Text>
         </Pressable>
       )}
-      <OnlineToggle online={online} verified={driver.is_verified} onToggle={toggleOnline} />
+      {!driver.is_verified ? (
+        <View style={{ marginHorizontal: spacing.xl, marginBottom: spacing.lg, padding: spacing.lg, borderRadius: radius.lg, backgroundColor: colors.amberSoft }}>
+          <Text accessibilityLiveRegion="polite" style={{ color: colors.amberText, textAlign: direction.textAlign }}>
+            {t(driver.suspended ? 'home.suspended' : 'home.documentsFirst')}
+          </Text>
+          {!driver.suspended && <QuickLink icon="document" label={t('home.verificationDocuments')} onPress={() => router.push('/kyc')} />}
+        </View>
+      ) : !activeJob && !driver.hasLiveJob ? (
+        <OnlineToggle online={online} verified={driver.is_verified} onToggle={toggleOnline} />
+      ) : null}
 
       {activeJob && (
         <ActiveJobCard
@@ -494,7 +526,7 @@ export default function Home() {
       )}
 
       {/* Offers */}
-      <View style={{ paddingHorizontal: spacing.xl }}>
+      {driver.is_verified && !activeJob && <View style={{ paddingHorizontal: spacing.xl }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: spacing.sm, marginBottom: spacing.md }}>
           <Text accessibilityRole="header" style={{ fontSize: font.sizes.xxl, fontWeight: '700', color: colors.ink, textAlign: direction.textAlign }}>
             {offers.length > 0 ? t('home.newOffers', { count: offers.length }) : t('home.deliveryOffers')}
@@ -508,7 +540,7 @@ export default function Home() {
             </Pressable>
           )}
         </View>
-        {online && offers.length === 0 && (offerAlerts === 'disabled' || offerAlerts === 'unavailable') && (
+        {offers.length === 0 && (offerAlerts === 'disabled' || offerAlerts === 'unavailable') && (
           <View style={{ marginBottom: spacing.md, paddingHorizontal: spacing.md, paddingTop: spacing.md, backgroundColor: colors.amberSoft, borderRadius: radius.lg }}>
             <Text accessibilityLiveRegion="polite" style={{ color: colors.amberText, textAlign: direction.textAlign }}>
               {t(offerAlerts === 'disabled' ? 'home.offerDisabled' : 'home.offerFallback')}
@@ -551,7 +583,7 @@ export default function Home() {
             onExpire={() => dismissOffer(o.id)}
           />
         ))}
-      </View>
+      </View>}
 
       {unsettled.length > 0 && <View style={{ marginHorizontal: spacing.xl, marginVertical: spacing.md, gap: spacing.xs }}>
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: cashExpanded }}
@@ -581,7 +613,7 @@ export default function Home() {
         <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: font.sizes.xxl, fontWeight: '700', marginBottom: spacing.sm, textAlign: direction.textAlign }}>{t('home.account')}</Text>
         <QuickLink icon="history" label={t('home.deliveryHistory')} onPress={() => router.push('/history')} />
         <QuickLink icon="trophy" label={t('home.myTier')} onPress={() => router.push('/tier')} />
-        <QuickLink icon="document" label={t('home.verificationDocuments')} onPress={() => router.push('/kyc')} />
+        {driver.is_verified && !activeJob && <QuickLink icon="document" label={t('home.verificationDocuments')} onPress={() => router.push('/kyc')} />}
       </View>
 
       {/* Legal */}

@@ -55,9 +55,9 @@ export function ManualIntake({ restaurantId, open, editable, onConfirmed }: {
   return <div className="intake-action">
     <button type="button" disabled={busy} aria-pressed={!open} onClick={toggle} className={'intake-control ' + (open ? 'intake-open' : 'intake-closed')}>
       {busy ? text('Checking…', 'جارٍ التحقق…') : unknown ? text('Check intake status', 'تحقق من حالة الاستقبال')
-        : open ? text('Pause new orders', 'أوقف الطلبات الجديدة') : text('Lift manual pause', 'ألغِ الإيقاف اليدوي')}
+        : open ? text('Pause new orders', 'أوقف الطلبات الجديدة') : text('Open for orders', 'افتح لاستقبال الطلبات')}
     </button>
     {(unknown || unchanged) && <small role="status">{unknown ? text('Current intake needs verification.', 'يلزم التحقق من حالة الاستقبال.')
-      : text('The requested change was not recorded.', 'لم يُسجّل التغيير المطلوب.')}</small>}
+      : text('No change. Check visibility and onboarding with operations.', 'لم يتغير الوضع. راجع ظهور المطعم والتفعيل مع فريق التشغيل.')}</small>}
   </div>;
 }

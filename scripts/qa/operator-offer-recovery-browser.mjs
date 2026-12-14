@@ -9,8 +9,12 @@ const dish = 'e2e10000-0000-4000-8000-000000000021';
 
 export async function verifyOperatorOfferRecovery({ browser, origin, openBoard, fixture, output }) {
   const ops = await signedApi(fixture, fixture.users.ops);
-  const driver = await signedApi(fixture, fixture.users.driver_a);
-  const [rider] = await ops('drivers?select=id,name&profile_id=eq.' + fixture.users.driver_a.id);
+  // The pickup scenario leaves this rider offline. Keep the manual offer
+  // outside the 5 km auto radius so other accepted fixtures cannot reserve
+  // the same slot during the intentionally interrupted response.
+  const position = { p_lat: 27.9907, p_lng: 34.3305 };
+  const driver = await signedApi(fixture, fixture.users.pickup_driver_ar);
+  const [rider] = await ops('drivers?select=id,name&profile_id=eq.' + fixture.users.pickup_driver_ar.id);
   assert.ok(rider?.id);
   const results = [], failures = [];
   const rpc = name => new URL('/rest/v1/rpc/' + name, fixture.url).href;
@@ -22,7 +26,7 @@ export async function verifyOperatorOfferRecovery({ browser, origin, openBoard, 
     results.push(record);
     let id;
     try {
-      await driver('rpc/driver_ping', { p_lat: 27.9107, p_lng: 34.3305, p_status: 'online' });
+      await driver('rpc/driver_ping', { ...position, p_status: 'online' });
       const [ticket] = await buyer('rpc/place_order', {
         p_restaurant_id: venue, p_address_id: 'e2e10000-0000-4000-8000-00000000000' + (ar ? '6' : '7'),
         p_cart: [{ item_id: dish, quantity: 1 }], p_customer_phone: '+201000000000',
@@ -40,7 +44,11 @@ export async function verifyOperatorOfferRecovery({ browser, origin, openBoard, 
         if (keys.length === 1) {
           if (ar) {
             const committed = await route.fetch();
-            assert.ok(committed.ok());
+            if (!committed.ok()) {
+              const error = await committed.json().catch(() => ({}));
+              const reason = /^[A-Z_]{3,64}$/.test(error?.message) ? error.message : 'UNKNOWN';
+              assert.fail('Offer failed with HTTP ' + committed.status() + ' ' + reason);
+            }
             const [actual] = await committed.json();
             assert.equal(actual.order_id, id); assert.equal(actual.driver_id, rider.id);
             originalAssignment = actual.assignment_id;
@@ -98,6 +106,7 @@ export async function verifyOperatorOfferRecovery({ browser, origin, openBoard, 
       console.error('FAIL operator offer recovery', locale, record.stage, error.message);
     } finally {
       if (id) await ops('rpc/advance_order_status', { p_order_id: id, p_new_status: 'cancelled', p_note: 'End disposable offer check' }).catch(error => failures.push(error));
+      await driver('rpc/driver_ping', { ...position, p_status: 'offline' }).catch(error => failures.push(error));
       await ctx.close();
     }
   }

@@ -8,6 +8,7 @@ import { cancelDispatchOrder } from '@/lib/dispatchCancellation';
 import type { OpsDriver, OpsOrder } from '@/lib/types';
 import {
   DEFAULT_MAX_PING_AGE_SECONDS,
+  reservedDriverIds,
   dispatchOfferAt,
   dispatchSnapshotDue,
   isDispatchable,
@@ -301,9 +302,10 @@ export function DispatchBoard({
   // nearest_drivers applies since migration 201. A driver whose app stopped
   // reporting is not someone this count should promise ops they have.
   // nowMs comes from the shared 60s clock, so staleness re-evaluates on its own.
+  const reserved = useMemo(() => reservedDriverIds(orders, Object.values(offers.pending)), [orders, offers.pending]);
   const onlineDrivers = useMemo(
-    () => drivers.filter((d) => isDispatchable(d, nowMs, maxPingAgeSeconds)),
-    [drivers, nowMs, maxPingAgeSeconds],
+    () => drivers.filter((d) => !reserved.has(d.id) && isDispatchable(d, nowMs, maxPingAgeSeconds)),
+    [drivers, reserved, nowMs, maxPingAgeSeconds],
   );
 
   async function cancelOrder(order: OpsOrder, reason: CancelReason) {
@@ -344,7 +346,7 @@ export function DispatchBoard({
     (order.payment_method === 'cash_on_delivery' || order.payment_status === 'paid') &&
     ['placed','accepted','preparing','ready'].includes(order.status)) : groups.needs.find(order => order.id === selectedOrder);
   const roster = [...drivers].sort((a, b) =>
-    Number(isDispatchable(b, nowMs, maxPingAgeSeconds)) - Number(isDispatchable(a, nowMs, maxPingAgeSeconds))
+    Number(onlineDrivers.includes(b)) - Number(onlineDrivers.includes(a))
     || a.status.localeCompare(b.status) || a.name.localeCompare(b.name)
   );
   const scheduleTime = useMemo(() => new Intl.DateTimeFormat(arabic ? 'ar-EG' : 'en-GB', {
@@ -520,7 +522,7 @@ export function DispatchBoard({
           {!roster.length && <EmptyHint icon="users">{label('No active drivers on the roster.','لا يوجد سائقون نشطون في القائمة.')}</EmptyHint>}
           {roster.map((driver) => {
             const stale = driver.status === 'online' && isPingStale(driver.last_ping_at, nowMs, maxPingAgeSeconds);
-            const assignable = Boolean(selected) && selected?.assigned_driver_id !== driver.id && isDispatchable(driver, nowMs, maxPingAgeSeconds);
+            const assignable = Boolean(selected) && selected?.assigned_driver_id !== driver.id && onlineDrivers.includes(driver);
             return (
               <button type="button" key={driver.id} disabled={!assignable}
                 onClick={() => { if (selected) { offers.offer(selected.id, selected.short_code, driver.id, previousOffer); setSelectedOrder(null); } }}
@@ -533,7 +535,7 @@ export function DispatchBoard({
                   <span className="driver-rating"><Icon name="star" size={12} /> {driver.rating}</span>
                 </span>
                 <span className={`driver-state ${stale ? 'stale' : driver.status}`}>
-                  <i aria-hidden />{stale ? label('No signal','لا توجد إشارة') : readable(driver.status, arabic)}
+                  <i aria-hidden />{stale ? label('No signal','لا توجد إشارة') : driver.status === 'online' && reserved.has(driver.id) ? label('Reserved', 'محجوز') : readable(driver.status, arabic)}
                   {stale && <small>{lastSeenLabel(driver.last_ping_at, nowMs, arabic)}</small>}
                 </span>
               </button>

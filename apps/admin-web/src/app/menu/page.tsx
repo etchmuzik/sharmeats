@@ -194,6 +194,7 @@ function RestaurantList({
         slug: `new-restaurant-${stamp}`,
         cover_image: 'https://placehold.co/800x600?text=Cover',
         zone: 'naama',
+        is_open: false,
         is_active: false, // hidden from customers until you fill it in + activate
       })
       .select('id')

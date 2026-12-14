@@ -161,7 +161,7 @@ export default function DashboardPage() {
   return (
     <MerchantShell name={ctx.restaurantName} role={staffRoleLabel(ctx.staffRole)} page="orders"
       brands={brands} selected={ctx.restaurantId} onSelect={setSelected}
-      action={<ManualIntake key={ctx.restaurantId} restaurantId={ctx.restaurantId} editable={mayToggleOpen} open={ctx.isOpen} onConfirmed={onConfirmed} />}>
+      action={ctx.isActive === false ? <span role="status">{text('Hidden and closed. Operations must publish before you open.', 'المطعم مخفي ومغلق. يجب أن ينشره فريق التشغيل قبل الفتح.')}</span> : <ManualIntake key={ctx.restaurantId} restaurantId={ctx.restaurantId} editable={mayToggleOpen} open={ctx.isOpen} onConfirmed={onConfirmed} />}>
       <div className="shift-controls" key={ctx.restaurantId}>
         <BusyPrep restaurantId={ctx.restaurantId} editable={mayToggleOpen} />
         <ServiceHours restaurantId={ctx.restaurantId} manualOpen={ctx.isOpen} editable={mayToggleOpen} />

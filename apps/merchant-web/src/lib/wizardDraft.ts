@@ -63,20 +63,25 @@ export function emptyDraft(): WizardDraft {
   };
 }
 
+// Shared kitchen browsers must never retain payment instructions or consent.
+const privateFields = {
+  payoutHolder: '', payoutWallet: '', payoutBankName: '', payoutIban: '', termsAccepted: false,
+};
+
 export function loadDraft(storage: Pick<Storage, 'getItem'>): WizardDraft {
   try {
     const raw = storage.getItem(KEY);
     if (!raw) return emptyDraft();
     const parsed = JSON.parse(raw);
     if (!isDraftShaped(parsed)) return emptyDraft();
-    return { ...emptyDraft(), ...parsed };
+    return { ...emptyDraft(), ...parsed, ...privateFields };
   } catch {
     return emptyDraft();
   }
 }
 
 export function saveDraft(storage: Pick<Storage, 'setItem'>, draft: WizardDraft): void {
-  storage.setItem(KEY, JSON.stringify(draft));
+  storage.setItem(KEY, JSON.stringify({ ...draft, ...privateFields }));
 }
 
 export function clearDraft(storage: Pick<Storage, 'removeItem'>): void {
@@ -92,6 +97,10 @@ export function clearDraft(storage: Pick<Storage, 'removeItem'>): void {
 // needs to follow for cosmetic accuracy.
 const IN_SHARM = (lat: number, lng: number) =>
   lat >= 27.7 && lat <= 28.35 && lng >= 34.2 && lng <= 34.7;
+
+function normalizeMobile(value: string) {
+  return value.replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) % 16)).replace(/[\s().-]/g, '');
+}
 
 export function validateStep(step: 1 | 2 | 3 | 4, d: WizardDraft): string | null {
   switch (step) {
@@ -112,9 +121,9 @@ export function validateStep(step: 1 | 2 | 3 | 4, d: WizardDraft): string | null
           ? 'Enter the bank account holder, bank name and IBAN.'
           : 'Enter the wallet number and account holder.';
       }
-      if (d.payoutMethod === 'bank' && (d.payoutBankName.trim() === '' || d.payoutIban.trim() === ''))
+      if (d.payoutMethod === 'bank' && (d.payoutBankName.trim() === '' || !/^EG[0-9]{27}$/.test(d.payoutIban.replace(/\s/g, '').toUpperCase())))
         return 'Enter your bank name and IBAN.';
-      if (d.payoutMethod === 'wallet' && d.payoutWallet.trim() === '')
+      if (d.payoutMethod === 'wallet' && !/^(?:\+20|0020|20|0)?1[0125]\d{8}$/.test(normalizeMobile(d.payoutWallet)))
         return 'Enter your wallet number.';
       return null;
     }
@@ -137,9 +146,9 @@ export function draftToApplication(d: WizardDraft): RestaurantApplication {
     prepLow: d.prepLow,
     prepHigh: d.prepHigh,
     payoutMethod: d.payoutMethod,
-    payoutBankName: d.payoutBankName.trim(),
-    payoutIban: d.payoutIban.trim(),
-    payoutWallet: d.payoutWallet.trim(),
+    payoutBankName: d.payoutMethod === 'bank' ? d.payoutBankName.trim() : '',
+    payoutIban: d.payoutMethod === 'bank' ? d.payoutIban.replace(/\s/g, '').toUpperCase() : '',
+    payoutWallet: d.payoutMethod === 'wallet' ? normalizeMobile(d.payoutWallet) : '',
     payoutHolder: d.payoutHolder.trim(),
   };
 }

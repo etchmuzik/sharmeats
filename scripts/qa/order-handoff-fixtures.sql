@@ -26,9 +26,20 @@ insert into public.support_messages(user_id,author_id,body) select id,id,'Genera
 update public.users set created_at=now()-interval '7 days' where id in (:'customer_ar',:'customer_en');
 update public.users set locale='ar' where id=:'customer_ar';
 update public.users set locale='en' where id=:'customer_en';
+-- Only the disposable staging ledger may preload this already-open kitchen.
+-- The access-exclusive lock and scoped trigger change end with this transaction.
+-- Enrollment, refusal and explicit-opening checks run in 295_partner_verification.test.sql.
+do $$ begin
+  if to_regclass('private.local_staging_migrations') is null then
+    raise exception 'This fixture requires the disposable local staging ledger';
+  end if;
+end $$;
+alter table public.restaurants disable trigger partner_publication_guard;
 insert into public.restaurants(id,slug,name,cover_image,zone,vertical_id,fulfillment_type,accepts_cash,min_order_egp,is_open,is_open_24h,is_active,geo)
   values ('e2e10000-0000-4000-8000-000000000001','qa-order-handoff','Handoff Kitchen','','naama','food','platform',true,50,true,true,true,
     st_setsrid(st_makepoint(34.3305,27.9107),4326)::geography);
+alter table public.restaurants enable trigger partner_publication_guard;
+
 update public.restaurants set accepts_card=true where slug='qa-order-handoff';
 insert into public.merchant_staff(profile_id,restaurant_id,staff_role) values(:'cook','e2e10000-0000-4000-8000-000000000001','manager');
 insert into public.menu_sections(id,restaurant_id,name) values('e2e10000-0000-4000-8000-000000000010','e2e10000-0000-4000-8000-000000000001','Meals');
@@ -84,5 +95,8 @@ insert into public.drivers(id,profile_id,name,status,is_verified,is_active,home_
 insert into public.drivers(id,profile_id,name,status,is_verified,is_active,home_zone) values
   ('e2e10000-0000-4000-8000-000000000437',:'pickup_driver_ar','Pickup decision AR','offline',true,true,'naama'),
   ('e2e10000-0000-4000-8000-000000000438',:'pickup_driver_en','Pickup decision EN','offline',true,true,'naama');
+\ir ../../supabase/tests/fixture_driver_documents.sql
+select pg_temp.driver_documents(id,:'support_admin') from public.users
+ where id in (:'driver_a',:'driver_b',:'pickup_driver_ar',:'pickup_driver_en');
 update public.zones set dispatch_mode='auto' where id='naama';
 commit;

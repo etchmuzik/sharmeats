@@ -138,3 +138,18 @@ export function dispatchOfferAt(order: { scheduled_for?: string | null; sla_minu
   if (!Number.isFinite(service)) return Infinity;
   return service - Math.max(0, order.sla_minutes ?? 30) * 60_000;
 }
+
+/** An online rider with an outstanding offer is reserved until the server
+ * clears the assignment. Include writes awaiting a receipt after a timeout. */
+export function reservedDriverIds(
+  orders: readonly { assigned_driver_id: string | null; status: string }[],
+  pending: readonly { attempt: { driverId: string } }[],
+): Set<string> {
+  const ids = new Set(pending.map(({ attempt }) => attempt.driverId));
+  for (const order of orders) {
+    if (order.assigned_driver_id && !['delivered', 'cancelled', 'rejected'].includes(order.status)) {
+      ids.add(order.assigned_driver_id);
+    }
+  }
+  return ids;
+}

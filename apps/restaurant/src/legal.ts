@@ -11,7 +11,7 @@ import { Linking } from 'react-native';
 const LEGAL_BASE = 'https://sharmeats.online';
 
 export const LEGAL_URLS = {
-  terms: `${LEGAL_BASE}/terms`,
+  terms: `${LEGAL_BASE}/partner-terms/`,
   privacy: `${LEGAL_BASE}/privacy-restaurant`,
   /** Store listings require an in-app path to account deletion. */
   deleteAccount: `${LEGAL_BASE}/delete-account-restaurant`,

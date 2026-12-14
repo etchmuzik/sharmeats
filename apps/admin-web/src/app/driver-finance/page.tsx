@@ -1,10 +1,12 @@
 'use client';
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { safeDisplayError } from '@/lib/displayError';
+import { lastSettlementWeek, completeWeek, outstanding } from '@/lib/settlement';
+import { SettlementAction } from '@/components/SettlementAction';
 import { toCsv } from '@/lib/csv';
 import type { DriverSettlement } from '@/lib/types';
 import { SignOutButton } from '../SignOutButton';
@@ -20,32 +22,33 @@ interface Row extends DriverSettlement {
   driver_name: string;
 }
 
-// Default the period to the most recent complete Sun–Sat week — the same weekly
-// payout cadence as the restaurant settlements page. Returns ISO yyyy-mm-dd.
-function lastWeek(): { start: string; end: string } {
-  const now = new Date();
-  const day = now.getUTCDay(); // 0 = Sunday
-  // End of last week = the most recent Saturday before this week's Sunday.
-  const thisSunday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - day));
-  const lastSunday = new Date(thisSunday);
-  lastSunday.setUTCDate(thisSunday.getUTCDate() - 7);
-  const lastSaturday = new Date(thisSunday);
-  lastSaturday.setUTCDate(thisSunday.getUTCDate() - 1);
-  const iso = (d: Date) => d.toISOString().slice(0, 10);
-  return { start: iso(lastSunday), end: iso(lastSaturday) };
-}
-
 const money = (egp: number) => `${egp.toLocaleString('en-US')} EGP`;
 
 export default function DriverFinancePage() {
   const router = useRouter();
   const { toast } = useToast();
   const [phase, setPhase] = useState<Phase>({ state: 'loading' });
-  const [{ start, end }, setPeriod] = useState(lastWeek());
+  const [{ start, end }, setPeriod] = useState(() => lastSettlementWeek());
   const [rows, setRows] = useState<Row[]>([]);
   const [busy, setBusy] = useState(false);
 
+  const revision = useRef(0);
+  const [read, setRead] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const key = start + '/' + end;
+  const selected = useRef(key);
+  const changePeriod = (next: { start: string; end: string }) => {
+    const nextKey = next.start + '/' + next.end;
+    if (selected.current === nextKey) return;
+    selected.current = nextKey;
+    setRows([]);
+    setRead('loading');
+    setPeriod(next);
+  };
   const loadRows = useCallback(async () => {
+    if (selected.current !== key) return;
+    const request = ++revision.current;
+    setRead('loading');
+    setRows([]);
     const supabase = createSupabaseBrowserClient();
     // Statements for the selected period, joined to driver name.
     const { data, error } = await supabase
@@ -54,7 +57,9 @@ export default function DriverFinancePage() {
       .eq('period_start', start)
       .eq('period_end', end)
       .order('net_payable_egp', { ascending: false });
+    if (selected.current !== key || request !== revision.current) return;
     if (error) {
+      setRead('failed');
       toast(safeDisplayError(error, { fallback: 'Could not load driver statements. Please try again.' }), 'error');
       return;
     }
@@ -62,8 +67,9 @@ export default function DriverFinancePage() {
       const rec = r as DriverSettlement & { drivers: { name: string } | null };
       return { ...rec, driver_name: rec.drivers?.name ?? 'Unknown' };
     });
+    setRead('ready');
     setRows(mapped);
-  }, [start, end, toast]);
+  }, [start, end, key, toast]);
 
   useEffect(() => {
     const supabase = createSupabaseBrowserClient();
@@ -107,32 +113,7 @@ export default function DriverFinancePage() {
     }
   };
 
-  const finalize = async (id: string) => {
-    const supabase = createSupabaseBrowserClient();
-    const { error } = await supabase.rpc('finalize_driver_settlement', { p_settlement_id: id });
-    if (error) {
-      toast(safeDisplayError(error, { fallback: 'Could not finalize this statement. Please try again.' }), 'error');
-      return;
-    }
-    toast('Statement finalized', 'success');
-    await loadRows();
-  };
-
-  const markPaid = async (id: string) => {
-    const ref = window.prompt('Bank transfer reference for this payout?');
-    if (ref === null) return;
-    const supabase = createSupabaseBrowserClient();
-    const { error } = await supabase.rpc('mark_driver_settlement_paid', { p_settlement_id: id, p_reference: ref });
-    if (error) {
-      toast(safeDisplayError(error, { fallback: 'Could not mark this statement as paid. Please try again.' }), 'error');
-      return;
-    }
-    toast('Marked paid', 'success');
-    await loadRows();
-  };
-
-  // Serialize the currently loaded statements to CSV and trigger a browser
-  // download so the weekly driver-payout run can be pasted into the bank portal.
+  // This export is a statement register. Record each real transfer separately.
   const exportCsv = () => {
     if (rows.length === 0) {
       toast('No statements to export', 'error');
@@ -145,6 +126,15 @@ export default function DriverFinancePage() {
       'delivery_count',
       'gross_earnings_egp',
       'cod_collected_egp',
+      'opening_cash_egp',
+      'handed_in_egp',
+      'cash_refunded_egp',
+      'cash_adjusted_egp',
+      'closing_cash_egp',
+      'accounting_version',
+      'review_required',
+      'paid_amount_egp',
+      'remaining_signed_egp',
       'net_payable_egp',
       'status',
       'paid_reference',
@@ -156,6 +146,15 @@ export default function DriverFinancePage() {
       r.delivery_count,
       r.gross_earnings_egp,
       r.cod_collected_egp,
+      r.opening_cash_egp,
+      r.handed_in_egp,
+      r.cash_refunded_egp,
+      r.cash_adjusted_egp,
+      r.closing_cash_egp,
+      r.accounting_version,
+      r.review_required,
+      r.paid_amount_egp,
+      outstanding(r),
       r.net_payable_egp,
       r.status,
       r.paid_reference ?? '',
@@ -205,9 +204,9 @@ export default function DriverFinancePage() {
     );
   }
 
-  const totalPayable = rows.reduce((s, r) => s + r.net_payable_egp, 0);
+  const totalPayable = rows.reduce((s, r) => s + (r.status === 'finalized' ? Math.max(0, outstanding(r) ?? 0) : 0), 0);
   const totalCod = rows.reduce((s, r) => s + r.cod_collected_egp, 0);
-  const owingCount = rows.filter((r) => r.net_payable_egp < 0).length;
+  const owingCount = rows.filter((r) => (r.closing_cash_egp ?? 0) > 0).length;
 
   return (
     <main className="min-h-screen bg-bg">
@@ -221,14 +220,14 @@ export default function DriverFinancePage() {
       </header>
 
       <div className="mx-auto max-w-5xl space-y-6 p-6">
-        {/* Period controls */}
+        <p className="text-sm text-ink2">Sunday through Saturday in Cairo. Generate drafts only for completed weeks starting 13 December 2026 or later. Review earlier statements without changing them.</p>
         <section className="flex flex-wrap items-end gap-4 rounded-2xl border border-line bg-white p-5">
           <label className="text-sm font-semibold">
             <span className="mb-1 block text-ink2">Period start (Sun)</span>
             <input
               type="date"
               value={start}
-              onChange={(e) => setPeriod((p) => ({ ...p, start: e.target.value }))}
+              onChange={(e) => changePeriod({ start: e.target.value, end })}
               className="rounded-lg border border-line px-3 py-2"
             />
           </label>
@@ -237,13 +236,13 @@ export default function DriverFinancePage() {
             <input
               type="date"
               value={end}
-              onChange={(e) => setPeriod((p) => ({ ...p, end: e.target.value }))}
+              onChange={(e) => changePeriod({ start, end: e.target.value })}
               className="rounded-lg border border-line px-3 py-2"
             />
           </label>
           <button
             onClick={generate}
-            disabled={busy}
+            disabled={busy || !completeWeek(start, end)}
             className="rounded-lg bg-accent px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50"
           >
             {busy ? 'Generating…' : 'Generate driver statements'}
@@ -263,14 +262,14 @@ export default function DriverFinancePage() {
           </button>
         </section>
 
-        {/* Totals */}
+        <p className="text-sm text-ink2">Cash held is tracked separately from earnings. A hand-in reduces the driver’s cash balance once. <Link className="underline" href="/cash">Reconcile cash</Link></p>
         {rows.length > 0 && (
           <section className="grid grid-cols-3 gap-4">
             <div className="rounded-2xl border border-line bg-white p-4">
               <div className="text-xs text-ink3">Statements</div>
               <div className="text-2xl font-extrabold">{rows.length}</div>
               {owingCount > 0 && (
-                <div className="mt-1 text-xs font-semibold text-red-600">{owingCount} owe platform</div>
+                <div className="mt-1 text-xs font-semibold text-red-600">{owingCount} holding cash at week end</div>
               )}
             </div>
             <div className="rounded-2xl border border-line bg-white p-4">
@@ -278,7 +277,7 @@ export default function DriverFinancePage() {
               <div className="text-2xl font-extrabold">{money(totalCod)}</div>
             </div>
             <div className="rounded-2xl border border-line bg-white p-4">
-              <div className="text-xs text-ink3">Total net payable</div>
+              <div className="text-xs text-ink3">Approved to pay</div>
               <div className={'text-2xl font-extrabold ' + (totalPayable < 0 ? 'text-red-600' : '')}>
                 {money(totalPayable)}
               </div>
@@ -287,20 +286,20 @@ export default function DriverFinancePage() {
         )}
 
         {/* Statement list */}
-        {rows.length === 0 ? (
+        {read !== 'ready' ? <p role="status">{read === 'loading' ? 'Checking statements…' : 'Could not verify statements. Refresh to try again.'}</p> : rows.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-line bg-white p-10 text-center text-ink3">
             No driver statements for this period yet. Set the dates and press “Generate driver statements”.
           </div>
         ) : (
-          <div className="overflow-hidden rounded-2xl border border-line bg-white">
+          <div className="overflow-x-auto rounded-2xl border border-line bg-white">
             <table className="w-full text-sm">
               <thead className="border-b border-line bg-bg text-left text-xs uppercase text-ink3">
                 <tr>
                   <th className="px-4 py-3">Driver</th>
                   <th className="px-4 py-3 text-right">Deliveries</th>
                   <th className="px-4 py-3 text-right">Gross earnings</th>
-                  <th className="px-4 py-3 text-right">COD collected</th>
-                  <th className="px-4 py-3 text-right">Net payable (− = owes us)</th>
+                  <th className="px-4 py-3 text-right">Cash custody</th>
+                  <th className="px-4 py-3 text-right">Earnings payable</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3 text-right">Action</th>
                 </tr>
@@ -313,7 +312,14 @@ export default function DriverFinancePage() {
                       <td className="px-4 py-3 font-semibold">{r.driver_name}</td>
                       <td className="px-4 py-3 text-right">{r.delivery_count}</td>
                       <td className="px-4 py-3 text-right">{money(r.gross_earnings_egp)}</td>
-                      <td className="px-4 py-3 text-right">{money(r.cod_collected_egp)}</td>
+                      <td className="min-w-56 px-4 py-3 text-right text-xs">
+                        {r.accounting_version === 2 ? <>
+                          <div>Opening {money(r.opening_cash_egp ?? 0)} · Collected {money(r.cod_collected_egp)}</div>
+                          <div>Returned {money(r.handed_in_egp ?? 0)} · Refunds {money(r.cash_refunded_egp ?? 0)}</div>
+                          <div>Adjustments {money(r.cash_adjusted_egp ?? 0)}</div>
+                          <strong>Closing {money(r.closing_cash_egp ?? 0)}</strong>
+                        </> : 'Historical statement'}
+                      </td>
                       <td className={'px-4 py-3 text-right font-bold ' + (owes ? 'text-red-600' : '')}>
                         {money(r.net_payable_egp)}
                       </td>
@@ -330,26 +336,12 @@ export default function DriverFinancePage() {
                         >
                           {r.status}
                         </span>
-                        {r.paid_reference && <span className="ml-2 text-xs text-ink3">{r.paid_reference}</span>}
+                        {r.paid_amount_egp != null && r.paid_amount_egp > 0 && <div className="text-xs">Recorded {money(r.paid_amount_egp)}</div>}
+                      {r.paid_reference && <span className="ml-2 text-xs text-ink3">{r.paid_reference}</span>}
                       </td>
                       <td className="px-4 py-3 text-right">
-                        {r.status === 'draft' && (
-                          <button
-                            onClick={() => finalize(r.id)}
-                            className="rounded-lg border border-line px-3 py-1.5 text-xs font-semibold hover:border-accent hover:text-accent"
-                          >
-                            Finalize
-                          </button>
-                        )}
-                        {r.status === 'finalized' && (
-                          <button
-                            onClick={() => markPaid(r.id)}
-                            className="rounded-lg bg-accent px-3 py-1.5 text-xs font-bold text-white"
-                          >
-                            Mark paid
-                          </button>
-                        )}
-                      </td>
+                        <SettlementAction row={r} kind="driver" refresh={loadRows} />
+                    </td>
                     </tr>
                   );
                 })}
