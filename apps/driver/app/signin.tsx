@@ -23,6 +23,7 @@ import { DriverBrand } from '../src/components/DriverBrand';
 import { LanguageToggle } from '../src/components/LanguageToggle';
 import { useI18n } from '../src/i18n-context';
 import { captureError } from '../src/lib/crash';
+import { SUPPORT_WHATSAPP_DISPLAY, SUPPORT_WHATSAPP_URL } from '../src/support';
 
 export default function SignIn() {
   const colors = useThemeColors();
@@ -71,7 +72,7 @@ export default function SignIn() {
         </View>
 
         <View style={[styles.form, { paddingBottom: insets.bottom + spacing.xxl }]}>
-          <Text style={[styles.description, { textAlign: direction.textAlign, writingDirection: direction.writingDirection }]}>{t('signin.subtitle')}</Text>
+          <Text style={[styles.description, { textAlign: direction.textAlign, writingDirection: direction.writingDirection }]}>{t('signin.subtitle', { phone: SUPPORT_WHATSAPP_DISPLAY })}</Text>
           <Text style={[styles.fieldLabel, { textAlign: direction.textAlign, writingDirection: direction.writingDirection }]}>{t('signin.email')}</Text>
           <TextInput
             testID="driver-email-input"
@@ -121,6 +122,16 @@ export default function SignIn() {
               <Text style={{ color: colors.redText, fontSize: font.sizes.sm }}>{error}</Text>
             </View>
           )}
+
+          <Pressable
+            testID="driver-whatsapp-help"
+            onPress={() => Linking.openURL(SUPPORT_WHATSAPP_URL).catch(e => captureError(e, { where: 'driver.signin.whatsapp' }))}
+            accessibilityRole="link"
+            accessibilityLabel={t('signin.whatsappA11y', { phone: SUPPORT_WHATSAPP_DISPLAY })}
+            style={helpLink}
+          >
+            <Text style={[styles.helpLinkText, { writingDirection: direction.writingDirection }]}>{t('signin.whatsapp')}</Text>
+          </Pressable>
 
           <Pressable
             onPress={() =>
