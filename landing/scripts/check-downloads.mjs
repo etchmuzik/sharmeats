@@ -34,7 +34,7 @@ for (const lang of ['en', 'ar', 'ru', 'it', 'de']) {
   }
   assert.ok(home.includes(`href="https://merchant.sharmeats.online/signup/?lang=${lang === 'ar' ? 'ar' : 'en'}"`), lang + ' partner signup');
   assert.match(home, /href="\/partner-terms\/"/);
-  assert.match(home, /href="https:\/\/wa\.me\/971581232600"/);
+  assert.match(home, /href="https:\/\/wa\.me\/201116331112"/);
   assert.match(guide, /id="android"/);
   const links = Array.from(guide.matchAll(/href="([^"]+\.apk)"/g), match => match[1]);
   assert.deepEqual(links, apk ? [apk] : [], lang + ' APK');

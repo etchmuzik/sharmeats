@@ -147,7 +147,7 @@ export default function Home({ lang }: { lang: Locale }) {
               <section className="home-application" id="drivers">
                 <h3>{t.drv_k}</h3>
                 <p>{t.drv_b}</p>
-                <a href="https://wa.me/971581232600" className="home-link">{t.drv_cta}<b aria-hidden="true">↗</b></a>
+                <a href="https://wa.me/201116331112" className="home-link">{t.drv_cta}<b aria-hidden="true">↗</b></a>
               </section>
               <a className="home-email" href="mailto:hello@sharmeats.online">hello@sharmeats.online</a>
             </div>
