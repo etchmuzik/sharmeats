@@ -35,6 +35,7 @@ import { RestaurantThumbnail } from '../../src/components/RestaurantThumbnail';
 import type { Restaurant, Order, SavedOrder } from '../../src/data/types';
 import { formatLocalizedNumber, useT } from '../../src/i18n';
 import { useInboxBadge } from '../../src/hooks/useInboxBadge';
+import { useSponsoredPlacement } from '../../src/hooks/useSponsoredPlacement';
 import { useDirection } from '../../src/lib/direction';
 import { useSession } from '../../src/store/session';
 import { useReorder } from '../../src/hooks/useReorder';
@@ -117,6 +118,9 @@ function HomeContents() {
   const offers = ranked.filter(r => !!r.promo && effectiveIsOpen(r));
   const favoriteRail = ranked.filter(r => favoriteIds.includes(r.id));
   const again = recentMeals(history, ranked);
+  const placement = useSponsoredPlacement('home', {
+    catalog: restaurants, setCatalog: setRestaurants, results: ranked, revision: reloadKey, enabled: !nearbyError,
+  });
 
   const openSaved = (s: SavedOrder) => {
     tap();
@@ -173,7 +177,8 @@ function HomeContents() {
       <ThemedStatusBar />
       <ScrollView
         style={{ marginTop: insets.top }}
-        onScroll={onTabsScroll} scrollEventThrottle={32}
+        onLayout={placement.onViewport}
+        onScroll={event => { onTabsScroll?.(event); placement.onScroll(event); }} scrollEventThrottle={32}
         contentContainerStyle={{ paddingBottom: Math.max(120 + insets.bottom, clearance) }}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
@@ -246,6 +251,12 @@ function HomeContents() {
         <CuisineShortcuts value="all" period={period} onSelect={key => {
           router.push({ pathname: '/(tabs)/browse', params: { category: key, q: '' } });
         }} />
+        {placement.sponsor && (
+          <View key={placement.sponsor.id} testID="home-sponsored" onLayout={placement.onCard}
+            style={{ marginHorizontal: 20, marginTop: 8 }}>
+            <RestaurantCard sponsored restaurant={placement.sponsor.restaurant} onOpen={placement.onOpen} />
+          </View>
+        )}
         {again.length > 0 && (
           <View style={styles.again}>
             <Text accessibilityRole="header" style={[styles.secTitle, dir.text]}>{t('home.reorder')}</Text>
@@ -268,7 +279,7 @@ function HomeContents() {
           </View>
         )}
 
-        <View style={{ paddingHorizontal: 20, marginTop: 14 }}>
+        {(!placement.sponsor || placement.regular.length > 0) && <View style={{ paddingHorizontal: 20, marginTop: 14 }}>
           <View style={[styles.secHead, dir.row]}>
             <Text style={[styles.secTitle, dir.text]}>{t('journey.explore')}</Text>
             <Pressable
@@ -302,10 +313,10 @@ function HomeContents() {
                 body={t('home.emptyBody')}
               />
             ) : (
-              ranked.slice(0, 3).map((r) => <RestaurantCard key={r.id} restaurant={r} />)
+              placement.regular.slice(0, 3).map((r) => <RestaurantCard key={r.id} restaurant={r} />)
             )}
           </View>
-        </View>
+        </View>}
         <VerticalTiles />
         <BeachCover />
         <KitchenServiceLinks />

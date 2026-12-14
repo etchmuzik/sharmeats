@@ -121,6 +121,7 @@ test_files=(
   "supabase/tests/281_targeted_campaigns.test.sql"
   "supabase/tests/282_notification_outcomes.test.sql"
   "supabase/tests/283_promotion_settlement.test.sql"
+  "supabase/tests/288_sponsored_placements.test.sql"
   "supabase/tests/285_notification_self_test.test.sql"
   "supabase/tests/286_kitchen_nudge_survives_sync_errors.test.sql"
   "supabase/tests/287_claim_recheck_and_audit_view.test.sql"

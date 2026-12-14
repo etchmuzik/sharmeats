@@ -1,4 +1,5 @@
 import { useDiscoveryLocation } from '../../src/hooks/DiscoveryLocation';
+import { useSponsoredPlacement } from '../../src/hooks/useSponsoredPlacement';
 import { browseChips, discover } from '../../src/lib/discovery';
 import { MenuPhoto } from '../../src/components/MenuPhoto';
 import { dishTerms } from '../../src/lib/catalogSearch';
@@ -348,6 +349,12 @@ export default function BrowseTab() {
   // unmount before the press landed.
   const showRecents = trimmedQuery.length === 0 && recentSearches.length > 0 && (searchFocused || !activeFilterCount);
   const isSearching = trimmedQuery.length > 0 || activeFilterCount > 0;
+  // A customer-chosen sort always wins. Paid discovery uses the same
+  // restaurant results as all the other cards, including dietary filters.
+  const placement = useSponsoredPlacement('browse', {
+    catalog: all, setCatalog: setAll, results: filtered, revision: catalogRefreshGeneration,
+    enabled: catalogStatus === 'ready' && sort === 'recommended',
+  });
 
   return (
     <View style={{ flex: 1 }}>
@@ -428,17 +435,19 @@ export default function BrowseTab() {
       </View>
 
       <FlatList
-        onScroll={onTabsScroll}
+        onLayout={placement.onViewport}
+        onScroll={event => { onTabsScroll?.(event); placement.onScroll(event); }}
         scrollEventThrottle={32}
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        data={filtered}
+        data={placement.regular}
         keyExtractor={(r) => r.id}
-        contentContainerStyle={{ padding: 16, paddingBottom: Math.max(120 + insets.bottom, clearance), gap: 12 }}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: Math.max(120 + insets.bottom, clearance), gap: 12 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         ListHeaderComponent={
-          <View>
+          // Keep the header at scroll origin so card layout includes the top inset.
+          <View style={{ paddingTop: 16 }}>
             {catalogStatus === 'error' && (
               <View testID="browse-catalog-error" accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.catalogError}>
                 <Text style={[styles.catalogErrorText, dir.text]}>{t('common.error')}</Text>
@@ -571,6 +580,12 @@ export default function BrowseTab() {
                 {t('browse.restaurantsCount', { count: filtered.length })}
               </Text>
             )}
+            {placement.sponsor && (
+              <View key={placement.sponsor.id} testID="browse-sponsored" onLayout={placement.onCard}>
+                <RestaurantCard sponsored restaurant={placement.sponsor.restaurant}
+                  onOpen={() => { placement.onOpen(); if (trimmedQuery) commitSearch(query); }} />
+              </View>
+            )}
           </View>
         }
         renderItem={({ item }) => (
@@ -584,7 +599,7 @@ export default function BrowseTab() {
         )}
         ListEmptyComponent={
           // A pending or failed catalog is not an empty set of results.
-          catalogStatus !== 'ready' || searchingDishes || waitingForFlags || visibleMenuSearchFailed ? null : (
+          placement.sponsor || catalogStatus !== 'ready' || searchingDishes || waitingForFlags || visibleMenuSearchFailed ? null : (
             <View testID="browse-catalog-empty" style={styles.emptyWrap}>
               {dietaryFilterFailed ? (
                 // The filter did not exclude everything — it failed. Saying

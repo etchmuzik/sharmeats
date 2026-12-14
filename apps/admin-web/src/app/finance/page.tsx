@@ -317,6 +317,9 @@ export default function FinancePage() {
           </div>
           <div className="text-xs text-ink3">Restaurant settlements · {phase.displayName}</div>
         </div>
+        <Link href="/sponsored" className="py-3 text-sm font-semibold text-ink underline">
+          Sponsorship receipts
+        </Link>
       </header>
 
       <div className="mx-auto max-w-5xl space-y-6 p-6">
@@ -372,7 +375,7 @@ export default function FinancePage() {
             <div className="rounded-2xl border border-line bg-white p-4">
               {/* Third-party only by design: own brands never get a settlement
                   row (mig 126), so this is marketplace commission — the full
-                  revenue picture is the Platform revenue panel below. */}
+                  order revenue picture is the Order revenue panel below. */}
               <div className="text-xs text-ink3">Third-party commission</div>
               <div className="text-2xl font-extrabold text-accent">{money(totalCommission)}</div>
             </div>
@@ -391,7 +394,7 @@ export default function FinancePage() {
           <section className="rounded-2xl border border-line bg-white p-5">
             <div className="mb-3 flex items-baseline justify-between">
               <h2 className="text-sm font-bold uppercase tracking-wide text-ink2">
-                Platform revenue
+                Order revenue
               </h2>
               <span className="text-xs text-ink3">
                 delivered orders · {start} → {end}
@@ -399,7 +402,7 @@ export default function FinancePage() {
             </div>
             <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
               <div>
-                <div className="text-xs text-ink3">Net revenue</div>
+                <div className="text-xs text-ink3">Net order revenue</div>
                 <div className="text-2xl font-extrabold text-accent">{money(revenue.net_revenue_egp)}</div>
                 <div className="text-[11px] text-ink3">
                   commission {money(revenue.third_party_commission_egp)} + own-brand{' '}

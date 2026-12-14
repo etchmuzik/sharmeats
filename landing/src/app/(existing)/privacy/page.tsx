@@ -139,6 +139,13 @@ export default function PrivacyPage() {
               order. Your device settings control whether the app can send push
               notifications.
             </p>
+            <p className="mt-3">
+              Restaurants can pay for a spot marked <strong>Sponsored</strong> on
+              Home or Browse. We count how often each placement is viewed or
+              tapped. The totals do not identify individual customers. We
+              don&rsquo;t use your location, contact details or order history
+              to choose sponsors or track you across apps.
+            </p>
           </section>
 
           <section>

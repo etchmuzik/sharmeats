@@ -20,8 +20,10 @@ import { useDirection } from '../lib/direction';
 export function RestaurantCard({
   restaurant,
   onOpen,
+  sponsored = false,
 }: {
   restaurant: Restaurant;
+  sponsored?: boolean;
   /**
    * Side-effect to run just before navigating. Browse uses it to record a
    * search the user followed through on; the card itself stays responsible for
@@ -38,9 +40,10 @@ export function RestaurantCard({
   const open = effectiveIsOpen(restaurant);
   const cuisineLabel = restaurantCuisineLabel(restaurant, locale);
   const promotion = restaurantPromotionLabel(restaurant.promo, locale);
+  const disclosure = sponsored ? t('restaurant.sponsored') : null;
   const { isFav, toggle } = useFavorite(restaurant.id);
   return (
-    <View style={[styles.card, dir.row]}>
+    <View style={[styles.card, sponsored && styles.sponsored, dir.row]}>
       <PressableScale
         haptic="tap"
         onPress={() => {
@@ -48,10 +51,15 @@ export function RestaurantCard({
           router.push(`/restaurant/${restaurant.id}` as never);
         }}
         accessibilityRole="button"
-        accessibilityLabel={[restaurant.name, cuisineLabel, t('restaurant.ratings', { count: restaurant.ratingCount }), promotion].filter(Boolean).join(', ')}
+        accessibilityLabel={[disclosure, restaurant.name, cuisineLabel, t('restaurant.ratings', { count: restaurant.ratingCount }), promotion].filter(Boolean).join(', ')}
         style={[styles.cardBody, dir.row]}>
         <RestaurantThumbnail restaurant={restaurant} size={96} />
         <View style={styles.body}>
+          {disclosure && (
+            <Text style={[styles.disclosure, dir.text, dir.isRtl ? { paddingLeft: 32 } : { paddingRight: 32 }]}>
+              {disclosure}
+            </Text>
+          )}
           {/* The name owns the full row: the closed/prayer pill lives in the
               badge row below so a long (especially Arabic) name never loses
               width to it. */}
@@ -119,6 +127,8 @@ const useStyles = makeStyles((colors) => ({
     borderRadius: radius.xl,
     ...shadow.soft,
   },
+  sponsored: { backgroundColor: colors.accentSoft, borderColor: colors.line2 },
+  disclosure: { fontSize: font.sizes.sm, color: colors.accentText, fontWeight: font.weights.bold },
   cardBody: {
     // The outer card is a flex row (dir.row); without flex: 1 this pressable
     // shrinks to content, its flex:1 body collapses to zero width, and every

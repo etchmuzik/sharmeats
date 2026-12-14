@@ -33,7 +33,7 @@ recognition rule (migration 126). Marketplace rates in §1–§5 are unchanged.*
 
 **Future levers (in priority order, not yet built/turned on):**
 1. Card payments via Paymob (built, flag off) — enables tourist wallets, no extra fee to us but unlocks volume
-2. Sponsored placement — `featured` exists as a loyalty perk; sellable slots need admin + ranking work
+2. [Sponsored restaurant placements](SPONSORED-PLACEMENTS.md) — Home and Browse have separate fixed-fee inventory in migration 288 and the matching clients. Release and sales are pending. Gold and editorial Featured remain independent.
 3. Delivery-fee margin (5 EGP) — revisit at 300+ orders/day when driver supply is healthy
 4. Service fee — requires wiring `service_fee_pct` into `place_order` + updating brand copy
 5. Grocery/pharmacy verticals (seeded in catalog) — higher-margin baskets

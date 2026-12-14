@@ -28,7 +28,7 @@ with **Internal testing** (instant, no verification gate). All assets are in
   required to browse or order).
 
 ### Ads
-- **No**, this app does not contain ads.
+- For a customer build with [sponsored restaurant placements](SPONSORED-PLACEMENTS.md), mark **Contains ads**. Check the actual submission build and console before release.
 
 ### Content rating
 - Start questionnaire → email: `support@sharmeats.online` → category: **Food & Drink / Utility**.
@@ -58,7 +58,7 @@ with **Internal testing** (instant, no verification gate). All assets are in
 
 - **Payment info: DO NOT declare collected** — this release is cash on
   delivery only and the app never collects or stores card data.
-- Used for tracking/advertising? **No**.
+- Review the advertising and interaction answers for the submission build. Sponsored cards report aggregate views and taps per booking. They do not use location, order history or cross-app identifiers for targeting.
 
 ### Government apps
 - **No**.

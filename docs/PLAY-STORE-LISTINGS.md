@@ -15,7 +15,7 @@ Shared facts for both apps:
 - **Default language:** English (US); publish Arabic, Russian, Italian, and German
   copies from `PLAY-STORE-LISTINGS-I18N.md` alongside it.
 - **Pricing:** Free
-- **Contains ads:** No
+- **Contains ads** — Yes for customer builds with [sponsored restaurant placements](SPONSORED-PLACEMENTS.md). No for Driver.
 - **In-app purchases:** No (all payment is cash on delivery; card via external
   Paymob exists in code but is **not enabled** at launch — nothing uses Google
   Play Billing)
@@ -108,7 +108,7 @@ Answer "Yes, this app collects/shares user data," then declare:
 
 - **Is data encrypted in transit?** Yes.
 - **Can users request deletion?** Yes — via support@sharmeats.online.
-- **Data used for tracking / advertising?** No.
+- Review advertising and interaction disclosures against the customer build. Sponsored cards count views and taps per booking. They do not target by location or order history or use cross-app tracking.
 
 > Note: card checkout is not enabled at launch (COD only). If/when card is
 > turned on, card data is processed by Paymob on their secure checkout and is

@@ -1,6 +1,6 @@
 import { fixtureAvailability } from '../../lib/openHours';
 import { PUBLIC_RESTAURANTS } from '../mock/restaurants';
-import type { Cuisine, Restaurant, Review, VerticalId } from '../types';
+import type { Cuisine, Restaurant, Review, SponsoredEvent, SponsoredPlacement, SponsoredSlot, VerticalId } from '../types';
 
 // Canned review pool for mock mode — sliced deterministically per restaurant
 // so the same venue always shows the same reviews.
@@ -26,6 +26,9 @@ const delay = <T>(value: T, ms = 80): Promise<T> =>
 const publicRestaurantIds = new Set(PUBLIC_RESTAURANTS.map((restaurant) => restaurant.id));
 
 export const restaurantsRepo = {
+  async sponsored(_slot: SponsoredSlot): Promise<SponsoredPlacement | null> { return null; },
+  async recordSponsoredEvent(_placementId: string, _event: SponsoredEvent): Promise<void> {},
+
   async availabilitySlots(id: string, times: number[]) {
     const restaurant = PUBLIC_RESTAURANTS.find(r => r.id === id);
     return restaurant ? times.map(time => fixtureAvailability(restaurant, time)) : [];
