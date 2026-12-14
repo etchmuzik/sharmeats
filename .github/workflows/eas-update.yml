@@ -20,6 +20,13 @@
 # reported success, and reached nobody. Customer build 58 (2026-07-31) is the
 # first 1.1.0 binary in the wild, which is what makes this workflow worth having.
 #
+# ONE PLATFORM AT A TIME WHEN THE BINARIES DIFFER. iOS and Android builds of
+# the same version share a runtime version, so an "all" update reaches both.
+# When the two store binaries were built from different native dependency
+# versions (customer 1.2.2: iOS build 71 has expo-modules-core 57.0.26,
+# Android build 41 has 57.0.11), publish each platform from a tree whose
+# lockfile matches that platform's binary, using the platform input.
+#
 # SETUP: needs the same EXPO_TOKEN repository secret as eas-build.yml.
 
 name: EAS update (OTA)
@@ -43,6 +50,12 @@ on:
         description: 'Update message (shown in the EAS dashboard)'
         required: true
         type: string
+      platform:
+        description: 'Which installed builds get it (one platform when their binaries differ)'
+        required: true
+        default: 'all'
+        type: choice
+        options: [all, ios, android]
 
 concurrency:
   group: eas-update-${{ inputs.app }}-${{ inputs.channel }}
@@ -95,15 +108,20 @@ jobs:
             console.log('app version   :', e.version);
             console.log('runtimeVersion:', JSON.stringify(e.runtimeVersion));
             console.log('channel       :', '${{ inputs.channel }}');
+            console.log('platform      :', '${{ inputs.platform }}');
           "
 
       - name: Publish
         working-directory: apps/${{ inputs.app }}
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          PLATFORM: ${{ inputs.platform }}
+          MESSAGE: ${{ inputs.message }}
+          CHANNEL: ${{ inputs.channel }}
         run: |
           npx eas-cli@21.4.0 update \
-            --channel "${{ inputs.channel }}" \
-            --environment "${{ inputs.channel }}" \
-            --message "${{ inputs.message }}" \
+            --channel "$CHANNEL" \
+            --environment "$CHANNEL" \
+            --platform "$PLATFORM" \
+            --message "$MESSAGE" \
             --non-interactive
