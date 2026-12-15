@@ -102,6 +102,7 @@ test_files=(
   "supabase/tests/264_delivery_operations.test.sql"
   "supabase/tests/265_delivery_cash_flow.test.sql"
   "supabase/tests/266_driver_offer_notification_fallbacks.test.sql"
+  "supabase/tests/267_268_pilot_readiness.test.sql"
   "supabase/tests/20260815044226_enforce_admin_mfa_authority.test.sql"
   "supabase/tests/20260815044230_push_retry_state_machine.test.sql"
   "supabase/tests/20260815044234_enforce_order_modifier_invariants.test.sql"
