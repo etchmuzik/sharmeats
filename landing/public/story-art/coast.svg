@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 2400 400" preserveAspectRatio="none" width="2400" height="400">
+  <title>The Red Sea coast at Sharm El Sheikh</title>
+  <defs>
+    <!-- Date palm fronds, drawn from crown to tip. -->
+    <path id="frond" d="M0 0C32-51 93-54 128-2Q111-17 100-19L106-10 91-21 95-11 80-23 85-11 70-22 74-13 61-21 63-15 53-21 54-16 44-19 46-15 37-17 38-12Q21-14 0 0Z"/>
+    <path id="low" d="M0 0C45-18 86 23 77 79Q73 54 66 47L65 57 60 41 57 47 51 32 51 41 42 26 42 33 34 20 34 25 27 18 27 21Q19 10 0 0Z"/>
+    <g id="crown">
+      <use xlink:href="#frond" transform="rotate(-45) scale(.65 .77)"/>
+      <use xlink:href="#frond" transform="rotate(-19) scale(-.83 .85)"/>
+      <use xlink:href="#frond" transform="rotate(9) scale(.94 .98)"/>
+      <use xlink:href="#frond" transform="rotate(26) scale(-.75 .81)"/>
+      <use xlink:href="#low" transform="rotate(-18) scale(-1.1 1.08)"/>
+      <use xlink:href="#low" transform="rotate(17) scale(.93 .96)"/>
+      <use xlink:href="#low" transform="rotate(-39) scale(-.64 .88)"/>
+      <use xlink:href="#low" transform="rotate(43) scale(.61 .65)"/>
+      <use xlink:href="#frond" transform="rotate(-43) scale(-.78 .63)"/>
+      <use xlink:href="#frond" transform="rotate(42) scale(.85 .65)"/>
+      <use xlink:href="#frond" transform="rotate(-6) scale(-.92 .97)"/>
+      <path d="M-8-2Q-22-55-8-72Q-10-39 3-17L14-41 5-4Z"/>
+    </g>
+    <g id="palm">
+      <path d="M-10 0C-8-89 11-159 58-224L65-222Q6-119 11 0Z"/>
+      <use xlink:href="#crown" x="61" y="-221"/>
+    </g>
+    <g id="lagoonPalm">
+      <path d="M-11 0Q5-109-23-206L-15-207Q22-97 11 0Z"/>
+      <use xlink:href="#crown" transform="translate(-19 -202) rotate(-8) scale(.88 .9)"/>
+    </g>
+    <path id="spiky" d="M-48 0Q-51-11-67-19Q-40-15-34-9L-56-33Q-32-27-25-17L-40-52Q-15-36-11-17L-13-38-5-29Q-4-51 14-63L6-24Q18-44 34-50L18-18Q30-33 51-37L33-13Q45-21 65-22L42-4 74 0Z"/>
+    <g id="village">
+      <path fill="#fbf7e9" d="M0 0V-49H37V-66H84V-38H92V-83H101C101-105 117-104 119-116 122-103 138-103 138-83H146V-57H184V-73H211V-98H238V-42H244V-82H264C264-113 311-113 311-82H322V-57H361V-36H381V-15H405V0Z"/>
+      <path fill="#ffc64e" opacity=".4" d="M11 0V-49H37V-66H58V-39H83V0ZM114-83H146V-57H167V-35H146V0H114ZM177 0V-30H185V-73H204V0ZM217 0V-98H238V0ZM278 0V-82H322V-57H361V-36H348V0Z"/>
+      <path fill="#284737" d="M80 0V-17a6 6 0 0 1 12 0V0ZM103-59V-70a3 3 0 0 1 6 0V-59ZM126-59V-70a3 3 0 0 1 6 0V-59ZM119 0V-19a7 7 0 0 1 14 0V0ZM191-48V-60H195V-48ZM223-71V-81H228V-71ZM255-46V-60a5 5 0 0 1 10 0V-46ZM279-46V-60a5 5 0 0 1 10 0V-46ZM299-46V-60a5 5 0 0 1 10 0V-46ZM311 0V-21a8 8 0 0 1 16 0V0ZM342 0V-21a8 8 0 0 1 16 0V0Z"/>
+      <path fill="#fbf7e9" d="M22 0V-25H65V0ZM146 0V-12H153V-19H161V-26H169V-33H177V0ZM190 0V-28H255V0ZM322-61V-63H366V-57H322Z"/>
+      <path fill="#ff5a36" d="M27-23H58L64-16H22ZM327-32H364L369-24H321Z"/>
+    </g>
+  </defs>
+
+  <!-- Distant rock faces and sunlit ridges. -->
+  <path fill="#ffc64e" opacity=".31" d="M0 117 46 120 163 78 185 84 201 82 244 102 285 100 369 123 417 114 453 118 521 94 535 97 600 68 641 90 677 101 722 120 755 115 779 121 829 105 840 108 881 87 896 87 919 73 985 110 1016 113 1103 142 1142 132 1178 138 1229 114 1275 117 1372 83 1411 94 1427 94 1537 130 1592 110 1605 114 1727 62 1785 88 1807 90 1865 125 1930 111 1988 120 2067 101 2102 104 2167 73 2182 77 2216 58 2256 72 2298 73 2383 119 2400 114V188H0Z"/>
+  <path fill="#ffc64e" opacity=".44" d="M0 80 47 97 73 97 219 147 293 120 348 133 375 131 410 139 438 136 493 144 552 111 603 103 637 86 655 89 709 71 743 91 770 99 838 141 890 148 924 138 962 149 984 144 1038 163 1184 171 1220 164 1288 150 1302 149 1360 124 1377 128 1434 104 1467 106 1506 82 1557 101 1579 119 1640 138 1669 133 1705 144 1744 131 1770 138 1832 111 1892 108 1936 87 1978 111 2034 117 2072 154 2186 132 2200 132 2240 114 2326 96 2380 76 2400 78V188H0Z"/>
+  <path fill="#ff5a36" opacity=".13" d="M0 80 47 97 73 97 219 147 122 136 83 112 59 114ZM293 120 348 133 375 131 410 139 438 136 493 144 458 165 343 152 340 145ZM709 71 743 91 770 99 838 141 890 148 913 161 839 155 813 146 774 143 741 112 729 113 701 95 674 106ZM1506 82 1557 101 1579 119 1640 138 1669 133 1705 144 1657 164 1565 138 1556 128 1522 108 1496 103 1476 115ZM1936 87 1978 111 2034 117 2072 154 1968 138 1950 124 1956 115Z"/>
+  <path fill="#ffc64e" d="M0 144 89 128 171 155 207 152 245 170 400 170 536 143 559 139 590 142 633 122 691 150 742 148 855 178 1040 185 1399 178 1478 158 1508 163 1560 155 1591 160 1679 137 1750 157 1770 155 1847 172 1882 160 1906 162 1949 136 2060 153 2158 130 2185 136 2203 134 2242 150 2400 140V185H0Z"/>
+
+  <!-- Reef and bright shallows. -->
+  <path fill="#17746c" d="M0 181H2400V320H0Z"/>
+  <path fill="#ccd7bd" opacity=".52" d="M0 203 517 205 764 211 461 212 350 218 576 215 716 219 843 211 1088 209 1158 201 1404 199 1312 204 1337 207 1719 209 1942 194 2257 202 2400 190V320H0Z"/>
+  <path fill="#17746c" opacity=".8" d="M0 247Q193 229 468 233T905 229L870 237Q1111 240 1412 227L1375 234 1586 226Q2070 210 2400 229V320H0Z"/>
+  <path fill="#ccd7bd" opacity=".69" d="M0 234Q400 275 785 254T1497 248Q1735 251 2034 236L2400 241V320H0Z"/>
+  <path fill="#fbf7e9" d="M601 194l96 1-80 2ZM729 195l39 1-34 1ZM819 201l134-1-50 3ZM966 213l48 1-154 3ZM1060 191l128-1-91 3ZM1239 223l61-1-46 3ZM1422 193l137 1-108 2ZM1515 217l158-2-87 4ZM1740 195l50 1-46 1ZM1590 239l168-4-87 5ZM695 250l88-3-70 5ZM426 220l75-3-12 3ZM1880 209l107-1-91 3Z"/>
+  <g transform="translate(870 209)">
+    <path fill="#fbf7e9" d="M-38-7H33L27-1H-27ZM-30-10H5V-73Q-7-41-30-10ZM9-57 31-13H9Z"/>
+    <path fill="#203b2c" d="M-38-7H33L26-2H-30Z"/>
+    <path fill="#ff5a36" d="M5-73V-64L-12-66Z"/>
+  </g>
+  <path fill="#fbf7e9" d="M0 253Q492 277 846 266T1450 271Q1780 282 2134 243H2400V400H0Z"/>
+  <path fill="#ffc64e" opacity=".57" d="M0 260Q488 279 808 269T1440 275Q1776 287 2140 246H2400V313H0Z"/>
+  <path fill="#fbf7e9" d="M0 305Q388 291 715 298T1260 303Q1520 292 1784 296T2400 285V400H0Z"/>
+
+  <!-- Low waterfront hotels, palms and the near verge. -->
+  <path fill="#17746c" d="M0 190Q155 158 273 194T522 213L589 224H0ZM2400 194 2188 200 2007 183 1938 194 1855 205H2400Z"/>
+  <g fill="#284737">
+    <use xlink:href="#palm" transform="translate(2230 198) scale(-.24 .24)"/>
+    <use xlink:href="#palm" transform="translate(2090 199) scale(.33)"/>
+    <use xlink:href="#village" transform="translate(2228 200) scale(-.54 .54)"/>
+    <use xlink:href="#palm" transform="translate(2030 203) scale(-.21 .21)"/>
+    <use xlink:href="#lagoonPalm" transform="translate(1962 203) scale(-.16 .16)"/>
+    <use xlink:href="#palm" transform="translate(267 221) scale(-.31 .31)"/>
+    <use xlink:href="#village" transform="translate(174 230) scale(.89)"/>
+    <use xlink:href="#palm" transform="translate(362 230) scale(.28)"/>
+    <path d="M0 214 401 224 488 222 598 231 475 233 0 230ZM2400 202 2121 204 1977 200 1914 205 2400 211Z"/>
+  </g>
+  <path fill="#ffc64e" d="M0 242 298 259 418 276 623 291 236 289 0 298ZM2400 223 2233 245 2098 249 1998 270 1735 289 2400 286Z"/>
+  <g fill="#284737">
+    <use xlink:href="#lagoonPalm" transform="translate(76 292) scale(.56)"/>
+    <use xlink:href="#spiky" transform="translate(46 289) scale(1.3)"/>
+    <use xlink:href="#spiky" transform="translate(281 294) scale(.88)"/>
+    <use xlink:href="#spiky" transform="translate(385 298) scale(.68)"/>
+    <use xlink:href="#spiky" transform="translate(1911 299) scale(.63)"/>
+    <use xlink:href="#spiky" transform="translate(2049 302) scale(1.21)"/>
+    <use xlink:href="#palm" transform="translate(2324 281) scale(.56)"/>
+  </g>
+  <g fill="#203b2c">
+    <path d="M0 268Q108 279 189 287T333 292Q401 298 601 306L280 310 0 312ZM2400 252Q2223 277 2128 282T1934 295L1794 308H2400Z"/>
+    <use xlink:href="#palm" transform="translate(114 302) scale(.97)"/>
+    <use xlink:href="#lagoonPalm" transform="translate(507 305) scale(-.61 .61)"/>
+    <use xlink:href="#spiky" transform="translate(163 296) scale(.99)"/>
+    <use xlink:href="#spiky" transform="translate(332 298) scale(.62)"/>
+    <use xlink:href="#spiky" transform="translate(438 302) scale(.47)"/>
+    <use xlink:href="#spiky" transform="translate(473 305) scale(.32)"/>
+    <use xlink:href="#palm" transform="translate(1967 301) scale(-.84 .84)"/>
+    <use xlink:href="#lagoonPalm" transform="translate(2240 291) scale(.99)"/>
+    <use xlink:href="#spiky" transform="translate(2012 296) scale(.62)"/>
+    <use xlink:href="#spiky" transform="translate(2183 297) scale(1.01)"/>
+    <use xlink:href="#spiky" transform="translate(2360 278) scale(1.44)"/>
+  </g>
+</svg>
