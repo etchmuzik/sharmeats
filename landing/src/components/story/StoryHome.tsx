@@ -163,12 +163,18 @@ function Artwork({ t, lang }: Content) {
       </div>
     </div>
     <img className="parcel lip item" src="/story-art/bag.webp" alt="" />
+    <div className="portrait item">
+      <img src="/story-art/chef.webp" fetchPriority="low" alt=""/>
+    </div>
+    <div className="mahshi item">
+      <img src="/story-art/mahshi.webp" fetchPriority="low" alt=""/>
+    </div>
   </div>;
 }
 
 export default function StoryHome({ lang = 'en' }: { lang?: Lang }) {
   const strings = content(lang);
-  const { t, path, appLinks } = strings;
+  const { t, path, appLinks, nav } = strings;
   return <main id="story" data-step="0" lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'} key={lang}>
     <div className="stage">
       <Header {...strings}/>
@@ -212,10 +218,31 @@ export default function StoryHome({ lang = 'en' }: { lang?: Lang }) {
           <span><Icon name="destination"/><b className="dest">{t.door}</b></span>
         </div>
       </div>
-      <div className="scene finish" data-beat="3" inert>
+      <div className="scene arrival" data-beat="3" inert>
+        <div className="copy">
+          <h2>{t.arrival[0]} <br/>{t.arrival[1]}<span>.</span></h2>
+          <p data-delivery={t.delivery}>{t.meeting}</p>
+          <Link href={path('hotel-delivery')} className="pill menus">{nav.hotels} <Icon name="diagonal"/></Link>
+        </div>
+      </div>
+      <div className="scene homemade" data-beat="4" inert>
+        <div className="copy">
+          <h2>{t.homemade[0]} <br/>{t.homemade[1]}<span>.</span></h2>
+          <p>{t.preorder}</p>
+          <OrderLink {...appLinks} text={t.download}><Icon name="diagonal"/></OrderLink>
+        </div>
+      </div>
+      <div className="scene chefs" data-beat="5" inert>
+        <div className="copy">
+          <h2>{t.chefs[0]} <br/>{t.chefs[1]}<span>.</span></h2>
+          <p>{t.quote}</p>
+          <OrderLink {...appLinks} text={t.download}><Icon name="diagonal"/></OrderLink>
+        </div>
+      </div>
+      <div className="scene finish" data-beat="6" inert>
         <div className="copy">
           <h2>{t.finish[0]} <br/>{t.finish[1]}<span>.</span></h2>
-          <p data-delivery={t.delivery}>{t.enjoy}</p>
+          <p data-delivery={t.nearby}>{t.enjoy}</p>
           <div className="actions">
             <OrderLink {...appLinks}><Icon name="diagonal"/></OrderLink>
             <button className="details" data-panel="info">{t.details}</button>
@@ -230,7 +257,7 @@ export default function StoryHome({ lang = 'en' }: { lang?: Lang }) {
             {t.steps.map((label, index) =>
               <button key={label} data-jump={index} data-cue={t.cues[index]} aria-label={label} aria-current={index === 0 ? 'step' : undefined}><i/></button>)}
           </div>
-          <span aria-hidden="true">04</span>
+          <span aria-hidden="true">{String(t.steps.length).padStart(2, '0')}</span>
         </nav>
         <button className="scroll-cue"><Icon name="down"/><span>{t.cues[0]}</span></button>
         <Link className="location" href={path('delivery-areas')} aria-label={t.coverage}><Icon name="pin"/> <span>{t.city}</span></Link>

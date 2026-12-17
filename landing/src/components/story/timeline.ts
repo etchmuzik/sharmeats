@@ -29,10 +29,12 @@ export function mountStory(root: HTMLElement) {
   const art = one('.art'), daylight = one('.daylight'), sand = one('.daylight > div');
   const motionToggle = one('.motion-option'), motionLabel = one('.motion-option span');
   const rider = one('.rider'), coast = one('.coast'), sun = one('.sun-disc');
+  const plate = one('.mahshi'), portrait = one('.portrait'), chef = one('.portrait img');
   const badge = one('.badge'), rays = one('.rays'), label = one('.meal-name');
   const words = many('h1 span'), pointer = one('.pointer');
   const meals = many('.float img'), parcel = many('.parcel');
   const scenes = many('[data-beat]'), steps = many('.steps button');
+  const last = scenes.length - 1;
   const progress = many('.steps i'), marker = one('.route i');
   const route = root.querySelector<SVGPathElement>('.route path')!;
   const { width: routeWidth, height: routeHeight } = route.ownerSVGElement!.viewBox.baseVal;
@@ -62,7 +64,7 @@ export function mountStory(root: HTMLElement) {
       if (i === index) step.setAttribute('aria-current', 'step');
       else step.removeAttribute('aria-current');
     });
-    count.textContent = '0' + (chapter + 1);
+    count.textContent = String(chapter + 1).padStart(2, '0');
     cueText.textContent = steps[index].dataset.cue!;
   }
 
@@ -72,11 +74,15 @@ export function mountStory(root: HTMLElement) {
       1 - ease(.10, .46, t),
       ease(.33, .67, t) - ease(1.22, 1.55, t),
       ease(1.33, 1.71, t) - ease(2.32, 2.56, t),
-      ease(2.40, 2.75, t),
+      ease(2.40, 2.75, t) - ease(3.17, 3.53, t),
+      ease(3.46, 3.78, t) - ease(4.19, 4.54, t),
+      ease(4.46, 4.78, t) - ease(5.17, 5.53, t),
+      ease(5.46, 5.79, t),
     ];
     scenes.forEach((scene, i) => {
       // In reduced motion, keep copy visible while the still image changes.
       const alpha = gentle ? ease(i - .61, i - .42, t) - ease(i + .2, i + .39, t) : fades[i];
+      if (!alpha && scene.style.visibility === 'hidden') return;
       const inactive = alpha < .2;
       if (inactive !== scene.inert) {
         if (inactive && scene.contains(document.activeElement)) cue.focus({ preventScroll: true });
@@ -92,21 +98,29 @@ export function mountStory(root: HTMLElement) {
   function paint() {
     const w = width, h = height;
     const vertical = w / h <= 1.2, tablet = vertical && w / h >= .7;
-    // Keep "See it arrive" until the closing order link has come into view.
-    const chapterIndex = playhead < 2.73 ? Math.min(2, Math.round(playhead)) : 3;
+    // Keep the arrival and replay cues behind their corresponding reveals.
+    const chapterIndex = playhead < 2.73 ? Math.min(2, Math.round(playhead))
+      : playhead < last - .27 ? Math.min(last - 1, Math.round(playhead)) : last;
     activate(chapterIndex);
     captions(playhead);
-    progress.forEach((line, i) => line.style.setProperty('--amount', String(clamp(playhead * 1.2 - i + .4))));
+    progress.forEach((line, i) => line.style.setProperty('--amount', String(clamp(playhead * (1 + .6 / last) - i + .4))));
     const fraction = gentle ? .5 : clamp((playhead - 1.57) / .83);
     const point = routePoints[Math.round(fraction * (routePoints.length - 1))];
     marker.style.left = point.left;
     marker.style.top = point.top;
-    const light = gentle
+    const firstLight = gentle
       ? ease(.22,.48,playhead) - ease(2.22,2.48,playhead)
       : ease(.10,.65,playhead) - ease(2.22,2.75,playhead);
-    const beach = ease(1.16,1.86,playhead);
-    const rise = vertical && !gentle ? ease(2.32,2.59,playhead) * h * .17 : 0;
-    daylight.style.transform = 'translate3d(0,' + -rise + 'px,0) scale(' + diameter / 320 * (gentle ? 1 : light) + ')';
+    const secondLight = gentle
+      ? ease(3.22,3.48,playhead) - ease(5.22,5.48,playhead)
+      : ease(3.12,3.72,playhead) - ease(5.26,5.77,playhead);
+    const light = firstLight + secondLight;
+    const beach = ease(1.16,1.86,playhead) - ease(2.76,3.06,playhead) + ease(4.08,4.82,playhead);
+    // The second sunrise grows from the plate, then closes on the chef.
+    const offset = !gentle && playhead >= 3 ? 1 - secondLight : 0;
+    const rise = vertical && !gentle ? (playhead < 3 ? ease(2.32,2.59,playhead) : offset) * h * .17 : 0;
+    const drift = vertical ? 0 : offset * w * .21;
+    daylight.style.transform = 'translate3d(' + drift + 'px,' + -rise + 'px,0) scale(' + diameter / 320 * (gentle ? 1 : light) + ')';
     daylight.style.opacity = String(gentle ? light : 1);
     sand.style.opacity = String(beach);
     const lightHeader = light >= (gentle ? .5 : .86);
@@ -193,15 +207,56 @@ export function mountStory(root: HTMLElement) {
     food = blend(food, inside, drop);
     food = blend(food, end, unwrap);
     food.y -= Math.sin(unwrap * Math.PI) * h * (vertical ? .09 : .14);
+
+    // The plate rolls in over the delivered dish. As it moves aside it
+    // uncovers a sun of the same size, with the chef behind it. Every pose
+    // is a function of scroll distance, so reversing a swipe retraces it.
+    const roll = ease(3.05, 3.93, t);
+    const reveal = ease(4.14, 4.91, t);
+    const serve = ease(5.13, 5.95, t);
+    const dinner: Pose = {
+      x: w * (vertical ? .5 : .719), y: h * (vertical ? .323 : .514),
+      size: vertical ? Math.min(.83*w, .377*h) : Math.min(.441*w, .674*h), tilt: 0,
+    };
+    const cook: Pose = {
+      x: w * (vertical ? .544 : .735), y: h * (vertical ? .305 : .489),
+      size: dinner.size * .934, tilt: 0,
+    };
+    const side: Pose = {
+      x: cook.x - .373 * cook.size, y: cook.y + .331 * cook.size,
+      size: cook.size * .426, tilt: 0,
+    };
+    const table: Pose = {
+      x: w * (vertical ? .292 : .603), y: h * (vertical ? .399 : .681),
+      size: dinner.size * .55, tilt: 0,
+    };
+    const starter = { ...dinner, x: dinner.x + .79 * dinner.size, y: dinner.y + .2 * dinner.size, size: .54 * dinner.size };
+    const dish = blend(blend(blend(starter, dinner, roll), side, reveal), table, serve);
+    dish.y += Math.sin(reveal * Math.PI) * dinner.size * .086;
+    dish.x -= Math.sin(serve * Math.PI) * dinner.size * .105;
+    dish.tilt = -62 + 57 * roll + 25 * ease(3.45,4.7,t) + 15 * reveal - 48 * serve;
+    plate.style.transform = transform(dish);
+    plate.style.opacity = String(ease(3.13,3.45,t));
+    const disc = blend(dinner, cook, reveal);
+    disc.size *= 1 - .26 * serve;
+    portrait.style.transform = transform(disc);
+    portrait.style.opacity = String(ease(4.12,4.42,t) - ease(5.26,5.61,t));
+    chef.style.transform = 'translateY(' + (1 - ease(4.2,4.83,t)) * 41 + '%)';
+
+    const exchange = ease(3, 3.64, t);
+    const returnMeal = ease(5.33, 5.84, t);
+    const closing = { ...end, x: w * (vertical ? .573 : .748), y: h * (vertical ? .31 : .485), size: end.size * .88, tilt: -7 };
+    food = blend(food, { ...end, x: end.x - end.size * .09, y: end.y - .25*end.size, size: end.size * .58, tilt: -13 }, exchange);
+    food = blend(food, closing, serve);
     meal.style.transform = transform(food);
-    meal.style.opacity = String(1 - ease(1.42,1.5,t) + ease(2.58,2.64,t));
-    const decoration = 1 - ease(.07,.45,t) + ease(2.76,3,t);
+    meal.style.opacity = String(1 - ease(1.42,1.5,t) + ease(2.58,2.64,t) - ease(3.32,3.57,t) + returnMeal);
+    const decoration = 1 - ease(.07,.45,t) + ease(2.76,3,t) - ease(3.07,3.42,t) + ease(5.68,5.98,t);
     badge.style.opacity = String(decoration);
     badge.style.transform = 'rotate(' + (1 - decoration) * 85 + 'deg)';
     rays.style.opacity = String(decoration);
-    const base = blend(blend(hero, counter, ease(.18,.53,t)), end, unwrap);
+    const base = blend(blend(blend(hero, counter, ease(.18,.53,t)), end, unwrap), closing, serve);
     shadow.style.transform = transform({ ...base, y:base.y + base.size * .544, size:base.size * .92, tilt:0 });
-    shadow.style.opacity = String(1 - ease(1.3,1.62,t) + ease(2.76,3,t));
+    shadow.style.opacity = String(1 - ease(1.3,1.62,t) + ease(2.76,3,t) - exchange + returnMeal);
 
     // Part the two words around the moving meal. Only the scenery and the
     // illustration move across the viewport, so all controls stay reachable.
@@ -226,7 +281,7 @@ export function mountStory(root: HTMLElement) {
     if (!frame) lastFrame = 0;
   }
   function readPosition() {
-    target = clamp(scrollY / distance) * 3;
+    target = clamp(scrollY / distance) * last;
     if (!frame) frame = requestAnimationFrame(tick);
   }
   function measure() {
@@ -249,7 +304,7 @@ export function mountStory(root: HTMLElement) {
     }
   }
   function jump(index: number) {
-    window.scrollTo({ top: distance * index / 3, behavior: gentle ? 'instant' : 'smooth' });
+    window.scrollTo({ top: distance * index / last, behavior: gentle ? 'instant' : 'smooth' });
   }
   function choose(delta: number) {
     selected = (selected + delta + meals.length) % meals.length;
@@ -287,8 +342,9 @@ export function mountStory(root: HTMLElement) {
     many('[data-place]').forEach(option => option.setAttribute('aria-pressed', String(option === button)));
     one('.area-button span').textContent = area;
     one('.dest').textContent = area;
-    const finish = one('.finish p');
-    finish.textContent = finish.dataset.delivery!.replace('{area}', area);
+    many('[data-delivery]').forEach(line => {
+      line.textContent = line.dataset.delivery!.replace('{area}', area);
+    });
     button.closest('dialog')?.close();
   }
 
@@ -315,7 +371,7 @@ export function mountStory(root: HTMLElement) {
       event.preventDefault();
       jump(Number(target.dataset.jump));
     } else if (target === cue) {
-      jump((chapter + 1) % 4);
+      jump((chapter + 1) % scenes.length);
     } else if (target.dataset.change) {
       choose(Number(target.dataset.change));
     } else if (target.dataset.panel) {
