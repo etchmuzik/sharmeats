@@ -95,6 +95,7 @@ export function mountStory(root: HTMLElement) {
     const lightHeader = light >= (gentle ? .5 : .86);
     root.toggleAttribute('data-light', lightHeader);
     root.toggleAttribute('data-gold', lightHeader && beach < .55);
+    root.toggleAttribute('data-edge', !gentle && light > .3 && light < 1);
 
     // If the device requests less motion, dissolve between still poses.
     const t = gentle ? Math.round(playhead - .06) : playhead;

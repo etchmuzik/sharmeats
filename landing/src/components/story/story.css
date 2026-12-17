@@ -32,6 +32,15 @@ html:has(#story)::-webkit-scrollbar { width: 0; height: 0 }
   color: var(--fg);
 }
 #story[data-light] { --fg: var(--deep); --bg: var(--cream) }
+/* Keep controls legible as the edge of the sun passes behind them. */
+#story[data-edge] { --rim: var(--bg) }
+#story[data-edge][data-gold] { --rim: var(--sun) }
+#story[data-edge] :is(.brand, header nav > *, .lang, .scroll-cue, .location, .track) {
+  -webkit-text-stroke: .18em var(--rim);
+  paint-order: stroke fill;
+}
+#story[data-edge] .mobile-menu { background: var(--rim) }
+#story[data-edge] .steps i { box-shadow: 0 0 0 1px var(--rim) }
 @media (pointer: coarse) {
   #story { height: calc(480svh + 100dvh) }
 }
@@ -78,7 +87,7 @@ html:has(#story)::-webkit-scrollbar { width: 0; height: 0 }
 #story .pill .icon { transition: transform .25s var(--ease) }
 #story .app-button { color: var(--bg); background: var(--fg); padding: .87em 1.37em .87em 1.16em; transition-property: transform }
 #story .circle { border: 1.4px solid currentColor; width: clamp(44px,3.55vw,66px); aspect-ratio: 1; font-size: clamp(15px,1.24vw,22px) }
-#story .mobile-menu { display: none }
+#story .mobile-menu { display: none; transition-property: transform }
 #story .order, #story .menus { font-size: clamp(18px,1.43vw,26px); gap: 1.06em; padding: .97em 1.45em; font-weight: 720 }
 #story .order { background: var(--orange); color: var(--ink) }
 #story .menus { background: var(--deep); color: var(--cream) }
