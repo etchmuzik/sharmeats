@@ -1,5 +1,4 @@
-// Positions are measured in viewport pixels. The native scroll range is three
-// trips between four stops. No wheel/touch interception or autoplay.
+// All visual layers use the same fractional playhead. Scrolling stays native.
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
 const mix = (a: number, b: number, t: number) => a * (1 - t) + b * t;
 function ease(from: number, to: number, position: number) {
@@ -26,6 +25,8 @@ export function mountStory(root: HTMLElement) {
   const one = (selector: string) => root.querySelector<HTMLElement>(selector)!;
   const many = (selector: string) => Array.from(root.querySelectorAll<HTMLElement>(selector));
   const stage = one('.stage'), meal = one('.meal'), shadow = one('.shade');
+  const art = one('.art'), daylight = one('.daylight'), sand = one('.daylight > div');
+  const motionToggle = one('.motion-option'), motionLabel = one('.motion-option span');
   const rider = one('.rider'), coast = one('.coast'), sun = one('.sun-disc');
   const badge = one('.badge'), rays = one('.rays'), label = one('.meal-name');
   const words = many('h1 span'), pointer = one('.pointer');
@@ -33,40 +34,79 @@ export function mountStory(root: HTMLElement) {
   const scenes = many('[data-beat]'), steps = many('.steps button');
   const count = one('.count'), cue = one('.scroll-cue'), cueText = one('.scroll-cue span');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const touch = matchMedia('(pointer: coarse)');
   const listeners = new AbortController();
   const { signal } = listeners;
-  let width = 0, height = 0, distance = 1, trackWidth = 0;
+  let width = 0, height = 0, distance = 1, trackWidth = 0, diameter = 0;
   let frame = 0, lastFrame = 0, chapter = -1, selected = 0;
   let target = 0, playhead = 0;
+  let gentle = reduced.matches;
 
   function activate(index: number) {
     if (chapter === index) return;
     chapter = index;
     root.dataset.step = String(index);
-    scenes.forEach((scene, i) => {
-      if (index !== i && scene.contains(document.activeElement)) cue.focus({ preventScroll: true });
-      scene.inert = index !== i;
-      if (i === index) steps[i].setAttribute('aria-current', 'step');
-      else steps[i].removeAttribute('aria-current');
+    steps.forEach((step, i) => {
+      if (i === index) step.setAttribute('aria-current', 'step');
+      else step.removeAttribute('aria-current');
     });
     count.textContent = '0' + (chapter + 1);
     cueText.textContent = ['Scroll to explore', 'Follow the order', 'See it arrive', 'Back to start'][index];
   }
 
+  function captions(t: number) {
+    // Each line of copy can be paused, or scrubbed backwards, mid-fade.
+    const fades = [
+      1 - ease(.10, .44, t),
+      ease(.37, .71, t) - ease(1.22, 1.55, t),
+      ease(1.39, 1.75, t) - ease(2.25, 2.54, t),
+      ease(2.50, 2.83, t),
+    ];
+    scenes.forEach((scene, i) => {
+      // In reduced motion, keep copy visible while the still image changes.
+      const alpha = gentle ? ease(i - .61, i - .42, t) - ease(i + .2, i + .39, t) : fades[i];
+      const inactive = alpha < .2;
+      if (inactive !== scene.inert) {
+        if (inactive && scene.contains(document.activeElement)) cue.focus({ preventScroll: true });
+        scene.inert = inactive;
+      }
+      scene.style.opacity = String(alpha);
+      scene.style.visibility = alpha === 0 ? 'hidden' : 'visible';
+      const lift = (i < t ? -1 : 1) * (1 - alpha);
+      scene.style.transform = gentle ? 'none' : 'translate3d(0,' + lift * height * .035 + 'px,0)';
+    });
+  }
+
   function paint() {
     const w = width, h = height;
     const vertical = w / h <= 1.2, tablet = vertical && w / h >= .7;
+    // The chapter links and counter need a discrete index.
     const chapterIndex = Math.round(playhead);
-    const t = reduced.matches ? chapterIndex : playhead;
     activate(chapterIndex);
+    captions(playhead);
+    const light = gentle
+      ? ease(.22,.48,playhead) - ease(2.22,2.48,playhead)
+      : ease(.10,.65,playhead) - ease(2.28,2.80,playhead);
+    const beach = ease(1.16,1.86,playhead);
+    const rise = vertical && !gentle ? ease(2.46,2.72,playhead) * h * .17 : 0;
+    daylight.style.transform = 'translate3d(0,' + -rise + 'px,0) scale(' + diameter / 320 * (gentle ? 1 : light) + ')';
+    daylight.style.opacity = String(gentle ? light : 1);
+    sand.style.opacity = String(beach);
+    const lightHeader = light >= (gentle ? .5 : .86);
+    root.toggleAttribute('data-light', lightHeader);
+    root.toggleAttribute('data-gold', lightHeader && beach < .55);
 
-    const pack = ease(.025, .94, t);
-    const drop = ease(1.05, 1.51, t);
+    // If the device requests less motion, dissolve between still poses.
+    const t = gentle ? Math.round(playhead - .06) : playhead;
+    art.style.opacity = String(gentle ? 1 - ease(.30,.50,Math.abs(t - (playhead - .06))) : 1);
+
+    const pack = ease(0, 1, t);
+    const drop = ease(1, 1.51, t);
     const load = ease(1.42, 1.87, t);
     const handoff = ease(2.25, 2.67, t);
     const unwrap = ease(2.58, 2.97, t);
-    const road = ease(1.49, 1.8, t) * (1 - ease(2.27, 2.49, t));
-    const travel = ease(1.55, 2.51, t);
+    const road = ease(1.39, 1.86, t) * (1 - ease(2.20, 2.55, t));
+    const travel = ease(1.48, 2.56, t);
 
     // The landscape pans further than the rider. The rack on the photograph
     // sits 15.23% across the frame, 54.86% down from its top.
@@ -74,10 +114,10 @@ export function mountStory(root: HTMLElement) {
     const bikeX = w * (.36 + .29 * travel) + (w * .5 + bikeSize * .5) * ease(2.25,2.59,t);
     const wheelY = h * (vertical ? .859 : .868);
     const bike = { x:bikeX, y:wheelY - bikeSize * .5, size:bikeSize, tilt:0 };
-    const approach = ease(1.62,1.83,t);
+    const approach = ease(1.55,1.87,t);
     const distant = { ...bike, x:bike.x - .09*w, size:bike.size * .42, y:wheelY - bike.size * .42 };
     rider.style.transform = transform(blend(distant, bike, approach));
-    rider.style.opacity = String(ease(1.69,1.81,t));
+    rider.style.opacity = String(ease(1.58,1.83,t));
     const pan = vertical ? .12 + .39 * travel : .16 + .68 * travel;
     coast.style.transform = 'translate3d(' + ((w - trackWidth) * pan) + 'px,0,0)';
     coast.style.opacity = String(road);
@@ -99,9 +139,9 @@ export function mountStory(root: HTMLElement) {
       x: w * (vertical ? .5 : .703), y: h * (vertical ? .337 : .542),
       size: vertical ? Math.min(w * .76,h * .37) : Math.min(w * .407,h * .572), tilt: 9,
     };
-    const offstage = { ...counter, y: counter.y + counter.size * .42, tilt: 17, size:0 };
+    const offstage = { ...counter, y: counter.y + counter.size * (vertical ? .62 : .42), tilt: 17, size:0 };
     const delivery = { ...counter, x: end.x, y: end.y, tilt: 5 };
-    let bag = blend(offstage, counter, ease(.33, .89, t));
+    let bag = blend(offstage, counter, ease(.32, .96, t));
     bag = blend(bag, rack, load);
     if (t > 1.42) bag.x = mix(counter.x, rack.x, ease(1.42,1.79,t));
     bag.y -= Math.sin(load * Math.PI) * h * (vertical ? 0 : .052);
@@ -147,7 +187,7 @@ export function mountStory(root: HTMLElement) {
 
     // Part the two words around the moving meal. Only the scenery and the
     // illustration move across the viewport, so all controls stay reachable.
-    const part = ease(.06, .57, t);
+    const part = gentle ? 0 : ease(0, .58, t);
     words.forEach((word,i) => {
       word.style.transform = 'translate3d(' + (i ? 1 : -1) * part * 8 + '%,0,0)';
     });
@@ -155,43 +195,61 @@ export function mountStory(root: HTMLElement) {
   }
 
   function tick(now: number) {
-    const dt = Math.min(64, now - lastFrame);
+    // Don't count idle time as a big first frame after a pause. Limit how
+    // far a coalesced scroll event can move the artwork in a single frame.
+    const dt = lastFrame ? Math.min(32, now - lastFrame) : 16;
     lastFrame = now;
-    playhead = mix(playhead, target, 1 - Math.exp(-dt / 63));
-    if (reduced.matches || Math.abs(playhead - target) < .0005) playhead = target;
+    const change = (target - playhead) * (1 - Math.exp(-dt / (touch.matches ? 72 : 56)));
+    const limit = dt * .0035;
+    playhead += Math.max(-limit, Math.min(limit, change));
+    if (gentle || Math.abs(playhead - target) < .00025) playhead = target;
     paint();
     frame = playhead !== target ? requestAnimationFrame(tick) : 0;
+    if (!frame) lastFrame = 0;
   }
   function readPosition() {
     target = clamp(scrollY / distance) * 3;
     if (!frame) frame = requestAnimationFrame(tick);
   }
   function measure() {
-    width = stage.clientWidth;
-    height = stage.clientHeight;
-    distance = Math.max(1, root.offsetHeight - height);
+    width = art.clientWidth;
+    height = art.clientHeight;
+    const viewport = stage.clientHeight;
+    diameter = Math.hypot(width, viewport) + 4;
+    distance = Math.max(1, root.offsetHeight - viewport);
     const vertical = width / height <= 1.2;
     trackWidth = Math.max(width * 1.24,height * (vertical ? 1.67 : 1.92));
     coast.style.width = trackWidth + 'px';
     coast.style.height = height * (vertical ? .356 : .41) + 'px';
     coast.style.bottom = height * .088 + 'px';
     readPosition();
-    playhead = target;
-    paint();
-    root.dataset.ready = '';
+    // A toolbar resize must not snap the current frame to the end of a swipe.
+    if (!root.hasAttribute('data-ready')) {
+      playhead = target;
+      paint();
+      root.dataset.ready = '';
+    }
   }
   function jump(index: number) {
-    window.scrollTo({ top: distance * index / 3, behavior: reduced.matches ? 'instant' : 'smooth' });
+    window.scrollTo({ top: distance * index / 3, behavior: gentle ? 'instant' : 'smooth' });
   }
   function choose(delta: number) {
     selected = (selected + delta + meals.length) % meals.length;
     meals.forEach((element, i) => { element.dataset.selected = String(i === selected); });
     label.textContent = meals[selected].dataset.name!;
-    if (!reduced.matches) label.animate([
+    if (!gentle) label.animate([
       { opacity:0, transform:'translateY(6px)' }, { opacity:1, transform:'translateY(0)' },
     ], { duration:240, easing:'ease-out' });
   }
 
+  function setMotion(full: boolean) {
+    gentle = reduced.matches && !full;
+    root.toggleAttribute('data-full-motion', full);
+    motionToggle.setAttribute('aria-pressed', String(full));
+    motionLabel.textContent = full ? 'On' : 'Off';
+    readPosition();
+  }
+  motionToggle.addEventListener('click', () => setMotion(gentle), { signal });
   root.addEventListener('click', (event) => {
     if (!(event.target instanceof Element)) return;
     const target = event.target.closest<HTMLElement>('button,a,dialog');
@@ -214,9 +272,11 @@ export function mountStory(root: HTMLElement) {
   observer.observe(stage);
   observer.observe(root);
   document.addEventListener('scroll', readPosition, { passive:true, signal });
-  reduced.addEventListener('change', measure, { signal });
+  reduced.addEventListener('change', () => setMotion(false), { signal });
   measure();
   return () => {
+    root.removeAttribute('data-ready');
+    root.removeAttribute('data-full-motion');
     listeners.abort();
     observer.disconnect();
     cancelAnimationFrame(frame);

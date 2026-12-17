@@ -31,32 +31,32 @@ html:has(#story)::-webkit-scrollbar { width: 0; height: 0 }
   height: calc(360svh + 100dvh);
   color: var(--fg);
 }
-#story:is([data-step="1"], [data-step="2"]) { --fg: var(--deep); --bg: var(--cream) }
+#story[data-light] { --fg: var(--deep); --bg: var(--cream) }
+@media (pointer: coarse) {
+  #story { height: calc(480svh + 100dvh) }
+}
 #story .stage {
   position: sticky; top: 0; isolation: isolate;
   width: 100%; height: 100vh; height: 100dvh;
   overflow: hidden; background: var(--deep);
 }
-#story .stage::before {
-  content: ""; position: absolute; z-index: -1; left: 66%; top: 45%;
-  width: 180vmax; height: 180vmax; translate: -50% -50%; border-radius: 50%;
+#story .daylight {
+  position: absolute; z-index: -1; left: 50%; top: 50%;
+  width: 320px; height: 320px; translate: -50% -50%; border-radius: 50%;
   transform: scale(0); background: var(--sun); pointer-events: none;
-  transition: transform .5s cubic-bezier(.52,.01,.3,1), background-color .55s ease;
 }
-#story[data-step="1"] .stage::before, #story[data-step="2"] .stage::before { transform: scale(1) }
-#story[data-step="2"] .stage::before, #story[data-step="3"] .stage::before { background: var(--cream) }
+#story .daylight > div { height: 100%; border-radius: inherit; background: var(--cream); opacity: 0 }
 #story header, #story footer {
   display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
   position: absolute; z-index: 3; inset-inline: var(--gutter);
-  transition: color 0s .22s;
 }
 #story header {
-  top: max(env(safe-area-inset-top), 3.6dvh);
+  top: max(env(safe-area-inset-top), 3.6svh);
   font-size: clamp(15px,1.14vw,19px); font-weight: 580; letter-spacing: -.025em;
 }
 #story .brand { font-size: clamp(30px,2.85vw,57px); line-height: 1; letter-spacing: -.074em; font-weight: 800; justify-self: start }
 #story .brand span, #story .finish h2 span { color: var(--orange) }
-#story[data-step="1"] .brand span { color: var(--deep) }
+#story[data-gold] .brand span { color: var(--deep) }
 #story header nav, #story .tools, #story .lang, #story .pill, #story .circle, #story .switcher, #story .actions, #story .track, #story .steps, #story .location, #story .scroll-cue {
   display: flex; align-items: center; justify-content: center;
 }
@@ -76,7 +76,7 @@ html:has(#story)::-webkit-scrollbar { width: 0; height: 0 }
 }
 #story .pill { width: fit-content; padding: .9em 1.45em; letter-spacing: -.025em; gap: .56em; line-height: 1.1; min-height: 44px }
 #story .pill .icon { transition: transform .25s var(--ease) }
-#story .app-button { color: var(--bg); background: var(--fg); padding: .87em 1.37em .87em 1.16em }
+#story .app-button { color: var(--bg); background: var(--fg); padding: .87em 1.37em .87em 1.16em; transition-property: transform }
 #story .circle { border: 1.4px solid currentColor; width: clamp(44px,3.55vw,66px); aspect-ratio: 1; font-size: clamp(15px,1.24vw,22px) }
 #story .mobile-menu { display: none }
 #story .order, #story .menus { font-size: clamp(18px,1.43vw,26px); gap: 1.06em; padding: .97em 1.45em; font-weight: 720 }
@@ -87,15 +87,13 @@ html:has(#story)::-webkit-scrollbar { width: 0; height: 0 }
 #story .actions { gap: 2.2vw; justify-content: flex-start }
 
 
-/* Every chapter shares one viewport. Only the current text and controls take focus. */
+/* Inert governs focus only. The scroll timeline owns visual progress. */
 #story .scene { position: absolute; inset: 0; pointer-events: none }
 #story .scene :is(button,a) { pointer-events: auto }
-#story .scene[inert] {
-  visibility: hidden; opacity: 0; transform: translateY(-1.5dvh);
-  transition: visibility 0s .16s, opacity .16s, transform .16s ease-in;
-}
-#story .scene:not([inert]) > * { animation: story-reveal .55s var(--ease) .12s both }
-@keyframes story-reveal { from { transform: translateY(2.5dvh); opacity: 0 } }
+#story:not([data-ready]) .scene[inert] { visibility: hidden }
+#story .intro, #story .finish { color: var(--cream) }
+#story .packing, #story .journey { color: var(--deep) }
+@keyframes story-reveal { from { transform: translateY(2.5svh); opacity: 0 } }
 #story h1, #story .scene h2 {
   font: 400 1em/.99 Anton, Impact, sans-serif;
   text-transform: uppercase; letter-spacing: -.022em;
@@ -103,7 +101,7 @@ html:has(#story)::-webkit-scrollbar { width: 0; height: 0 }
 #story h1, #story .journey h2 {
   text-align: center; white-space: nowrap;
   position: absolute; width: 100%; top: 30.7%; translate: 0 -50%;
-  font-size: min(18.6vw,32dvh);
+  font-size: min(18.6vw,32svh);
 }
 #story h1 { word-spacing: .048em }
 #story h1 span { display: inline-block }
@@ -117,16 +115,18 @@ html:has(#story)::-webkit-scrollbar { width: 0; height: 0 }
 #story .pick { right: 6.5%; width: 17vw; text-align: center }
 #story .meal-name { font: 600 clamp(28px,2.6vw,60px)/1.2 Caveat, cursive; white-space: nowrap; rotate: -6deg }
 #story .pointer { position: absolute; width: 7.65vw; left: -44%; top: -25%; rotate: -4deg }
-#story .switcher { margin-top: clamp(18px,2.6dvh,42px); gap: clamp(10px,.85vw,22px) }
+#story .switcher { margin-top: clamp(18px,2.6svh,42px); gap: clamp(10px,.85vw,22px) }
 #story .switcher .circle:first-child svg { rotate: 180deg }
 #story .copy { position: absolute; left: 9%; top: 50.6%; translate: 0 -50% }
-#story .copy h2 { font-size: min(13vw,19dvh) }
-#story .copy p { margin: 2.9dvh 0 3.5dvh; max-width: min(33vw,19em); font-size: clamp(17px,1.47vw,30px) }
-#story .journey h2 { font-size: min(15vw,21dvh); top: 24.5% }
+#story .copy h2 { font-size: min(13vw,19svh) }
+#story .copy p { margin: 2.9svh 0 3.5svh; max-width: min(33vw,19em); font-size: clamp(17px,1.47vw,30px) }
+#story .journey h2 { font-size: min(15vw,21svh); top: 24.5% }
 #story .journey p { position: absolute; top: 37%; width: 100%; text-align: center; font-size: clamp(17px,1.48vw,30px) }
 #story .art, #story .art * { position: absolute; pointer-events: none; user-select: none; -webkit-user-drag: none }
 #story .art img { max-width: none }
 #story .art { inset: 0; z-index: 1 }
+/* Keep the choreography stable as mobile browser controls collapse. */
+#story .scene, #story .art { height: 100svh; margin-block: auto }
 #story .art .item { top: 0; left: 0; width: 500px; height: 500px; transform-origin: 0 0 }
 #story .art .parcel { height: auto }
 #story .art .coast { max-width: none; left: 0; bottom: 0 }
@@ -146,25 +146,25 @@ html:has(#story)::-webkit-scrollbar { width: 0; height: 0 }
 #story .badge { width: 27%; top: 10%; right: -6.5%; rotate: 20deg; color: var(--ink) }
 #story .rays { width: 17%; left: -10%; top: 17%; color: var(--orange) }
 #story:not([data-ready]) .art > :not(.meal) { visibility: hidden }
-#story:not([data-ready]) .meal { left: 50%; top: 58%; width: min(37vw,54dvh); height: min(37vw,54dvh); transform: translate(-50%,-50%) rotate(-10deg) }
+#story:not([data-ready]) .meal { left: 50%; top: 58%; width: min(37vw,54svh); height: min(37vw,54svh); transform: translate(-50%,-50%) rotate(-10deg) }
 
-#story footer { bottom: max(2.9dvh,env(safe-area-inset-bottom)); font-size: clamp(14px,1.06vw,21px); letter-spacing: -.015em; font-weight: 550 }
+#story footer { bottom: max(2.9svh,env(safe-area-inset-bottom)); font-size: clamp(14px,1.06vw,21px); letter-spacing: -.015em; font-weight: 550 }
 #story .track { justify-self: start; gap: 1em; font-size: .92em; font-weight: 630; font-variant-numeric: tabular-nums }
 #story .track span:last-child { opacity: .65 }
 #story .steps button { display: grid; place-items: center; width: clamp(25px,2.25vw,50px); height: 44px }
 #story .steps i { display: block; height: 2px; width: calc(100% - 4px); background: currentColor; opacity: .29; transition: opacity .25s }
 #story .steps button[aria-current] i { opacity: 1; background: var(--orange); height: 3px }
-#story[data-step="1"] .steps button[aria-current] i { background: currentColor }
+#story[data-gold] .steps button[aria-current] i { background: currentColor }
 #story .location, #story .scroll-cue { gap: .6em; min-height: 44px }
 #story .location { justify-self: end }
 #story .location svg { color: var(--orange) }
-#story[data-step="1"] .location svg { color: inherit }
+#story[data-gold] .location svg { color: inherit }
 #story .scroll-cue .icon { animation: story-nudge 2.3s infinite ease-in-out }
 #story[data-step="3"] .scroll-cue .icon { rotate: 180deg }
 @keyframes story-nudge { 50% { transform: translateY(20%) } }
 
 body:has(#story dialog[open]) { overflow: hidden }
-#story dialog { margin: auto; width: min(92vw,420px); background: var(--cream); color: var(--deep); border: 0; padding: 0; border-radius: 26px; max-height: 88dvh }
+#story dialog { margin: auto; width: min(92vw,420px); background: var(--cream); color: var(--deep); border: 0; padding: 0; border-radius: 26px; max-height: 88svh }
 #story dialog[open] { animation: story-reveal .25s var(--ease) }
 #story dialog::backdrop { background: #08190f99 }
 #story .panel { padding: 32px }
@@ -175,13 +175,14 @@ body:has(#story dialog[open]) { overflow: hidden }
 #story .panel img { display: block; margin: 0 auto 12px }
 #story .panel p { text-align: center; margin-bottom: 22px; font-size: 15px }
 #story .panel [aria-current] { font-weight: 800 }
+#story .panel .motion-option { display: none }
 
 @media (hover: hover) and (pointer: fine) {
   #story header nav > :hover::after { transform: none }
   #story .circle:hover { background: var(--fg); border-color: var(--fg); color: var(--bg) }
   #story .pill:hover { transform: translateY(-2px) }
   #story .app-button:hover, #story .order:hover { background: var(--sun); color: var(--deep) }
-  #story[data-step="1"] .app-button:hover, #story .menus:hover { background: var(--cream); color: var(--deep) }
+  #story[data-gold] .app-button:hover, #story .menus:hover { background: var(--cream); color: var(--deep) }
   #story .order:hover .icon, #story .menus:hover .icon { transform: translate(2px,-2px) }
   #story .steps button:hover i { opacity: 1 }
   #story .panel :is(a,button):hover { color: #df421d; background: transparent }
@@ -201,43 +202,43 @@ body:has(#story dialog[open]) { overflow: hidden }
   #story .pointer { left: -40%; width: 6vw }
 }
 @media (max-aspect-ratio: 6/5) {
-  #story header { top: max(2.65dvh,env(safe-area-inset-top)) }
+  #story header { top: max(2.65svh,env(safe-area-inset-top)) }
   #story .brand { font-size: clamp(26px,5vw,40px) }
   #story .tools { gap: 10px }
   #story .app-button { font-size: 14px; min-height: 40px; padding: .85em 1.25em }
   #story .app-button svg { display: none }
   #story .mobile-menu { width: 40px }
-  #story h1 { top: 24%; font-size: min(33.7vw,15dvh); line-height: .97 }
+  #story h1 { top: 24%; font-size: min(33.7vw,15svh); line-height: .97 }
   #story h1 span { display: block }
-  #story .lead { left: 50%; top: 79%; translate: -50% -50%; width: min(85vw,44dvh); max-width: none; text-align: center }
-  #story .lead p, #story .copy p, #story .journey p { font-size: clamp(16px,2.35dvh,23px); line-height: 1.22 }
-  #story .lead p { margin: 0 auto 2.3dvh; max-width: 18em }
-  #story .order, #story .menus { font-size: clamp(16px,2.1dvh,22px); padding: .85em 1.45em; margin: auto }
+  #story .lead { left: 50%; top: 79%; translate: -50% -50%; width: min(85vw,44svh); max-width: none; text-align: center }
+  #story .lead p, #story .copy p, #story .journey p { font-size: clamp(16px,2.35svh,23px); line-height: 1.22 }
+  #story .lead p { margin: 0 auto 2.3svh; max-width: 18em }
+  #story .order, #story .menus { font-size: clamp(16px,2.1svh,22px); padding: .85em 1.45em; margin: auto }
   #story .pick { top: 50%; width: 100%; right: 0; padding: 0 var(--gutter) }
   #story .pointer { display: none }
-  #story .meal-name { position: absolute; inset: 18.4dvh 0 auto; font-size: clamp(20px,3.2dvh,32px); rotate: -3deg }
+  #story .meal-name { position: absolute; inset: 18.4svh 0 auto; font-size: clamp(20px,3.2svh,32px); rotate: -3deg }
   #story .rays { top: 7% }
   #story .switcher { justify-content: space-between; margin: 0 }
   #story .switcher .circle { width: clamp(40px,10vw,58px) }
   #story .copy { top: 71%; left: 50%; translate: -50% -50%; width: 93%; text-align: center }
-  #story .copy h2 { font-size: min(16vw,11dvh); white-space: nowrap }
+  #story .copy h2 { font-size: min(16vw,11svh); white-space: nowrap }
   #story .copy br { display: none }
-  #story .copy p { margin: 2.2dvh auto; width: min(88vw,46dvh); max-width: none }
+  #story .copy p { margin: 2.2svh auto; width: min(88vw,46svh); max-width: none }
   #story .actions { justify-content: center; gap: 6vw }
   #story .actions .order { margin: 0 }
-  #story .journey h2 { top: 21%; font-size: min(20vw,14dvh) }
-  #story .journey p { top: 30%; left: 50%; translate: -50% 0; width: min(78vw,40dvh); text-wrap: balance }
-  #story footer { bottom: max(1.9dvh,env(safe-area-inset-bottom)); font-size: 14px; grid-template-columns: 1fr auto }
+  #story .journey h2 { top: 21%; font-size: min(20vw,14svh) }
+  #story .journey p { top: 30%; left: 50%; translate: -50% 0; width: min(78vw,40svh); text-wrap: balance }
+  #story footer { bottom: max(1.9svh,env(safe-area-inset-bottom)); font-size: 14px; grid-template-columns: 1fr auto }
   #story .track { gap: .6em }
   #story .steps button { width: 25px }
   #story .location { display: none }
-  #story:not([data-ready]) .meal { width: min(64vw,32dvh); height: min(64vw,32dvh); top: 50% }
+  #story:not([data-ready]) .meal { width: min(64vw,32svh); height: min(64vw,32svh); top: 50% }
 }
 @media (max-aspect-ratio: 6/5) and (min-aspect-ratio: 7/10) {
-  #story h1 { top: 23%; font-size: min(18vw,18dvh) }
+  #story h1 { top: 23%; font-size: min(18vw,18svh) }
   #story h1 span { display: inline-block }
   #story .pick, #story:not([data-ready]) .meal { top: 48% }
-  #story .meal-name { inset-block-start: 19.2dvh }
+  #story .meal-name { inset-block-start: 19.2svh }
   #story .switcher { width: 74%; margin: auto }
 }
 @media (max-width: 360px), (max-height: 630px) {
@@ -251,29 +252,31 @@ body:has(#story dialog[open]) { overflow: hidden }
 }
 @media (max-aspect-ratio: 6/5) and (max-height: 710px) {
   #story .meal-name { display: none }
-  #story h1 { top: 25.5%; font-size: min(30vw,14.3dvh) }
+  #story h1 { top: 25.5%; font-size: min(30vw,14.3svh) }
   #story .lead { top: 78% }
-  #story .copy h2 { font-size: min(15vw,9.5dvh) }
-  #story .copy p { margin: 1.8dvh auto; width: 86vw; font-size: 15px }
-  #story footer { bottom: .8dvh }
+  #story .copy h2 { font-size: min(15vw,9.5svh) }
+  #story .copy p { margin: 1.8svh auto; width: 86vw; font-size: 15px }
+  #story footer { bottom: .8svh }
 }
 @media (max-height: 630px) and (min-aspect-ratio: 6/5) {
   #story .tools { gap: 12px }
-  #story header { top: 2.2dvh }
-  #story h1 { top: 32%; font-size: min(16vw,28dvh) }
+  #story header { top: 2.2svh }
+  #story h1 { top: 32%; font-size: min(16vw,28svh) }
   #story .lead { width: 26vw; top: 66% }
-  #story .lead p { margin-bottom: .7em; font-size: clamp(13px,3.5dvh,16px) }
+  #story .lead p { margin-bottom: .7em; font-size: clamp(13px,3.5svh,16px) }
   #story .copy { left: 6% }
-  #story .copy h2 { font-size: 15dvh }
-  #story .copy p { max-width: 42vw; margin: 2.4dvh 0 }
-  #story .meal-name { font-size: min(3.4vw,6dvh) }
+  #story .copy h2 { font-size: 15svh }
+  #story .copy p { max-width: 42vw; margin: 2.4svh 0 }
+  #story .meal-name { font-size: min(3.4vw,6svh) }
   #story .switcher { margin-top: 12px }
   #story .switcher .circle { width: 36px }
   #story .pointer { display: none }
-  #story .journey h2 { font-size: 16dvh }
+  #story .journey h2 { font-size: 16svh }
   #story .journey p { top: 34% }
   #story footer { bottom: 0; font-size: 12px }
 }
 @media (prefers-reduced-motion: reduce) {
-  #story *, #story *::before, #story *::after { animation: none !important; transition: none !important }
+  #story .panel .motion-option { display: flex }
+  #story:not([data-full-motion]) *, #story:not([data-full-motion]) *::before,
+  #story:not([data-full-motion]) *::after { animation: none !important; transition: none !important }
 }
