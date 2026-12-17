@@ -2,7 +2,9 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { androidRelease } from '@/data/androidRelease';
+import { ZONES } from '@/data/zones';
 import Motion from './Motion';
+import OrderLink from './OrderLink';
 import './story.css';
 
 const meals = [
@@ -23,7 +25,9 @@ const paths = {
   globe: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM2 12h20M12 2c-5.5 5-5.5 15 0 20 5.5-5 5.5-15 0-20Z',
   menu: 'M2 8h20M2 16h20',
   close: 'M5 5l14 14M19 5 5 19',
-  phone: 'M7.5 2h9a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2ZM11 18.5h2',
+  destination: 'M19.5 10c0 5.2-7.5 12-7.5 12S4.5 15.2 4.5 10a7.5 7.5 0 1 1 15 0ZM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
+  kitchen: 'M4 11v10h16V11M2 9l2.4-6h15.2L22 9a3.4 3.4 0 0 1-6.65 1 3.5 3.5 0 0 1-6.7 0A3.4 3.4 0 0 1 2 9ZM9 21v-6h6v6',
+  check: 'M5 12l5 5L20 7',
 };
 
 function Icon({ name }: { name: keyof typeof paths }) {
@@ -52,19 +56,14 @@ function Badge() {
   </svg>;
 }
 
-function AppButton() {
-  return <button type="button" className="app-button pill" data-panel="download">
-    <Icon name="phone"/>Get the app
-  </button>;
-}
-
-function OrderLink() {
-  return <Link className="order pill" href="/order/">Order now <Icon name="diagonal"/></Link>;
-}
+const appLinks = { iphone, android: !!androidRelease };
 
 function Header() {
   return <header>
-    <a href="#story" aria-label="Sharm Eats, back to the beginning" className="brand" data-jump="0">sharm<span>eats</span></a>
+    <a href="#story" aria-label="Sharm Eats, back to the beginning" className="brand" data-jump="0">
+      <img className="logo-cream" alt="" src="/story-art/wordmark-green-cream.png"/>
+      <img className="logo-ink" alt="" src="/story-art/wordmark-green-ink.png"/>
+    </a>
     <nav aria-label="Main">
       <Link href="/restaurants/">Restaurants</Link>
       <Link href="/hotel-delivery/">Hotel delivery</Link>
@@ -74,7 +73,9 @@ function Header() {
       <button className="lang" data-panel="languages" aria-label="Change language">
         <Icon name="globe"/> EN <Icon name="chevron"/>
       </button>
-      <AppButton/>
+      <button type="button" className="area-button" data-panel="areas" aria-haspopup="dialog" aria-controls="areas">
+        <Icon name="destination"/><span>Check area</span><Icon name="chevron"/>
+      </button>
       <button className="mobile-menu circle" data-panel="menu" aria-label="Open menu"><Icon name="menu"/></button>
     </div>
   </header>;
@@ -91,8 +92,17 @@ function Panels() {
     </dialog>;
   }
   return <>
+    {panel('areas', 'Delivery areas', <>
+      <p>Pick an area to see it in the story. Confirm your exact address in the app.</p>
+      <div className="places">
+        {ZONES.map(zone => <button type="button" key={zone.id} data-place={zone.en} aria-pressed="false">
+          {zone.en}<Icon name="check"/>
+        </button>)}
+      </div>
+      <Link className="hotel-link" href="/hotel-delivery/">Staying at a hotel?<Icon name="diagonal"/></Link>
+    </>)}
     {panel('menu', 'Sharm Eats', <>
-      <Link href="/order/">Order food</Link>
+      <OrderLink {...appLinks}/>
       <Link href="/restaurants/">Restaurants</Link>
       <Link href="/hotel-delivery/">Hotel delivery</Link>
       <Link href="/delivery-areas/">Delivery areas</Link>
@@ -103,7 +113,7 @@ function Panels() {
     </>)}
     {panel('download', 'Get the app', <>
       <img src="/app-store/qr.svg" width="158" height="158" alt="Scan with an iPhone to open the App Store"/>
-      <p>Scan with your iPhone or choose your device.</p>
+      <p>Scan with your iPhone or choose your device below.</p>
       <a href={iphone}>iPhone <Icon name="diagonal"/></a>
       {androidRelease && <Link href="/order/#android">Android <Icon name="diagonal"/></Link>}
     </>)}
@@ -164,7 +174,7 @@ export default function StoryHome() {
         <h1><span>Taste</span> <span>Sharm</span></h1>
         <div className="lead">
           <p>Local food, delivered to your door or hotel in Sharm&nbsp;El&nbsp;Sheikh.</p>
-          <OrderLink/>
+          <OrderLink {...appLinks}><Icon name="diagonal"/></OrderLink>
         </div>
         <div className="pick" role="group" aria-label="Featured dishes">
           <svg className="pointer" viewBox="0 0 123 69" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -180,20 +190,31 @@ export default function StoryHome() {
       <div className="scene packing" data-beat="1" inert>
         <div className="copy">
           <h2>Made <br/>nearby.</h2>
-          <p>Pick a dish from a local menu. The restaurant cooks it and packs it for the ride.</p>
+          <p>Choose a local restaurant. They’ll cook your meal and pack it for the ride.</p>
           <Link href="/restaurants/" className="pill menus">Browse restaurants <Icon name="diagonal"/></Link>
         </div>
       </div>
       <div className="scene journey" data-beat="2" inert>
         <h2>On the way.</h2>
-        <p>Follow your rider along the coast in the app.</p>
+        <p>Follow your rider in the app.</p>
+        <div className="way">
+          <span><Icon name="kitchen"/>Kitchen</span>
+          <div className="route" aria-hidden="true">
+            <svg viewBox="0 0 200 44" preserveAspectRatio="none">
+              <path d="M2 22C60 22 51 1 97 19S138 37 198 22" fill="none" stroke="currentColor"
+                strokeDasharray="3 6" strokeWidth="2.5" strokeLinecap="round"/>
+            </svg>
+            <i/>
+          </div>
+          <span><Icon name="destination"/><b className="dest">Your door</b></span>
+        </div>
       </div>
       <div className="scene finish" data-beat="3" inert>
         <div className="copy">
           <h2>Time <br/>to eat<span>.</span></h2>
-          <p>Meet your rider at your door or hotel entrance. The first bite is all yours.</p>
+          <p>Meet your rider at your door or hotel entrance. Enjoy your first bite.</p>
           <div className="actions">
-            <OrderLink/>
+            <OrderLink {...appLinks}><Icon name="diagonal"/></OrderLink>
             <button className="details" data-panel="info">Delivery info</button>
           </div>
         </div>

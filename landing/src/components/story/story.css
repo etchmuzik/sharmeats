@@ -5,10 +5,10 @@
 @font-face{font-family:Bricolage;src:url('/story-art/bricolage-800.woff2') format('woff2');font-weight:800;font-display:swap}
 
 html:has(#story) {
-  --deep: #203b2c;
-  --ink: #192d23;
-  --cream: #fbf7e9;
-  --orange: #ff5a36;
+  --deep: #244434;
+  --ink: #1d3327;
+  --cream: #f8f5eb;
+  --orange: #ff6544;
   --sun: #ffc64e;
   --ease: cubic-bezier(.22,.8,.21,1);
   background: var(--deep);
@@ -35,7 +35,7 @@ html:has(#story)::-webkit-scrollbar { width: 0; height: 0 }
 /* Keep controls legible as the edge of the sun passes behind them. */
 #story[data-edge] { --rim: var(--bg) }
 #story[data-edge][data-gold] { --rim: var(--sun) }
-#story[data-edge] :is(.brand, header nav > *, .lang, .scroll-cue, .location, .track) {
+#story[data-edge] :is(header nav > *, .lang, .scroll-cue, .location, .track) {
   -webkit-text-stroke: .18em var(--rim);
   paint-order: stroke fill;
 }
@@ -63,14 +63,20 @@ html:has(#story)::-webkit-scrollbar { width: 0; height: 0 }
   top: max(env(safe-area-inset-top), 3.6svh);
   font-size: clamp(15px,1.14vw,19px); font-weight: 580; letter-spacing: -.025em;
 }
-#story .brand { font-size: clamp(30px,2.85vw,57px); line-height: 1; letter-spacing: -.074em; font-weight: 800; justify-self: start }
-#story .brand span, #story .finish h2 span { color: var(--orange) }
-#story[data-gold] .brand span { color: var(--deep) }
-#story header nav, #story .tools, #story .lang, #story .pill, #story .circle, #story .switcher, #story .actions, #story .track, #story .steps, #story .location, #story .scroll-cue {
+#story .brand {
+  position: relative; display: block; justify-self: start;
+  width: clamp(122px,13.2vw,206px); aspect-ratio: 4.84;
+}
+#story .brand img { position: absolute; inset: 0 0 auto -4%; width: 109%; height: auto; max-width: none }
+#story .logo-ink, #story[data-light] .logo-cream { display: none }
+#story[data-light] .logo-ink { display: block }
+#story[data-edge] .brand img { filter: drop-shadow(0 0 2px var(--rim)) drop-shadow(0 0 2px var(--rim)) }
+#story .finish h2 span { color: var(--orange) }
+#story header nav, #story .tools, #story .area-button, #story .lang, #story .pill, #story .circle, #story .switcher, #story .actions, #story .track, #story .steps, #story .location, #story .scroll-cue {
   display: flex; align-items: center; justify-content: center;
 }
 #story header nav { gap: 2.45vw }
-#story header nav > *, #story .details, #story .panel > :is(a,button) { position: relative; padding-block: .72em }
+#story header nav > *, #story .details { position: relative; padding-block: .72em }
 #story header nav > *::after, #story .details::after {
   content: ""; position: absolute; inset: auto 0 .48em; height: 1px;
   background: currentColor; transform-origin: left; transform: scaleX(0);
@@ -85,16 +91,23 @@ html:has(#story)::-webkit-scrollbar { width: 0; height: 0 }
 }
 #story .pill { width: fit-content; padding: .9em 1.45em; letter-spacing: -.025em; gap: .56em; line-height: 1.1; min-height: 44px }
 #story .pill .icon { transition: transform .25s var(--ease) }
-#story .app-button { color: var(--bg); background: var(--fg); padding: .87em 1.37em .87em 1.16em; transition-property: transform }
+#story .area-button {
+  gap: .38em; min-height: 44px; border-radius: 44px; padding: 0 1.05em;
+  font-weight: 650; letter-spacing: -.025em; font-size: clamp(14px,1.06vw,18px);
+  background: var(--fg); color: var(--bg);
+}
+#story .area-button span { max-width: 11em; line-height: 1.05 }
+#story .area-button svg { width: 1.23em; height: 1.23em }
+#story .area-button svg:last-child { width: .94em }
+#story .area-button:active { transform: scale(.97) }
 #story .circle { border: 1.4px solid currentColor; width: clamp(44px,3.55vw,66px); aspect-ratio: 1; font-size: clamp(15px,1.24vw,22px) }
-#story .mobile-menu { display: none; transition-property: transform }
+#story .mobile-menu { display: none; width: 44px; transition-property: transform }
 #story .order, #story .menus { font-size: clamp(18px,1.43vw,26px); gap: 1.06em; padding: .97em 1.45em; font-weight: 720 }
-#story .order { background: var(--orange); color: var(--ink) }
+#story .order { white-space: nowrap; background: var(--orange); color: var(--ink) }
 #story .menus { background: var(--deep); color: var(--cream) }
 #story .details { font-weight: 650; font-size: clamp(15px,1.15vw,21px) }
 #story .details::after { transform: none; opacity: .6 }
 #story .actions { gap: 2.2vw; justify-content: flex-start }
-
 
 /* Inert governs focus only. The scroll timeline owns visual progress. */
 #story .scene { position: absolute; inset: 0; pointer-events: none }
@@ -131,6 +144,28 @@ html:has(#story)::-webkit-scrollbar { width: 0; height: 0 }
 #story .copy p { margin: 2.9svh 0 3.5svh; max-width: min(33vw,19em); font-size: clamp(17px,1.47vw,30px) }
 #story .journey h2 { font-size: min(15vw,21svh); top: 24.5% }
 #story .journey p { position: absolute; top: 37%; width: 100%; text-align: center; font-size: clamp(17px,1.48vw,30px) }
+
+/* Delivery route in the rider scene. The marker follows the SVG's viewBox. */
+#story .way {
+  position: absolute; top: 48%; left: 6%; width: 26%; transform: translateY(-50%);
+  display: flex; align-items: center; justify-content: space-between; color: var(--deep);
+  font-size: clamp(13px,1.05vw,20px); font-weight: 600; letter-spacing: -.02em;
+}
+#story .way span { display: flex; flex-direction: column; align-items: center; position: relative; width: 4.1em }
+#story .way span svg { height: 1.55em; width: 1.55em }
+#story .way span:first-child { gap: .29em; transform: translateY(.82em); white-space: nowrap }
+#story .way span:last-child svg { stroke: var(--ink); fill: var(--orange); fill-rule: evenodd }
+#story .way span b {
+  position: absolute; top: 1.85em; width: max-content; max-width: 8.8em; white-space: normal;
+  text-align: center; line-height: 1.05; font-weight: inherit;
+}
+#story .route { flex: 1; position: relative; height: 3em }
+#story .route svg { display: block; width: 100%; height: 100%; opacity: .63 }
+#story .route i {
+  position: absolute; display: block; width: 1.03em; height: 1.03em; translate: -50% -50%;
+  background: var(--deep); border: 2px solid var(--cream); box-shadow: 0 0 0 1px var(--deep); border-radius: 50%;
+}
+
 #story .art, #story .art * { position: absolute; pointer-events: none; user-select: none; -webkit-user-drag: none }
 #story .art img { max-width: none }
 #story .art { inset: 0; z-index: 1 }
@@ -158,12 +193,19 @@ html:has(#story)::-webkit-scrollbar { width: 0; height: 0 }
 #story:not([data-ready]) .meal { left: 50%; top: 58%; width: min(37vw,54svh); height: min(37vw,54svh); transform: translate(-50%,-50%) rotate(-10deg) }
 
 #story footer { bottom: max(2.9svh,env(safe-area-inset-bottom)); font-size: clamp(14px,1.06vw,21px); letter-spacing: -.015em; font-weight: 550 }
-#story .track { justify-self: start; gap: 1em; font-size: .92em; font-weight: 630; font-variant-numeric: tabular-nums }
+#story .track { justify-self: start; gap: .7em; font-size: .92em; font-weight: 630; font-variant-numeric: tabular-nums }
 #story .track span:last-child { opacity: .65 }
-#story .steps button { display: grid; place-items: center; width: clamp(25px,2.25vw,50px); height: 44px }
-#story .steps i { display: block; height: 2px; width: calc(100% - 4px); background: currentColor; opacity: .29; transition: opacity .25s }
-#story .steps button[aria-current] i { opacity: 1; background: var(--orange); height: 3px }
-#story[data-gold] .steps button[aria-current] i { background: currentColor }
+#story .steps button { display: grid; place-items: center; width: clamp(34px,3vw,54px); height: 44px }
+#story .steps button:focus-visible { outline-offset: 0 }
+#story .steps i {
+  position: relative; display: block; width: calc(100% - 6px); height: 3px;
+  background: color-mix(in srgb,currentColor 31%,transparent); border-radius: 2px; overflow: hidden;
+}
+#story .steps i::after {
+  content: ""; position: absolute; inset: 0; transform-origin: left;
+  transform: scaleX(var(--amount,0)); background: var(--orange);
+}
+#story[data-gold] .steps i::after { background: var(--deep) }
 #story .location, #story .scroll-cue { gap: .6em; min-height: 44px }
 #story .location { justify-self: end }
 #story .location svg { color: var(--orange) }
@@ -176,23 +218,43 @@ body:has(#story dialog[open]) { overflow: hidden }
 #story dialog { margin: auto; width: min(92vw,420px); background: var(--cream); color: var(--deep); border: 0; padding: 0; border-radius: 26px; max-height: 88svh }
 #story dialog[open] { animation: story-reveal .25s var(--ease) }
 #story dialog::backdrop { background: #08190f99 }
-#story .panel { padding: 32px }
+#story .panel { padding: 28px }
 #story .panel form { position: absolute; top: 20px; right: 20px }
 #story .panel .circle { width: 42px }
 #story .panel h2 { font-weight: 800; line-height: 1; font-size: clamp(26px,5vw,32px); letter-spacing: -.05em; margin-bottom: 28px }
-#story .panel > :is(a,button) { display: flex; width: 100%; justify-content: space-between; align-items: center; font-size: 19px; border-top: 1px solid #203b2c2b }
+#story .panel > :is(a,button) { position: relative; padding-block: .62em; min-height: 44px; display: flex; width: 100%; justify-content: space-between; align-items: center; font-size: 19px; border-top: 1px solid #203b2c2b }
 #story .panel img { display: block; margin: 0 auto 12px }
+#story .panel img[hidden] { display: none }
 #story .panel p { text-align: center; margin-bottom: 22px; font-size: 15px }
 #story .panel [aria-current] { font-weight: 800 }
 
+#story .places { display: grid; grid-template-columns: 1fr 1fr; gap: 7px }
+#story #areas h2 { margin-bottom: 13px }
+#story #areas p { text-align: left; line-height: 1.36; font-size: 16px; letter-spacing: -.018em; color: #465a49; margin-bottom: 18px; max-width: 32ch }
+#story #areas .places button {
+  display: flex; align-items: center; justify-content: space-between; gap: 2px;
+  text-align: left; background: #e8eddf; padding: 10px 13px; min-height: 47px;
+  line-height: 1.1; border-radius: 13px; font-size: 16px; font-weight: 600; letter-spacing: -.025em;
+}
+#story #areas .places svg { visibility: hidden; width: 16px }
+#story #areas button[aria-pressed="true"] { background: #28513b; color: var(--cream) }
+#story #areas button[aria-pressed="true"] svg { visibility: visible }
+#story #areas .hotel-link { margin-top: 19px; font-size: 16px; font-weight: 650; padding-bottom: 0 }
+
+@media (hover: hover) {
+  #story #areas .places button:hover { background: var(--deep); color: var(--cream) }
+  #story #areas .hotel-link:hover { color: var(--deep) }
+  #story .area-button:hover { background: var(--sun); color: var(--ink) }
+  #story[data-gold] .area-button:hover { background: var(--cream) }
+  #story .steps button:hover i { background: currentColor }
+}
 @media (hover: hover) and (pointer: fine) {
   #story header nav > :hover::after { transform: none }
   #story .circle:hover { background: var(--fg); border-color: var(--fg); color: var(--bg) }
   #story .pill:hover { transform: translateY(-2px) }
-  #story .app-button:hover, #story .order:hover { background: var(--sun); color: var(--deep) }
-  #story[data-gold] .app-button:hover, #story .menus:hover { background: var(--cream); color: var(--deep) }
+  #story .order:hover { background: var(--sun); color: var(--deep) }
+  #story .menus:hover { background: var(--cream); color: var(--deep) }
   #story .order:hover .icon, #story .menus:hover .icon { transform: translate(2px,-2px) }
-  #story .steps button:hover i { opacity: 1 }
   #story .panel :is(a,button):hover { color: #df421d; background: transparent }
   #story .location:hover span, #story .scroll-cue:hover span { text-decoration: underline; text-underline-offset: .25em }
 }
@@ -204,18 +266,16 @@ body:has(#story dialog[open]) { overflow: hidden }
   #story header nav, #story .lang { display: none }
   #story .mobile-menu { display: flex }
   #story .lead { width: 24vw }
-  #story .pointer { width: 7.6vw }
   #story .pick { width: 20vw; right: 4vw }
   #story .meal-name { font-size: 3vw }
   #story .pointer { left: -40%; width: 6vw }
 }
 @media (max-aspect-ratio: 6/5) {
   #story header { top: max(2.65svh,env(safe-area-inset-top)) }
-  #story .brand { font-size: clamp(26px,5vw,40px) }
+  #story .brand { width: clamp(110px,32vw,166px) }
+  #story .area-button { padding-inline: .82em; gap: .3em }
+  #story .area-button span { max-width: 24vw; text-wrap: balance }
   #story .tools { gap: 10px }
-  #story .app-button { font-size: 14px; min-height: 40px; padding: .85em 1.25em }
-  #story .app-button svg { display: none }
-  #story .mobile-menu { width: 40px }
   #story h1 { top: 24%; font-size: min(33.7vw,15svh); line-height: .97 }
   #story h1 span { display: block }
   #story .lead { left: 50%; top: 79%; translate: -50% -50%; width: min(85vw,44svh); max-width: none; text-align: center }
@@ -227,18 +287,19 @@ body:has(#story dialog[open]) { overflow: hidden }
   #story .meal-name { position: absolute; inset: 18.4svh 0 auto; font-size: clamp(20px,3.2svh,32px); rotate: -3deg }
   #story .rays { top: 7% }
   #story .switcher { justify-content: space-between; margin: 0 }
-  #story .switcher .circle { width: clamp(40px,10vw,58px) }
+  #story .switcher .circle { width: clamp(44px,10vw,58px) }
   #story .copy { top: 71%; left: 50%; translate: -50% -50%; width: 93%; text-align: center }
   #story .copy h2 { font-size: min(16vw,11svh); white-space: nowrap }
   #story .copy br { display: none }
   #story .copy p { margin: 2.2svh auto; width: min(88vw,46svh); max-width: none }
-  #story .actions { justify-content: center; gap: 6vw }
+  #story .actions { justify-content: center; gap: 4vw }
   #story .actions .order { margin: 0 }
-  #story .journey h2 { top: 21%; font-size: min(20vw,14svh) }
-  #story .journey p { top: 30%; left: 50%; translate: -50% 0; width: min(78vw,40svh); text-wrap: balance }
+  #story .journey h2 { top: 20.5%; font-size: min(20vw,14svh) }
+  #story .journey p { top: 29%; left: 50%; translate: -50% 0; width: 84%; text-wrap: balance; font-size: clamp(16px,2.2svh,24px) }
+  #story .way { width: min(77vw,41svh); top: 39%; left: 50%; transform: translate(-50%,-50%); font-size: clamp(13px,1.66svh,18px) }
   #story footer { bottom: max(1.9svh,env(safe-area-inset-bottom)); font-size: 14px; grid-template-columns: 1fr auto }
-  #story .track { gap: .6em }
-  #story .steps button { width: 25px }
+  #story .track { gap: .42em }
+  #story .steps button { width: clamp(29px,9.6vw,44px) }
   #story .location { display: none }
   #story:not([data-ready]) .meal { width: min(64vw,32svh); height: min(64vw,32svh); top: 50% }
 }
@@ -246,22 +307,23 @@ body:has(#story dialog[open]) { overflow: hidden }
   #story h1 { top: 23%; font-size: min(18vw,18svh) }
   #story h1 span { display: inline-block }
   #story .pick, #story:not([data-ready]) .meal { top: 48% }
-  #story .meal-name { inset-block-start: 19.2svh }
   #story .switcher { width: 74%; margin: auto }
 }
 @media (max-width: 360px), (max-height: 630px) {
   #story .tools { gap: 7px }
-  #story .app-button { font-size: 13px; padding: .75em 1.1em; min-height: 36px }
-  #story .mobile-menu { width: 36px }
-  #story .brand { font-size: 24px }
   #story .lead p, #story .copy p, #story .journey p { font-size: 15px }
   #story .order, #story .menus { font-size: 15px; padding: .75em 1.1em }
   #story .track, #story .scroll-cue { font-size: 12px }
 }
 @media (max-aspect-ratio: 6/5) and (max-height: 710px) {
-  #story .meal-name { display: none }
+  #story .way { top: 38%; font-size: 12px }
+  #story .journey p { font-size: 15px; top: 28.7% }
+  #story .journey h2 { top: 20%; font-size: min(18vw,10.4svh) }
+  #story .area-button { min-height: 40px }
+  #story .meal-name { font-size: 18px; inset-block-start: 19.3svh }
   #story h1 { top: 25.5%; font-size: min(30vw,14.3svh) }
-  #story .lead { top: 78% }
+  #story .lead { top: 79.8% }
+  #story .lead p { margin-bottom: 1.6svh; font-size: 15px; max-width: 19em }
   #story .copy h2 { font-size: min(15vw,9.5svh) }
   #story .copy p { margin: 1.8svh auto; width: 86vw; font-size: 15px }
   #story footer { bottom: .8svh }
@@ -282,6 +344,29 @@ body:has(#story dialog[open]) { overflow: hidden }
   #story .journey h2 { font-size: 16svh }
   #story .journey p { top: 34% }
   #story footer { bottom: 0; font-size: 12px }
+}
+@media (max-aspect-ratio: 6/5) {
+  #story .order { padding-inline: 1.25em; gap: .7em }
+}
+@media (max-width: 370px) {
+  #story .area-button { font-size: 13px; padding-inline: .7em }
+  #story .area-button span { max-width: 25vw }
+  #story .area-button svg:last-child { display: none }
+  #story .brand { width: 104px }
+  #story .track span:last-child { display: none }
+  #story .panel { padding: 22px }
+  #story #areas .places button { font-size: 14px; padding: 9px }
+  #story .finish .actions { gap: 3.5vw }
+  #story .finish .order { font-size: 14px; padding-inline: 1.15em }
+  #story .details { font-size: 14px }
+}
+@media (max-height: 600px) and (max-aspect-ratio: 6/5) {
+  #story .meal-name { display: none }
+  #story .lead { top: 78.5% }
+}
+@media (max-height: 520px) and (min-aspect-ratio: 6/5) {
+  #story .way { top: 46%; font-size: 12px }
+  #story .order { padding-inline: 1em; font-size: 15px; gap: .5em }
 }
 #story:not([data-full-motion]) *, #story:not([data-full-motion]) *::before,
 #story:not([data-full-motion]) *::after { animation: none !important; transition: none !important }

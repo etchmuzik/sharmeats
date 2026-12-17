@@ -32,6 +32,15 @@ export function mountStory(root: HTMLElement) {
   const words = many('h1 span'), pointer = one('.pointer');
   const meals = many('.float img'), parcel = many('.parcel');
   const scenes = many('[data-beat]'), steps = many('.steps button');
+  const progress = many('.steps i'), marker = one('.route i');
+  const route = root.querySelector<SVGPathElement>('.route path')!;
+  const { width: routeWidth, height: routeHeight } = route.ownerSVGElement!.viewBox.baseVal;
+  // Cache the curve in relative coordinates so scrolling needs no layout reads.
+  const routeLength = route.getTotalLength();
+  const routePoints = Array.from({ length: 151 }, (_, i) => {
+    const point = route.getPointAtLength(routeLength * i / 150);
+    return { left: point.x / routeWidth * 100 + '%', top: point.y / routeHeight * 100 + '%' };
+  });
   const count = one('.count'), cue = one('.scroll-cue'), cueText = one('.scroll-cue span');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const touch = matchMedia('(pointer: coarse)');
@@ -59,10 +68,10 @@ export function mountStory(root: HTMLElement) {
   function captions(t: number) {
     // Each line of copy can be paused, or scrubbed backwards, mid-fade.
     const fades = [
-      1 - ease(.10, .44, t),
-      ease(.37, .71, t) - ease(1.22, 1.55, t),
-      ease(1.39, 1.75, t) - ease(2.25, 2.54, t),
-      ease(2.50, 2.83, t),
+      1 - ease(.10, .46, t),
+      ease(.33, .67, t) - ease(1.22, 1.55, t),
+      ease(1.33, 1.71, t) - ease(2.32, 2.56, t),
+      ease(2.40, 2.75, t),
     ];
     scenes.forEach((scene, i) => {
       // In reduced motion, keep copy visible while the still image changes.
@@ -82,15 +91,20 @@ export function mountStory(root: HTMLElement) {
   function paint() {
     const w = width, h = height;
     const vertical = w / h <= 1.2, tablet = vertical && w / h >= .7;
-    // The chapter links and counter need a discrete index.
-    const chapterIndex = Math.round(playhead);
+    // Keep "See it arrive" until the closing order link has come into view.
+    const chapterIndex = playhead < 2.73 ? Math.min(2, Math.round(playhead)) : 3;
     activate(chapterIndex);
     captions(playhead);
+    progress.forEach((line, i) => line.style.setProperty('--amount', String(clamp(playhead * 1.2 - i + .4))));
+    const fraction = gentle ? .5 : clamp((playhead - 1.57) / .83);
+    const point = routePoints[Math.round(fraction * (routePoints.length - 1))];
+    marker.style.left = point.left;
+    marker.style.top = point.top;
     const light = gentle
       ? ease(.22,.48,playhead) - ease(2.22,2.48,playhead)
-      : ease(.10,.65,playhead) - ease(2.28,2.80,playhead);
+      : ease(.10,.65,playhead) - ease(2.22,2.75,playhead);
     const beach = ease(1.16,1.86,playhead);
-    const rise = vertical && !gentle ? ease(2.46,2.72,playhead) * h * .17 : 0;
+    const rise = vertical && !gentle ? ease(2.32,2.59,playhead) * h * .17 : 0;
     daylight.style.transform = 'translate3d(0,' + -rise + 'px,0) scale(' + diameter / 320 * (gentle ? 1 : light) + ')';
     daylight.style.opacity = String(gentle ? light : 1);
     sand.style.opacity = String(beach);
@@ -245,6 +259,37 @@ export function mountStory(root: HTMLElement) {
     ], { duration:240, easing:'ease-out' });
   }
 
+  // Observe swipes only over the featured dish. Leave vertical scrolling,
+  // pinch zoom and the browser's back gesture to the device.
+  let swipe: Touch | undefined;
+  root.addEventListener('touchstart', event => {
+    swipe = undefined;
+    if (event.touches.length !== 1 || scenes[0].inert || root.querySelector('dialog[open]')) return;
+    const finger = event.touches[0];
+    const box = meal.getBoundingClientRect();
+    if (finger.clientX > box.left && finger.clientX < box.right &&
+        finger.clientY > box.top && finger.clientY < box.bottom) swipe = finger;
+  }, { passive: true, signal });
+  root.addEventListener('touchcancel', () => { swipe = undefined; }, { passive: true, signal });
+  root.addEventListener('touchend', event => {
+    const start = swipe;
+    swipe = undefined;
+    if (!start || scenes[0].inert || event.changedTouches[0]?.identifier !== start.identifier) return;
+    const end = event.changedTouches[0];
+    const dx = end.clientX - start.clientX;
+    if (Math.abs(dx) > 45 && Math.abs(end.clientY - start.clientY) < 30) choose(dx < 0 ? 1 : -1);
+  }, { passive: true, signal });
+
+  // This selection personalizes the story only. The app confirms delivery.
+  function selectArea(button: HTMLElement) {
+    const area = button.dataset.place!;
+    many('[data-place]').forEach(option => option.setAttribute('aria-pressed', String(option === button)));
+    one('.area-button span').textContent = area;
+    one('.dest').textContent = area;
+    one('.finish p').textContent = 'Meet your rider at your door or hotel entrance in ' + area + '.';
+    button.closest('dialog')?.close();
+  }
+
   function syncMotion() {
     // Mobile starts in full motion. A menu choice lasts for this visit.
     const full = motionChoice ?? (mobile.matches || !reduced.matches);
@@ -262,7 +307,9 @@ export function mountStory(root: HTMLElement) {
     if (!(event.target instanceof Element)) return;
     const target = event.target.closest<HTMLElement>('button,a,dialog');
     if (!target) return;
-    if (target.dataset.jump !== undefined) {
+    if (target.dataset.place) {
+      selectArea(target);
+    } else if (target.dataset.jump !== undefined) {
       event.preventDefault();
       jump(Number(target.dataset.jump));
     } else if (target === cue) {
