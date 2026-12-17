@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import '../globals.css';
 import '@/components/search/home-fonts.css';
+import './documents.css';
 
 const SITE_URL = 'https://sharmeats.online';
 // Mirrors APP_STORE_URL and the footer Instagram link in page.tsx (a client

@@ -17,7 +17,7 @@
 //   2. Every zone that `delivery_fee_rules` prices (migration 010) appears on
 //      the landing page. A served zone we do not advertise is lost orders, and
 //      the cheapest three were exactly the ones missing.
-//   3. The interactive coverage rail renders the dispatch-backed zone list,
+//   3. The interactive area picker renders the dispatch-backed zone list,
 //      using the same labels and identities available to the map.
 //
 // Run: node scripts/check-landing-zones.mjs   (wired as landing's `npm test`,
@@ -113,13 +113,13 @@ for (const id of pricedZones) {
   }
 }
 
-// Verify that the customer-facing rail uses the same collection we checked
+// Verify that the customer-facing picker uses the same collection we checked
 // against the database. This prevents a second list drifting in the UI.
-const coverage = read('landing/src/components/search/HomeCoverage.tsx');
-const home = read('landing/src/components/search/Home.tsx');
-if (!home.includes('<HomeCoverage ') || !coverage.includes("from '@/data/zones'") ||
-    !/className="home-zone-rail"[^>]*>[\s\S]*?ZONES\.map\(zone => <button/.test(coverage)) {
-  problems.push('The homepage delivery rail must render the canonical ZONES collection.');
+const page = read('landing/src/app/(discover)/[[...parts]]/page.tsx');
+const home = read('landing/src/components/story/StoryHome.tsx');
+if (!page.includes('<StoryHome ') || !home.includes("from '@/data/zones'") ||
+    !/className="places"[^>]*>\s*\{ZONES\.map\(zone => <button/.test(home)) {
+  problems.push('The homepage area picker must render the canonical ZONES collection.');
 }
 
 if (problems.length > 0) {
@@ -127,7 +127,7 @@ if (problems.length > 0) {
   for (const p of problems) console.error(`  - ${p}`);
   console.error(
     '\nFix landing/src/data/zones.ts to match supabase/migrations/002_app_schema.sql ' +
-      'and 010_zones_config.sql, and keep the homepage delivery rail ' +
+      'and 010_zones_config.sql, and keep the homepage area picker ' +
       'derived from ZONES. The migrations win: they decide where an order can go.',
   );
   process.exit(1);
@@ -135,5 +135,5 @@ if (problems.length > 0) {
 
 console.log(
   `Landing coverage matches the database: ${siteZones.size} zones, all present in ` +
-    'public.zones and priced in delivery_fee_rules; the homepage delivery rail uses this collection.',
+    'public.zones and priced in delivery_fee_rules; the homepage area picker uses this collection.',
 );

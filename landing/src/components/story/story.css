@@ -1,9 +1,3 @@
-@font-face{font-family:Anton;src:url('/story-art/anton.woff2') format('woff2');font-display:swap}
-@font-face{font-family:Caveat;src:url('/story-art/caveat.woff2') format('woff2');font-weight:600;font-display:swap}
-@font-face{font-family:Bricolage;src:url('/story-art/bricolage-500.woff2') format('woff2');font-weight:500;font-display:swap}
-@font-face{font-family:Bricolage;src:url('/story-art/bricolage-600.woff2') format('woff2');font-weight:600;font-display:swap}
-@font-face{font-family:Bricolage;src:url('/story-art/bricolage-800.woff2') format('woff2');font-weight:800;font-display:swap}
-
 html:has(#story) {
   --deep: #244434;
   --ink: #1d3327;
@@ -370,3 +364,68 @@ body:has(#story dialog[open]) { overflow: hidden }
 }
 #story:not([data-full-motion]) *, #story:not([data-full-motion]) *::before,
 #story:not([data-full-motion]) *::after { animation: none !important; transition: none !important }
+
+/* Keep the same illustration coordinates across scripts. Mirror the route,
+   reading order, controls and progress indicators for Arabic. */
+#story[lang="ar"] { font-family: 'Sharm Arabic', Bricolage, sans-serif }
+#story[lang="ar"] :is(h1,.scene h2,.meal-name) { font-family: 'Sharm Arabic', sans-serif; font-weight: 700 }
+#story[lang="ar"] :is(header,footer,.area-button,.pill,.lead p,.copy p,.journey p,.way,h1,h2,#areas p,#areas button) { letter-spacing: normal }
+#story[lang="ar"] :is(.art,.sun-disc) { direction: ltr }
+#story[lang="ar"] .badge text { direction: rtl; letter-spacing: 0 }
+#story[lang="ar"] .route, #story[lang="ar"] .switcher svg, #story[lang="ar"] .pill svg { scale: -1 1 }
+#story[lang="ar"] .steps i::after { transform-origin: right }
+#story[lang="ar"] .panel form { right: auto; left: 20px }
+#story[lang="ar"] #areas :is(p,.places button) { text-align: right; line-height: 1.35 }
+#story[lang="ar"] :is(.area-button span,.way span b,.panel h2) { line-height: 1.25 }
+#story[lang="ar"] .copy { width: 37vw }
+#story[lang="ar"] .copy h2 { font-size: min(10.5vw,16svh); line-height: 1.1 }
+#story[lang="ar"] .journey h2 { font-size: min(14vw,18svh) }
+#story[lang="ru"] { font-family: 'Sharm Cyrillic', Bricolage, sans-serif }
+#story[lang="ru"] :is(h1,.scene h2) { font-family: 'Sharm Condensed', Impact, sans-serif; font-weight: 700 }
+#story[lang="ru"] h1 { font-size: min(16.8vw,31svh) }
+#story[lang="ru"] .copy h2 { font-size: min(8.4vw,15svh); line-height: 1.07 }
+#story[lang="ru"] .journey h2 { font-size: min(14vw,20svh) }
+#story[lang="ru"] .meal-name { font-family: 'Sharm Cyrillic', sans-serif; font-size: 1.73vw; font-weight: 700 }
+#story[lang="it"] .finish h2, #story[lang="de"] .copy h2 { font-size: min(10vw,17svh) }
+#story[lang="de"] h1 { font-size: min(12.5vw,30svh) }
+#story[lang="de"] .meal-name { font-size: 2.14vw }
+#story:not([lang="en"]) .panel h2 { padding-inline-end: 44px; overflow-wrap: anywhere }
+#story:not([lang="en"]) .panel > :is(a,button) { text-align: start; flex-wrap: wrap; column-gap: .6em }
+#story:not([lang="en"]) .places { grid-template-columns: repeat(2,minmax(0,1fr)) }
+#story:not([lang="en"]) .places button { overflow-wrap: anywhere }
+@media (min-aspect-ratio: 6/5) {
+  #story[lang="ar"] h1 { top: 26%; word-spacing: .48em; font-size: min(18.6vw,27svh) }
+  #story[lang="de"] h1 { font-size: min(12vw,28svh) }
+  #story:not([lang="en"]) .order { padding-inline: 1.12em; gap: .6em; font-size: clamp(14px,1.37vw,25px) }
+  #story:not([lang="en"]) .lead { width: 25vw }
+  #story:not([lang="en"]) .pick { width: 21vw; right: 4vw }
+  #story:not([lang="en"]) .pointer { left: -26%; width: 6.8vw }
+}
+@media (max-aspect-ratio: 6/5) {
+  #story[lang="ar"] .copy { width: 93% }
+  #story[lang="ar"] .copy h2 { font-size: min(14vw,9.5svh) }
+  #story[lang="ar"] .journey h2 { font-size: min(17vw,11svh) }
+  #story[lang="ru"] .copy h2 { font-size: min(9.3vw,9.5svh) }
+  #story[lang="ru"] .packing h2 { font-size: min(12vw,9.5svh) }
+  #story[lang="ru"] .journey h2 { font-size: min(16vw,11.5svh) }
+  #story[lang="it"] .finish h2, #story[lang="de"] .copy h2 { font-size: min(12.8vw,9.5svh) }
+  #story[lang="de"] .journey h2 { font-size: min(17vw,11svh) }
+  #story[lang="ru"] .meal-name, #story[lang="de"] .meal-name { font-size: clamp(16px,2.45svh,26px) }
+  #story:not([lang="en"]) .actions { gap: 3vw }
+  #story:not([lang="en"]) .finish .order { font-size: clamp(13px,3.85vw,20px); padding-inline: 1em; gap: .5em }
+  #story:not([lang="en"]) .details { font-size: clamp(13px,3.6vw,18px) }
+  #story:not([lang="en"]) .lead p { max-width: 100%; font-size: clamp(14px,2.12svh,22px); margin-bottom: 1.7svh }
+  #story:not([lang="en"]) .copy p { font-size: clamp(14px,2.2svh,22px) }
+  #story:not([lang="en"]) .track { gap: .32em }
+  #story:not([lang="en"]) .steps button { width: clamp(25px,7.8vw,44px) }
+}
+@media (max-aspect-ratio: 7/10) {
+  #story[lang="ar"] h1 { font-size: min(36vw,12.5svh); line-height: 1.08 }
+  #story[lang="ru"] h1 { font-size: min(28vw,13.3svh); line-height: 1.05 }
+  #story[lang="de"] h1 { font-size: min(17.7vw,9.2svh); line-height: 1.04 }
+  #story[lang="de"] h1 span:last-child { font-size: 1.65em }
+}
+@media (min-aspect-ratio: 7/10) and (max-aspect-ratio: 6/5) {
+  #story[lang="de"] h1 { font-size: 12vw }
+  #story[lang="ru"] h1 { font-size: 16vw }
+}

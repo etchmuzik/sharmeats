@@ -1,0 +1,168 @@
+/* The public policy pages and the shared delivery view have the same masthead.
+   The internal brand and screenshot tools share this layout, so keep it scoped. */
+.public-document {
+  --paper: #f8f5eb;
+  --forest: #244434;
+  --ink: #1d3327;
+  --muted: #465a49;
+  --coral: #ff6544;
+  --sun: #ffc64e;
+  --line: #d0d7c9;
+  --gutter: clamp(1.25rem, 5vw, 6rem);
+  --measure: 49rem;
+  min-height: 100svh;
+  color: var(--ink);
+  background: var(--paper);
+  font: 500 clamp(1.04rem, 1rem + .18vw, 1.2rem)/1.62 Bricolage, 'Sharm Arabic', sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.public-document ::selection { color: var(--ink); background: var(--sun) }
+.public-document a:focus-visible { outline: 3px solid currentColor; outline-offset: 5px }
+.public-document .document-header {
+  padding-inline: var(--gutter);
+  color: var(--paper);
+  background: var(--forest);
+}
+.document-nav {
+  max-width: 91rem;
+  margin-inline: auto;
+  padding-block: clamp(1.15rem, 3.6svh, 2.5rem);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.document-logo {
+  position: relative;
+  display: block;
+  width: clamp(7rem, 13.2vw, 12.875rem);
+  aspect-ratio: 4.84;
+}
+.document-logo img {
+  position: absolute;
+  left: -4%;
+  width: 109%;
+  max-width: none;
+  height: auto;
+}
+.document-home {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: .62em 1.3em;
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -.025em;
+  transition: background-color .18s ease;
+}
+.public-document .document-home:focus-visible { outline-color: var(--sun) }
+.document-title {
+  margin-inline: auto;
+  max-width: var(--measure);
+  padding-block: clamp(2.2rem, 5vw, 5rem) clamp(2.6rem, 5vw, 4.8rem);
+}
+.document-title h1,
+.document-copy h2 {
+  font: 400 clamp(2.65rem, 7.35vw, 5.45rem)/1.05 Anton, Impact, sans-serif;
+  letter-spacing: -.019em;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+.document-title p {
+  display: flex;
+  align-items: center;
+  gap: .7em;
+  font-size: clamp(.94rem, 1.1vw, 1.125rem);
+  line-height: 1.35;
+}
+.document-title p::before {
+  content: '';
+  flex: 0 0 1.85em;
+  height: 3px;
+  background: var(--sun);
+  border-radius: 999px;
+}
+.document-title h1 + p { margin-top: 1.3rem }
+.document-copy {
+  width: min(calc(100% - 2 * var(--gutter)), var(--measure));
+  margin-inline: auto;
+  padding-block: clamp(2.2rem, 4.3vw, 4.5rem) clamp(4rem, 8vw, 8rem);
+  text-wrap: pretty;
+}
+.document-copy a {
+  font-weight: 600;
+  color: var(--forest);
+  text-decoration: underline;
+  text-decoration-color: var(--coral);
+  text-decoration-thickness: .1em;
+  text-underline-offset: .2em;
+}
+.document-copy :is(strong, b) { font-weight: 800 }
+.document-sections section + section {
+  margin-top: clamp(2rem, 3.3vw, 3rem);
+  padding-top: clamp(1.85rem, 3.1vw, 2.75rem);
+  border-top: 1px solid var(--line);
+}
+.document-copy h2 {
+  color: var(--forest);
+  font-size: clamp(1.6rem, 2.55vw, 2.15rem);
+  letter-spacing: -.006em;
+}
+.document-copy section[lang="ar"] { font-family: 'Sharm Arabic', sans-serif; line-height: 1.85 }
+.document-copy section[lang="ar"] h2 {
+  font-family: inherit;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: normal;
+}
+.document-sections li { padding-inline-start: .3em }
+.document-sections li::marker { color: var(--coral) }
+.document-sections h2 + :is(p, ul) { margin-top: 1.1rem }
+
+/* Keep the live ETA, rider contact status and map close to the top. */
+.delivery-tracker { --measure: 38rem }
+.delivery-tracker .document-title { padding-block: clamp(1.25rem, 3vw, 2.5rem) clamp(2rem, 3.5vw, 3rem) }
+.delivery-tracker .document-title h1 { font-size: clamp(2.4rem, 5.3vw, 4.25rem) }
+.delivery-tracker .document-title p { margin-bottom: .9rem; font-variant-numeric: tabular-nums }
+.delivery-tracker .document-copy { padding-top: clamp(1.65rem, 3.2vw, 2.8rem) }
+.delivery-eta { font-size: clamp(1.5rem, 3vw, 2.1rem); font-weight: 800; letter-spacing: -.04em; line-height: 1.2 }
+.delivery-eta + p { margin-top: .45rem }
+.delivery-progress { display: flex; gap: .4rem; margin-top: 1.4rem }
+.delivery-progress li { height: 6px; flex: 1; border-radius: 99px; background: var(--line) }
+.delivery-progress .reached { background: var(--forest) }
+.delivery-courier { display: flex; gap: .85rem; align-items: center; margin-top: 1.75rem; line-height: 1.3 }
+.delivery-initial {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.75rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--sun);
+  font-weight: 800;
+}
+.delivery-signal { border-radius: 999px; font-size: .86rem; font-weight: 600; padding: .45em 1em; color: var(--paper); background: var(--forest) }
+.delivery-signal.stale { background: var(--sun); color: var(--ink) }
+.delivery-vehicle, .delivery-notice { font-size: .94rem; color: var(--muted) }
+.delivery-map { margin-top: 1.25rem; overflow: hidden; border-radius: 1.25rem; border: 1px solid var(--line) }
+.delivery-map iframe { display: block }
+.delivery-notice { margin-top: 1rem }
+.delivery-app { margin-top: 2rem; padding-top: 1.4rem; border-top: 1px solid var(--line) }
+.delivery-app a { white-space: nowrap }
+
+@media (hover: hover) {
+  .document-home:hover { background: var(--sun) }
+  .document-copy a:hover { text-decoration-color: currentColor }
+}
+@media print {
+  .public-document { font-size: 11pt; background: white }
+  .public-document .document-header { padding: 0; background: white; color: var(--ink) }
+  .document-nav { display: none }
+  .document-title, .document-copy { width: 100%; padding-block: 1rem }
+  .document-title h1 { font-size: 28pt }
+  .document-copy h2 { font-size: 16pt; break-after: avoid }
+}

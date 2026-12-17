@@ -1,0 +1,84 @@
+@font-face {
+  font-family: Anton;
+  src: url('/story-art/anton.woff2') format('woff2');
+  font-display: swap;
+}
+@font-face {
+  font-family: Bricolage;
+  src: url('/story-art/bricolage-600.woff2') format('woff2');
+  font-weight: 600;
+  font-display: swap;
+}
+
+body {
+  --forest: #244434;
+  --cream: #f8f5eb;
+  --coral: #ff6544;
+  --sun: #ffc64e;
+  margin: 0;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 100vh;
+  min-height: 100svh;
+  background: var(--forest);
+  color: var(--cream);
+  font: 600 clamp(1.075rem, 1.55vw, 1.5rem)/1.4 Bricolage, Arial, sans-serif;
+  text-align: center;
+}
+header {
+  display: flex;
+  justify-content: center;
+  padding-top: max(env(safe-area-inset-top), 1.5rem, 3.6svh);
+}
+header img { display: block; width: clamp(9rem, 14vw, 13rem); height: auto }
+main { align-self: center; padding: 3rem 5vw max(3rem, 12svh) }
+p { margin: 0 }
+.eyebrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .8em;
+  color: var(--sun);
+  font-size: clamp(.94rem, 1.2vw, 1.2rem);
+  text-transform: uppercase;
+  letter-spacing: .1em;
+}
+.eyebrow::before, .eyebrow::after {
+  content: '';
+  width: 1.75em;
+  height: 2px;
+  background: currentColor;
+}
+h1 {
+  margin: .17em 0 .2em;
+  font: 400 clamp(2.5rem, min(16vw, 23svh), 11rem)/1.05 Anton, Impact, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: -.02em;
+  text-wrap: balance;
+}
+h1 span { color: var(--coral) }
+.actions {
+  margin-top: clamp(1.65rem, 4.5svh, 3rem);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: .75rem 2rem;
+  font-size: clamp(1rem, 1.2vw, 1.25rem);
+}
+a { color: inherit; text-underline-offset: .25em; text-decoration-thickness: 1px }
+.actions a { display: inline-flex; min-height: 44px; align-items: center; justify-content: center }
+.button {
+  box-sizing: border-box;
+  padding: .95em 1.45em;
+  border-radius: 999px;
+  color: #1d3327;
+  background: var(--coral);
+  text-decoration: none;
+  text-wrap: balance;
+}
+a:focus-visible { outline: 3px solid var(--sun); outline-offset: 5px }
+@media (hover: hover) {
+  .button:hover { background: var(--sun) }
+  .actions a:not(.button):hover { color: var(--sun) }
+}

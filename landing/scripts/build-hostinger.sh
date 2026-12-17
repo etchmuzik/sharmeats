@@ -64,6 +64,12 @@ done
 echo "→ Building static export (STATIC_EXPORT=1)…"
 STATIC_EXPORT=1 npx next build
 
+# Apache's ErrorDocument and the trailing-slash route share the same
+# script-free page. Absolute assets also work under a missing nested URL.
+mkdir -p out/404
+cp scripts/404.html out/404.html
+cp scripts/404.html out/404/index.html
+
 echo "→ Copying .htaccess into out/ …"
 cp public/.htaccess out/.htaccess 2>/dev/null || echo "  (no public/.htaccess found — skipping)"
 

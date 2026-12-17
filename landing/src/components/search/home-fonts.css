@@ -1,3 +1,69 @@
+/* Shared by the scroll story, guides, restaurant directory and documents. */
+@font-face{font-family:Anton;src:url('/story-art/anton.woff2') format('woff2');font-display:swap}
+@font-face{font-family:Caveat;src:url('/story-art/caveat.woff2') format('woff2');font-weight:600;font-display:swap}
+@font-face{font-family:Bricolage;src:url('/story-art/bricolage-500.woff2') format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:Bricolage;src:url('/story-art/bricolage-600.woff2') format('woff2');font-weight:600;font-display:swap}
+@font-face{font-family:Bricolage;src:url('/story-art/bricolage-800.woff2') format('woff2');font-weight:800;font-display:swap}
+
+/* Use static weights for consistent rendering on mobile WebKit.
+   Match the Latin names on Russian pages to the surrounding text. */
+@font-face {
+  font-family: 'Sharm Condensed';
+  src: url('/story-art/oswald-cyrillic.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'Sharm Condensed';
+  src: url('/story-art/oswald-latin.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+2000-206F;
+}
+@font-face {
+  font-family: 'Sharm Cyrillic';
+  src: url('/story-art/manrope-cyrillic.woff2') format('woff2');
+  font-weight: 500;
+  font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'Sharm Cyrillic';
+  src: url('/story-art/manrope-latin.woff2') format('woff2');
+  font-weight: 500;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+2000-206F;
+}
+@font-face {
+  font-family: 'Sharm Cyrillic';
+  src: url('/story-art/manrope-cyrillic-600.woff2') format('woff2');
+  font-weight: 600;
+  font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'Sharm Cyrillic';
+  src: url('/story-art/manrope-latin-600.woff2') format('woff2');
+  font-weight: 600;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+2000-206F;
+}
+@font-face {
+  font-family: 'Sharm Cyrillic';
+  src: url('/story-art/manrope-cyrillic-800.woff2') format('woff2');
+  font-weight: 800;
+  font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'Sharm Cyrillic';
+  src: url('/story-art/manrope-latin-800.woff2') format('woff2');
+  font-weight: 800;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+2000-206F;
+}
+
 @font-face {
   font-family: 'Sharm Bricolage';
   src: url('/home-media/bricolage-grotesque-latin-200_800-normal.woff2')

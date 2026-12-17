@@ -1,104 +1,88 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { restaurantReferences } from './catalogData';
 import { venueGuides } from './venueGuides';
 import { ZONES } from '@/data/zones';
 import { androidRelease } from '@/data/androidRelease';
 import { copy, baseFees, money, orderSummary, pilots, type Pilot } from './guideData';
 import { localized, languages, type Lang } from './routes';
+import GuideMenu from './GuideMenu';
+import { Arrow, GuideHero } from './GuideHero';
 import './guide.css';
 
-export function GuideFrame({
-  children,
-  lang,
-  path,
-  title,
-}: {
+const names = { en: 'English', ar: 'العربية', ru: 'Русский', it: 'Italiano', de: 'Deutsch' };
+const menu = { en: 'Menu', ar: 'القائمة', ru: 'Меню', it: 'Menu', de: 'Menü' };
+
+function Logo({ lang }: { lang: Lang }) {
+  return <a className="sg-brand" href={localized(lang)} dir="ltr" aria-label="Sharm Eats">
+    <Image src="/story-art/wordmark-green-cream.png" width={600} height={135} alt="Sharm Eats" priority unoptimized/>
+  </a>;
+}
+
+export function GuideFrame({ children, lang, path, title }: {
   children: ReactNode;
   lang: Lang;
   path: string;
   title: string;
 }) {
   const n = copy[lang].nav;
+  const destinations = [
+    ['restaurants', n.menus],
+    ['hotel-delivery', n.hotels],
+    ['delivery-areas', n.areas],
+    ['how-it-works', n.help],
+  ] as const;
+  const links = destinations.map(([p, label]) =>
+    <a key={p} href={localized(lang, p)} aria-current={p === path ? 'page' : undefined}>{label}</a>);
+  const switcher = <nav className="sg-langs" aria-label={n.languages}>
+    {languages.map(l => (
+      <a key={l} href={localized(l, path)} hrefLang={l} lang={l} aria-current={l === lang ? 'page' : undefined}>
+        {names[l]}
+      </a>
+    ))}
+  </nav>;
+  const parent = path.startsWith('restaurants/') ? 'restaurants' : 'delivery-areas';
   return (
     <div className="search-guide">
       <header className="sg-bar">
         <div className="sg-wrap sg-bar-inner">
-          <a
-            className="sg-brand"
-            href={localized(lang)}
-            dir="ltr"
-            aria-label="Sharm Eats"
-          >
-            sharm<span>eats</span>
-          </a>
-          <nav className="sg-nav">
-            <a href={localized(lang, 'delivery-areas')}>{n.areas}</a>
-            <a href={localized(lang, 'restaurants')}>{n.menus}</a>
-            <a className="sg-order" href={localized(lang, 'order')}>
-              {n.order}
+          <Logo lang={lang}/>
+          <nav className="sg-nav" aria-label={menu[lang]}>{links}</nav>
+          <div className="sg-tools">
+            <GuideMenu label={n.languages} code={lang.toUpperCase()}>{switcher}</GuideMenu>
+            <a className="sg-button" href={path === 'order' ? '#devices' : localized(lang, 'order')}>
+              {lang === 'it' ? 'Ordina' : n.order}<Arrow down={path === 'order'}/>
             </a>
-          </nav>
+            <GuideMenu label={menu[lang]}>
+              <nav className="sg-menu-links" aria-label={menu[lang]}>
+                <a href={localized(lang)}>{n.home}</a>
+                {links}
+              </nav>
+              {switcher}
+            </GuideMenu>
+          </div>
         </div>
-      </header>
-      <div className="sg-wrap sg-langs">
-        <nav aria-label={n.languages}>
-          {languages.map((l) => (
-            <a
-              key={l}
-              href={localized(l, path)}
-              hrefLang={l}
-              lang={l}
-              aria-current={l === lang ? 'page' : undefined}
-            >
-              {l === 'ar' ? 'العربية' : l.toUpperCase()}
-            </a>
-          ))}
-        </nav>
-      </div>
-      <main className="sg-wrap sg-main">
-        <nav className="sg-crumb" aria-label={n.home}>
+        <nav className="sg-wrap sg-crumb" aria-label={n.home}>
           <a href={localized(lang)}>{n.home}</a>
-          <span aria-hidden="true"> / </span>
-          {path.includes('/') && (
-            <>
-              <a
-                href={localized(
-                  lang,
-                  path.startsWith('restaurants/')
-                    ? 'restaurants'
-                    : 'delivery-areas',
-                )}
-              >
-                {path.startsWith('restaurants/') ? n.menus : n.areas}
-              </a>
-              <span aria-hidden="true"> / </span>
-            </>
-          )}
+          {path.includes('/') && <a href={localized(lang, parent)}>{parent === 'restaurants' ? n.menus : n.areas}</a>}
           <span aria-current="page">{title}</span>
         </nav>
+      </header>
+      <main className="sg-main">
         {children}
-        <nav className="sg-related" aria-label={n.related}>
-          {(
-            [
-              ['delivery-areas', n.areas],
-              ['restaurants', n.menus],
-              ['hotel-delivery', n.hotels],
-              ['how-it-works', n.help],
-            ] as const
-          )
-            .filter(([p]) => path !== p)
-            .map(([p, label]) => (
-              <a href={localized(lang, p)} key={p}>
-                {label}
-                <b aria-hidden="true">{lang === 'ar' ? '↖' : '↗'}</b>
-              </a>
+        <nav className="sg-wrap sg-related" aria-label={n.related}>
+          <h2>{n.related}</h2>
+          <div>
+            {destinations.filter(([p]) => path !== p).map(([p, label]) => (
+              <a href={localized(lang, p)} key={p}>{label}<Arrow/></a>
             ))}
+          </div>
         </nav>
       </main>
       <footer className="sg-footer">
         <div className="sg-wrap">
-          <span dir="ltr">Sharm Eats</span>
+          <Logo lang={lang}/>
           <Link href="/privacy/">{n.privacy}</Link>
           <Link href="/terms/">{n.terms}</Link>
           <a href="mailto:support@sharmeats.online">{n.support}</a>
@@ -172,7 +156,7 @@ function AreaLinks({ lang }: { lang: Lang }) {
       {Object.entries(pilots).map(([slug, id]) => (
         <a key={slug} href={localized(lang, 'areas/' + slug)}>
           {c[id].title}
-          <span aria-hidden="true">↗</span>
+          <Arrow/>
         </a>
       ))}
     </div>
@@ -185,10 +169,11 @@ export function Guide({ lang, path }: { lang: Lang; path: string }) {
   if (path === 'delivery-areas')
     return (
       <>
-        <h1>{c.areas.title}</h1>
-        <p className="sg-deck">{c.areas.summary}</p>
+        <GuideHero title={c.areas.title} intro={c.areas.summary} art="coast">
+          <a href="#fees" className="sg-button">{c.nav.areas}<Arrow down/></a>
+        </GuideHero>
         <AreaLinks lang={lang} />
-        <table className="sg-fees">
+        <table className="sg-fees" id="fees">
           <caption>{c.nav.asof}</caption>
           <thead>
             <tr>
@@ -224,8 +209,9 @@ export function Guide({ lang, path }: { lang: Lang; path: string }) {
   if (path === 'hotel-delivery')
     return (
       <>
-        <h1>{c.hotels.title}</h1>
-        <p className="sg-deck">{c.hotels.summary}</p>
+        <GuideHero title={c.hotels.title} intro={c.hotels.summary} art="rider">
+          <a href={localized(lang, 'delivery-areas')} className="sg-button">{c.nav.areas}<Arrow/></a>
+        </GuideHero>
         <Answer title={c.hotels.where}>{c.hotels.handoff}</Answer>
         <Answer title={c.hotels.address}>{c.hotels.pin}</Answer>
         <Answer id="beach-handoff" title={c.hotels.beach}>
@@ -237,8 +223,9 @@ export function Guide({ lang, path }: { lang: Lang; path: string }) {
   if (path === 'how-it-works')
     return (
       <>
-        <h1>{c.how.title}</h1>
-        <p className="sg-deck">{c.how.summary}</p>
+        <GuideHero title={c.how.title} intro={c.how.summary} art="shawarma">
+          <a className="sg-button" href={localized(lang, 'order')}>{c.nav.order}<Arrow/></a>
+        </GuideHero>
         <Answer id="guest-orders" title={c.how.guest}>
           {c.how.guestAnswer}
         </Answer>
@@ -252,24 +239,19 @@ export function Guide({ lang, path }: { lang: Lang; path: string }) {
         <Answer id="tracking" title={c.how.tracking}>
           {c.how.trackingAnswer}
         </Answer>
-        <a className="sg-button" href={localized(lang, 'order')}>
-          {c.nav.order}
-        </a>
       </>
     );
   if (path === 'order')
     return (
       <>
-        <h1>{c.order.title}</h1>
-        <p className="sg-deck">{orderSummary(lang)}</p>
-        <div className="sg-actions">
-          <a className="sg-button" href={appLink}>
-            {c.nav.app}
+        <GuideHero title={c.order.title} intro={orderSummary(lang)} art="bag">
+          <a id="devices" className="sg-button" href={appLink}>
+            {c.nav.app}<Arrow/>
           </a>
           <a href="#android" className={androidRelease ? 'sg-button' : undefined}>
-            {androidRelease ? c.order.android.app : c.order.androidTitle}
+            {androidRelease ? c.order.android.app : c.order.androidTitle}<Arrow down/>
           </a>
-        </div>
+        </GuideHero>
         <AndroidDownload lang={lang} />
         <Answer title={c.order.next}>{c.order.step}</Answer>
         <Answer title={c.order.total}>{c.order.end}</Answer>
@@ -288,17 +270,15 @@ export function Guide({ lang, path }: { lang: Lang; path: string }) {
     .slice(0, 3);
   return (
     <>
-      <h1>{area.title}</h1>
-      <p className="sg-deck">{area.summary}</p>
-      <div className="sg-actions">
+      <GuideHero title={area.title} intro={area.summary} art="rider">
         <a
           className="sg-button"
           href={localized(lang, 'restaurants') + '#' + slug}
         >
-          {c.area.restaurants}
+          {c.area.restaurants}<Arrow/>
         </a>
         <a href={localized(lang, 'order')}>{c.nav.order}</a>
-      </div>
+      </GuideHero>
       <section className="sg-branches">
         <h2>{c.nav.menus}</h2>
         <p>{c.restaurants.summary}</p>

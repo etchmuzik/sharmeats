@@ -5,6 +5,7 @@ import { copy as guideText } from './guideData';
 import { localized, type Lang } from './routes';
 import { catalogAreas, publishedDeliveryMenus, referenceDate, restaurantMenuLinks, restaurantReferences } from './catalogData';
 import { venueGuides } from './venueGuides';
+import { Arrow, GuideHero } from './GuideHero';
 import styles from './Catalog.module.css';
 
 export const restaurantSlugs = [...new Set([...Object.keys(venueGuides), ...publishedDeliveryMenus.map(menu => menu.slug)])];
@@ -72,8 +73,8 @@ export function Catalog({ lang, slug }: { lang: Lang; slug?: string }) {
   const t = copy[lang];
   const iosUrl = '/go/ios/?lang=' + lang + '&from=restaurants';
   const appLinks = <>
-    <a className={styles.app} href={iosUrl}>{t.app}</a>
-    {androidRelease && <a className={styles.app} href={localized(lang, 'order') + '#android'}>{guideText[lang].order.android.app}</a>}
+    <a className="sg-button" href={iosUrl}>{t.app}<Arrow/></a>
+    {androidRelease && <a className="sg-button" href={localized(lang, 'order') + '#android'}>{guideText[lang].order.android.app}<Arrow/></a>}
   </>;
   if (slug) {
     const menu = publishedDeliveryMenus.find(item => item.slug === slug);
@@ -82,8 +83,10 @@ export function Catalog({ lang, slug }: { lang: Lang; slug?: string }) {
       const g = guide.languages[lang];
       const wording = guideCopy[lang];
       return <article className={styles.catalog} dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-        <a href={localized(lang,'restaurants')+'#'+guide.section}>{t.all}</a>
-        <header className={styles.intro}><h1>{g.title}</h1><p>{g.description}</p></header>
+        <GuideHero title={g.title} intro={g.description} art={slug === 'pomodoro' ? 'pizza' : 'burger'}>
+          <a className="sg-button" href={guide.sourceUrl}>{t.menu}<Arrow/></a>
+          <a href={localized(lang,'restaurants')+'#'+guide.section}>{t.all}</a>
+        </GuideHero>
         <section className={styles.guide}>
           <h2>{wording.food}</h2>
           <p>{g.menu}</p>
@@ -98,8 +101,9 @@ export function Catalog({ lang, slug }: { lang: Lang; slug?: string }) {
     }
     if (!menu) notFound();
     return <article className={styles.catalog} dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-      <a href={localized(lang,'restaurants')}>{t.all}</a>
-      <h1><bdi>{menu.restaurantName}</bdi></h1>
+      <GuideHero title={<bdi>{menu.restaurantName}</bdi>} art="pizza">
+        <a className="sg-button" href={localized(lang,'restaurants')}>{t.all}<Arrow/></a>
+      </GuideHero>
       <h2>{t.prices}</h2>
       <ul className={styles.entries}>
         {menu.dishes.map(dish => <li key={dish.name.en}><span>{dish.name[lang]}</span> <bdi>{new Intl.NumberFormat(t.datesLocale).format(dish.priceEgp)} {t.unit}</bdi></li>)}
@@ -113,21 +117,17 @@ export function Catalog({ lang, slug }: { lang: Lang; slug?: string }) {
     return { ...area, title: lang === 'ar' ? zone.ar : lang === 'ru' ? area.ru : zone.en };
   });
   return <article className={styles.catalog} dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-    <header className={styles.intro}>
-      <h1>{t.title}</h1>
-      <p>{t.intro}</p>
-      <div className={styles.actions}>
-        {appLinks}
-        <a href={localized(lang,'delivery-areas')}>{t.coverage}</a>
-      </div>
-    </header>
-    <nav aria-label={t.jump} className={styles.jump}>
+    <GuideHero title={t.title} intro={t.intro} art="burger">
+      <a href="#neighborhoods" className="sg-button">{t.jump}<Arrow down/></a>
+      <a href={localized(lang,'delivery-areas')}>{t.coverage}</a>
+    </GuideHero>
+    <nav aria-label={t.jump} id="neighborhoods" className={styles.jump}>
       {areas.map(area => <a key={area.zone} href={'#'+area.anchor}>{area.title}</a>)}
     </nav>
     {areas.map(area => <section key={area.zone} id={area.anchor} className={styles.area}>
       <div className={styles.areaHead}>
         <h2>{area.title}</h2>
-        {area.guide && <a href={localized(lang,'areas/'+area.anchor)}>{t.guide}</a>}
+          {area.guide && <a href={localized(lang,'areas/'+area.anchor)}>{t.guide}<Arrow/></a>}
       </div>
       <ul className={styles.entries}>
         {restaurantReferences[area.zone].map(venue => <li key={venue.slug}>
@@ -139,5 +139,6 @@ export function Catalog({ lang, slug }: { lang: Lang; slug?: string }) {
       </ul>
     </section>)}
     <p className={styles.date}>{t.date} <time dateTime={referenceDate}>{dateLabel(referenceDate, t.datesLocale)}</time>.</p>
+    <div className={styles.actions}>{appLinks}</div>
   </article>;
 }
