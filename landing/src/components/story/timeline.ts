@@ -290,20 +290,6 @@ export function mountStory(root: HTMLElement) {
     button.closest('dialog')?.close();
   }
 
-  const apple = /iPhone|iPad|iPod/.test(navigator.userAgent)
-    || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
-  const android = /Android/.test(navigator.userAgent);
-  const device = apple ? 'ios' : android ? 'android' : null;
-  if (device) {
-    const destination = root.querySelector<HTMLAnchorElement>('#download [data-device="' + device + '"]');
-    // If a direct release is unavailable, retain the normal order page.
-    if (destination) {
-      root.querySelectorAll<HTMLAnchorElement>('.order, .app-link').forEach(link => {
-        link.href = destination.href;
-      });
-    }
-  }
-
   function syncMotion() {
     // Mobile starts in full motion. A menu choice lasts for this visit.
     const full = motionChoice ?? (mobile.matches || !reduced.matches);
@@ -323,11 +309,6 @@ export function mountStory(root: HTMLElement) {
     if (!target) return;
     if (target.dataset.place) {
       selectArea(target);
-    } else if (!device && target.matches('.order, .app-link')) {
-      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      target.closest('dialog')?.close();
-      root.querySelector<HTMLDialogElement>('#download')!.showModal();
     } else if (target.dataset.jump !== undefined) {
       event.preventDefault();
       jump(Number(target.dataset.jump));

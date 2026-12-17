@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { androidRelease } from '@/data/androidRelease';
 import { ZONES } from '@/data/zones';
 import Motion from './Motion';
+import OrderLink from './OrderLink';
 import './story.css';
 
 const meals = [
@@ -55,12 +56,7 @@ function Badge() {
   </svg>;
 }
 
-function OrderLink({ menu = false }: { menu?: boolean }) {
-  // Native links also work for the App Store redirect and before hydration.
-  return <a className={menu ? 'app-link' : 'order pill'} href="/order/">
-    Order in the app{!menu && <> <Icon name="diagonal"/></>}
-  </a>;
-}
+const appLinks = { iphone, android: !!androidRelease };
 
 function Header() {
   return <header>
@@ -106,7 +102,7 @@ function Panels() {
       <Link className="hotel-link" href="/hotel-delivery/">Staying at a hotel?<Icon name="diagonal"/></Link>
     </>)}
     {panel('menu', 'Sharm Eats', <>
-      <OrderLink menu/>
+      <OrderLink {...appLinks}/>
       <Link href="/restaurants/">Restaurants</Link>
       <Link href="/hotel-delivery/">Hotel delivery</Link>
       <Link href="/delivery-areas/">Delivery areas</Link>
@@ -118,8 +114,8 @@ function Panels() {
     {panel('download', 'Get the app', <>
       <img src="/app-store/qr.svg" width="158" height="158" alt="Scan with an iPhone to open the App Store"/>
       <p>Scan with your iPhone or choose your device below.</p>
-      <a data-device="ios" href={iphone}>iPhone <Icon name="diagonal"/></a>
-      {androidRelease && <Link data-device="android" href="/order/#android">Android <Icon name="diagonal"/></Link>}
+      <a href={iphone}>iPhone <Icon name="diagonal"/></a>
+      {androidRelease && <Link href="/order/#android">Android <Icon name="diagonal"/></Link>}
     </>)}
     {panel('languages', 'Language', <>
       <button data-close="" aria-current="page">English</button>
@@ -178,7 +174,7 @@ export default function StoryHome() {
         <h1><span>Taste</span> <span>Sharm</span></h1>
         <div className="lead">
           <p>Local food, delivered to your door or hotel in Sharm&nbsp;El&nbsp;Sheikh.</p>
-          <OrderLink/>
+          <OrderLink {...appLinks}><Icon name="diagonal"/></OrderLink>
         </div>
         <div className="pick" role="group" aria-label="Featured dishes">
           <svg className="pointer" viewBox="0 0 123 69" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -218,7 +214,7 @@ export default function StoryHome() {
           <h2>Time <br/>to eat<span>.</span></h2>
           <p>Meet your rider at your door or hotel entrance. Enjoy your first bite.</p>
           <div className="actions">
-            <OrderLink/>
+            <OrderLink {...appLinks}><Icon name="diagonal"/></OrderLink>
             <button className="details" data-panel="info">Delivery info</button>
           </div>
         </div>
