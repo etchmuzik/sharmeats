@@ -74,10 +74,10 @@ export function mountStory(root: HTMLElement) {
       1 - ease(.10, .46, t),
       ease(.33, .67, t) - ease(1.22, 1.55, t),
       ease(1.33, 1.71, t) - ease(2.32, 2.56, t),
-      ease(2.40, 2.75, t) - ease(3.17, 3.53, t),
-      ease(3.46, 3.78, t) - ease(4.19, 4.54, t),
-      ease(4.46, 4.78, t) - ease(5.17, 5.53, t),
-      ease(5.46, 5.79, t),
+      ease(2.40, 2.75, t) - ease(3.12, 3.39, t),
+      ease(3.39, 3.71, t) - ease(4.10, 4.38, t),
+      ease(4.38, 4.70, t) - ease(5.13, 5.40, t),
+      ease(5.40, 5.72, t),
     ];
     scenes.forEach((scene, i) => {
       // In reduced motion, keep copy visible while the still image changes.
@@ -113,7 +113,7 @@ export function mountStory(root: HTMLElement) {
       : ease(.10,.65,playhead) - ease(2.22,2.75,playhead);
     const secondLight = gentle
       ? ease(3.22,3.48,playhead) - ease(5.22,5.48,playhead)
-      : ease(3.12,3.72,playhead) - ease(5.26,5.77,playhead);
+      : ease(3.09,3.66,playhead) - ease(5.16,5.68,playhead);
     const light = firstLight + secondLight;
     const beach = ease(1.16,1.86,playhead) - ease(2.76,3.06,playhead) + ease(4.08,4.82,playhead);
     // The second sunrise grows from the plate, then closes on the chef.
@@ -211,45 +211,45 @@ export function mountStory(root: HTMLElement) {
     // The plate rolls in over the delivered dish. As it moves aside it
     // uncovers a sun of the same size, with the chef behind it. Every pose
     // is a function of scroll distance, so reversing a swipe retraces it.
-    const roll = ease(3.05, 3.93, t);
-    const reveal = ease(4.14, 4.91, t);
-    const serve = ease(5.13, 5.95, t);
+    const roll = ease(3.05, 3.88, t);
+    const reveal = ease(4.11, 4.84, t);
+    const lift = ease(5.1, 5.52, t);
+    const serve = ease(5.5, 5.95, t);
     const dinner: Pose = {
       x: w * (vertical ? .5 : .719), y: h * (vertical ? .323 : .514),
       size: vertical ? Math.min(.83*w, .377*h) : Math.min(.441*w, .674*h), tilt: 0,
     };
     const cook: Pose = {
-      x: w * (vertical ? .544 : .735), y: h * (vertical ? .305 : .489),
-      size: dinner.size * .934, tilt: 0,
+      x: dinner.x, y: dinner.y, size: dinner.size, tilt: 0,
     };
-    const side: Pose = {
-      x: cook.x - .373 * cook.size, y: cook.y + .331 * cook.size,
-      size: cook.size * .426, tilt: 0,
+    // In the portrait the chef holds the plate 78% down the frame.
+    const hands: Pose = {
+      x: cook.x, y: cook.y + .28 * cook.size, size: cook.size * .526, tilt: 0,
     };
     const table: Pose = {
       x: w * (vertical ? .292 : .603), y: h * (vertical ? .399 : .681),
       size: dinner.size * .55, tilt: 0,
     };
     const starter = { ...dinner, x: dinner.x + .79 * dinner.size, y: dinner.y + .2 * dinner.size, size: .54 * dinner.size };
-    const dish = blend(blend(blend(starter, dinner, roll), side, reveal), table, serve);
-    dish.y += Math.sin(reveal * Math.PI) * dinner.size * .086;
-    dish.x -= Math.sin(serve * Math.PI) * dinner.size * .105;
-    dish.tilt = -62 + 57 * roll + 25 * ease(3.45,4.7,t) + 15 * reveal - 48 * serve;
+    const dish = blend(blend(blend(blend(starter, dinner, roll), hands, reveal), dinner, lift), table, serve);
+    dish.y += Math.sin(reveal * Math.PI) * dinner.size * .045;
+    dish.x -= Math.sin(serve * Math.PI) * dinner.size * .044;
+    dish.tilt = -62 + 57 * roll + 18 * ease(3.45,4.4,t) - 13 * reveal - 22 * lift + 12 * serve;
     plate.style.transform = transform(dish);
-    plate.style.opacity = String(ease(3.13,3.45,t));
-    const disc = blend(dinner, cook, reveal);
-    disc.size *= 1 - .26 * serve;
+    plate.style.opacity = String(ease(3.13,3.45,t) - ease(4.63,4.84,t) + ease(5.07,5.24,t));
+    plate.style.setProperty('--tip', (reveal - lift) * 61 + 'deg');
+    const disc = { ...cook, size: cook.size * (1 - .19 * lift) };
     portrait.style.transform = transform(disc);
-    portrait.style.opacity = String(ease(4.12,4.42,t) - ease(5.26,5.61,t));
-    chef.style.transform = 'translateY(' + (1 - ease(4.2,4.83,t)) * 41 + '%)';
+    portrait.style.opacity = String(ease(4.12,4.36,t) - ease(5.38,5.53,t));
+    chef.style.transform = 'translateY(' + (1 - ease(4.14,4.68,t)) * 11 + '%)';
 
     const exchange = ease(3, 3.64, t);
-    const returnMeal = ease(5.33, 5.84, t);
+    const returnMeal = ease(5.52, 5.68, t);
     const closing = { ...end, x: w * (vertical ? .573 : .748), y: h * (vertical ? .31 : .485), size: end.size * .88, tilt: -7 };
     food = blend(food, { ...end, x: end.x - end.size * .09, y: end.y - .25*end.size, size: end.size * .58, tilt: -13 }, exchange);
     food = blend(food, closing, serve);
     meal.style.transform = transform(food);
-    meal.style.opacity = String(1 - ease(1.42,1.5,t) + ease(2.58,2.64,t) - ease(3.32,3.57,t) + returnMeal);
+    meal.style.opacity = String(1 - ease(1.42,1.5,t) + ease(2.58,2.64,t) - ease(3.31,3.5,t) + returnMeal);
     const decoration = 1 - ease(.07,.45,t) + ease(2.76,3,t) - ease(3.07,3.42,t) + ease(5.68,5.98,t);
     badge.style.opacity = String(decoration);
     badge.style.transform = 'rotate(' + (1 - decoration) * 85 + 'deg)';

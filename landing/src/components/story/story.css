@@ -176,6 +176,7 @@ html:has(#story)::-webkit-scrollbar { width: 0; height: 0 }
   content: ""; position: absolute; inset: 8% 8% 5%; border-radius: 50%;
   box-shadow: 0 17px 31px #51350a4d, 0 7px 11px #29160a30;
 }
+#story .mahshi img, #story .mahshi::before { transform: perspective(1800px) rotateX(var(--tip,0deg)) }
 #story .art .coast { max-width: none; left: 0; bottom: 0 }
 #story .sun-disc { width: 200px; height: 200px; border-radius: 50%; background: var(--sun); transform-origin: 0 0 }
 #story .art .lip { clip-path: polygon(0 32%,29.3% 32.8%,29.3% 23%,30.4% 13%,34% 7%,39% 4%,42% 3.4%,46% 2.8%,52% 3%,58% 7%,62% 15%,63% 26%,62.3% 33.2%,60.2% 33.2%,59.6% 18%,56% 12%,53% 8%,48% 5.7%,43% 5.5%,40% 6.4%,38% 7.3%,35% 10%,32.5% 16%,31.4% 24%,31.3% 32.9%,87% 33.1%,100% 34%,100% 100%,0 100%) }
@@ -445,6 +446,7 @@ body:has(#story dialog[open]) { overflow: hidden }
 #story .arrival .copy h2, #story .chefs .copy h2 { font-size: min(11.4vw,18svh) }
 #story .homemade .copy h2 { font-size: min(9.55vw,17svh) }
 #story[lang="ru"] :is(.arrival,.homemade,.chefs) .copy h2 { font-size: min(8vw,15svh) }
+#story[lang="ru"] .arrival .copy h2 { font-size: min(7.5vw,15svh) }
 #story[lang="ar"] :is(.arrival,.homemade,.chefs) .copy h2 { font-size: min(9vw,15svh) }
 #story[lang="it"] .arrival .copy h2 { font-size: min(10.7vw,17svh) }
 #story[lang="de"] :is(.arrival,.chefs) .copy h2 { font-size: min(8.2vw,15svh) }
@@ -452,6 +454,7 @@ body:has(#story dialog[open]) { overflow: hidden }
   #story .arrival .copy h2, #story .chefs .copy h2 { font-size: min(13.5vw,9.5svh) }
   #story .homemade .copy h2 { font-size: min(12vw,9.5svh) }
   #story[lang="ar"] :is(.arrival,.homemade,.chefs) .copy h2 { font-size: min(14vw,10svh) }
+  #story[lang="ar"] .arrival .copy h2 { font-size: min(11.7vw,9svh) }
   #story[lang="ru"] :is(.arrival,.homemade,.chefs) .copy h2 { font-size: min(11vw,9.5svh) }
   #story[lang="ru"] .arrival .copy h2 { font-size: min(10vw,9.5svh) }
   #story[lang="it"] .arrival .copy h2 { font-size: min(12.4vw,9.5svh) }
@@ -471,4 +474,18 @@ body:has(#story dialog[open]) { overflow: hidden }
   #story .location { font-size: 12px }
   #story .copy p { font-size: clamp(13px,3.4svh,16px) }
   #story .arrival .copy h2, #story .homemade .copy h2, #story .chefs .copy h2 { font-size: min(9vw,13.5svh) }
+}
+@media (min-aspect-ratio: 6/5) and (max-height: 475px) {
+  #story[lang] .copy p { font-size: 13px; line-height: 1.2; margin: 1.7svh 0 }
+  #story[lang] .copy h2 { font-size: min(8vw,13svh) }
+  #story[lang] .copy .pill { font-size: 13px; padding-inline: .9em }
+}
+@media (min-aspect-ratio: 6/5) and (max-width: 700px) {
+  #story[lang] .order, #story[lang] .menus { font-size: 13px; padding-inline: .78em }
+  #story .order .icon { display: none }
+  #story .actions { gap: 1.4vw }
+  #story .details { font-size: 12px }
+  #story[lang="ru"] .lead .order { padding-inline: .64em; font-size: 12px }
+  #story[lang] .copy p { max-width: 44vw }
+  #story[lang="ar"] .copy { width: 41vw }
 }
