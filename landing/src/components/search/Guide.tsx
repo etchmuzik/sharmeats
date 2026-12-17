@@ -52,7 +52,7 @@ export function GuideFrame({ children, lang, path, title }: {
           <div className="sg-tools">
             <GuideMenu label={n.languages} code={lang.toUpperCase()}>{switcher}</GuideMenu>
             <a className="sg-button" href={path === 'order' ? '#devices' : localized(lang, 'order')}>
-              {n.order}<Arrow down={path === 'order'}/>
+              {lang === 'it' ? 'Ordina' : n.order}<Arrow down={path === 'order'}/>
             </a>
             <GuideMenu label={menu[lang]}>
               <nav className="sg-menu-links" aria-label={menu[lang]}>

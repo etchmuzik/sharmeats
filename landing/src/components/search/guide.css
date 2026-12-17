@@ -75,10 +75,9 @@
   font-size: .88rem;
   color: #e1e9d7;
 }
-.sg-crumb a { padding-block: .4em }
+.sg-crumb a { flex: none; padding-block: .4em }
 .sg-crumb a::after { content: '/'; margin-inline-start: .65em; opacity: .65 }
-.sg-crumb span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.sg-crumb a { flex: none }
+.sg-crumb span { text-wrap: pretty }
 .sg-tools dialog {
   margin: auto;
   width: min(26rem, 92vw);
@@ -162,7 +161,7 @@
 .sg-scenery { position: absolute; inset: 41% 0 0; background: url('/story-art/coast.svg') 76% bottom / auto 100% no-repeat }
 .sg-cutout { inset: 0; width: 100%; height: 100%; object-fit: contain; rotate: -7deg }
 .sg-art-bag .sg-cutout { inset: 3%; width: 94%; height: 94%; rotate: 7deg }
-.sg-art-rider .sg-cutout { top: 6%; rotate: 0deg }
+.sg-art-rider .sg-cutout { top: 1%; rotate: 0deg }
 .sg-pin { top: 19%; left: 33%; width: 34%; rotate: 9deg }
 .sg-rays { width: 21%; left: -2%; top: 4%; color: var(--sg-coral) }
 .sg-smile { width: 25%; right: 3%; bottom: 6%; color: var(--sg-forest); rotate: 15deg }
@@ -254,7 +253,10 @@
 }
 @media (max-width: 760px) {
   .sg-bar-inner { padding-top: max(env(safe-area-inset-top), 1.15rem) }
-  .sg-crumb { padding-top: 1.2rem; font-size: .8rem }
+  .sg-crumb { padding-top: 1rem; font-size: .9rem }
+  .sg-crumb span, .sg-crumb a:last-of-type::after { display: none }
+  .sg-crumb a:first-child::before { content: '←'; margin-inline-end: .45em }
+  .sg-crumb a:first-child:lang(ar)::before { content: '→' }
   .sg-hero-inner { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; padding-block: 1.5rem 2.85rem }
   .sg-hero h1 { font-size: clamp(2.65rem, 11.45vw, 4.5rem); max-width: 13em }
   .sg-hero h1:lang(ru), .sg-hero h1:lang(de) { font-size: clamp(2.15rem, 10.3vw, 4rem) }
@@ -276,7 +278,6 @@
 @media (max-width: 460px) {
   .sg-tools .sg-button svg { display: none }
   .sg-brand { width: 31vw }
-  .sg-crumb span { font-size: .94em }
 }
 @media (max-width: 374px) {
   .sg-tools { gap: .4rem }
