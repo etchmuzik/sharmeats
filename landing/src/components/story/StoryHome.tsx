@@ -99,7 +99,7 @@ function Panels() {
       <Link href="/how-it-works/">How it works</Link>
       <button data-panel="partners">For partners</button>
       <button data-panel="languages">Languages</button>
-      <button className="motion-option" aria-pressed="false">Full motion <span>Off</span></button>
+      <button className="motion-option" aria-pressed="true">Full motion <span aria-hidden="true">On</span></button>
     </>)}
     {panel('download', 'Get the app', <>
       <img src="/app-store/qr.svg" width="158" height="158" alt="Scan with an iPhone to open the App Store"/>

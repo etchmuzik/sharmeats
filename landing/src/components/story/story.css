@@ -184,7 +184,6 @@ body:has(#story dialog[open]) { overflow: hidden }
 #story .panel img { display: block; margin: 0 auto 12px }
 #story .panel p { text-align: center; margin-bottom: 22px; font-size: 15px }
 #story .panel [aria-current] { font-weight: 800 }
-#story .panel .motion-option { display: none }
 
 @media (hover: hover) and (pointer: fine) {
   #story header nav > :hover::after { transform: none }
@@ -284,8 +283,5 @@ body:has(#story dialog[open]) { overflow: hidden }
   #story .journey p { top: 34% }
   #story footer { bottom: 0; font-size: 12px }
 }
-@media (prefers-reduced-motion: reduce) {
-  #story .panel .motion-option { display: flex }
-  #story:not([data-full-motion]) *, #story:not([data-full-motion]) *::before,
-  #story:not([data-full-motion]) *::after { animation: none !important; transition: none !important }
-}
+#story:not([data-full-motion]) *, #story:not([data-full-motion]) *::before,
+#story:not([data-full-motion]) *::after { animation: none !important; transition: none !important }
