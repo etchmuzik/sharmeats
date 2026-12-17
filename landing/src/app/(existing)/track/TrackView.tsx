@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { getSupabase, isSupabaseConfigured } from '@/lib/supabase';
+import DocumentHeader from '../DocumentHeader';
 
 /**
  * The shape mig 195's get_shared_order returns. Deliberately small: no address,
@@ -105,23 +106,21 @@ export default function TrackView() {
   }, [token, load]);
 
   if (state === 'loading') {
-    return <Shell><p className="text-ink2">Loading…</p></Shell>;
+    return <Shell heading={<h1>Loading…</h1>} />;
   }
 
   if (state === 'error') {
     return (
-      <Shell>
-        <h1 className="text-2xl font-extrabold">Something went wrong</h1>
-        <p className="mt-2 text-ink2">Try refreshing the page.</p>
+      <Shell heading={<h1>Something went wrong</h1>}>
+        <p>Try refreshing the page.</p>
       </Shell>
     );
   }
 
   if (state === 'gone' || !order) {
     return (
-      <Shell>
-        <h1 className="text-2xl font-extrabold">This link isn&apos;t active</h1>
-        <p className="mt-2 max-w-md text-ink2">
+      <Shell heading={<h1>This link isn&apos;t active</h1>}>
+        <p>
           Tracking links stop working once the delivery is finished, or when the person who
           shared it turns sharing off.
         </p>
@@ -138,52 +137,49 @@ export default function TrackView() {
   const hasDot = order.driver_lat !== null && order.driver_lng !== null;
 
   return (
-    <Shell>
-      <p className="text-xs font-bold uppercase tracking-widest text-ink3">
-        Order {order.short_code}
-      </p>
-      <h1 className="mt-1 text-3xl font-extrabold tracking-tight">
-        {STATUS_COPY[order.status] ?? order.status}
-      </h1>
+    <Shell heading={
+      <>
+        <p>Order {order.short_code}</p>
+        <h1>{STATUS_COPY[order.status] ?? order.status}</h1>
+      </>
+    }>
 
       {!terminal && etaMin !== null && (
-        <p className="mt-1 text-ink2">
+        <p className="delivery-eta">
           {etaMin > 0 ? `Arriving in about ${etaMin} min` : 'Arriving any moment'}
         </p>
       )}
       {order.restaurant_name && (
-        <p className="mt-1 text-ink2">From {order.restaurant_name}</p>
+        <p>From {order.restaurant_name}</p>
       )}
 
       {/* Progress. Deliberately coarse — five states, no timestamps. */}
       {!terminal && (
-        <ol className="mt-6 flex gap-1.5" aria-label="Delivery progress">
+        <ol className="delivery-progress" aria-label="Delivery progress">
           {STEPS.map((s, i) => (
             <li
               key={s}
-              className={`h-1.5 flex-1 rounded-full ${i <= stepIndex ? 'bg-accent' : 'bg-line'}`}
+              className={i <= stepIndex ? 'reached' : undefined}
             />
           ))}
         </ol>
       )}
 
       {order.driver_name && !terminal && (
-        <div className="mt-6 flex items-center gap-3 rounded-2xl border border-line bg-white p-4">
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-accentSoft text-sm font-extrabold text-accentDark">
+        <div className="delivery-courier">
+          <div className="delivery-initial">
             {order.driver_name.charAt(0)}
           </div>
           <div className="min-w-0 flex-1">
             <p className="font-bold">{order.driver_name}</p>
-            <p className="text-xs text-ink2">
+            <p className="delivery-vehicle">
               {order.driver_vehicle}
               {order.driver_rating ? ` · ★ ${order.driver_rating}` : ''}
             </p>
           </div>
           {hasDot && (
             <span
-              className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
-                positionStale ? 'bg-sand text-ink2' : 'bg-seaSoft text-sea'
-              }`}
+              className={positionStale ? 'delivery-signal stale' : 'delivery-signal'}
             >
               {positionStale ? 'Reconnecting' : 'Live'}
             </span>
@@ -192,7 +188,7 @@ export default function TrackView() {
       )}
 
       {hasDot && (
-        <div className="mt-4 overflow-hidden rounded-2xl border border-line">
+        <div className="delivery-map">
           <iframe
             title="Driver location"
             className="h-64 w-full border-0"
@@ -212,7 +208,7 @@ export default function TrackView() {
 
       {/* Said plainly, because the recipient did not consent to anything and
           should know what they are and are not being shown. */}
-      <p className="mt-4 text-xs leading-relaxed text-ink3">
+      <p className="delivery-notice">
         This page shows the courier&apos;s position while the order is moving. It never shows
         the delivery address, the order contents, or anyone&apos;s contact details. It stops
         working when the delivery finishes.
@@ -234,24 +230,20 @@ function osmEmbedUrl(lat: number, lng: number): string {
   return `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${lat}%2C${lng}`;
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
+function Shell({ heading, children }: { heading: React.ReactNode; children?: React.ReactNode }) {
   return (
-    <main className="min-h-screen bg-bg">
-      <div className="mx-auto max-w-lg px-6 py-12">
-        <Link href="/" className="text-xl font-extrabold tracking-tight">
-          Sharm<span className="text-accent">Eats</span>
-        </Link>
-        <div className="mt-8">{children}</div>
-      </div>
+    <main className="public-document delivery-tracker">
+      <DocumentHeader tracking>{heading}</DocumentHeader>
+      <div className="document-copy">{children}</div>
     </main>
   );
 }
 
 function StoreLinks() {
   return (
-    <p className="mt-8 text-sm text-ink2">
+    <p className="delivery-app">
       Ordering in Sharm el-Sheikh?{' '}
-      <Link href="/#download" className="font-bold text-accent underline">
+      <Link href="/order/">
         Get the app
       </Link>
       .

@@ -22,6 +22,7 @@ function transform({ x, y, size, tilt }: Pose, base = 500) {
 }
 
 export function mountStory(root: HTMLElement) {
+  const direction = root.dir === 'rtl' ? -1 : 1;
   const one = (selector: string) => root.querySelector<HTMLElement>(selector)!;
   const many = (selector: string) => Array.from(root.querySelectorAll<HTMLElement>(selector));
   const stage = one('.stage'), meal = one('.meal'), shadow = one('.shade');
@@ -62,7 +63,7 @@ export function mountStory(root: HTMLElement) {
       else step.removeAttribute('aria-current');
     });
     count.textContent = '0' + (chapter + 1);
-    cueText.textContent = ['Scroll to explore', 'Follow the order', 'See it arrive', 'Back to start'][index];
+    cueText.textContent = steps[index].dataset.cue!;
   }
 
   function captions(t: number) {
@@ -206,7 +207,7 @@ export function mountStory(root: HTMLElement) {
     // illustration move across the viewport, so all controls stay reachable.
     const part = gentle ? 0 : ease(0, .58, t);
     words.forEach((word,i) => {
-      word.style.transform = 'translate3d(' + (i ? 1 : -1) * part * 8 + '%,0,0)';
+      word.style.transform = 'translate3d(' + (i ? 1 : -1) * direction * part * 8 + '%,0,0)';
     });
     pointer.style.opacity = String(1 - ease(.18,.41,t));
   }
@@ -277,7 +278,7 @@ export function mountStory(root: HTMLElement) {
     if (!start || scenes[0].inert || event.changedTouches[0]?.identifier !== start.identifier) return;
     const end = event.changedTouches[0];
     const dx = end.clientX - start.clientX;
-    if (Math.abs(dx) > 45 && Math.abs(end.clientY - start.clientY) < 30) choose(dx < 0 ? 1 : -1);
+    if (Math.abs(dx) > 45 && Math.abs(end.clientY - start.clientY) < 30) choose(dx < 0 ? direction : -direction);
   }, { passive: true, signal });
 
   // This selection personalizes the story only. The app confirms delivery.
@@ -286,7 +287,8 @@ export function mountStory(root: HTMLElement) {
     many('[data-place]').forEach(option => option.setAttribute('aria-pressed', String(option === button)));
     one('.area-button span').textContent = area;
     one('.dest').textContent = area;
-    one('.finish p').textContent = 'Meet your rider at your door or hotel entrance in ' + area + '.';
+    const finish = one('.finish p');
+    finish.textContent = finish.dataset.delivery!.replace('{area}', area);
     button.closest('dialog')?.close();
   }
 
@@ -296,7 +298,7 @@ export function mountStory(root: HTMLElement) {
     gentle = !full;
     root.toggleAttribute('data-full-motion', full);
     motionToggle.setAttribute('aria-pressed', String(full));
-    motionLabel.textContent = full ? 'On' : 'Off';
+    motionLabel.textContent = full ? motionToggle.dataset.on! : motionToggle.dataset.off!;
     readPosition();
   }
   motionToggle.addEventListener('click', () => {

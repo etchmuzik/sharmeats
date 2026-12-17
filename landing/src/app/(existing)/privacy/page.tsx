@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import DocumentHeader from '../DocumentHeader';
 
 export const metadata: Metadata = {
   alternates: { canonical: 'https://sharmeats.online/privacy/' },
@@ -35,23 +36,14 @@ const LAST_UPDATED = 'December 13, 2026';
  */
 export default function PrivacyPage() {
   return (
-    <main className="min-h-screen bg-bg">
-      <header className="border-b border-black/5">
-        <div className="mx-auto flex max-w-3xl items-center justify-between px-6 py-5">
-          <Link href="/" className="text-lg font-semibold tracking-tight text-ink">
-            sharmeats
-          </Link>
-          <Link href="/" className="text-sm text-ink/60 hover:text-ink">
-            ← Home
-          </Link>
-        </div>
-      </header>
+    <main className="public-document">
+      <DocumentHeader>
+        <h1>Privacy Policy</h1>
+        <p>Last updated: {LAST_UPDATED}</p>
+      </DocumentHeader>
 
-      <article className="mx-auto max-w-3xl px-6 py-12">
-        <h1 className="text-3xl font-bold tracking-tight text-ink">Privacy Policy</h1>
-        <p className="mt-2 text-sm text-ink/50">Last updated: {LAST_UPDATED}</p>
-
-        <div className="mt-8 space-y-8 text-[15px] leading-relaxed text-ink/80">
+      <article className="document-copy">
+        <div className="document-sections">
           <section>
             <p>
               Sharm Eats (&ldquo;we&rdquo;, &ldquo;us&rdquo;) operates a food and

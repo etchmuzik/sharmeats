@@ -3,18 +3,22 @@ import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { androidRelease } from '@/data/androidRelease';
 import { ZONES } from '@/data/zones';
+import { languages, localized, type Lang } from '@/components/search/routes';
+import { copy } from '@/components/search/guideData';
+import { languageNames, placeName, storyCopy } from './storyCopy';
 import Motion from './Motion';
 import OrderLink from './OrderLink';
 import './story.css';
 
-const meals = [
-  ['burger', 'Smash burger'],
-  ['shawarma', 'Chicken shawarma'],
-  ['pizza', 'Pepperoni pizza'],
-];
-const chapters = ['Taste Sharm', 'Local kitchens', 'The delivery', 'Time to eat'];
-// Apache handles the store redirect directly, without a Next.js page.
-const iphone = '/go/ios/?lang=en&from=home';
+function content(lang: Lang) {
+  const t = storyCopy[lang];
+  const path = (slug: string) => localized(lang, slug);
+  // Apache handles the store redirect directly, without a Next.js page.
+  const appLinks = { iphone: '/go/ios/?lang=' + lang + '&from=home', android: !!androidRelease,
+    order: path('order'), text: t.order };
+  return { lang, t, path, appLinks, nav: copy[lang].nav };
+}
+type Content = ReturnType<typeof content>;
 
 const paths = {
   arrow: 'M3 12h18m-8-8 8 8-8 8',
@@ -35,7 +39,7 @@ function Icon({ name }: { name: keyof typeof paths }) {
     strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;
 }
 
-function Badge() {
+function Badge({ seal, rtl }: { seal: string; rtl: boolean }) {
   // Alternate the radii of the rim to make a die-cut seal.
   const points = Array.from({ length: 44 }, (_, i) => {
     const angle = i * Math.PI / 22, radius = i % 2 ? 91 : 100;
@@ -46,7 +50,8 @@ function Badge() {
     <polygon fill="var(--sun)" points={points} />
     <path id="stamp" fill="none" d="M100 100m-66 0a66 66 0 1 1 132 0a66 66 0 1 1-132 0"/>
     <text fill="currentColor" fontSize="18.8" fontWeight="800" letterSpacing="2.05">
-      <textPath href="#stamp" startOffset="0%" textLength="414">FRESH &amp; LOCAL • FRESH &amp; LOCAL • </textPath>
+      <textPath href="#stamp" startOffset={rtl ? '100%' : '0%'} textLength="414"
+        lengthAdjust={rtl ? 'spacingAndGlyphs' : undefined}>{seal} • {seal} • </textPath>
     </text>
     <g fill="currentColor" transform="rotate(-14 100 100)">
       <ellipse cx="84" cy="86" rx="6" ry="15"/>
@@ -56,94 +61,90 @@ function Badge() {
   </svg>;
 }
 
-const appLinks = { iphone, android: !!androidRelease };
-
-function Header() {
+function Header({ lang, t, path, nav }: Content) {
   return <header>
-    <a href="#story" aria-label="Sharm Eats, back to the beginning" className="brand" data-jump="0">
+    <a href="#story" aria-label={t.back} className="brand" data-jump="0">
       <img className="logo-cream" alt="" src="/story-art/wordmark-green-cream.png"/>
       <img className="logo-ink" alt="" src="/story-art/wordmark-green-ink.png"/>
     </a>
-    <nav aria-label="Main">
-      <Link href="/restaurants/">Restaurants</Link>
-      <Link href="/hotel-delivery/">Hotel delivery</Link>
-      <button data-panel="partners">For partners</button>
+    <nav aria-label={t.main}>
+      <Link href={path('restaurants')}>{nav.menus}</Link>
+      <Link href={path('hotel-delivery')}>{nav.hotels}</Link>
+      <button data-panel="partners">{t.partners}</button>
     </nav>
     <div className="tools">
-      <button className="lang" data-panel="languages" aria-label="Change language">
-        <Icon name="globe"/> EN <Icon name="chevron"/>
+      <button className="lang" data-panel="languages" aria-label={t.language}>
+        <Icon name="globe"/> {lang.toUpperCase()} <Icon name="chevron"/>
       </button>
       <button type="button" className="area-button" data-panel="areas" aria-haspopup="dialog" aria-controls="areas">
-        <Icon name="destination"/><span>Check area</span><Icon name="chevron"/>
+        <Icon name="destination"/><span>{t.check}</span><Icon name="chevron"/>
       </button>
-      <button className="mobile-menu circle" data-panel="menu" aria-label="Open menu"><Icon name="menu"/></button>
+      <button className="mobile-menu circle" data-panel="menu" aria-label={t.menu}><Icon name="menu"/></button>
     </div>
   </header>;
 }
 
-function Panels() {
+function Panels({ lang, t, path, appLinks, nav }: Content) {
   function panel(id: string, title: string, body: ReactNode) {
     return <dialog id={id} aria-labelledby={id + '-title'}>
       <div className="panel">
-        <form method="dialog"><button className="circle" aria-label="Close"><Icon name="close"/></button></form>
+        <form method="dialog"><button className="circle" aria-label={t.close}><Icon name="close"/></button></form>
         <h2 id={id + '-title'}>{title}</h2>
         {body}
       </div>
     </dialog>;
   }
   return <>
-    {panel('areas', 'Delivery areas', <>
-      <p>Pick an area to see it in the story. Confirm your exact address in the app.</p>
+    {panel('areas', nav.areas, <>
+      <p>{t.area}</p>
       <div className="places">
-        {ZONES.map(zone => <button type="button" key={zone.id} data-place={zone.en} aria-pressed="false">
-          {zone.en}<Icon name="check"/>
+        {ZONES.map(zone => <button type="button" key={zone.id} data-place={placeName(lang, zone)} aria-pressed="false">
+          {placeName(lang, zone)}<Icon name="check"/>
         </button>)}
       </div>
-      <Link className="hotel-link" href="/hotel-delivery/">Staying at a hotel?<Icon name="diagonal"/></Link>
+      <Link className="hotel-link" href={path('hotel-delivery')}>{t.hotel}<Icon name="diagonal"/></Link>
     </>)}
     {panel('menu', 'Sharm Eats', <>
       <OrderLink {...appLinks}/>
-      <Link href="/restaurants/">Restaurants</Link>
-      <Link href="/hotel-delivery/">Hotel delivery</Link>
-      <Link href="/delivery-areas/">Delivery areas</Link>
-      <Link href="/how-it-works/">How it works</Link>
-      <button data-panel="partners">For partners</button>
-      <button data-panel="languages">Languages</button>
-      <button className="motion-option" aria-pressed="true">Full motion <span aria-hidden="true">On</span></button>
+      <Link href={path('restaurants')}>{nav.menus}</Link>
+      <Link href={path('hotel-delivery')}>{nav.hotels}</Link>
+      <Link href={path('delivery-areas')}>{nav.areas}</Link>
+      <Link href={path('how-it-works')}>{t.how}</Link>
+      <button data-panel="partners">{t.partners}</button>
+      <button data-panel="languages">{t.languages}</button>
+      <button className="motion-option" aria-pressed="true" data-on={t.on} data-off={t.off}>{t.motion} <span aria-hidden="true">{t.on}</span></button>
     </>)}
-    {panel('download', 'Get the app', <>
-      <img src="/app-store/qr.svg" width="158" height="158" alt="Scan with an iPhone to open the App Store"/>
-      <p>Scan with your iPhone or choose your device below.</p>
-      <a href={iphone}>iPhone <Icon name="diagonal"/></a>
-      {androidRelease && <Link href="/order/#android">Android <Icon name="diagonal"/></Link>}
+    {panel('download', t.download, <>
+      <img src="/app-store/qr.svg" width="158" height="158" alt={t.qr}/>
+      <p>{t.scan}</p>
+      <a href={appLinks.iphone}>iPhone <Icon name="diagonal"/></a>
+      {androidRelease && <Link href={appLinks.order + '#android'}>Android <Icon name="diagonal"/></Link>}
     </>)}
-    {panel('languages', 'Language', <>
-      <button data-close="" aria-current="page">English</button>
-      <Link href="/ar/" lang="ar" hrefLang="ar">العربية</Link>
-      <Link href="/ru/" lang="ru" hrefLang="ru">Русский</Link>
-      <Link href="/it/" lang="it" hrefLang="it">Italiano</Link>
-      <Link href="/de/" lang="de" hrefLang="de">Deutsch</Link>
+    {panel('languages', nav.languages, <>
+      {languages.map(value => value === lang
+        ? <button key={value} data-close="" aria-current="page">{languageNames[value]}</button>
+        : <Link key={value} href={localized(value)} lang={value} hrefLang={value}>{languageNames[value]}</Link>)}
     </>)}
-    {panel('partners', 'Join Sharm Eats', <>
-      <a href="https://merchant.sharmeats.online/signup/?lang=en">Add your restaurant <Icon name="diagonal"/></a>
-      <a href="https://wa.me/201116331112">Apply as a driver <Icon name="diagonal"/></a>
-      <Link href="/partner-terms/">Partner terms <Icon name="diagonal"/></Link>
+    {panel('partners', t.join, <>
+      <a href={'https://merchant.sharmeats.online/signup/?lang=' + (lang === 'ar' ? 'ar' : 'en')}>{t.add} <Icon name="diagonal"/></a>
+      <a href="https://wa.me/201116331112">{t.driver} <Icon name="diagonal"/></a>
+      <Link href="/partner-terms/">{t.partnerTerms} <Icon name="diagonal"/></Link>
     </>)}
-    {panel('info', 'Good to know', <>
-      <Link href="/how-it-works/">How to order</Link>
-      <Link href="/delivery-areas/">Delivery areas</Link>
-      <Link href="/hotel-delivery/">Hotel delivery</Link>
-      <a href="mailto:support@sharmeats.online">Contact support</a>
-      <Link href="/terms/">Terms</Link>
-      <Link href="/privacy/">Privacy</Link>
-      <Link href="/privacy-driver/">Driver privacy</Link>
-      <Link href="/privacy-restaurant/">Restaurant privacy</Link>
-      <Link href="/delete-account/">Delete account</Link>
+    {panel('info', t.info, <>
+      <Link href={path('how-it-works')}>{nav.help}</Link>
+      <Link href={path('delivery-areas')}>{nav.areas}</Link>
+      <Link href={path('hotel-delivery')}>{nav.hotels}</Link>
+      <a href="mailto:support@sharmeats.online">{t.contact}</a>
+      <Link href="/terms/">{nav.terms}</Link>
+      <Link href="/privacy/">{nav.privacy}</Link>
+      <Link href="/privacy-driver/">{t.driverPrivacy}</Link>
+      <Link href="/privacy-restaurant/">{t.restaurantPrivacy}</Link>
+      <Link href="/delete-account/">{t.remove}</Link>
     </>)}
   </>;
 }
 
-function Artwork() {
+function Artwork({ t, lang }: Content) {
   return <div className="art" aria-hidden="true">
     <div className="sun-disc" />
     <img className="coast" src="/story-art/coast.svg" alt=""/>
@@ -152,53 +153,55 @@ function Artwork() {
     <img className="parcel item" src="/story-art/bag.webp" alt=""/>
     <div className="meal item">
       <div className="float">
-        {meals.map(([file, label], index) =>
-          <img key={file} data-name={label} data-selected={index === 0} alt="" src={'/story-art/' + file + '.webp'}
+        {['burger', 'shawarma', 'pizza'].map((file, index) =>
+          <img key={file} data-name={t.meals[index]} data-selected={index === 0} alt="" src={'/story-art/' + file + '.webp'}
             fetchPriority={index === 0 ? 'high' : 'low'} />)}
         <svg className="rays" viewBox="0 0 110 92" fill="currentColor">
           <path d="M73 62C57 49 21 23 26 17s33 21 47 45ZM55 81C33 82 0 77 2 70S41 74 55 81ZM94 46C81 27 71 1 78 1s12 21 16 45Z"/>
         </svg>
-        <Badge/>
+        <Badge seal={t.seal} rtl={lang === 'ar'}/>
       </div>
     </div>
     <img className="parcel lip item" src="/story-art/bag.webp" alt="" />
   </div>;
 }
 
-export default function StoryHome() {
-  return <main id="story" data-step="0">
+export default function StoryHome({ lang = 'en' }: { lang?: Lang }) {
+  const strings = content(lang);
+  const { t, path, appLinks } = strings;
+  return <main id="story" data-step="0" lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'} key={lang}>
     <div className="stage">
-      <Header/>
+      <Header {...strings}/>
       <div className="daylight" aria-hidden="true"><div /></div>
       <div className="scene intro" data-beat="0">
-        <h1><span>Taste</span> <span>Sharm</span></h1>
+        <h1><span>{t.title[0]}</span> <span>{t.title[1]}</span></h1>
         <div className="lead">
-          <p>Local food, delivered to your door or hotel in Sharm&nbsp;El&nbsp;Sheikh.</p>
+          <p>{t.intro}</p>
           <OrderLink {...appLinks}><Icon name="diagonal"/></OrderLink>
         </div>
-        <div className="pick" role="group" aria-label="Featured dishes">
+        <div className="pick" role="group" aria-label={t.dishes}>
           <svg className="pointer" viewBox="0 0 123 69" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M118 56C92 66 66 56 65 35C64 16 87 17 84 33C80 57 31 49 6 9M8 31 5 7l22 5"/>
           </svg>
-          <p className="meal-name" aria-live="polite">{meals[0][1]}</p>
+          <p className="meal-name" aria-live="polite">{t.meals[0]}</p>
           <div className="switcher">
-            <button className="circle" data-change="-1" aria-label="Previous dish"><Icon name="arrow"/></button>
-            <button className="circle" data-change="1" aria-label="Next dish"><Icon name="arrow"/></button>
+            <button className="circle" data-change="-1" aria-label={t.prev}><Icon name="arrow"/></button>
+            <button className="circle" data-change="1" aria-label={t.next}><Icon name="arrow"/></button>
           </div>
         </div>
       </div>
       <div className="scene packing" data-beat="1" inert>
         <div className="copy">
-          <h2>Made <br/>nearby.</h2>
-          <p>Choose a local restaurant. They’ll cook your meal and pack it for the ride.</p>
-          <Link href="/restaurants/" className="pill menus">Browse restaurants <Icon name="diagonal"/></Link>
+          <h2>{t.packing[0]} <br/>{t.packing[1]}</h2>
+          <p>{t.cook}</p>
+          <Link href={path('restaurants')} className="pill menus">{t.browse} <Icon name="diagonal"/></Link>
         </div>
       </div>
       <div className="scene journey" data-beat="2" inert>
-        <h2>On the way.</h2>
-        <p>Follow your rider in the app.</p>
+        <h2>{t.journey}</h2>
+        <p>{t.follow}</p>
         <div className="way">
-          <span><Icon name="kitchen"/>Kitchen</span>
+          <span><Icon name="kitchen"/>{t.kitchen}</span>
           <div className="route" aria-hidden="true">
             <svg viewBox="0 0 200 44" preserveAspectRatio="none">
               <path d="M2 22C60 22 51 1 97 19S138 37 198 22" fill="none" stroke="currentColor"
@@ -206,33 +209,33 @@ export default function StoryHome() {
             </svg>
             <i/>
           </div>
-          <span><Icon name="destination"/><b className="dest">Your door</b></span>
+          <span><Icon name="destination"/><b className="dest">{t.door}</b></span>
         </div>
       </div>
       <div className="scene finish" data-beat="3" inert>
         <div className="copy">
-          <h2>Time <br/>to eat<span>.</span></h2>
-          <p>Meet your rider at your door or hotel entrance. Enjoy your first bite.</p>
+          <h2>{t.finish[0]} <br/>{t.finish[1]}<span>.</span></h2>
+          <p data-delivery={t.delivery}>{t.enjoy}</p>
           <div className="actions">
             <OrderLink {...appLinks}><Icon name="diagonal"/></OrderLink>
-            <button className="details" data-panel="info">Delivery info</button>
+            <button className="details" data-panel="info">{t.details}</button>
           </div>
         </div>
       </div>
-      <Artwork/>
+      <Artwork {...strings}/>
       <footer>
-        <nav className="track" aria-label="Story chapters">
+        <nav className="track" aria-label={t.chapters}>
           <span className="count" aria-hidden="true">01</span>
           <div className="steps">
-            {chapters.map((label, index) =>
-              <button key={label} data-jump={index} aria-label={label} aria-current={index === 0 ? 'step' : undefined}><i/></button>)}
+            {t.steps.map((label, index) =>
+              <button key={label} data-jump={index} data-cue={t.cues[index]} aria-label={label} aria-current={index === 0 ? 'step' : undefined}><i/></button>)}
           </div>
           <span aria-hidden="true">04</span>
         </nav>
-        <button className="scroll-cue"><Icon name="down"/><span>Scroll to explore</span></button>
-        <Link className="location" href="/delivery-areas/" aria-label="Delivery areas in Sharm El Sheikh"><Icon name="pin"/> <span>Sharm El Sheikh</span></Link>
+        <button className="scroll-cue"><Icon name="down"/><span>{t.cues[0]}</span></button>
+        <Link className="location" href={path('delivery-areas')} aria-label={t.coverage}><Icon name="pin"/> <span>{t.city}</span></Link>
       </footer>
-      <Panels/>
+      <Panels {...strings}/>
     </div>
     <Motion/>
   </main>;

@@ -1,3 +1,37 @@
+/* Keep Latin restaurant names in the same face as their Russian headings. */
+@font-face {
+  font-family: 'Sharm Condensed';
+  src: url('/story-art/oswald-latin.woff2') format('woff2');
+  font-weight: 200 700;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+2000-206F;
+}
+@font-face {
+  font-family: 'Sharm Cyrillic';
+  src: url('/story-art/manrope-latin.woff2') format('woff2');
+  font-weight: 200 800;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+2000-206F;
+}
+/* Shared by the scroll story, guides, restaurant directory and documents. */
+@font-face{font-family:Anton;src:url('/story-art/anton.woff2') format('woff2');font-display:swap}
+@font-face{font-family:Caveat;src:url('/story-art/caveat.woff2') format('woff2');font-weight:600;font-display:swap}
+@font-face{font-family:Bricolage;src:url('/story-art/bricolage-500.woff2') format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:Bricolage;src:url('/story-art/bricolage-600.woff2') format('woff2');font-weight:600;font-display:swap}
+@font-face{font-family:Bricolage;src:url('/story-art/bricolage-800.woff2') format('woff2');font-weight:800;font-display:swap}
+@font-face {
+  font-family: 'Sharm Condensed';
+  src: url('/story-art/oswald-cyrillic.woff2') format('woff2');
+  font-weight: 200 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Sharm Cyrillic';
+  src: url('/story-art/manrope-cyrillic.woff2') format('woff2');
+  font-weight: 200 800;
+  font-display: swap;
+}
+
 @font-face {
   font-family: 'Sharm Bricolage';
   src: url('/home-media/bricolage-grotesque-latin-200_800-normal.woff2')

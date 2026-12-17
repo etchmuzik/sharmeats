@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { androidRelease } from '@/data/androidRelease';
-import Home from '@/components/search/Home';
 import StoryHome from '@/components/story/StoryHome';
 import { Catalog } from '@/components/search/Catalog';
 import { Guide, GuideFrame } from '@/components/search/Guide';
@@ -77,7 +76,7 @@ export default async function Page({ params }: { params: Promise<Params> }) {
   const { lang, path, title, description, url } = await getPage(params);
   const nav = copy[lang].nav;
   let content;
-  if (!path) content = lang === 'en' ? <StoryHome /> : <Home lang={lang} />;
+  if (!path) content = <StoryHome lang={lang} />;
   else {
     content = (
       <GuideFrame lang={lang} path={path} title={title}>
