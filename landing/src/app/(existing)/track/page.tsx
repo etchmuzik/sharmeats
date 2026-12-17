@@ -7,6 +7,7 @@ export const metadata: Metadata = {
   // A tracking link is personal and short-lived, and it carries its secret in
   // the query string. Keep it out of search results entirely.
   robots: { index: false, follow: false },
+  referrer: 'no-referrer',
 };
 
 /**

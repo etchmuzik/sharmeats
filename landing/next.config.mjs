@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { dirname } from 'node:path';
+import { trackingConfig } from './scripts/tracking-config.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -10,6 +11,10 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 // Vercel) keep the dynamic server + headers().
 const STATIC_EXPORT = process.env.STATIC_EXPORT === '1';
 const DEV = process.env.NODE_ENV !== 'production';
+
+// Resolve the browser settings once, before Next inlines NEXT_PUBLIC_ values.
+// Build workers inherit these. Development builds keep their own environment.
+if (STATIC_EXPORT) Object.assign(process.env, await trackingConfig());
 
 const contentSecurityPolicy = [
   "default-src 'self'",

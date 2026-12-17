@@ -48,6 +48,23 @@ API route uses the **service role key** (server-only) so the table can stay lock
 `server: hcdn`), as well as `merchant.` and `admin.` (LiteSpeed/Hostinger).
 There is no Vercel deployment and no Node server in production.
 
+### Shared delivery tracking
+
+The customer app sends recipients to `/track?t=…`. The static export needs
+`NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` at build time.
+Use the production project's publishable key or its public anon key. Never use
+a service key. Local development keeps the settings from `.env.local`.
+
+The Hostinger build defaults to the production URL. When the public key is
+unset it reads the existing merchant signup site's public configuration at
+build time and accepts only the known SHA-256 fingerprint. If the merchant
+site changes or the key rotates, supply the new public key in the build
+environment before deploying. There is no merchant request on the tracking
+page. `node scripts/check-tracking.mjs` checks the files referenced by the
+exported page before upload.
+
+### Publishing
+
 **Merging to `main` deploys automatically** once the `HOSTINGER_FTP_*` secrets
 are set — see `.github/workflows/deploy-landing.yml`, which builds, re-asserts
 the zone check, and uploads `out/` over FTPS. Until those secrets exist, the
