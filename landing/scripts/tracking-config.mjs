@@ -51,7 +51,10 @@ export function isPublicKey(key) {
 export async function trackingConfig() {
   const { NEXT_PUBLIC_SUPABASE_URL: url, NEXT_PUBLIC_SUPABASE_ANON_KEY: configured } = process.env;
   if (usingTrackingFixture()) {
-    if (url !== 'https://placeholder.supabase.co' || configured !== 'placeholder-anon-key') {
+    // Next can reload its config in a process that inherited the resolved pair.
+    const placeholder = url === 'https://placeholder.supabase.co' && configured === 'placeholder-anon-key';
+    const alreadyResolved = url === fixtureEndpoint && configured === fixtureKey;
+    if (!placeholder && !alreadyResolved) {
       throw new Error('The tracking fixture requires the CI placeholder inputs');
     }
     return { NEXT_PUBLIC_SUPABASE_URL: fixtureEndpoint, NEXT_PUBLIC_SUPABASE_ANON_KEY: fixtureKey };
