@@ -91,7 +91,7 @@ jobs:
           for app in customer restaurant driver; do (cd "apps/$app" && npm ci --no-audit --no-fund); done
           npm install --prefix "$RUNNER_TEMP/handoff-browser" --no-audit --no-fund playwright@1.58.2
           # Playwright's apt-get update doesn't need the runner's optional Microsoft feeds.
-          # Temporarily isolate only files whose URLs are all packages.microsoft.com; leave mixed sources intact.
+          # Temporarily isolate only regular files whose URLs are all packages.microsoft.com; leave mixed sources intact.
           apt_hold="$(mktemp -d "$RUNNER_TEMP/handoff-apt.XXXXXX")"
           restore_apt_sources() {
             for file in "$apt_hold"/*; do
@@ -103,7 +103,7 @@ jobs:
           trap restore_apt_sources EXIT
           microsoft_url='^https?://packages\.microsoft\.com([/:]|$)'
           for source in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
-            [ -f "$source" ] || continue
+            [ -f "$source" ] && [ ! -L "$source" ] || continue
             urls="$(grep -Eo 'https?://[^[:space:]#]+' "$source" || true)"
             if printf '%s\n' "$urls" | grep -Eq "$microsoft_url" &&
                ! printf '%s\n' "$urls" | grep -Evq "$microsoft_url"; then
