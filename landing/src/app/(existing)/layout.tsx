@@ -2,8 +2,11 @@ import type { Metadata } from 'next';
 import '../globals.css';
 import '@/components/search/home-fonts.css';
 import './documents.css';
+import { socialMetadata } from './socialMetadata';
 
 const SITE_URL = 'https://sharmeats.online';
+const title = 'Sharm Eats — food delivery in Sharm El Sheikh';
+const description = 'Explore local food in Sharm El Sheikh. Check delivery availability at your address in the Sharm Eats app.';
 // Mirrors APP_STORE_URL and the footer Instagram link in page.tsx (a client
 // component, so the values are duplicated here for server-rendered metadata).
 const APP_STORE_URL = 'https://apps.apple.com/eg/app/id6776864451';
@@ -11,18 +14,9 @@ const INSTAGRAM_URL = 'https://www.instagram.com/sharmeats';
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: 'sharmeats — food delivery built for Sharm El Sheikh',
-  description:
-    'Five languages. Hotel-room delivery. Honest ETAs with credits when we miss them. The food app tourists and residents actually want.',
-  openGraph: {
-    title: 'sharmeats — food delivery built for Sharm El Sheikh',
-    description:
-      'Five languages. Hotel-room delivery. Honest ETAs with credits when we miss them.',
-    type: 'website',
-    url: SITE_URL,
-    images: [{ url: '/brand/og.jpg', width: 1200, height: 630 }],
-  },
-  twitter: { card: 'summary_large_image' },
+  title,
+  description,
+  ...socialMetadata(title, description),
   // iOS Smart App Banner — the customer app is live on the App Store, so
   // Safari visitors get the native install/open banner (renders the
   // apple-itunes-app meta tag).
