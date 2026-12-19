@@ -90,6 +90,7 @@ done
 
 node scripts/check-downloads.mjs
 node scripts/check-tracking.mjs
+node scripts/check-social-metadata.mjs
 
 echo "✓ Static site built → ./out"
 echo "  Upload its contents to ~/domains/sharmeats.online/public_html/"
