@@ -92,13 +92,29 @@ async function checkOrder(browser, sites, row) {
   const arabic = locale === 'ar';
   const merchant = await openBoard(browser, sites.merchant.origin, 'cook', locale);
   const ops = await openBoard(browser, sites.ops.origin, 'ops', locale);
+  const ticket = merchant.page.locator('#order-' + id);
+  const dish = ticket.getByText('Handoff meal', { exact: true }).first();
+  const board = ops.page.locator('.dispatch-board');
+  assert.ok(row.shortCode, 'Merchant and dispatch must observe the same browser order');
+  const opsTicket = board.locator('article').filter({ has: ops.page.getByText(row.shortCode, { exact: true }) }).last();
+  const queueReads = [];
+  const queueListener = response => {
+    if (response.request().method() !== 'GET' || response.url().split('?')[0] !== api.origin + '/rest/v1/orders') return;
+    if (queueReads.length >= 12) return;
+    queueReads.push((async () => {
+      const result = { httpStatus: response.status() };
+      const data = await response.json().catch(() => null);
+      if (!Array.isArray(data)) return result;
+      const order = data.find(entry => entry.id === id);
+      return { ...result, targetPresent: !!order, targetStatus: order?.status ?? null,
+        itemCount: Array.isArray(order?.items) ? order.items.length : null,
+        expectedNamePresent: Array.isArray(order?.items) ? order.items.some(item => item.name === 'Handoff meal') : null };
+    })());
+  };
+  merchant.page.on('response', queueListener);
   try {
-    const ticket = merchant.page.locator('#order-' + id);
-    const board = ops.page.locator('.dispatch-board');
-    assert.ok(row.shortCode, 'Merchant and dispatch must observe the same browser order');
-    const opsTicket = board.locator('article').filter({ has: ops.page.getByText(row.shortCode, { exact: true }) }).last();
     await Promise.all([
-      [merchant.page, sites.merchant.origin, 'merchant', ticket.getByText('Handoff meal', { exact: true }).first()],
+      [merchant.page, sites.merchant.origin, 'merchant', dish],
       [ops.page, sites.ops.origin, 'dispatch', opsTicket.getByText('Handoff Kitchen', { exact: true })],
     ].map(async ([page, origin, surface, target]) => {
       const start = performance.now();
@@ -139,7 +155,31 @@ async function checkOrder(browser, sites, row) {
     }
     checked.push({ locale, orderId: id, viewport: desktopViewport, merchantAction: 'preparing', dispatchObserved: 'preparing' });
     console.log('PASS merchant and dispatch', locale);
-  } finally { await Promise.all([merchant.ctx.close(), ops.ctx.close()]); }
+  } catch (error) {
+    // Preserve only bounded, synthetic diagnostic evidence; never log full response bodies or session settings.
+    const observe = async locator => ({
+      count: await locator.count().catch(() => null),
+      visible: await locator.isVisible().catch(() => null),
+    });
+    const diagnostics = await Promise.allSettled([
+      (async () => {
+        const snapshot = {
+          locale, orderId: id, merchantQueueReads: await Promise.race([Promise.all(queueReads), delay(2000, null)]),
+          merchantQueue: await observe(merchant.page.locator('.merchant-queue')),
+          merchantTicket: await observe(ticket),
+          merchantDish: await observe(dish),
+          dispatchTicket: await observe(opsTicket),
+        };
+        writeFileSync(join(output, 'dashboard-failure-' + locale + '.json'), JSON.stringify(snapshot, null, 2));
+      })(),
+      merchant.page.screenshot({ path: join(output, 'merchant-' + locale + '-failure.png'), timeout: 5000 }),
+    ]);
+    if (diagnostics.some(result => result.status === 'rejected')) console.warn('Some dashboard diagnostics could not be captured');
+    throw error;
+  } finally {
+    merchant.page.off('response', queueListener);
+    await Promise.all([merchant.ctx.close(), ops.ctx.close()]);
+  }
 }
 
 const browser = await chromium.launch({ headless: true });
