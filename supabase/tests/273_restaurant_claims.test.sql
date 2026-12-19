@@ -36,6 +36,7 @@ grant execute on function auth.uid() to authenticated, anon;
 grant select on public.users to authenticated;
 
 \ir ../migrations/273_restaurant_claims.sql
+\ir ../migrations/301_restaurant_claims_rls_initplan.sql
 
 do $$
 declare
