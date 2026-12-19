@@ -3,12 +3,8 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 /**
  * Browser Supabase client for the static-export landing site.
  *
- * The site ships as a Next.js static export (output: 'export') to Hostinger, so
- * there is no server and no API route. The waitlist form therefore writes to
- * public.waitlist directly with the anon (publishable) key — the same pattern
- * the customer app uses — gated by the INSERT-only RLS policy in migration
- * 063_waitlist_anon_insert.sql. The anon key is public by design; it can only
- * append waitlist rows and never read the list back.
+ * Hostinger serves static files. Next must inline both public values at build
+ * time so recipients can call get_shared_order without an account (mig 195).
  */
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -23,9 +19,7 @@ export function getSupabase(): SupabaseClient {
     );
   }
   cached = createClient(url, anonKey, {
-    // No auth session on a static marketing page: the form is an anonymous,
-    // fire-and-forget insert. Skipping persistence avoids writing to
-    // localStorage and parsing the URL for a session that never exists.
+    // Shared links use only the anonymous role, even on a signed-in device.
     auth: {
       persistSession: false,
       autoRefreshToken: false,
@@ -33,8 +27,4 @@ export function getSupabase(): SupabaseClient {
     },
   });
   return cached;
-}
-
-export function isSupabaseConfigured(): boolean {
-  return !!url && !!anonKey;
 }

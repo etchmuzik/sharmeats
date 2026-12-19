@@ -89,6 +89,7 @@ for locale in "" "ar/" "ru/" "it/" "de/"; do
 done
 
 node scripts/check-downloads.mjs
+node scripts/check-tracking.mjs
 
 echo "✓ Static site built → ./out"
 echo "  Upload its contents to ~/domains/sharmeats.online/public_html/"

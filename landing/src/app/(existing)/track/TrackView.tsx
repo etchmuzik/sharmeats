@@ -1,8 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { getSupabase, isSupabaseConfigured } from '@/lib/supabase';
+import { getSupabase } from '@/lib/supabase';
 import DocumentHeader from '../DocumentHeader';
 
 /**
@@ -56,54 +56,60 @@ function minutesUntil(iso: string | null, nowMs: number): number | null {
 }
 
 export default function TrackView() {
-  const [token, setToken] = useState<string | null>(null);
   const [order, setOrder] = useState<SharedOrder | null>(null);
   const [state, setState] = useState<'loading' | 'ok' | 'gone' | 'error'>('loading');
   const [now, setNow] = useState(() => Date.now());
-  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Query param rather than a path segment: this site is a static export, so a
   // dynamic [token] route would need generateStaticParams for tokens that do not
   // exist at build time.
   useEffect(() => {
-    const t = new URLSearchParams(window.location.search).get('t');
-    setToken(t && t.length > 0 ? t : null);
-    if (!t) setState('gone');
-  }, []);
-
-  const load = useCallback(async (t: string) => {
-    if (!isSupabaseConfigured()) {
-      setState('error');
+    const token = new URLSearchParams(window.location.search).get('t');
+    if (!token) {
+      setState('gone');
       return;
     }
-    try {
-      const { data, error } = await getSupabase().rpc('get_shared_order', { p_token: t });
-      if (error) throw error;
-      const row = Array.isArray(data) ? data[0] : data;
-      if (!row) {
-        // Revoked, expired, or never existed — all indistinguishable on purpose.
-        setState('gone');
-        setOrder(null);
-        return;
-      }
-      setOrder(row as SharedOrder);
-      setState('ok');
-    } catch {
-      setState('error');
-    }
-  }, []);
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout>;
+    let request: AbortController;
 
-  useEffect(() => {
-    if (!token) return;
-    void load(token);
-    timer.current = setInterval(() => {
-      setNow(Date.now());
-      void load(token);
-    }, POLL_MS);
+    // One request at a time. A slow response must never restore the map after
+    // a newer lookup has already reported that sharing has stopped.
+    async function load() {
+      request = new AbortController();
+      const timeout = setTimeout(() => request.abort(), POLL_MS);
+      try {
+        const { data, error } = await getSupabase()
+          .rpc('get_shared_order', { p_token: token })
+          .abortSignal(request.signal);
+        if (disposed) return;
+        if (error || !Array.isArray(data)) throw new Error('Tracking unavailable');
+        const row = data[0] as SharedOrder | undefined;
+        setOrder(row ?? null);
+        if (!row) {
+          // Revoked, expired and unknown links have the same final state.
+          setState('gone');
+          return;
+        }
+        setNow(Date.now());
+        setState('ok');
+      } catch {
+        if (disposed) return;
+        setOrder(null);
+        setState('error');
+      } finally {
+        clearTimeout(timeout);
+      }
+      timer = setTimeout(load, POLL_MS);
+    }
+
+    void load();
     return () => {
-      if (timer.current) clearInterval(timer.current);
+      disposed = true;
+      clearTimeout(timer);
+      request.abort();
     };
-  }, [token, load]);
+  }, []);
 
   if (state === 'loading') {
     return <Shell heading={<h1>Loading…</h1>} />;
@@ -111,8 +117,8 @@ export default function TrackView() {
 
   if (state === 'error') {
     return (
-      <Shell heading={<h1>Something went wrong</h1>}>
-        <p>Try refreshing the page.</p>
+      <Shell heading={<h1>Tracking is temporarily unavailable</h1>}>
+        <p>We’ll try again automatically in 15 seconds.</p>
       </Shell>
     );
   }
@@ -121,8 +127,8 @@ export default function TrackView() {
     return (
       <Shell heading={<h1>This link isn&apos;t active</h1>}>
         <p>
-          Tracking links stop working once the delivery is finished, or when the person who
-          shared it turns sharing off.
+          Check the link with the person who sent it. They may have stopped sharing,
+          or the link may have expired.
         </p>
         <StoreLinks />
       </Shell>
@@ -133,8 +139,9 @@ export default function TrackView() {
   const stepIndex = STEPS.indexOf(order.status as (typeof STEPS)[number]);
   const etaMin = minutesUntil(order.eta_at, now);
   const pingAge = order.driver_pinged_at ? now - new Date(order.driver_pinged_at).getTime() : null;
-  const positionStale = pingAge !== null && pingAge > STALE_AFTER_MS;
-  const hasDot = order.driver_lat !== null && order.driver_lng !== null;
+  const positionStale = pingAge === null || !Number.isFinite(pingAge) || pingAge > STALE_AFTER_MS;
+  const hasDot = (order.status === 'picked_up' || order.status === 'out_for_delivery')
+    && Number.isFinite(order.driver_lat) && Number.isFinite(order.driver_lng);
 
   return (
     <Shell heading={
@@ -210,8 +217,8 @@ export default function TrackView() {
           should know what they are and are not being shown. */}
       <p className="delivery-notice">
         This page shows the courier&apos;s position while the order is moving. It never shows
-        the delivery address, the order contents, or anyone&apos;s contact details. It stops
-        working when the delivery finishes.
+        the delivery address, the order contents, or anyone&apos;s contact details.
+        The link expires two hours after delivery or when sharing is turned off.
       </p>
 
       <StoreLinks />
