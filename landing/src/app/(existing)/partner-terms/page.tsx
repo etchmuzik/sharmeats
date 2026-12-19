@@ -1,12 +1,16 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import DocumentHeader from '../DocumentHeader';
+import { socialMetadata } from '../socialMetadata';
+
+const title = 'Partner Terms — Sharm Eats';
+const description = 'The terms a restaurant accepts when applying to sell on Sharm Eats: commission, weekly payouts, verification documents, order handling, and how either side can end the partnership.';
 
 export const metadata: Metadata = {
   alternates: { canonical: 'https://sharmeats.online/partner-terms/' },
-  title: 'Partner Terms — Sharm Eats',
-  description:
-    'The terms a restaurant accepts when applying to sell on Sharm Eats: commission, weekly payouts, verification documents, order handling, and how either side can end the partnership.',
+  title,
+  description,
+  ...socialMetadata(title, description, '/partner-terms/'),
 };
 
 // Static "last updated" — bump by hand when the terms materially change.

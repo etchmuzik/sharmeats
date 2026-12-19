@@ -1,9 +1,14 @@
 import type { Metadata } from 'next';
 import TrackView from './TrackView';
+import { socialMetadata } from '../socialMetadata';
+
+const title = 'Follow a delivery — Sharm Eats';
+const description = 'View the status of a Sharm Eats delivery someone shared with you.';
 
 export const metadata: Metadata = {
-  title: 'Follow a delivery — Sharm Eats',
-  description: 'Live status for a Sharm Eats delivery someone shared with you.',
+  title,
+  description,
+  ...socialMetadata(title, description, '/track/'),
   // A tracking link is personal and short-lived, and it carries its secret in
   // the query string. Keep it out of search results entirely.
   robots: { index: false, follow: false },

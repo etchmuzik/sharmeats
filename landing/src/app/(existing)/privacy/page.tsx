@@ -1,12 +1,16 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import DocumentHeader from '../DocumentHeader';
+import { socialMetadata } from '../socialMetadata';
+
+const title = 'Privacy Policy — Sharm Eats';
+const description = 'How Sharm Eats collects, uses, and protects your information when you order food delivery in Sharm el-Sheikh.';
 
 export const metadata: Metadata = {
   alternates: { canonical: 'https://sharmeats.online/privacy/' },
-  title: 'Privacy Policy — Sharm Eats',
-  description:
-    'How Sharm Eats collects, uses, and protects your information when you order food delivery in Sharm el-Sheikh.',
+  title,
+  description,
+  ...socialMetadata(title, description, '/privacy/'),
 };
 
 // Static "last updated" — bump by hand when the policy materially changes.
