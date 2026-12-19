@@ -65,6 +65,11 @@ export default function Onboarding() {
     if (editing && router.canGoBack()) router.back();
     else router.replace('/(tabs)/home');
   };
+  const returningAccount = session.isSignedIn && session.phone !== 'guest';
+  const browseMenus = () => {
+    if (!session.isSignedIn) session.signIn('guest');
+    router.replace('/(tabs)/browse');
+  };
   const finish = () => {
     if (mood) session.setMoodPreference({ mood, under100 });
     leave();
@@ -85,7 +90,7 @@ export default function Onboarding() {
   const signIn = !session.isSignedIn && (
     <Pressable accessibilityRole="button" style={styles.footerLink} testID="onboarding-signin"
       onPress={() => router.replace('/signin')}>
-      <IconLabel icon="signIn" style={styles.link}>{t('onboarding.haveAccount')}</IconLabel>
+      <IconLabel icon="signIn" style={styles.link}>{t('onboarding.signInWithWhatsApp')}</IconLabel>
     </Pressable>
   );
 
@@ -120,6 +125,10 @@ export default function Onboarding() {
       )}
       {!mood ? (
         <>
+          {!editing && (returningAccount
+            ? <PrimaryButton testID="onboarding-skip" icon="home" label={t('tabs.home')} onPress={leave} />
+            : <PrimaryButton testID="onboarding-browse" icon="search" label={t('onboarding.browseMenus')} onPress={browseMenus} />)}
+          {signIn}
           <View style={[styles.cover, { minHeight: onboardingHeroHeight(height) }]}>
             <Image accessible={false} source={require('../assets/coastal/welcome.webp')} resizeMode="cover" style={styles.coverImage} />
             <LinearGradient pointerEvents="none" colors={['rgba(7,31,21,0.02)', 'rgba(7,31,21,0.20)', 'rgba(7,31,21,0.88)']}
@@ -130,9 +139,6 @@ export default function Onboarding() {
               </Text>
             </View>
           </View>
-          {!editing && <PrimaryButton testID="onboarding-skip" icon="search"
-            label={t(session.isSignedIn && session.phone !== 'guest' ? 'tabs.home' : 'journey.guest')} onPress={leave} />}
-          {signIn}
           <View style={styles.choices}>{moods.map((key, index) => (
             <Pressable key={key} testID={'onboarding-mood-' + key} accessibilityRole="button" accessibilityLabel={t('mood.' + key)}
               onPress={() => choose(key)} style={({ pressed }) => [styles.choice, dir.row, index > 0 && styles.separator, pressed && styles.pressed]}>
@@ -167,6 +173,8 @@ export default function Onboarding() {
             <MoodPick mood={mood} under100={under100} preview />
           </View>
           <PrimaryButton icon="home" testID="onboarding-get-started" label={t('mood.finish')} onPress={finish} />
+          {!editing && !returningAccount && <PrimaryButton variant="ghost" icon="search" testID="onboarding-browse"
+            label={t('onboarding.browseMenus')} onPress={browseMenus} />}
         </View>
       )}
       {editing && session.moodPreference && <Pressable accessibilityRole="button" style={styles.footerLink}

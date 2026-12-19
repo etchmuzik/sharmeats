@@ -187,6 +187,8 @@
   "onboarding.accent3": "home currency",
   "onboarding.desc3": "See approximate prices in EUR, USD, GBP, or RUB. You always pay in EGP.",
   "onboarding.getStarted": "Start ordering",
+  "onboarding.browseMenus": "Browse menus",
+  "onboarding.signInWithWhatsApp": "Sign in with WhatsApp",
   "onboarding.haveAccount": "I already have an account",
   "onboarding.codTitle": "Pay when it arrives",
   "onboarding.codAccent": "Cash on delivery",
