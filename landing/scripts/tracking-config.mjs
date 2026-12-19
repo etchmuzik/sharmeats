@@ -40,9 +40,15 @@ export function isPublicKey(key) {
 }
 
 export async function trackingConfig() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? endpoint;
-  if (url !== endpoint) throw new Error('Expected the Sharm Eats production tracking endpoint');
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? await merchantPublicKey();
+  const { NEXT_PUBLIC_SUPABASE_URL: url, NEXT_PUBLIC_SUPABASE_ANON_KEY: configured } = process.env;
+  // ci.yml supplies the same dummy pair to all web apps. Exercise the real
+  // Hostinger configuration path in CI, without shipping those placeholders.
+  const fixture = process.env.CI === 'true' && url === 'https://placeholder.supabase.co'
+    && configured === 'placeholder-anon-key';
+  if (!fixture && url !== undefined && url !== endpoint) {
+    throw new Error('Expected the Sharm Eats production tracking endpoint');
+  }
+  const key = fixture || configured === undefined ? await merchantPublicKey() : configured;
   if (!isPublicKey(key)) throw new Error('Expected a Sharm Eats public browser key');
-  return { NEXT_PUBLIC_SUPABASE_URL: url, NEXT_PUBLIC_SUPABASE_ANON_KEY: key };
+  return { NEXT_PUBLIC_SUPABASE_URL: endpoint, NEXT_PUBLIC_SUPABASE_ANON_KEY: key };
 }
