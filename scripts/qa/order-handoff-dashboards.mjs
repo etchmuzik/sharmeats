@@ -33,16 +33,18 @@ const checked = [];
 const responseTimes = [];
 const desktopViewport = { width: 1280, height: 900 };
 
-async function startDashboard(surface, port) {
+async function startDashboard(surface, port, buildExport = true) {
   const cwd = join(root, surface);
-  const build = spawn('npm', ['run', 'build:export'], {
-    cwd, stdio: 'inherit',
-    env: { ...process.env, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1',
-      SENTRY_AUTH_TOKEN: '', NEXT_PUBLIC_SENTRY_DSN: '',
-      NEXT_PUBLIC_SUPABASE_URL: api.origin, NEXT_PUBLIC_SUPABASE_ANON_KEY: fixture.anonKey },
-  });
-  const [code] = await once(build, 'exit');
-  assert.equal(code, 0, surface + ' production export');
+  if (buildExport) {
+    const build = spawn('npm', ['run', 'build:export'], {
+      cwd, stdio: 'inherit',
+      env: { ...process.env, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1',
+        SENTRY_AUTH_TOKEN: '', NEXT_PUBLIC_SENTRY_DSN: '',
+        NEXT_PUBLIC_SUPABASE_URL: api.origin, NEXT_PUBLIC_SUPABASE_ANON_KEY: fixture.anonKey },
+    });
+    const [code] = await once(build, 'exit');
+    assert.equal(code, 0, surface + ' production export');
+  }
   // Both deployments serve directory indexes from out/ with trailing-slash routes.
   const child = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1', '--directory', join(cwd, 'out')], {
     cwd, stdio: 'ignore', detached: true,
@@ -84,6 +86,55 @@ async function openBoard(browser, origin, role, locale, viewport = desktopViewpo
   }, { session, locale, origin });
   const page = await ctx.newPage();
   return { ctx, page };
+}
+
+// Diagnostic-only experiment: one newly placed synthetic checkout, no order actions.
+// Same export and disposable backing data; fresh HTTP processes/ports and browser
+// contexts make dashboard language independent of customer fixture and start order.
+async function observeMatchedTicket(browser, origin, row, surface, locale, sequence, position) {
+  const id = row.browserCheckoutOrderId;
+  const { ctx, page } = await openBoard(browser, origin, surface === 'merchant' ? 'cook' : 'ops', locale);
+  const reads = [];
+  const listener = response => {
+    if (reads.length >= 12 || response.request().method() !== 'GET' ||
+        response.url().split('?')[0] !== api.origin + '/rest/v1/orders') return;
+    reads.push((async () => {
+      const data = await response.json().catch(() => null);
+      const actual = Array.isArray(data) ? data.find(item => item?.id === id) : null;
+      return { status: response.status(), targetPresent: Array.isArray(data) ? !!actual : null,
+        orderStatus: actual?.status ?? null,
+        expectedTextInRow: surface === 'merchant'
+          ? (Array.isArray(actual?.items) ? actual.items.some(item => item?.name === 'Handoff meal') : null)
+          : (actual ? actual.restaurant_name === 'Handoff Kitchen' : null) };
+    })());
+  };
+  page.on('response', listener);
+  const ticket = surface === 'merchant' ? page.locator('#order-' + id)
+    : page.locator('.dispatch-board article').filter({ has: page.getByText(row.shortCode, { exact: true }) }).last();
+  const text = ticket.getByText(surface === 'merchant' ? 'Handoff meal' : 'Handoff Kitchen', { exact: true }).first();
+  const board = page.locator(surface === 'merchant' ? '.merchant-queue' : '.dispatch-board');
+  const started = performance.now();
+  let failure = null;
+  try {
+    await page.goto(origin + '/#order-' + id, { waitUntil: 'domcontentloaded' });
+    await text.waitFor();
+    await page.waitForFunction(orderId => document.activeElement?.id === 'order-' + orderId, id);
+    assert.equal(await (surface === 'merchant' ? ticket : board).getAttribute('dir'), locale === 'ar' ? 'rtl' : 'ltr');
+  } catch (error) {
+    failure = error.name;
+    await page.screenshot({ path: join(output, ['matched-board', sequence, surface, locale].join('-') + '.png'), timeout: 5000 }).catch(() => null);
+  } finally {
+    page.off('response', listener);
+  }
+  const observed = { sequence, position, surface, locale, orderId: id, failure,
+    elapsedMs: Math.round(performance.now() - started),
+    boardVisible: await board.isVisible().catch(() => null),
+    ticketVisible: await ticket.isVisible().catch(() => null),
+    expectedTextVisible: await text.isVisible().catch(() => null),
+    orderReads: await Promise.race([Promise.all(reads), delay(2000, null)]),
+  };
+  await ctx.close();
+  return observed;
 }
 
 async function checkOrder(browser, sites, row) {
@@ -190,6 +241,38 @@ try {
   sites.ops = await startDashboard('admin-web', 3188);
   const failures = [];
   const readyOrders = [];
+  const matched = [];
+  const sameCheckout = orders.find(order => order.customerLocale === 'ar');
+  assert.ok(sameCheckout?.shortCode, 'Expected newly placed, synthetic Arabic checkout for both locale orders');
+  assert.match(sameCheckout.browserCheckoutOrderId, /^[0-9a-f-]{36}$/);
+  const reverse = {};
+  try {
+    // Reverse on new origins and fresh HTTP processes, not a warm page.
+    reverse.merchant = await startDashboard('merchant-web', 3191, false);
+    reverse.ops = await startDashboard('admin-web', 3192, false);
+    for (const [sequence, group, order] of [['ar-first', sites, ['ar', 'en']], ['en-first', reverse, ['en', 'ar']]]) {
+      for (const [index, locale] of order.entries()) {
+        const captures = await Promise.allSettled([
+          observeMatchedTicket(browser, group.merchant.origin, sameCheckout, 'merchant', locale, sequence, index + 1),
+          observeMatchedTicket(browser, group.ops.origin, sameCheckout, 'dispatch', locale, sequence, index + 1),
+        ]);
+        for (const [at, result] of captures.entries()) {
+          const report = result.status === 'fulfilled' ? result.value
+            : { sequence, position: index + 1, surface: at === 0 ? 'merchant' : 'dispatch', locale,
+              orderId: sameCheckout.browserCheckoutOrderId, failure: result.reason?.name || 'Error' };
+          matched.push(report);
+          if (report.failure) failures.push(new Error(['Matched, read-only ticket check', sequence, report.surface, locale, report.failure].join(' · ')));
+        }
+      }
+    }
+  } catch (error) {
+    failures.push(error);
+  } finally {
+    reverse.ops?.stop();
+    reverse.merchant?.stop();
+    writeFileSync(join(output, 'matched-board-locale-order.json'), JSON.stringify(matched, null, 2));
+    console.log('Matched checks: ' + matched.map(x => [x.sequence, x.surface, x.locale, x.failure || 'PASS'].join(':')).join(' '));
+  }
   for (const locale of ['ar', 'en']) {
     try {
       const row = orders.find(order => order.customerLocale === locale);
