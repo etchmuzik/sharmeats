@@ -115,10 +115,18 @@ jobs:
       # (found 2026-07-30). Placeholder values are enough: prerendering only
       # needs the Supabase client to CONSTRUCT, never to connect. The mobile
       # apps are excluded because their build is an EAS concern, not a CI one.
+      # The landing-only fixture uses a reserved .invalid host and a synthetic
+      # key. This CI build does not upload its output to any host.
+      - name: Landing tracking config contracts
+        if: matrix.surface == 'landing'
+        working-directory: landing
+        run: node --test scripts/tracking-config.test.mjs
+
       - name: Build production static artifact (web surfaces)
         if: contains(fromJSON('["apps/admin-web", "apps/merchant-web", "landing"]'), matrix.surface)
         working-directory: ${{ matrix.surface }}
         env:
+          SHARMEATS_TRACKING_CI_FIXTURE: ${{ matrix.surface == 'landing' && '1' || '0' }}
           NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
           NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
         run: ./scripts/build-hostinger.sh
