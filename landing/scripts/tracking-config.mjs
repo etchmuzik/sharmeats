@@ -2,6 +2,14 @@ import { createHash } from 'node:crypto';
 
 export const project = 'ilqpsebcfbaoaogimhud';
 export const endpoint = 'https://' + project + '.supabase.co';
+export const fixtureEndpoint = 'https://sharmeats-tracking-ci.invalid';
+export const fixtureKey = 'sb_publishable_sharmeats_ci_fixture_never_deploy';
+
+export function usingTrackingFixture() {
+  if (process.env.SHARMEATS_TRACKING_CI_FIXTURE !== '1') return false;
+  if (process.env.CI !== 'true') throw new Error('The tracking fixture is only allowed in CI');
+  return true;
+}
 
 // The existing static merchant site publishes this same public anon key.
 // Accept only that exact value from the fallback, even after a site rebuild.
@@ -29,6 +37,7 @@ async function merchantPublicKey() {
 }
 
 export function isPublicKey(key) {
+  if (key === fixtureKey) return false;
   if (/^sb_publishable_[\w-]{20,}$/.test(key)) return true;
   if (!/^eyJ[\w-]+\.[\w-]+\.[\w-]+$/.test(key)) return false;
   try {
@@ -41,14 +50,16 @@ export function isPublicKey(key) {
 
 export async function trackingConfig() {
   const { NEXT_PUBLIC_SUPABASE_URL: url, NEXT_PUBLIC_SUPABASE_ANON_KEY: configured } = process.env;
-  // ci.yml supplies the same dummy pair to all web apps. Exercise the real
-  // Hostinger configuration path in CI, without shipping those placeholders.
-  const fixture = process.env.CI === 'true' && url === 'https://placeholder.supabase.co'
-    && configured === 'placeholder-anon-key';
-  if (!fixture && url !== undefined && url !== endpoint) {
+  if (usingTrackingFixture()) {
+    if (url !== 'https://placeholder.supabase.co' || configured !== 'placeholder-anon-key') {
+      throw new Error('The tracking fixture requires the CI placeholder inputs');
+    }
+    return { NEXT_PUBLIC_SUPABASE_URL: fixtureEndpoint, NEXT_PUBLIC_SUPABASE_ANON_KEY: fixtureKey };
+  }
+  if (url !== undefined && url !== endpoint) {
     throw new Error('Expected the Sharm Eats production tracking endpoint');
   }
-  const key = fixture || configured === undefined ? await merchantPublicKey() : configured;
+  const key = configured === undefined ? await merchantPublicKey() : configured;
   if (!isPublicKey(key)) throw new Error('Expected a Sharm Eats public browser key');
   return { NEXT_PUBLIC_SUPABASE_URL: endpoint, NEXT_PUBLIC_SUPABASE_ANON_KEY: key };
 }
