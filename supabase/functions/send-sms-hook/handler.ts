@@ -44,8 +44,20 @@ interface Config {
   countries: readonly string[];
 }
 
+/** A refusal to a caller that is not Supabase Auth (wrong method, missing or bad signature). */
 function hookError(httpCode: number, message: string): Response {
   return Response.json({ error: { http_code: httpCode, message } }, { status: httpCode });
+}
+
+/**
+ * A refusal Supabase Auth should pass on to the app. Auth reads a hook's body only when
+ * the hook answers 200 (or 202): any other status becomes a bare 500 for the app, and a
+ * 400 shows up as "Invalid payload sent to hook" with our message thrown away. So the
+ * HTTP status stays 200 and http_code inside the body carries the status the app gets.
+ * Only used after the Standard Webhooks signature has been verified.
+ */
+function authError(httpCode: number, message: string): Response {
+  return Response.json({ error: { http_code: httpCode, message } }, { status: 200 });
 }
 
 /** The Standard Webhooks key from "v1,whsec_<base64>", or null when it is unset or empty. */
@@ -109,7 +121,7 @@ export async function handleSendSms(req: Request, deps: SendSmsDeps): Promise<Re
   const config = readConfig(deps.getEnv);
   if (typeof config === "string") {
     log(`send-sms-hook: ${config}`);
-    return hookError(500, UNAVAILABLE);
+    return authError(500, UNAVAILABLE);
   }
 
   // Never guess the destination from the user record: during a phone change
@@ -117,14 +129,14 @@ export async function handleSendSms(req: Request, deps: SendSmsDeps): Promise<Re
   const destination = payload.sms?.phone?.trim() ?? "";
   if (!destination) {
     log("send-sms-hook: payload has no sms.phone; nothing sent");
-    return hookError(500, UNAVAILABLE);
+    return authError(500, UNAVAILABLE);
   }
   const otp = payload.sms?.otp ?? "";
-  if (!/^\d{4,10}$/.test(otp)) return hookError(400, "Invalid sign-in code");
+  if (!/^\d{4,10}$/.test(otp)) return authError(400, "Invalid sign-in code");
   const to = toWhatsAppNumber(destination);
-  if (!to) return hookError(400, "Please enter your full phone number with its country code.");
+  if (!to) return authError(400, "Please enter your full phone number with its country code.");
   if (!isAllowedCountry(to, config.countries)) {
-    return hookError(400, "Phone sign-in isn't available for this country yet. You can still order as a guest.");
+    return authError(400, "Phone sign-in isn't available for this country yet. You can still order as a guest.");
   }
 
   const result = await sendKapsoOtp({
@@ -144,12 +156,12 @@ export async function handleSendSms(req: Request, deps: SendSmsDeps): Promise<Re
       // Not retried automatically (no retry-after): a retry can't fit Supabase's 5 s
       // budget after the provider wait, and could send the code twice.
       log(`send-sms-hook: Kapso busy, not retried (${result.detail})`);
-      return hookError(502, "We couldn't send the code right now. Please try again shortly.");
+      return authError(502, "We couldn't send the code right now. Please try again shortly.");
     case "refused":
       log(`send-sms-hook: Kapso refused the code (${result.detail})`);
-      return hookError(502, "We couldn't send the code right now. Please try again shortly.");
+      return authError(502, "We couldn't send the code right now. Please try again shortly.");
     case "unreachable":
       log(`send-sms-hook: Kapso unreachable (${result.detail})`);
-      return hookError(502, "The WhatsApp service is unreachable. Please try again.");
+      return authError(502, "The WhatsApp service is unreachable. Please try again.");
   }
 }
