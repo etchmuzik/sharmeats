@@ -36,6 +36,43 @@ const paymentCopy = {
   de:'Du kannst bar in ägyptischen Pfund bezahlen. Prüfe die verfügbaren Zahlungsarten vor der Bestätigung.',
 };
 
+const whatsappNumber = '201116331112';
+const whatsappCopy = {
+  en: {
+    order: { label: 'Order help on WhatsApp', text: 'Hi Sharm Eats, I need help with an order.' },
+    rider: { text: 'Hi Sharm Eats, I’d like to apply as a rider.' },
+    signin: { label: 'Sign-in help on WhatsApp', text: 'Hi Sharm Eats, I need help signing in.' },
+  },
+  ar: {
+    order: { label: 'مساعدة في الطلب على واتساب', text: 'أهلاً شرم إيتس، محتاج مساعدة في طلب.' },
+    rider: { text: 'أهلاً شرم إيتس، عايز أقدّم كمندوب توصيل.' },
+    signin: { label: 'مساعدة في تسجيل الدخول على واتساب', text: 'أهلاً شرم إيتس، محتاج مساعدة في تسجيل الدخول.' },
+  },
+  ru: {
+    order: { label: 'Помощь с заказом в WhatsApp', text: 'Здравствуйте! Нужна помощь с заказом в Sharm Eats.' },
+    rider: { text: 'Здравствуйте! Хочу подать заявку на работу курьером в Sharm Eats.' },
+    signin: { label: 'Помощь со входом в WhatsApp', text: 'Здравствуйте! Нужна помощь со входом в Sharm Eats.' },
+  },
+  it: {
+    order: { label: 'Aiuto con un ordine su WhatsApp', text: 'Ciao Sharm Eats, mi serve aiuto con un ordine.' },
+    rider: { text: 'Ciao Sharm Eats, vorrei candidarmi come rider.' },
+    signin: { label: 'Aiuto con l’accesso su WhatsApp', text: 'Ciao Sharm Eats, mi serve aiuto per accedere.' },
+  },
+  de: {
+    order: { label: 'Hilfe zur Bestellung per WhatsApp', text: 'Hallo Sharm Eats, ich brauche Hilfe bei einer Bestellung.' },
+    rider: { text: 'Hallo Sharm Eats, ich möchte mich als Fahrer bewerben.' },
+    signin: { label: 'Hilfe bei der Anmeldung per WhatsApp', text: 'Hallo Sharm Eats, ich brauche Hilfe bei der Anmeldung.' },
+  },
+} satisfies Record<Locale, {
+  order: { label: string; text: string };
+  rider: { text: string };
+  signin: { label: string; text: string };
+}>;
+
+function whatsappLink(message: string) {
+  return 'https://wa.me/' + whatsappNumber + '?text=' + encodeURIComponent(message);
+}
+
 function Brand({ lang }: { lang: Locale }) {
   return <a href={localized(lang)} className="home-brand" aria-label="Sharm Eats" dir="ltr">sharm<span>eats</span></a>;
 }
@@ -51,6 +88,7 @@ export default function Home({ lang }: { lang: Locale }) {
   const installUrl = '/go/ios/?lang=' + lang + '&from=home';
   const t = dictionaries[lang];
   const c = homeCopy[lang];
+  const wa = whatsappCopy[lang];
   const path = (url: string) => localized(lang, url);
   const androidHref = path('/order/') + '#android';
   const order = copy[lang].order;
@@ -147,7 +185,7 @@ export default function Home({ lang }: { lang: Locale }) {
               <section className="home-application" id="drivers">
                 <h3>{t.drv_k}</h3>
                 <p>{t.drv_b}</p>
-                <a href="https://wa.me/201116331112" className="home-link">{t.drv_cta}<b aria-hidden="true">↗</b></a>
+                <a href={whatsappLink(wa.rider.text)} data-whatsapp-intent="rider" className="home-link">{t.drv_cta}<b aria-hidden="true">↗</b></a>
               </section>
               <a className="home-email" href="mailto:hello@sharmeats.online">hello@sharmeats.online</a>
             </div>
@@ -178,7 +216,11 @@ export default function Home({ lang }: { lang: Locale }) {
               {faqs.map(([question,answer]) => <details key={question}>
                 <summary>{question}<b aria-hidden="true">+</b></summary><p>{answer}</p>
               </details>)}
-              <a className="home-link" href="mailto:support@sharmeats.online">{c.help}<b aria-hidden="true">↗</b></a>
+              <div className="home-actions">
+                <a className="home-link" href={whatsappLink(wa.order.text)} data-whatsapp-intent="order">{wa.order.label}<b aria-hidden="true">↗</b></a>
+                <a className="home-link" href={whatsappLink(wa.signin.text)} data-whatsapp-intent="signin">{wa.signin.label}<b aria-hidden="true">↗</b></a>
+                <a className="home-link" href="mailto:support@sharmeats.online">{c.help}<b aria-hidden="true">↗</b></a>
+              </div>
             </details>
           </div>
         </div>
