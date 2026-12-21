@@ -38,6 +38,11 @@ for (const lang of ['en', 'ar', 'ru', 'it', 'de']) {
   assert.ok(home.includes(`href="https://merchant.sharmeats.online/signup/?lang=${lang === 'ar' ? 'ar' : 'en'}"`), lang + ' partner signup');
   assert.match(home, /href="\/partner-terms\/"/);
   assert.match(home, /href="mailto:support@sharmeats\.online"/, lang + ' support email fallback');
+  const partnersPanel = home.match(/<dialog\b[^>]*\bid="partners"[^>]*>[\s\S]*?<\/dialog>/)?.[0] ?? '';
+  const infoPanel = home.match(/<dialog\b[^>]*\bid="info"[^>]*>[\s\S]*?<\/dialog>/)?.[0] ?? '';
+  assert.match(partnersPanel, /data-whatsapp-intent="rider"/, lang + ' rider link in partners dialog');
+  assert.match(infoPanel, /data-whatsapp-intent="order"/, lang + ' order link in info dialog');
+  assert.match(infoPanel, /data-whatsapp-intent="signin"/, lang + ' sign-in link in info dialog');
   const waLinks = [...home.matchAll(/<a\b[^>]*\bdata-whatsapp-intent="([^"]+)"[^>]*>/g)];
   assert.deepEqual(waLinks.map(match => match[1]).sort(), whatsappIntents, lang + ' WhatsApp intents');
   for (const [anchor, intent] of waLinks) {
