@@ -51,7 +51,7 @@ const whatsappCopy = {
   ru: {
     order: { label: 'Помощь с заказом в WhatsApp', text: 'Здравствуйте! Нужна помощь с заказом в Sharm Eats.' },
     rider: { text: 'Здравствуйте! Хочу подать заявку на работу курьером в Sharm Eats.' },
-    signin: { label: 'Помощь со входом в WhatsApp', text: 'Здравствуйте! Нужна помощь со входом в Sharm Eats.' },
+    signin: { label: 'Помощь со входом в Sharm Eats через WhatsApp', text: 'Здравствуйте! Нужна помощь со входом в Sharm Eats.' },
   },
   it: {
     order: { label: 'Aiuto con un ordine su WhatsApp', text: 'Ciao Sharm Eats, mi serve aiuto con un ordine.' },
@@ -61,7 +61,7 @@ const whatsappCopy = {
   de: {
     order: { label: 'Hilfe zur Bestellung per WhatsApp', text: 'Hallo Sharm Eats, ich brauche Hilfe bei einer Bestellung.' },
     rider: { text: 'Hallo Sharm Eats, ich möchte mich als Fahrer bewerben.' },
-    signin: { label: 'Hilfe bei der Anmeldung per WhatsApp', text: 'Hallo Sharm Eats, ich brauche Hilfe bei der Anmeldung.' },
+    signin: { label: 'Hilfe beim Einloggen per WhatsApp', text: 'Hallo Sharm Eats, ich brauche Hilfe beim Einloggen.' },
   },
 } satisfies Record<Locale, {
   order: { label: string; text: string };
