@@ -10,6 +10,43 @@ import Motion from './Motion';
 import OrderLink from './OrderLink';
 import './story.css';
 
+const whatsappNumber = '201116331112';
+const whatsappCopy = {
+  en: {
+    order: { label: 'Order help on WhatsApp', text: 'Hi Sharm Eats, I need help with an order.' },
+    rider: { text: 'Hi Sharm Eats, I’d like to apply as a rider.' },
+    signin: { label: 'Sign-in help on WhatsApp', text: 'Hi Sharm Eats, I need help signing in.' },
+  },
+  ar: {
+    order: { label: 'مساعدة في الطلب على واتساب', text: 'أهلاً شرم إيتس، محتاج مساعدة في طلب.' },
+    rider: { text: 'أهلاً شرم إيتس، عايز أقدّم كمندوب توصيل.' },
+    signin: { label: 'مساعدة في تسجيل الدخول على واتساب', text: 'أهلاً شرم إيتس، محتاج مساعدة في تسجيل الدخول.' },
+  },
+  ru: {
+    order: { label: 'Помощь с заказом в WhatsApp', text: 'Здравствуйте! Нужна помощь с заказом в Sharm Eats.' },
+    rider: { text: 'Здравствуйте! Хочу подать заявку на работу курьером в Sharm Eats.' },
+    signin: { label: 'Помощь со входом в Sharm Eats через WhatsApp', text: 'Здравствуйте! Нужна помощь со входом в Sharm Eats.' },
+  },
+  it: {
+    order: { label: 'Aiuto con un ordine su WhatsApp', text: 'Ciao Sharm Eats, mi serve aiuto con un ordine.' },
+    rider: { text: 'Ciao Sharm Eats, vorrei candidarmi come rider.' },
+    signin: { label: 'Aiuto con l’accesso su WhatsApp', text: 'Ciao Sharm Eats, mi serve aiuto per accedere.' },
+  },
+  de: {
+    order: { label: 'Hilfe zur Bestellung per WhatsApp', text: 'Hallo Sharm Eats, ich brauche Hilfe bei einer Bestellung.' },
+    rider: { text: 'Hallo Sharm Eats, ich möchte mich als Fahrer bewerben.' },
+    signin: { label: 'Hilfe beim Einloggen per WhatsApp', text: 'Hallo Sharm Eats, ich brauche Hilfe beim Einloggen.' },
+  },
+} satisfies Record<Lang, {
+  order: { label: string; text: string };
+  rider: { text: string };
+  signin: { label: string; text: string };
+}>;
+
+function whatsappLink(message: string) {
+  return 'https://wa.me/' + whatsappNumber + '?text=' + encodeURIComponent(message);
+}
+
 function content(lang: Lang) {
   const t = storyCopy[lang];
   const path = (slug: string) => localized(lang, slug);
@@ -85,6 +122,7 @@ function Header({ lang, t, path, nav }: Content) {
 }
 
 function Panels({ lang, t, path, appLinks, nav }: Content) {
+  const wa = whatsappCopy[lang];
   function panel(id: string, title: string, body: ReactNode) {
     return <dialog id={id} aria-labelledby={id + '-title'}>
       <div className="panel">
@@ -127,13 +165,15 @@ function Panels({ lang, t, path, appLinks, nav }: Content) {
     </>)}
     {panel('partners', t.join, <>
       <a href={'https://merchant.sharmeats.online/signup/?lang=' + (lang === 'ar' ? 'ar' : 'en')}>{t.add} <Icon name="diagonal"/></a>
-      <a href="https://wa.me/201116331112">{t.driver} <Icon name="diagonal"/></a>
+      <a href={whatsappLink(wa.rider.text)} data-whatsapp-intent="rider">{t.driver} <Icon name="diagonal"/></a>
       <Link href="/partner-terms/">{t.partnerTerms} <Icon name="diagonal"/></Link>
     </>)}
     {panel('info', t.info, <>
       <Link href={path('how-it-works')}>{nav.help}</Link>
       <Link href={path('delivery-areas')}>{nav.areas}</Link>
       <Link href={path('hotel-delivery')}>{nav.hotels}</Link>
+      <a href={whatsappLink(wa.order.text)} data-whatsapp-intent="order">{wa.order.label} <Icon name="diagonal"/></a>
+      <a href={whatsappLink(wa.signin.text)} data-whatsapp-intent="signin">{wa.signin.label} <Icon name="diagonal"/></a>
       <a href="mailto:support@sharmeats.online">{t.contact}</a>
       <Link href="/terms/">{nav.terms}</Link>
       <Link href="/privacy/">{nav.privacy}</Link>

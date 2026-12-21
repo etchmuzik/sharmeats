@@ -22,6 +22,9 @@ async function page(path) {
   return html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
 }
 
+const whatsappIntents = ['order', 'rider', 'signin'];
+const testedWhatsAppMessages = new Set();
+
 for (const lang of ['en', 'ar', 'ru', 'it', 'de']) {
   const root = lang === 'en' ? '/' : '/' + lang + '/';
   const { order } = JSON.parse(await local(`src/components/search/copy/${lang}.json`));
@@ -34,7 +37,27 @@ for (const lang of ['en', 'ar', 'ru', 'it', 'de']) {
   }
   assert.ok(home.includes(`href="https://merchant.sharmeats.online/signup/?lang=${lang === 'ar' ? 'ar' : 'en'}"`), lang + ' partner signup');
   assert.match(home, /href="\/partner-terms\/"/);
-  assert.match(home, /href="https:\/\/wa\.me\/201116331112"/);
+  assert.match(home, /href="mailto:support@sharmeats\.online"/, lang + ' support email fallback');
+  const partnersPanel = home.match(/<dialog\b[^>]*\bid="partners"[^>]*>[\s\S]*?<\/dialog>/)?.[0] ?? '';
+  const infoPanel = home.match(/<dialog\b[^>]*\bid="info"[^>]*>[\s\S]*?<\/dialog>/)?.[0] ?? '';
+  assert.match(partnersPanel, /data-whatsapp-intent="rider"/, lang + ' rider link in partners dialog');
+  assert.match(infoPanel, /data-whatsapp-intent="order"/, lang + ' order link in info dialog');
+  assert.match(infoPanel, /data-whatsapp-intent="signin"/, lang + ' sign-in link in info dialog');
+  const waLinks = [...home.matchAll(/<a\b[^>]*\bdata-whatsapp-intent="([^"]+)"[^>]*>/g)];
+  assert.deepEqual(waLinks.map(match => match[1]).sort(), whatsappIntents, lang + ' WhatsApp intents');
+  for (const [anchor, intent] of waLinks) {
+    const href = anchor.match(/\bhref="([^"]+)"/)?.[1];
+    assert.ok(href, lang + ' ' + intent + ' href');
+    const link = new URL(href);
+    assert.equal(link.origin + link.pathname, 'https://wa.me/201116331112', lang + ' ' + intent + ' account');
+    assert.deepEqual([...link.searchParams.keys()], ['text'], lang + ' ' + intent + ' prefill only');
+    assert.equal(link.hash, '');
+    const message = link.searchParams.get('text');
+    assert.ok(message?.trim(), lang + ' ' + intent + ' message');
+    assert.doesNotMatch(message, /\d/, lang + ' ' + intent + ' contains numbers');
+    assert.ok(!testedWhatsAppMessages.has(message), lang + ' ' + intent + ' duplicate prefill');
+    testedWhatsAppMessages.add(message);
+  }
   assert.match(guide, /id="android"/);
   const links = Array.from(guide.matchAll(/href="([^"]+\.apk)"/g), match => match[1]);
   assert.deepEqual(links, apk ? [apk] : [], lang + ' APK');
@@ -47,7 +70,7 @@ for (const lang of ['en', 'ar', 'ru', 'it', 'de']) {
       assert.ok(guide.includes(text), lang + ' missing ' + text);
     }
   }
-  console.log(`${lang} · iPhone, partners and ${apk ?? 'menu fallback'} OK`);
+  console.log(`${lang} · iPhone, WhatsApp, partners and ${apk ?? 'menu fallback'} OK`);
 }
 
 if (live && apk) {
