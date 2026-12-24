@@ -129,6 +129,7 @@ test_files=(
   "supabase/tests/297_custody_settlements.test.sql"
   "supabase/tests/298_written_founding_terms.test.sql"
   "supabase/tests/299_on_the_spot_onboarding.test.sql"
+  "supabase/tests/302_referral_retry_after_failed_order.test.sql"
 )
 
 # Guard against silent orphaning.
