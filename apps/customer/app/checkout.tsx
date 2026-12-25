@@ -773,6 +773,7 @@ export default function Checkout() {
 
         {/* Kitchen briefing */}
         <KitchenBriefing
+          isGrocery={restaurant?.verticalId === 'grocery'}
           allergens={aggregateAllergens}
           notes={kitchenNotes}
           onChangeNotes={value => setKitchenDraft(lines, { kitchenNotes: value })}

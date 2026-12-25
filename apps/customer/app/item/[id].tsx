@@ -545,7 +545,7 @@ export default function ItemModal() {
             <TextInput
               value={notes}
               onChangeText={setNotes}
-              placeholder={t('item.notesPlaceholder')}
+              placeholder={t(restaurant.verticalId === 'grocery' ? 'grocery.notes' : 'item.notesPlaceholder')}
               placeholderTextColor={colors.ink3}
               accessibilityLabel={t('item.specialInstructions')}
               multiline

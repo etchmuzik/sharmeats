@@ -17,8 +17,7 @@ import { useDirection } from '../../src/lib/direction';
 
 /**
  * Vertical landing: the merchant list for one non-food vertical (grocery,
- * pharmacy). Category-chip navigation waits until a vertical has enough
- * merchants to need it — with pilot supply this is a straight list.
+ * pharmacy). The server controls which stores and categories are visible.
  */
 export default function VerticalLanding() {
   const styles = useStyles();
@@ -30,10 +29,16 @@ export default function VerticalLanding() {
   const [vertical, setVertical] = useState<Vertical | null>(null);
   const [merchants, setMerchants] = useState<Restaurant[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [revision, setRevision] = useState(0);
 
   useEffect(() => {
     if (!id) return;
     let mounted = true;
+    setLoading(true);
+    setFailed(false);
+    setVertical(null);
+    setMerchants([]);
     // Resolve the vertical from the user-visible list: a deep link into a
     // vertical this account cannot see resolves null and renders the empty
     // state — indistinguishable from an empty shelf, matching the server's
@@ -50,6 +55,7 @@ export default function VerticalLanding() {
       })
       .catch(() => {
         if (mounted) {
+          setFailed(true);
           setVertical(null);
           setMerchants([]);
         }
@@ -60,7 +66,7 @@ export default function VerticalLanding() {
     return () => {
       mounted = false;
     };
-  }, [id]);
+  }, [id, revision]);
 
   const title = vertical ? verticalLabel(vertical, locale) : '';
 
@@ -78,8 +84,12 @@ export default function VerticalLanding() {
         contentContainerStyle={{ padding: 20, gap: 12, paddingBottom: 40 + insets.bottom }}>
         {loading ? (
           [0, 1, 2].map((i) => <SkeletonRestaurantCard key={i} />)
+        ) : failed ? (
+          <EmptyState icon="openStore" title={t('common.error')}
+            cta={{ label: t('common.retry'), onPress: () => setRevision(n => n + 1) }} />
         ) : merchants.length === 0 ? (
-          <EmptyState icon={id === 'pharmacy' ? 'pill' : id === 'grocery' ? 'basket' : 'openStore'} title={t('empty.generic.title')} body={t('browse.empty')} />
+          <EmptyState icon={vertical?.id === 'pharmacy' ? 'pill' : vertical?.id === 'grocery' ? 'basket' : 'openStore'}
+            title={t('empty.generic.title')} body={vertical?.id === 'grocery' ? t('grocery.empty') : undefined} />
         ) : (
           merchants.map((r) => <RestaurantCard key={r.id} restaurant={r} />)
         )}

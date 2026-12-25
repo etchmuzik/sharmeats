@@ -91,7 +91,8 @@ export const menusRepoSupabase = {
     for (;;) {
       let query = getSupabase()
         .from('menu_items')
-        .select('id,restaurant_id')
+        .select('id,restaurant_id,restaurants!inner(vertical_id)')
+        .eq('restaurants.vertical_id', 'food')
         .eq('item_in_stock', true)
         .contains('flags', flags);
       if (afterId) query = query.gt('id', afterId);

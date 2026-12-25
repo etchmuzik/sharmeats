@@ -159,6 +159,7 @@ export default function RestaurantDetail() {
   }
 
   const promotion = restaurantPromotionLabel(restaurant.promo, locale);
+  const searchHint = t(restaurant.verticalId === 'grocery' ? 'grocery.search' : 'menu.searchWithin');
   const showCartBar = cartCount > 0 && cartRestaurantId === restaurant.id;
 
   // Gate ordering when the venue is closed. Without this, a customer can build a
@@ -175,8 +176,8 @@ export default function RestaurantDetail() {
         <View style={[styles.search, dir.row]}>
           <Icon name="search" size={18} color={colors.ink3} />
           <TextInput value={query} onChangeText={search} returnKeyType="search"
-            placeholderTextColor={colors.ink3} placeholder={t('menu.searchWithin')}
-            accessibilityLabel={t('menu.searchWithin')} style={[styles.input, dir.text]} />
+            placeholderTextColor={colors.ink3} placeholder={searchHint}
+            accessibilityLabel={searchHint} style={[styles.input, dir.text]} />
           {!!query && <Pressable accessibilityLabel={t('browse.clearSearch')} accessibilityRole="button"
             hitSlop={8} onPress={() => search('')}><Icon name="close" size={19} /></Pressable>}
         </View>

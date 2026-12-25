@@ -22,8 +22,7 @@ import { MoodShelf } from '../../src/components/MoodShelf';
 import { BeachCover } from '../../src/components/BeachCover';
 import { ActiveOrderBanner } from '../../src/components/ActiveOrderBanner';
 import { RestaurantCard } from '../../src/components/RestaurantCard';
-import { KitchenServiceLinks } from '../../src/components/KitchenServiceLinks';
-import { VerticalTiles } from '../../src/components/VerticalTiles';
+import { ServiceShelf } from '../../src/components/ServiceShelf';
 import { SkeletonRestaurantCard } from '../../src/components/SkeletonRestaurantCard';
 import { EmptyState } from '../../src/components/EmptyState';
 import { Icon } from '../../src/components/Icon';
@@ -248,6 +247,7 @@ function HomeContents() {
 
 
         <ActiveOrderBanner inline />
+        <ServiceShelf revision={reloadKey} />
         <CuisineShortcuts value="all" period={period} onSelect={key => {
           router.push({ pathname: '/(tabs)/browse', params: { category: key, q: '' } });
         }} />
@@ -317,9 +317,7 @@ function HomeContents() {
             )}
           </View>
         </View>}
-        <VerticalTiles />
         <BeachCover />
-        <KitchenServiceLinks />
         <MoodShelf />
         {savedOrders.length > 0 && (
           <View style={{ paddingHorizontal: 20, marginTop: 14 }}>

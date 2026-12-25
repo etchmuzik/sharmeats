@@ -11,6 +11,7 @@ const rpcCalls: { name: string; args: Record<string, unknown> }[] = [];
 const inCalls: { column: string; values: string[] }[] = [];
 const gtCalls: { column: string; value: string }[] = [];
 const limitCalls: number[] = [];
+const equalityFilters: [string, unknown][] = [];
 
 vi.mock('./client', () => ({
   getSupabase: () => ({
@@ -21,7 +22,7 @@ vi.mock('./client', () => ({
     from: () => {
       const builder = {
         select: () => builder,
-        eq: () => builder,
+        eq: (key: string, value: unknown) => { equalityFilters.push([key, value]); return builder; },
         contains: () => builder,
         ilike: () => builder,
         lt: (column: string, amount: number) => { priceChecks.push([column + '.lt', amount]); return builder; },
@@ -78,6 +79,7 @@ beforeEach(() => {
   inCalls.length = 0;
   gtCalls.length = 0;
   limitCalls.length = 0;
+  equalityFilters.length = 0;
 });
 
 describe('menusRepoSupabase.search', () => {
@@ -183,6 +185,9 @@ describe('menusRepoSupabase.restaurantIdsForFlags', () => {
       'glutenfree',
     ]);
 
+    expect(equalityFilters.filter(([key]) => key === 'restaurants.vertical_id')).toEqual([
+      ['restaurants.vertical_id', 'food'], ['restaurants.vertical_id', 'food'], ['restaurants.vertical_id', 'food'],
+    ]);
     expect(limitCalls).toEqual([250, 250, 250]);
     expect(gtCalls).toEqual([
       { column: 'id', value: 'item-b' },

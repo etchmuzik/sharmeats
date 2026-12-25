@@ -48,7 +48,7 @@ export const restaurantsRepo = {
   },
 
   async listFeatured(): Promise<Restaurant[]> {
-    return delay(PUBLIC_RESTAURANTS.filter((r) => r.featured));
+    return delay(PUBLIC_RESTAURANTS.filter((r) => r.verticalId === 'food' && r.featured));
   },
 
   async get(id: string): Promise<Restaurant | null> {

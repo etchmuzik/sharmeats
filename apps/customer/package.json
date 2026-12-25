@@ -42,6 +42,7 @@
     "expo-store-review": "~57.0.2",
     "expo-system-ui": "~57.0.2",
     "expo-updates": "~57.0.14",
+    "expo-video": "~57.0.2",
     "expo-web-browser": "~57.0.2",
     "expo-widgets": "~57.0.10",
     "pigeon-maps": "0.22.1",
