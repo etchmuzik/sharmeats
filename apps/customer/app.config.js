@@ -70,13 +70,22 @@ module.exports = () => {
   const profile = process.env.EAS_BUILD_PROFILE;
   const platform = process.env.EAS_BUILD_PLATFORM;
   const direct = process.env.SHARMEATS_DISTRIBUTION === 'direct' || profile === 'direct';
+  // This isolated build branch produces an unsigned file for the Direct key owner.
+  const handoff = process.env.SHARMEATS_UNSIGNED_HANDOFF === '1';
+  if (handoff && (!direct || (profile && profile !== 'preview') || (platform && platform !== 'android'))) {
+    throw new Error('The signing handoff requires the dedicated Direct Android job');
+  }
   if (direct) {
-    if ((profile && profile !== 'direct') || (platform && platform !== 'android')) {
+    if ((profile && profile !== 'direct' && !handoff) || (platform && platform !== 'android')) {
       throw new Error('Direct distribution is only available for the direct Android profile');
     }
     expo.name = 'Sharm Eats Direct';
     expo.scheme = 'sharmeats-direct';
     expo.android = { ...expo.android, package: directPackage };
+    if (handoff) {
+      expo.android.versionCode = 4;
+      expo.plugins = [...expo.plugins, './plugins/withUnsignedHandoff'];
+    }
     expo.runtimeVersion = `${expo.version}-direct`;
     expo.updates = { ...expo.updates, requestHeaders: { 'expo-channel-name': 'direct' } };
   }

@@ -89,8 +89,21 @@ describe('website Android distribution', () => {
       android: { buildType: 'apk' }, env: { SHARMEATS_DISTRIBUTION: 'direct' },
     });
     expect(eas.build.production.autoIncrement).toBe(true);
-    expect(eas.cli.appVersionSource).toBe('remote');
+    expect(eas.cli.appVersionSource).toBe('local');
     expect(eas.submit.direct).toBeUndefined();
+  });
+
+  it('creates an unsigned Direct handoff only in the isolated Android job', () => {
+    vi.stubEnv('EAS_BUILD_PROFILE', 'preview');
+    vi.stubEnv('SHARMEATS_UNSIGNED_HANDOFF', '1');
+    const { expo } = createConfig();
+    expect(expo.android.package).toBe(packageName);
+    expect(expo.android.versionCode).toBe(4);
+    expect(expo.plugins).toContain('./plugins/withUnsignedHandoff');
+    expect(eas.build.preview.withoutCredentials).toBe(true);
+    expect(eas.build.preview.autoIncrement).toBe(false);
+    vi.stubEnv('EAS_BUILD_PROFILE', 'production');
+    expect(() => createConfig()).toThrow('signing handoff');
   });
 
   it('resolves the same package before the CLI has access to secrets and on the worker', () => {
