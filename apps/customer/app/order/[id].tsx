@@ -21,6 +21,7 @@ import { OrderCelebration, shouldCelebrate } from '../../src/components/OrderCel
 import { font, radius, shadow } from '../../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../../src/themeProvider';
 import { useT } from '../../src/i18n';
+import { trackingCopy } from '../../src/lib/trackingCopy';
 import { useDirection } from '../../src/lib/direction';
 import { db, isBackendLive } from '../../src/data';
 import { SavedOrdersCapError } from '../../src/data/repositories/savedOrders';
@@ -77,11 +78,11 @@ export default function OrderTracking() {
   const { id, celebrate } = useLocalSearchParams<{ id: string; celebrate?: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const t = useT();
   const showAlert = useOrderAlert();
   const dir = useDirection();
   const locale = useSession((s) => s.locale);
   const [order, setOrder] = useState<Order | null>(null);
+  const t = trackingCopy(useT(), order?.verticalId);
   // 'loading' until the first fetch resolves; 'not-found' when the order is not
   // visible to this session (signed-out, guest, or a different account — RLS
   // returns null); 'error' on a transient fetch failure (offer retry). Without
@@ -590,7 +591,7 @@ export default function OrderTracking() {
         style={[styles.sheet, terminal && { marginTop: 10 }]}
         contentContainerStyle={{ padding: 20, paddingBottom: 60 + insets.bottom }}>
         {isBackendLive && ['accepted','preparing','ready','picked_up','out_for_delivery'].includes(order.status) && (
-          <HandoffContactCard key={order.id} orderId={order.id} address={order.addressSnapshot} />
+          <HandoffContactCard key={order.id} orderId={order.id} address={order.addressSnapshot} verticalId={order.verticalId} />
         )}
         {['placed','accepted','preparing','ready','cancelled','rejected'].includes(order.status) && (
           <KitchenRequestCard key={order.id} order={order} now={now} onChanged={decision => {
@@ -1045,6 +1046,7 @@ export default function OrderTracking() {
 
       {/* Shown only after the celebration, so two modals never stack. */}
       <PushPrimer
+        verticalId={order.verticalId}
         visible={primerVisible && !showCelebration}
         context="first_order"
         onAllow={() => {

@@ -9,6 +9,7 @@ import { EmptyState } from '../src/components/EmptyState';
 import { font, radius } from '../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../src/themeProvider';
 import { useT } from '../src/i18n';
+import { trackingCopy } from '../src/lib/trackingCopy';
 import { useDirection } from '../src/lib/direction';
 import { formatInboxAge } from '../src/lib/format';
 import { useSession } from '../src/store/session';
@@ -134,7 +135,9 @@ function InboxContent() {
                   <Icon name={reply ? 'bell' : 'deliveryRoute'} size={26} color={colors.onInk} appearance="symbol" />
                   <View style={{ flex: 1 }}>
                     <Text accessibilityLiveRegion="polite" style={[styles.headline, dir.text]}>
-                      {reply ? t(reply.kind === 'driver' ? 'inbox.driverReply' : 'inbox.kitchenReply') : t(`status.${order.status}`)}
+                      {trackingCopy(t, order.verticalId)(reply
+                        ? reply.kind === 'driver' ? 'inbox.driverReply' : 'inbox.kitchenReply'
+                        : `status.${order.status}`)}
                     </Text>
                     <Text style={[styles.detail, dir.text]}>{order.restaurantName} · {order.shortCode}</Text>
                     {point && <Text style={[styles.detail, dir.text]}>{t(point)}</Text>}

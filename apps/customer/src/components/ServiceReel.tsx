@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import { track } from '../lib/analytics';
 import { ActivityIndicator, AppState, Pressable, Text, View } from 'react-native';
 import { useEvent } from 'expo';
 import { VideoView, useVideoPlayer } from 'expo-video';
@@ -47,6 +48,14 @@ export function ServiceReel({ service, label, onOpen, onClose }: Props) {
   const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing });
   const { muted } = useEvent(player, 'mutedChange', { muted: player.muted });
   const { status } = useEvent(player, 'statusChange', { status: player.status });
+
+  const recorded = useRef(false);
+  useEffect(() => {
+    if (isPlaying && !recorded.current) {
+      recorded.current = true;
+      track('service_reel_played', { service, entry_point: 'shelf' });
+    }
+  }, [isPlaying, service]);
 
   // Pause before the view detaches and useVideoPlayer releases the native player.
   useLayoutEffect(() => () => player.pause(), [player]);

@@ -53,6 +53,16 @@ vi.mock('../data', () => ({
 vi.mock('../lib/analytics', () => ({ track: vi.fn() }));
 
 import { useCart, wouldReplaceBasket } from './cart';
+import { wouldExceedLineQuantity } from '../lib/cartQuantity';
+import { checkoutSnapshot, lookupCheckoutReceipt } from '../lib/checkoutRecovery';
+
+vi.mock('expo-crypto', async () => {
+  const { createHash } = await import('node:crypto');
+  return {
+    CryptoDigestAlgorithm: { SHA256: 'sha256' },
+    digestStringAsync: async (algorithm: string, input: string) => createHash(algorithm).update(input).digest('hex'),
+  };
+});
 
 const STORAGE_KEY = '@sharmeats:cart:v1';
 
@@ -324,6 +334,128 @@ it('keeps two extra portions on one meal separate from one extra on each of two 
   useCart.getState().add({ ...meal, quantity: 1, modifierChoices: [cheese] });
   expect(useCart.getState().lines.map(line => [line.quantity, line.modifierChoices[0].quantity ?? 1])).toEqual([[1,2],[2,1]]);
   expect(useCart.getState().subtotal()).toBe(360);
+});
+
+describe('reconciling a pending checkout', () => {
+  const snapshot = (address = 'hotel', total = 100) => {
+    const { lines, kitchenNotes, aggregateAllergens } = useCart.getState();
+    return checkoutSnapshot(address, total, JSON.stringify([lines, kitchenNotes, aggregateAllergens, 'room 512']));
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    useCart.getState().clear();
+    h.calls.length = 0;
+    useCart.getState().add({ ...LINE, basePriceEgp: 100 });
+  });
+
+  it('recovers a lost receipt after restart and preserves the changed same-store basket and address', async () => {
+    const original = useCart.getState();
+    const submitted = await snapshot();
+    expect(submitted?.fingerprint).toHaveLength(64);
+    const key = await original.reserveCheckoutKey(original.lines, submitted);
+    expect(store[STORAGE_KEY]).not.toContain('room 512');
+    const lookup = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce('first-order');
+    expect((await lookupCheckoutReceipt(lookup)).status).toBe('unknown');
+    original.setQuantity(original.lines[0].lineId, 2);
+    original.add({ ...LINE, basePriceEgp: 100, quantity: 2 });
+    const { waitForLocalCartWrites } = await import('./cart');
+    await waitForLocalCartWrites();
+    useCart.setState({ lines: [], checkoutKey: null, checkoutSnapshot: null });
+    await useCart.getState().hydrate();
+    const edited = useCart.getState();
+    expect(edited.checkoutKey).toBe(key);
+    expect(edited.checkoutSnapshot).toEqual(submitted);
+    expect(edited.subtotal()).toBe(400);
+    expect(await lookupCheckoutReceipt(lookup)).toEqual({ status: 'found', id: 'first-order' });
+    const next = await snapshot('beach', 400);
+    expect(edited.resolveCheckout(key, next)).toBe('preserved');
+    await waitForLocalCartWrites();
+    expect(JSON.parse(store[STORAGE_KEY])).toMatchObject({ checkoutKey: null, checkoutSnapshot: null, lines: [{ quantity: 4 }] });
+    expect(h.calls).not.toContain('cart.clear');
+    const newKey = await edited.reserveCheckoutKey(edited.lines, next);
+    expect(newKey).not.toBe(key);
+    expect(edited.resolveCheckout(key, submitted)).toBe('obsolete');
+    expect(useCart.getState().checkoutKey).toBe(newKey);
+  });
+
+  it.each(['address', 'instructions', 'same-price item', 'total'])('keeps an edit to %s', async change => {
+    const cart = useCart.getState();
+    const key = await cart.reserveCheckoutKey(cart.lines, await snapshot());
+    if (change === 'instructions') cart.setKitchenDraft(cart.lines, { kitchenNotes: 'no salt' });
+    if (change === 'same-price item') cart.updateLine(cart.lines[0].lineId, { name: 'Y', modifierChoices: [], quantity: 1 });
+    const current = await snapshot(change === 'address' ? 'street' : 'hotel', change === 'total' ? 110 : 100);
+    expect(cart.resolveCheckout(key, current)).toBe('preserved');
+    expect(useCart.getState().lines).toHaveLength(1);
+  });
+
+  it('uses the same key after a negative lookup and conservatively handles a late receipt', async () => {
+    const first = useCart.getState();
+    const key = await first.reserveCheckoutKey(first.lines, await snapshot());
+    first.setQuantity(first.lines[0].lineId, 3);
+    expect(await lookupCheckoutReceipt(async () => null)).toEqual({ status: 'missing' });
+    const edited = useCart.getState();
+    const next = await snapshot('hotel', 300);
+    expect(await edited.reserveCheckoutKey(edited.lines, next)).toBe(key);
+    expect(edited.resolveCheckout(key, next)).toBe('preserved');
+    expect(useCart.getState().subtotal()).toBe(300);
+  });
+
+  it('only retires a matching basket, preserving drafts with no legacy fingerprint', async () => {
+    const cart = useCart.getState();
+    const known = await snapshot();
+    const old = await cart.reserveCheckoutKey(cart.lines);
+    expect(cart.resolveCheckout(old, known)).toBe('preserved');
+    const key = await cart.reserveCheckoutKey(cart.lines, known);
+    expect(cart.resolveCheckout(key, await snapshot())).toBe('cleared');
+    expect(useCart.getState().lines).toEqual([]);
+  });
+});
+
+describe('cart line limits', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    useCart.getState().clear();
+    h.calls.length = 0;
+  });
+
+  it('supports 98 + 1, rejects another unit atomically and keeps distinct customizations separate', () => {
+    const cart = useCart.getState();
+    expect(cart.add({ ...LINE, quantity: 98 })).toBe(true);
+    expect(cart.add(LINE)).toBe(true);
+    const full = useCart.getState().lines;
+    expect(wouldExceedLineQuantity(full, LINE)).toBe(true);
+    expect(cart.add(LINE)).toBe(false);
+    cart.setQuantity(full[0].lineId, 100);
+    cart.updateLine(full[0].lineId, { quantity: 120, modifierChoices: [] });
+    expect(useCart.getState().lines).toBe(full);
+    expect(cart.add({ ...LINE, notes: 'separate' })).toBe(true);
+    expect(useCart.getState().lines.map(l => l.quantity)).toEqual([99, 1]);
+  });
+
+  it('blocks oversized and non-integral additions, including repeated 20-unit merges', () => {
+    const cart = useCart.getState();
+    for (const quantity of [0, -1, 1.5, NaN, 100, 120]) expect(cart.add({ ...LINE, quantity })).toBe(false);
+    for (let i = 0; i < 6; i++) expect(cart.add({ ...LINE, quantity: 20 })).toBe(i < 4);
+    expect(cart.count()).toBe(80);
+  });
+
+  it('retains a legacy 120-unit line for correction and blocks sync and checkout until corrected', async () => {
+    const { waitForLocalCartWrites } = await import('./cart');
+    await waitForLocalCartWrites();
+    store[STORAGE_KEY] = JSON.stringify({ restaurantId: 'r1', lines: [{ ...LINE, lineId: 'legacy', quantity: 120 }] });
+    await useCart.getState().hydrate();
+    const cart = useCart.getState();
+    expect(cart.count()).toBe(120);
+    cart.syncToServer();
+    await vi.advanceTimersByTimeAsync(1300);
+    expect(h.calls).not.toContain('cart.upsert');
+    await expect(cart.reserveCheckoutKey(cart.lines)).rejects.toThrow('INVALID_QTY');
+    cart.setQuantity('legacy', 99);
+    expect(cart.count()).toBe(99);
+    await vi.advanceTimersByTimeAsync(1300);
+    expect(h.calls).toContain('cart.upsert');
+  });
 });
 
 describe('basket-scoped kitchen briefing', () => {

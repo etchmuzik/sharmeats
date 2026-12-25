@@ -27,14 +27,17 @@ import { kitchenNoteTranslations, useT } from '../src/i18n';
 import { checkoutAllergens } from '../src/lib/itemCustomization';
 import { useDirection } from '../src/lib/direction';
 import { priceForLine, useCart } from '../src/store/cart';
-import { useSession, type Currency } from '../src/store/session';
+import { basketQuantitiesValid } from '../src/lib/cartQuantity';
+import { checkoutSnapshot, lookupCheckoutReceipt, type CheckoutSnapshot } from '../src/lib/checkoutRecovery';
+import { serviceDestination } from '../src/lib/homeServices';
+import { useSession } from '../src/store/session';
 import { db } from '../src/data';
 import type { Address, CheckoutQuote, DropoffPreference, PaymentMethod } from '../src/data/types';
 import { formatEgp, formatNumber } from '../src/lib/format';
 import { prepareReorder } from '../src/lib/prepareCart';
 import { describeReorderChanges } from '../src/lib/reorderCheck';
 import { formatCurrencyAtRate, fxRateLineAtRate, ALL_CURRENCIES } from '../src/currency/fx';
-import { resolveRate } from '../src/currency/rates';
+import { resolveCheckoutRate } from '../src/currency/rates';
 import { success, selection } from '../src/haptics';
 import { CARD_PAYMENTS_ENABLED, CASH_ON_DELIVERY_METHOD, isTrustedPaymobCheckoutUrl, localizedPayment } from '../src/lib/payments';
 import { captureError, track } from '../src/lib/analytics';
@@ -77,10 +80,7 @@ export default function Checkout() {
   const restaurantId = useCart((s) => s.restaurantId);
   const restaurantName = useCart((s) => s.restaurantName);
   const subtotal = useCart((s) => s.subtotal());
-  // clearEverywhere: the order is placed, so the basket is genuinely finished
-  // and the server row should be retired rather than left for another device to
-  // restore. Local-only clear() is for sign-out.
-  const clearEverywhere = useCart((s) => s.clearEverywhere);
+  const invalidQuantity = !basketQuantitiesValid(lines);
 
   const selectedAddressId = useSession((s) => s.selectedAddressId);
   const sessionPhone = useSession((s) => s.phone);
@@ -115,6 +115,8 @@ export default function Checkout() {
   };
   const availability = useCheckoutAvailability(restaurantId, address?.id ?? null, canSchedule);
   const restaurant = availability.restaurant;
+  const cashUnavailable = restaurant?.acceptsCash === false && payment?.kind === 'cash';
+  const isStore = !!restaurant && restaurant.verticalId !== 'food';
   const checkoutKey = useCart(s => s.checkoutKey);
   const [findingReceipt, setFindingReceipt] = useState(false);
   const receiptInFlight = useRef(false);
@@ -213,33 +215,11 @@ export default function Checkout() {
     setPaymentError(null);
   }
 
-  const findReceipt = async (key: string) => {
-    if (receiptInFlight.current) return false;
-    receiptInFlight.current = true;
-    setFindingReceipt(true);
-    setReceiptMessage(null);
-    try {
-      const receiptId = await db.orders.findCheckoutReceipt(key);
-      if (useCart.getState().checkoutKey !== key) return false;
-      if (receiptId) {
-        void clearEverywhere();
-        router.replace(`/order/${receiptId}`);
-        return true;
-      }
-      setReceiptMessage(t('checkout.receiptMissing'));
-    } catch {
-      if (useCart.getState().checkoutKey === key) setReceiptMessage(t('checkout.receiptUnavailable'));
-    } finally {
-      receiptInFlight.current = false;
-      setFindingReceipt(false);
-    }
-    return false;
-  };
-
   const aggregateAllergens = useMemo(
     () => checkoutAllergens(lines, orderWideAllergens, kitchenNoteTranslations),
     [lines, orderWideAllergens],
   );
+  const itemAllergens = useMemo(() => checkoutAllergens(lines, [], kitchenNoteTranslations), [lines]);
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -254,7 +234,7 @@ export default function Checkout() {
     return () => { active = false; };
   }, [selectedAddressId, addressRevision]));
 
-  // Cash on delivery is universal. Only read saved methods when the customer
+  // Only read saved methods when the customer
   // can pay by card. Cancel stale requests after leaving the picker.
   useFocusEffect(useCallback(() => {
     if (!CARD_PAYMENTS_ENABLED) return;
@@ -327,6 +307,58 @@ export default function Checkout() {
   const useCustomCash = showExtraCash || (!!cashTenderInput && !cashOptions.includes(cashTenderInput));
   const effectiveDropoffNote = composeDriverDropoffNote(dropoffNote, cashTender);
 
+  // Include equal-price substitutions, edited addresses (even with the same ID)
+  // and non-price instructions. Only the digest is persisted alongside the key.
+  const request = JSON.stringify([
+    restaurantId, lines, address, currentQuote?.totalEgp, tipEgp, deliveryFee, payment?.kind, promoCode,
+    kitchenNotes, aggregateAllergens, dropoffPreference, effectiveDropoffNote, effectiveScheduledFor,
+    toLatinDigits(contactPhone.trim()),
+  ]);
+  const latestRequest = useRef(request);
+  latestRequest.current = request;
+  const currentSnapshot = () => address && currentQuote
+    ? checkoutSnapshot(address.id, currentQuote.totalEgp, request) : null;
+  const draftUnchanged = () => {
+    const cart = useCart.getState();
+    return latestRequest.current === request && cart.lines === lines && !cart.allergyReviewRequired &&
+      cart.kitchenNotes === kitchenNotes && cart.aggregateAllergens === orderWideAllergens &&
+      useSession.getState().selectedAddressId === address?.id;
+  };
+
+  const finishOrder = (key: string, id: string, snapshot: CheckoutSnapshot | null, celebrate = false) => {
+    const result = useCart.getState().resolveCheckout(key, draftUnchanged() ? snapshot : null);
+    if (result === 'obsolete') return;
+    if (result === 'preserved') {
+      showAlert(t('checkout.title'), t('checkout.recoveredDraft'), [
+        { text: t('checkout.viewReceipt'), style: 'cancel', onPress: () => router.replace(`/order/${id}`) },
+      ]);
+      return;
+    }
+    router.replace(celebrate ? `/order/${id}?celebrate=1` : `/order/${id}`);
+  };
+
+  const findReceipt = async (key: string, retrying = false): Promise<'found' | 'missing' | 'unknown'> => {
+    if (receiptInFlight.current) return 'unknown';
+    receiptInFlight.current = true;
+    setFindingReceipt(true);
+    setReceiptMessage(null);
+    try {
+      const receipt = await lookupCheckoutReceipt(() => db.orders.findCheckoutReceipt(key));
+      if (useCart.getState().checkoutKey !== key) return 'unknown';
+      if (receipt.status === 'found') {
+        finishOrder(key, receipt.id, await currentSnapshot());
+      } else if (receipt.status === 'unknown') {
+        setReceiptMessage(t('checkout.receiptUnavailable'));
+      } else if (!retrying) {
+        setReceiptMessage(t('checkout.receiptMissing'));
+      }
+      return receipt.status;
+    } finally {
+      receiptInFlight.current = false;
+      setFindingReceipt(false);
+    }
+  };
+
   // ASAP feasibility uses this address, the kitchen's current prep time and the dispatch buffer.
   const selectedTime = effectiveScheduledFor === null ? undefined : slotLabels.get(effectiveScheduledFor);
   const etaMinutes = currentQuote?.etaMinutes;
@@ -386,7 +418,7 @@ export default function Checkout() {
           restaurantId: restaurant.id, restaurantName: restaurant.name, lines: prepared.lines,
           kitchenNotes: cart.kitchenNotes, aggregateAllergens: cart.aggregateAllergens,
           allergyReviewRequired: cart.allergyReviewRequired,
-        });
+        }, cart.checkoutKey);
         setQuoteRevision(n => n + 1);
         setReviewRequired(false);
         setPaymentError(null);
@@ -411,7 +443,7 @@ export default function Checkout() {
     if (
       !restaurant ||
       !address ||
-      !payment || !currentQuote || currentQuote.belowMinimum || outOfRange ||
+      !payment || cashUnavailable || invalidQuantity || !currentQuote || currentQuote.belowMinimum || outOfRange ||
       quoteState !== 'ok' || !timingConfirmed || reviewRequired || allergyReviewRequired || placing || receiptInFlight.current || promoChecking ||
       lines.length === 0 ||
       !phoneValid ||
@@ -431,11 +463,20 @@ export default function Checkout() {
     // on a basket that no longer matches what was placed.
     let placedOrderId: string | null = null;
     let idempotencyKey: string | null = null;
+    let snapshot: CheckoutSnapshot | null = null;
     try {
-      // place_order (server-authoritative). Returns the created order.
-      idempotencyKey = await useCart.getState().reserveCheckoutKey(lines);
+      // Never submit over an unverified order. Even a negative lookup can
+      // race a commit, so the next POST still uses the original key.
+      if (checkoutKey) {
+        const result = await findReceipt(checkoutKey, true);
+        if (result === 'unknown') setPaymentError(t('checkout.receiptUnavailable'));
+        if (result !== 'missing') return;
+      }
+      snapshot = await currentSnapshot();
+      if (!draftUnchanged() || useCart.getState().checkoutKey !== checkoutKey) throw new Error('CART_CHANGED');
+      idempotencyKey = await useCart.getState().reserveCheckoutKey(lines, snapshot);
       const draft = useCart.getState();
-      if (draft.lines !== lines || draft.allergyReviewRequired || useSession.getState().selectedAddressId !== address.id) {
+      if (!draftUnchanged() || draft.checkoutKey !== idempotencyKey) {
         throw new Error('CART_CHANGED');
       }
       const alerts = checkoutAllergens(lines, draft.aggregateAllergens, kitchenNoteTranslations);
@@ -461,6 +502,7 @@ export default function Checkout() {
       placedOrderId = order.id;
       track('order_placed', {
         attempt_id: attemptId,
+        service: restaurant?.verticalId ?? 'food',
         orderId: order.id,
         total: order.totalEgp,
         payment: payment.kind,
@@ -505,24 +547,21 @@ export default function Checkout() {
       }
 
       success();
-      // Fire-and-forget: the order is already placed and clear_my_cart is
-      // idempotent, so a failed retire must not turn a successful order into an
-      // error dialog. The next sync or placement cleans up.
-      if (useCart.getState().checkoutKey === idempotencyKey) void clearEverywhere();
-      router.replace(`/order/${order.id}?celebrate=1`);
+      finishOrder(idempotencyKey, order.id, snapshot, true);
     } catch (e) {
       captureError(e, { where: 'checkout.place', placedOrderId });
-      if (placedOrderId) {
-        // The order committed server-side; only a later step failed. Retire the
-        // cart and route to the real order — a card order that never opened
-        // checkout still shows as pending and can be paid from tracking.
-        if (useCart.getState().checkoutKey === idempotencyKey) void clearEverywhere();
-        router.replace(`/order/${placedOrderId}`);
+      if (placedOrderId && idempotencyKey) {
+        finishOrder(idempotencyKey, placedOrderId, snapshot);
       } else {
         const key = customerErrorKey(e, 'placeOrder');
-        if (key === 'error.placeOrderFailed' && idempotencyKey && await findReceipt(idempotencyKey)) return;
+        if (key === 'error.placeOrderFailed' && idempotencyKey && await findReceipt(idempotencyKey) === 'found') return;
+        // A known first-attempt business rejection did not create an order.
+        // A prior timeout remains unresolved even if the retry is rejected.
+        if (!checkoutKey && idempotencyKey && key !== 'error.placeOrderFailed' && key !== 'error.authRequired') {
+          useCart.getState().releaseCheckoutKey(idempotencyKey);
+        }
         checkoutMetrics.rejected(e);
-        setPaymentError(t(key));
+        setPaymentError(t(isStore && key === 'error.outOfRange' ? 'checkout.storeOutOfRange' : key));
         if (['error.merchantClosed', 'checkout.slotUnavailable', 'checkout.slotTooSoon',
           'checkout.slotRouteUnverified', 'checkout.schedulingDisabled', 'error.outOfRange'].includes(key)) {
           setRejectedSlot(effectiveScheduledFor);
@@ -549,14 +588,14 @@ export default function Checkout() {
 
   const handoffText = address?.kind === 'street'
     ? [address.building, address.apartment, address.landmark].filter(Boolean).join(' · ') : '';
-  const missingSection = address && !outOfRange && !reviewRequired && currentQuote && !currentQuote.belowMinimum
+  const missingSection = !invalidQuantity && !cashUnavailable && address && !outOfRange && !reviewRequired && currentQuote && !currentQuote.belowMinimum
     ? !phoneValid ? 'contact' : allergyReviewRequired ? 'allergy' : cashTenderInvalid ? 'cash'
       : availability.checked && !timingConfirmed ? 'timing' : null
     : null;
   const nextLabel = missingSection === 'contact' ? t('checkout.needPhone')
     : missingSection === 'allergy' ? t('checkout.orderAllergies')
     : missingSection === 'cash' ? t('checkout.cashChangeTitle') : t('checkout.timing');
-  const placeDisabled = placing || findingReceipt || !timingConfirmed || allergyReviewRequired ||
+  const placeDisabled = placing || findingReceipt || !timingConfirmed || allergyReviewRequired || invalidQuantity || cashUnavailable ||
     !address || !payment || lines.length === 0 || !phoneValid || cashTenderInvalid ||
     quoteState !== 'ok' || !currentQuote || currentQuote.belowMinimum || reviewRequired ||
     promoChecking || outOfRange || (isGuest && !guestConsent);
@@ -618,9 +657,9 @@ export default function Checkout() {
           ) : (
             <CheckoutAddressKinds onChange={kind => router.push(`/address/add?kind=${kind}`)} />
           )}
-          {address && quoteState === 'ok' && outOfRange && (
-            <PrimaryButton variant="secondary" icon="search" label={t('checkout.chooseNearby')}
-              onPress={() => router.push('/(tabs)/browse')} />
+          {restaurant && address && quoteState === 'ok' && outOfRange && (
+            <PrimaryButton variant="secondary" icon="search" label={t(isStore ? 'checkout.chooseNearbyStore' : 'checkout.chooseNearby')}
+              onPress={() => router.push(serviceDestination(restaurant.verticalId))} />
           )}
         </View>
 
@@ -780,7 +819,19 @@ export default function Checkout() {
         />
         <View testID="checkout-order-allergies" onLayout={e => { sectionY.current.allergy = e.nativeEvent.layout.y; }} style={styles.card}>
           <Text accessibilityRole="header" style={[styles.cardTitle, dir.text]}>{t('checkout.orderAllergies')}</Text>
-          <AllergyChipRow selected={orderWideAllergens} onChange={value => setKitchenDraft(lines, { aggregateAllergens: value })} />
+          <AllergyChipRow selected={aggregateAllergens} onChange={value => {
+            if (itemAllergens.some(key => !value.includes(key))) {
+              showAlert(t('checkout.orderAllergies'), t('checkout.editItemAllergy'), [
+                { text: t('common.cancel'), style: 'cancel' },
+                { text: t('tabs.cart'), onPress: () => router.push('/(tabs)/cart') },
+              ]);
+              return;
+            }
+            // Toggling a different chip must not promote a line warning to
+            // the whole order. It should disappear when that line is removed.
+            setKitchenDraft(lines, { aggregateAllergens: value.filter(key =>
+              !itemAllergens.includes(key) || orderWideAllergens.includes(key)) });
+          }} />
           {allergyReviewRequired && (
             <View>
               <Text style={dir.text}>{t('checkout.restoreAllergiesReview')}</Text>
@@ -817,7 +868,7 @@ export default function Checkout() {
                   key={c}
                   onPress={() => {
                     selection();
-                    setCurrency(c as Currency);
+                    setCurrency(c);
                     setCurrencyOpen(false);
                   }}
                   accessibilityRole="radio"
@@ -829,7 +880,9 @@ export default function Checkout() {
               ))}
             </View>
           )}
-          {methodFailed ? (
+          {cashUnavailable && !canPickPayment ? (
+            <Text accessibilityRole="alert" style={[styles.paySub, dir.text]}>{t('checkout.cashUnavailable')}</Text>
+          ) : methodFailed ? (
             <View accessibilityRole="alert">
               <Text style={[styles.paySub, dir.text]}>{t('common.error')}</Text>
               <PrimaryButton icon="refresh" variant="secondary" label={t('common.retry')} onPress={() => setMethodRevision(n => n + 1)} />
@@ -860,7 +913,7 @@ export default function Checkout() {
             </View>
             <Icon name={dir.isRtl ? 'chevronBack' : 'chevronForward'} size={20} color={colors.ink3} />
           </Pressable>}
-          {payment?.kind === 'cash' && currentQuote && (
+          {!cashUnavailable && payment?.kind === 'cash' && currentQuote && (
             <View style={styles.cashChange}>
               <Text style={[styles.cashChangeTitle, dir.text]}>
                 {t('checkout.cashChangeTitle')}
@@ -1038,27 +1091,11 @@ export default function Checkout() {
           </View>
           {currentQuote && currency !== 'EGP' &&
             (() => {
-              // [P05-B] The rate now comes from the server resolver (mig 182),
-              // not the static table. A stale or static-fallback rate switches
-              // to the dated "approximate" wording — a stale rate may still
-              // CONVERT (a two-week-old real rate beats a planning number) but
-              // must never present itself as current.
-              const resolved = resolveRate(currency as Currency);
-              if (!resolved) return null;
-              const amount = formatCurrencyAtRate(total, currency as Currency, resolved.rate, locale);
-              const rate = fxRateLineAtRate(currency as Currency, resolved.rate, locale) ?? '';
-              return (
-                <Text style={styles.conv}>
-                  {resolved.stale
-                    ? t('checkout.conversionStale', {
-                        amount,
-                        date: resolved.effectiveAt
-                          ? new Date(resolved.effectiveAt).toLocaleDateString(locale === 'ar' ? 'ar-EG' : locale)
-                          : '—',
-                      })
-                    : t('checkout.conversion', { amount, rate })}
-                </Text>
-              );
+              const resolved = resolveCheckoutRate(currency);
+              if (!resolved) return <Text style={styles.conv}>{t('checkout.rateUnavailable')}</Text>;
+              const amount = formatCurrencyAtRate(total, currency, resolved.rate, locale);
+              const rate = fxRateLineAtRate(currency, resolved.rate, locale) ?? '';
+              return <Text style={styles.conv}>{t('checkout.conversion', { amount, rate })}</Text>;
             })()}
         </View>
         {keyboardVisible && renderFooter()}
@@ -1073,6 +1110,16 @@ export default function Checkout() {
         onLayout={keyboardVisible ? undefined : e => setFooterHeight(e.nativeEvent.layout.height)}
         style={[styles.bottom, keyboardVisible ? styles.inlineFooter : styles.fixedFooter,
           floatAction && styles.floating, { paddingBottom: keyboardVisible ? 12 : 12 + insets.bottom }]}>
+        {invalidQuantity && (
+          <Pressable accessibilityRole="button" onPress={() => router.push('/(tabs)/cart')}>
+            <IconLabel icon="cart" style={styles.cardHint}>{t('cart.quantityLimit')} · {t('tabs.cart')}</IconLabel>
+          </Pressable>
+        )}
+        {cashUnavailable && restaurant && (
+          <Pressable accessibilityRole="button" onPress={() => router.push(serviceDestination(restaurant.verticalId))}>
+            <IconLabel icon="warning" style={styles.cardHint}>{t('checkout.cashUnavailable')}</IconLabel>
+          </Pressable>
+        )}
         {paymentError && (
           <View testID="checkout-placement-error" accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.payErr}>
             <Text style={styles.payErrText}>{paymentError}</Text>
@@ -1094,7 +1141,7 @@ export default function Checkout() {
             whichever path surfaces it — and it is already in all five locales. */}
         {address && quoteState === 'ok' && outOfRange && (
           <View accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.payErr}>
-            <Text style={styles.payErrText}>{t('error.outOfRange')}</Text>
+            <Text style={styles.payErrText}>{t(isStore ? 'checkout.storeOutOfRange' : 'error.outOfRange')}</Text>
           </View>
         )}
         {currentQuote?.belowMinimum && (

@@ -15,6 +15,7 @@ import { GlassActionDock, GlassControl } from '../../src/components/GlassSurface
 import { FlagBadge } from '../../src/components/FlagBadge';
 import { RxBadge } from '../../src/components/RxBadge';
 import { OwnBrandBadge } from '../../src/components/OwnBrandBadge';
+import { dishCaption } from '../../src/lib/dishIllustrations';
 import { MenuPhoto } from '../../src/components/MenuPhoto';
 import { menuGroups } from '../../src/lib/menuDiscovery';
 import { font, radius, shadow } from '../../src/theme';
@@ -68,8 +69,12 @@ export default function RestaurantDetail() {
   const scrollRef = useRef<ScrollView>(null);
   const sectionY = useRef<Record<string, number>>({});
 
+  // Short final sections cannot always reach the sticky rail. Keep an explicit
+  // selection through its animated scroll until the customer scrolls manually.
+  const selectedTarget = useRef<string | null>(null);
   const goToSection = (sectionId: string) => {
     tap();
+    selectedTarget.current = sectionId;
     setActiveSection(sectionId);
     const y = sectionY.current[sectionId];
     if (y != null) scrollRef.current?.scrollTo({ y: Math.max(0, menuTop.current + y - railHeight.current), animated: true });
@@ -89,13 +94,6 @@ export default function RestaurantDetail() {
     }
     track('restaurant_viewed', { restaurantId: id });
     setLoadError(false);
-    // The two load-bearing calls MUST .catch: on flaky hotel wifi a rejection
-    // otherwise leaves `restaurant` null forever and freezes the screen on
-    // "Loading…" with no way out. On failure we show a retry view instead.
-    db.restaurants
-      .get(id)
-      .then(fresh => { if (current) { setRestaurant(fresh); setLoadError(!fresh); } })
-      .catch(() => { if (current) setLoadError(true); });
     db.restaurants
       .reviews(id, 10)
       // Body-less ratings feed the aggregate score, not the review rail — a
@@ -104,6 +102,16 @@ export default function RestaurantDetail() {
       .catch(() => { if (current) setReviews([]); });
     return () => { current = false; };
   }, [id, reloadKey]);
+
+  // Poll the merchant independently so a menu failure cannot hide a closure.
+  useMenuStockRefresh(id, reloadKey, () => db.restaurants.get(id), fresh => {
+    setRestaurant(fresh);
+    setLoadError(!fresh);
+    return 30_000;
+  }, () => {
+    setLoadError(true);
+    setRestaurant(previous => previous?.id === id ? { ...previous, availability: null } : null);
+  });
 
   const [stockStale, setStockStale] = useState(false);
   useMenuStockRefresh(id, reloadKey, () => db.menus.forRestaurant(id), menu => {
@@ -118,6 +126,7 @@ export default function RestaurantDetail() {
   const groups = useMemo(() => menuGroups(sections, items, query), [sections, items, query]);
   const shownSection = groups.some(g => g.section.id === activeSection) ? activeSection : groups[0]?.section.id;
   const search = (value: string) => {
+    selectedTarget.current = null;
     setQuery(value);
     setActiveSection('');
     scrollRef.current?.scrollTo({ y: value ? Math.max(0, menuTop.current - railHeight.current) : 0, animated: false });
@@ -198,7 +207,10 @@ export default function RestaurantDetail() {
       <ScrollView ref={scrollRef} stickyHeaderIndices={[1]} keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
         keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}
+        onScrollBeginDrag={() => { selectedTarget.current = null; }}
+        onTouchStart={() => { selectedTarget.current = null; }}
         onScroll={({ nativeEvent }) => {
+          if (selectedTarget.current) return;
           const y = nativeEvent.contentOffset.y + railHeight.current - menuTop.current + 10;
           const section = groups.reduce((current, group) =>
             sectionY.current[group.section.id] <= y ? group.section.id : current, groups[0]?.section.id);
@@ -309,7 +321,7 @@ export default function RestaurantDetail() {
                 key={s.id}
                 onPress={() => goToSection(s.id)}
                 accessibilityRole="tab"
-                accessibilityState={{ selected: shownSection === s.id }}
+                accessibilityState={{ selected: shownSection === s.id }} aria-selected={shownSection === s.id}
                 accessibilityLabel={s.name}
                 style={styles.navTabWrap}>
                 <Text style={[styles.navTab, shownSection === s.id && styles.navTabActive]}>{s.name}</Text>
@@ -346,7 +358,7 @@ export default function RestaurantDetail() {
                   <View style={{ flex: 1, marginEnd: 12 }}>
                     <Text style={[styles.itemName, dir.text]}>{it.name}</Text>
                     <Text style={[styles.itemDesc, dir.text]} numberOfLines={2}>
-                      {it.description}
+                      {it.description || dishCaption(t, restaurant?.slug, it.name)}
                     </Text>
                     <View style={styles.itemMeta}>
                       <Text style={styles.itemPrice}>{formatEgp(it.priceEgp, locale)}</Text>
@@ -361,7 +373,7 @@ export default function RestaurantDetail() {
                     </View>
                   </View>
                   <View style={[styles.itemPh, !open && { opacity: 0.5 }]}>
-                    <MenuPhoto uri={it.image} restaurant={restaurant} size={40} style={{ width: '100%', height: '100%' }} />
+                    <MenuPhoto dishName={it.name} uri={it.image} restaurant={restaurant} size={40} style={{ width: '100%', height: '100%' }} />
                     {open && (
                       <View style={styles.addCircle}>
                         <Icon name={dir.isRtl ? 'chevronBack' : 'chevronForward'} size={17} color={colors.ink} />

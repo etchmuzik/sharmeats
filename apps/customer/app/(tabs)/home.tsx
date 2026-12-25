@@ -247,7 +247,8 @@ function HomeContents() {
 
 
         <ActiveOrderBanner inline />
-        <ServiceShelf revision={reloadKey} />
+        <ServiceShelf revision={reloadKey}
+          foodAvailable={nearbyLoading || nearbyError ? undefined : restaurants.some(r => effectiveIsOpen(r) && r.acceptsCash !== false)} />
         <CuisineShortcuts value="all" period={period} onSelect={key => {
           router.push({ pathname: '/(tabs)/browse', params: { category: key, q: '' } });
         }} />

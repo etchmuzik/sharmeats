@@ -12,6 +12,7 @@ import { EmptyState } from '../../src/components/EmptyState';
 import { db } from '../../src/data';
 import type { Order, OrderStatus } from '../../src/data/types';
 import { useT } from '../../src/i18n';
+import { trackingCopy } from '../../src/lib/trackingCopy';
 import { mealSummary } from '../../src/lib/orderExperience';
 import { receiptEventTime } from '../../src/lib/orderReceipt';
 import { formatEgp, formatNumber } from '../../src/lib/format';
@@ -184,7 +185,7 @@ export default function OrdersTab() {
                   <Text style={[styles.r, dir.text]}>{o.restaurantName}</Text>
                   <View style={[styles.statusPill, { backgroundColor: STATUS_COLOR[o.status] + '22' }]}>
                     <IconLabel icon={orderStatusIcon[o.status]} size={18} style={[styles.statusText, { color: STATUS_COLOR[o.status] }]}>
-                      {t(STATUS_LABEL[o.status])}
+                      {trackingCopy(t, o.verticalId)(STATUS_LABEL[o.status])}
                     </IconLabel>
                   </View>
                 </View>

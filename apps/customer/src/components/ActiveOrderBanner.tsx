@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useOrderUpdates } from '../hooks/useOrderUpdates';
 import { meetingPointKey } from '../lib/orderAttention';
 import { useT } from '../i18n';
+import { trackingCopy } from '../lib/trackingCopy';
 import { useDirection } from '../lib/direction';
 import { deliveryClock } from '../lib/orderExperience';
 import { confirmedDeliveryTime } from '../lib/openHours';
@@ -53,9 +54,10 @@ export function ActiveOrderBanner({ inline = false, menuHeight = 62, onHeightCha
     ? confirmedDeliveryTime(order.scheduledFor, locale)
     : t('banner.etaMin', { n: clock.minutes });
 
-  const status = t(`status.${order.status}`);
+  const orderT = trackingCopy(t, order.verticalId);
+  const status = orderT(`status.${order.status}`);
   const meeting = order.status === 'out_for_delivery' ? meetingPointKey(order.addressSnapshot) : null;
-  const headline = reply ? t(reply.kind === 'kitchen' ? 'inbox.kitchenReply' : 'inbox.driverReply')
+  const headline = reply ? orderT(reply.kind === 'kitchen' ? 'inbox.kitchenReply' : 'inbox.driverReply')
     : !Number.isFinite(order.scheduledFor ?? order.etaAt) ? status
     : clock.overdue ? `${etaText} · ${status}` : `${status} · ${etaText}`;
   const detail = meeting ? `${t(meeting)} · ${order.restaurantName}` : order.restaurantName;

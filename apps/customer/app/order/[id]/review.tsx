@@ -20,6 +20,8 @@ import { PrimaryButton } from '../../../src/components/PrimaryButton';
 import { font, radius } from '../../../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../../../src/themeProvider';
 import { useT } from '../../../src/i18n';
+import { trackingCopy } from '../../../src/lib/trackingCopy';
+import type { VerticalId } from '../../../src/data/types';
 import { db } from '../../../src/data';
 import { success } from '../../../src/haptics';
 import { track } from '../../../src/lib/analytics';
@@ -67,7 +69,8 @@ function RatingForm({ id }: { id: string }) {
   const dir = useDirection();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const t = useT();
+  const [vertical, setVertical] = useState<VerticalId>();
+  const t = trackingCopy(useT(), vertical);
   const [food, setFood] = useState(0);
   const [delivery, setDelivery] = useState(0);
   const [state, setState] = useState<'loading' | 'error' | 'ready'>('loading');
@@ -85,6 +88,7 @@ function RatingForm({ id }: { id: string }) {
       if (!current) return;
       if (!order || order.status !== 'delivered') { setState('error'); return; }
       setCode(order.shortCode);
+      setVertical(order.verticalId);
       setFood(order.ratingFood ?? 0);
       setDelivery(order.ratingDelivery ?? 0);
       setComment(order.ratingComment ?? '');

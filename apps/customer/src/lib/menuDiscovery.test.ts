@@ -30,3 +30,10 @@ it('guides the customer to required choices without counting repeated portions a
   expect(firstIncompleteGroup(item, [small])).toBeUndefined();
   expect(firstIncompleteGroup(item, [small, choiceForOption(toppings, toppings.options[0], 2)])).toBe(toppings);
 });
+
+it('matches pack sizes, separate units, identifiers and equivalent digits', () => {
+  const eggs = { ...item, name: 'Farm eggs بيض', unit: '٣٠ pcs', sku: 'GH61', barcode: '4528' };
+  for (const query of ['بيض 30', 'eggs ۳۰', 'eggs ٣٠', 'gh٦١', '۴۵۲۸']) {
+    expect(menuGroups(sections, [eggs], query)[0].items).toEqual([eggs]);
+  }
+});

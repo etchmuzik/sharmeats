@@ -4,11 +4,14 @@ import type { Locale } from '../store/session';
 export type HomeService = VerticalId | 'meals' | 'chef';
 export type ReelService = Exclude<HomeService, 'pharmacy'>;
 
-// Restaurants and the two kitchen flows have public entry points. Only the
-// server decides whether any additional commerce category can appear.
+// Restaurants and the two kitchen flows have public entry points. The server
+// still controls store access and the pharmacy pilot.
 export function homeServices(verticals: Vertical[]): HomeService[] {
   const ids = new Set<HomeService>(['food']);
-  for (const { id } of verticals) ids.add(id);
+  // The owner has opened the Grocery entry point. Only server-authorized
+  // stores can populate it. Never presume that a future category has a reel.
+  ids.add('grocery');
+  if (verticals.some(v => v.id === 'pharmacy')) ids.add('pharmacy');
   ids.add('meals');
   ids.add('chef');
   return [...ids];

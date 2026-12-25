@@ -62,6 +62,9 @@ function checkDirectRelease(servicesFile) {
 
 module.exports = () => {
   const expo = { ...appJson.expo };
+  // EAS sets this on the worker. Expo embeds extra in the manifest.
+  const commit = process.env.EAS_BUILD_GIT_COMMIT_HASH || process.env.EXPO_PUBLIC_GIT_SHA;
+  if (commit && /^[0-9a-f]{40}$/i.test(commit)) expo.extra = { ...expo.extra, releaseCommit: commit };
   // EAS CLI resolves the package locally using profile env, before it has
   // access to worker-only secret files. Use this marker for Direct OTA too.
   const profile = process.env.EAS_BUILD_PROFILE;

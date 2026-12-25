@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { cairoToday, normalizedDate, shiftMonth, weeksForMonth } from './calendar';
+import { cairoToday, calendarColumns, normalizedDate, shiftMonth, weeksForMonth } from './calendar';
 
 describe('kitchen date selection', () => {
+  it.each([[216, 1], [240, 1], [300, 2], [310, 1], [500, 1.5]])(
+    'keeps 44-point targets and every date at width %i and scale %f', (width, scale) => {
+      const columns = calendarColumns(width, scale);
+      expect(width / columns).toBeGreaterThanOrEqual(44);
+      const rows = weeksForMonth('2026-12', columns);
+      expect(rows.every(row => row.length === columns)).toBe(true);
+      expect(rows.flat().filter(Boolean)).toEqual(weeksForMonth('2026-12').flat().filter(Boolean));
+    },
+  );
   it('uses the Cairo date across UTC midnight in winter and summer', () => {
     expect(cairoToday(new Date('2026-11-28T22:15:00Z'))).toBe('2026-11-29');
     expect(cairoToday(new Date('2026-07-05T21:15:00Z'))).toBe('2026-07-06');

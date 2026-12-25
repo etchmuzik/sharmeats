@@ -1,3 +1,6 @@
+import { kitchens } from '../data/kitchens';
+import { track } from '../lib/analytics';
+import { effectiveIsOpen } from '../lib/openHours';
 import { useCallback, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -21,7 +24,7 @@ const artwork = {
   chef: require('../../assets/services/chef.png'),
 };
 
-export function ServiceShelf({ revision }: { revision: number }) {
+export function ServiceShelf({ revision, foodAvailable }: { revision: number; foodAvailable?: boolean }) {
   const t = useT();
   const router = useRouter();
   const locale = useSession(s => s.locale);
@@ -32,20 +35,38 @@ export function ServiceShelf({ revision }: { revision: number }) {
   const [verticals, setVerticals] = useState<Vertical[]>([]);
   const [watching, setWatching] = useState<ReelService | null>(null);
 
-  // Home remounts on account change. Refresh grants on each focus and pull
-  // to refresh. Never reuse the last account's grants on a failed request.
+  const [groceryAvailable, setGroceryAvailable] = useState<boolean>();
+  const [supply, setSupply] = useState<{ meals: boolean; chef: boolean }>();
+
   useFocusEffect(useCallback(() => {
     let active = true;
-    db.verticals.list()
-      .then(rows => { if (active) setVerticals(rows); })
-      .catch(() => { if (active) setVerticals([]); });
+    db.verticals.list().then(async rows => {
+      if (!active) return;
+      setVerticals(rows);
+      const visible = rows.some(row => row.id === 'grocery');
+      const shops = visible ? await db.restaurants.list({ verticalId: 'grocery' }) : [];
+      if (active) setGroceryAvailable(shops.some(shop => effectiveIsOpen(shop) && shop.acceptsCash !== false));
+    }).catch(() => {
+      if (active) { setVerticals([]); setGroceryAvailable(undefined); }
+    });
+    kitchens.catalog().then(catalog => {
+      if (active) setSupply({
+        meals: catalog.batches.some(b => !b.closed && b.portions_left > 0 && Date.parse(b.cutoff_at) > Date.now()),
+        chef: catalog.providers.some(p => p.offers_chef),
+      });
+    }).catch(() => { if (active) setSupply(undefined); });
     return () => {
       active = false;
       setWatching(null);
       setVerticals([]);
+      setSupply(undefined);
+      setGroceryAvailable(undefined);
     };
   }, [revision]));
 
+  const available: Partial<Record<HomeService, boolean>> = {
+    food: foodAvailable, grocery: groceryAvailable, ...supply,
+  };
   const services = homeServices(verticals);
   const space = width - 36 - 8 * (services.length - 1);
   const minWidth = Math.ceil((locale === 'de' ? 118 : 82) * Math.max(1, fontScale));
@@ -55,6 +76,7 @@ export function ServiceShelf({ revision }: { revision: number }) {
 
   function open(service: HomeService) {
     tap();
+    track('service_opened', { service, entry_point: watching ? 'reel' : 'shelf', available: available[service] });
     setWatching(null);
     router.push(serviceDestination(service));
   }
@@ -68,15 +90,17 @@ export function ServiceShelf({ revision }: { revision: number }) {
   return (
     <View style={styles.wrap}>
       <Text accessibilityRole="header" style={[styles.title, dir.text]}>{t('services.title')}</Text>
+      {foodAvailable === false && <Text accessibilityRole="alert" style={[styles.notice, dir.text]}>{t('services.closedNow')}</Text>}
       <ScrollView key={dir.isRtl ? 'rtl' : 'ltr'} horizontal showsHorizontalScrollIndicator={false}
         style={{ direction: dir.isRtl ? 'rtl' : 'ltr' }} contentContainerStyle={styles.row}>
         {services.map(service => {
           const kitchen = service === 'meals' || service === 'chef';
           const name = label(service);
+          const status = available[service] === false ? t('services.unavailable') : '';
           return (
             <View key={service} style={[styles.card, styles[service], { width: cardWidth }]}>
               <Pressable testID={kitchen ? 'kitchens-open-' + service : 'services-open-' + service}
-                accessibilityRole="button" accessibilityLabel={name}
+                accessibilityRole="button" accessibilityLabel={status ? [name, status].join(', ') : name}
                 accessibilityHint={kitchen ? t('kitchens.' + service + 'Hint') : undefined}
                 onPress={() => open(service)}
                 style={({ pressed }) => [styles.link, pressed && styles.pressed]}>
@@ -88,11 +112,15 @@ export function ServiceShelf({ revision }: { revision: number }) {
                 </View>
                 <Text style={[styles.label, compact && styles.smallLabel, service === 'chef' && styles.chefText,
                   service === 'pharmacy' && { color: colors.ink }]}>{name}</Text>
+                {!!status && <Text style={[styles.status, service === 'chef' && styles.chefText, dir.text]}>{status}</Text>}
               </Pressable>
               {service !== 'pharmacy' && (
                 <Pressable testID={'services-watch-' + service} accessibilityRole="button"
                   accessibilityLabel={t('services.watch', { service: name })}
-                  onPress={() => { tap(); setWatching(service); }}
+                  onPress={() => {
+                    tap();
+                    setWatching(service);
+                  }}
                   style={({ pressed }) => [styles.watch, dir.isRtl ? { left: 0 } : { right: 0 }, pressed && styles.pressed]}>
                   <View style={[styles.disc, compact && styles.smallDisc, compact && { transform: [
                     { translateX: dir.isRtl ? -4 : 4 }, { translateY: -4 },
@@ -126,6 +154,8 @@ const useStyles = makeStyles(colors => ({
   pharmacy: { backgroundColor: colors.seaSoft },
   link: { flex: 1, alignItems: 'center', paddingTop: 9, paddingHorizontal: 5, paddingBottom: 10, gap: 5 },
   label: { textAlign: 'center', fontSize: font.sizes.md, fontWeight: font.weights.bold, color: '#1D3327' },
+  notice: { color: colors.ink2, marginTop: 6, marginHorizontal: 18, fontSize: font.sizes.sm },
+  status: { textAlign: 'center', color: '#273D2D', fontSize: font.sizes.xs, fontWeight: font.weights.semibold },
   smallLabel: { fontSize: font.sizes.sm },
   chefText: { color: colors.white },
   watch: { position: 'absolute', top: 0, height: 44, width: 44, alignItems: 'center', justifyContent: 'center' },

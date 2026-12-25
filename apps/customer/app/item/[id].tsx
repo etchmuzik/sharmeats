@@ -1,6 +1,8 @@
 import { IconLabel } from '../../src/components/IconLabel';
 import { effectiveIsOpen, availabilityLabel, cairoTime } from '../../src/lib/openHours';
 import { scheduledOrdersEnabled } from '../../src/lib/scheduledOrders';
+import { CARD_PAYMENTS_ENABLED } from '../../src/lib/payments';
+import { MAX_LINE_QUANTITY, wouldExceedLineQuantity } from '../../src/lib/cartQuantity';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
@@ -33,13 +35,14 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { db } from '../../src/data';
 import { useMenuStockRefresh } from '../../src/lib/useMenuStockRefresh';
 import { useKeyboardVisible } from '../../src/lib/useKeyboardVisible';
-import { nextMenuStockRead, unavailableStockChoices } from '../../src/lib/menuStockRefresh';
+import { menuStockPollMs, nextMenuStockRead, unavailableStockChoices } from '../../src/lib/menuStockRefresh';
 import {
   type AllergyKey,
   type CartItemModifierChoice,
   type MenuItem,
   type Restaurant,
 } from '../../src/data/types';
+import { dishCaption } from '../../src/lib/dishIllustrations';
 import { MenuPhoto } from '../../src/components/MenuPhoto';
 import { firstIncompleteGroup } from '../../src/lib/menuDiscovery';
 import { sameBasket, useCart, wouldReplaceBasket } from '../../src/store/cart';
@@ -60,6 +63,12 @@ interface SelectionMap {
 }
 
 export default function ItemModal() {
+  const owner = useSession(s => s.favoriteIdentityVersion);
+  const { id, lineId } = useLocalSearchParams<{ id: string; lineId?: string }>();
+  return <ItemDraft key={JSON.stringify([owner, id, lineId])} />;
+}
+
+function ItemDraft() {
   const colors = useThemeColors();
   const styles = useStyles();
   const { id, lineId, source } = useLocalSearchParams<{ id: string; lineId?: string; source?: string }>();
@@ -79,15 +88,14 @@ export default function ItemModal() {
   const isEditing = !!editingLine;
   const existingVenue = useCart(s => s.restaurantId);
   const basketAllergies = useCart(s => s.aggregateAllergens);
-  const isMember = useSession(s => s.isSignedIn && s.phone !== 'guest');
   const bodyY = useRef(0);
   const form = useRef<ScrollView>(null);
   const groupPositions = useRef(new Map<string, number>());
   const allergyY = useRef(0);
   const modifiedAllergies = useRef(false);
   const latestDraft = useRef('');
-  const [profileStatus, setProfileStatus] = useState<'loading' | 'manual' | 'ready'>(isMember ? 'loading' : 'ready');
-  const [checkingReceipt, setCheckingReceipt] = useState(false);
+  const [profileStatus, setProfileStatus] = useState<'loading' | 'manual' | 'ready'>('loading');
+  const [profileRetry, setProfileRetry] = useState(0);
 
   const [item, setItem] = useState<MenuItem | null>(null);
   const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
@@ -100,18 +108,16 @@ export default function ItemModal() {
   );
   const [loadError, setLoadError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
-  const [hoursRetry, setHoursRetry] = useState(0);
   const restaurantId = item?.restaurantId;
-  useEffect(() => {
-    if (!restaurantId) return;
-    let current = true;
-    db.restaurants.get(restaurantId).then(fresh => {
-      if (!current) return;
-      setRestaurant(fresh);
-      setLoadError(!fresh);
-    }).catch(() => { if (current) setLoadError(true); });
-    return () => { current = false; };
-  }, [restaurantId, hoursRetry, reloadKey]);
+  // Re-read hours with stock on focus, foreground and the bounded poll.
+  useMenuStockRefresh(restaurantId, reloadKey, () => db.restaurants.get(restaurantId!), fresh => {
+    setRestaurant(fresh);
+    setLoadError(!fresh);
+    return menuStockPollMs;
+  }, () => {
+    setLoadError(true);
+    setRestaurant(previous => previous && { ...previous, availability: null });
+  });
   // Dismiss to the parent restaurant when there's no history (deep link / cold
   // launch into the item modal); otherwise just pop the modal.
   const goBack = useGoBack(
@@ -135,10 +141,7 @@ export default function ItemModal() {
   }, []);
 
   useFocusEffect(useCallback(() => {
-    if (!isMember) {
-      setProfileStatus('ready');
-      return;
-    }
+    // Guests also have an active profile and can save allergy preferences.
     let active = true;
     setProfileStatus('loading');
     db.user.getMe().then(u => {
@@ -147,9 +150,13 @@ export default function ItemModal() {
       setProfileAllergies(profile);
       if (!isEditing && !modifiedAllergies.current) setAllergies(profile);
       setProfileStatus('ready');
-    }).catch(() => { if (active) setProfileStatus('manual'); });
+    }).catch(() => {
+      if (!active) return;
+      setProfileStatus('manual');
+      setAllergyOpen(true);
+    });
     return () => { active = false; };
-  }, [isMember, isEditing, id]));
+  }, [isEditing, id, profileRetry]));
 
   const seededDraft = useRef<string | undefined>(undefined);
   const [stockStale, setStockStale] = useState(false);
@@ -289,13 +296,14 @@ export default function ItemModal() {
   const blocked = hasConflict && acknowledgedConflict !== conflictKey;
 
   const restaurantOpen = effectiveIsOpen(restaurant);
-  const floatAction = !keyboardVisible && Platform.OS === 'ios' && restaurantOpen && !stockStale && !stockChanged
-    && item.isAvailable && !isConfirmingAdd && profileStatus !== 'loading' && !checkingReceipt;
-  const venueBlocksAdd = !isEditing && !restaurantOpen && restaurant.availability !== null && !scheduledOrdersEnabled();
+  const cannotPay = !CARD_PAYMENTS_ENABLED && restaurant.acceptsCash === false;
+  const floatAction = !keyboardVisible && Platform.OS === 'ios' && restaurantOpen && !cannotPay && !stockStale && !stockChanged
+    && item.isAvailable && !isConfirmingAdd && profileStatus !== 'loading';
+  const venueBlocksAdd = cannotPay || (!isEditing && !restaurantOpen && !scheduledOrdersEnabled());
 
   // A stock refresh can land while the customer is reviewing a price or basket prompt.
   const draft = JSON.stringify([draftId, item.name, item.priceEgp, choices, qty, notes, allergies,
-    conflicts, restaurantOpen, stockStale, stockChanged, item.isAvailable, incomplete?.id, profileStatus]);
+    conflicts, restaurantOpen, cannotPay, stockStale, stockChanged, item.isAvailable, incomplete?.id, profileStatus]);
   latestDraft.current = draft;
   const saveLine = (snapshot: ReturnType<typeof useCart.getState>) => {
     if (submitLock.current || stockStale || stockChanged || venueBlocksAdd || !item.isAvailable ||
@@ -304,8 +312,6 @@ export default function ItemModal() {
       showAlert(t('cart.updatedWhileReviewing'));
       return;
     }
-    submitLock.current = true;
-
     const payload = {
       quantity: qty,
       modifierChoices: choices,
@@ -313,6 +319,13 @@ export default function ItemModal() {
       customerNote: notes.trim(),
       allergens: allergies.length > 0 ? allergies : undefined,
     };
+    if (qty > MAX_LINE_QUANTITY || (!isEditing && wouldExceedLineQuantity(snapshot.lines, {
+      ...payload, itemId: item.id, restaurantId: restaurant.id, name: item.name, basePriceEgp: item.priceEgp,
+    }))) {
+      showAlert(t('cart.quantityLimit'));
+      return;
+    }
+    submitLock.current = true;
     if (isEditing && lineId) {
       updateLine(lineId, { ...payload, name: item.name, basePriceEgp: item.priceEgp });
     } else {
@@ -351,7 +364,7 @@ export default function ItemModal() {
     confirmationTimer.current = setTimeout(goBack, feedback.navigationDelayMs);
   };
 
-  const onSubmit = async () => {
+  const onSubmit = () => {
     Keyboard.dismiss();
     if (incomplete || blocked || profileStatus === 'manual') {
       const offset = incomplete ? groupPositions.current.get(incomplete.id) : allergyY.current;
@@ -363,23 +376,13 @@ export default function ItemModal() {
     if (!snapshot.hydrated) { showAlert(t('orders.reorderLoadingCart')); return; }
     if (!editingLine && wouldReplaceBasket(snapshot, restaurant.id)) {
       if (snapshot.checkoutKey) {
-        setCheckingReceipt(true);
-        try {
-          const receipt = await db.orders.findCheckoutReceipt(snapshot.checkoutKey);
-          if (!sameBasket(snapshot, useCart.getState())) { showAlert(t('cart.updatedWhileReviewing')); return; }
-          if (receipt) {
-            showAlert(t('orders.reorderPending'), undefined, [
-              { text: t('common.cancel'), style: 'cancel' },
-              { text: t('orders.reorderReviewCheckout'), onPress: () => router.push('/checkout') },
-            ]);
-            return;
-          }
-        } catch {
-          showAlert(t('checkout.receiptUnavailable'));
-          return;
-        } finally {
-          setCheckingReceipt(false);
-        }
+        // A missing receipt can still mean the original request is in flight.
+        // Let checkout reconcile it before discarding another venue's basket.
+        showAlert(t('orders.reorderPending'), undefined, [
+          { text: t('common.cancel'), style: 'cancel' },
+          { text: t('orders.reorderReviewCheckout'), onPress: () => router.push('/checkout') },
+        ]);
+        return;
       }
       const venueName = (name: string) => locale === 'ar' ? '\u2068' + name + '\u2069' : name;
       showAlert(t('orders.reorderReplaceTitle'), t('orders.reorderReplaceBody', {
@@ -413,7 +416,7 @@ export default function ItemModal() {
         scrollIndicatorInsets={floatAction ? { bottom: actionHeight } : undefined}
         contentContainerStyle={{ paddingBottom: 16 + (floatAction ? actionHeight : 0) }}>
         <View style={styles.hero}>
-          <MenuPhoto uri={item.image} restaurant={restaurant} size={96} style={{ width: '100%', height: '100%' }} />
+          <MenuPhoto dishName={item.name} uri={item.image} restaurant={restaurant} size={96} style={{ width: '100%', height: '100%' }} />
           <LinearGradient
             pointerEvents="none"
             colors={['rgba(0,0,0,0.45)', 'rgba(0,0,0,0)']}
@@ -435,7 +438,7 @@ export default function ItemModal() {
         <View style={styles.body} onLayout={e => { bodyY.current = e.nativeEvent.layout.y; }}>
           <Text style={[styles.editLink, dir.text]}>{restaurant.name}</Text>
           <Text style={[styles.name, dir.text]}>{item.name}</Text>
-          <Text style={[styles.desc, dir.text]}>{item.description}</Text>
+          <Text style={[styles.desc, dir.text]}>{item.description || dishCaption(t, restaurant?.slug, item.name)}</Text>
           <View style={[styles.metaRow, dir.row]}>
             <Text style={[styles.price, dir.text]}>{formatEgp(item.priceEgp, locale)}</Text>
             {item.unit && <Text style={[styles.unit, dir.text]}>/ {item.unit}</Text>}
@@ -471,7 +474,11 @@ export default function ItemModal() {
           ))}
 
           <View style={styles.allergyWrap} onLayout={e => { allergyY.current = e.nativeEvent.layout.y; }}>
-            {profileStatus === 'manual' && <Text accessibilityRole="alert" style={[styles.allergySub, dir.text]}>{t('item.profileUnavailable')}</Text>}
+            {profileStatus === 'manual' && <>
+              <Text accessibilityRole="alert" style={[styles.allergySub, dir.text]}>{t('item.profileUnavailable')}</Text>
+              <PrimaryButton variant="ghost" icon="refresh" label={t('common.retry')}
+                onPress={() => setProfileRetry(n => n + 1)} />
+            </>}
             <Pressable
               onPress={() => {
                 tap();
@@ -484,14 +491,16 @@ export default function ItemModal() {
               <View style={{ flex: 1 }}>
                 <Text style={[styles.modTitle, dir.text]}>{t('item.allergiesTitle')}</Text>
                 <Text style={[styles.allergySummaryText, dir.text]}>
-                  {allergies.length === 0
+                  {profileStatus === 'loading' ? t('common.loading')
+                    : profileStatus === 'manual' && !allergies.length ? t('item.reviewAllergies')
+                    : allergies.length === 0
                     ? t('allergy.summaryNone')
                     : allergies.map((a) => t(`allergy.${a}`)).join(' · ')}
                 </Text>
               </View>
               <Icon name={allergyOpen ? 'chevronDown' : dir.isRtl ? 'chevronBack' : 'chevronForward'} size={20} color={colors.ink2} />
             </Pressable>
-            {allergyOpen && (
+            {allergyOpen && profileStatus !== 'loading' && (
               <View style={{ marginTop: 12 }}>
                 <Text style={[styles.allergySub, dir.text]}>{t('item.allergiesSubtitle')}</Text>
                 <View style={{ marginTop: 10 }}>
@@ -558,7 +567,7 @@ export default function ItemModal() {
           )}
           <View style={[styles.qtyRow, dir.row]}>
             <Text style={[styles.qtyLabel, dir.text]}>{t('item.quantity')}</Text>
-            <QuantityStepper value={qty} onChange={setQty} min={1} max={20} />
+            <QuantityStepper value={qty} onChange={setQty} min={1} max={MAX_LINE_QUANTITY} />
           </View>
         </View>
         {keyboardVisible && renderFooter(item, restaurant)}
@@ -579,7 +588,7 @@ export default function ItemModal() {
             {!!restaurant.availability?.nextOpenAt && <Text style={dir.text}>{t('restaurant.reopensAt', {
               time: cairoTime(restaurant.availability.nextOpenAt, locale, true),
             })}</Text>}
-            {restaurant.availability === null && <Pressable accessibilityRole="button" onPress={() => setHoursRetry(n => n + 1)}><IconLabel icon="refresh" style={styles.editLink}>{t('common.retry')}</IconLabel></Pressable>}
+            {restaurant.availability === null && <Pressable accessibilityRole="button" onPress={() => setReloadKey(n => n + 1)}><IconLabel icon="refresh" style={styles.editLink}>{t('common.retry')}</IconLabel></Pressable>}
           </View>
         )}
         {stockStale && <Pressable accessibilityRole="button" onPress={() => setReloadKey(key => key + 1)}>
@@ -596,10 +605,11 @@ export default function ItemModal() {
         <PrimaryButton
           variant="floating"
           testID={isEditing ? 'item-update-cart' : 'item-add-to-cart'}
-          loading={profileStatus === 'loading' || checkingReceipt}
+          loading={profileStatus === 'loading'}
           icon={venueBlocksAdd || !item.isAvailable || blocked ? 'warning' : isConfirmingAdd ? 'check' : isEditing ? 'edit' : 'cart'}
           label={
-            venueBlocksAdd ? t(availabilityLabel(restaurant)) : !item.isAvailable ? t('saved.unavailable')
+            cannotPay ? t('checkout.cashUnavailable')
+              : venueBlocksAdd ? t(availabilityLabel(restaurant)) : !item.isAvailable ? t('saved.unavailable')
               : incomplete ? t('item.chooseGroup', { group: incomplete.name })
               : blocked || profileStatus === 'manual' ? t('item.reviewAllergies')
               : isConfirmingAdd

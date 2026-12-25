@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ActivityIndicator, ScrollView, Text, TextInput, View } from 'react-native';
-import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackButton } from '../src/components/BackButton';
 import { PrimaryButton } from '../src/components/PrimaryButton';
@@ -8,53 +7,29 @@ import { font, radius } from '../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../src/themeProvider';
 import { useT } from '../src/i18n';
 import { useDirection } from '../src/lib/direction';
-import { success } from '../src/haptics';
-import { db } from '../src/data';
+import { useProfileEditor } from '../src/hooks/useProfileEditor';
+import { contactChanges } from '../src/lib/profileChanges';
+import { useSession } from '../src/store/session';
 
 // Edit the customer's display name + email. Both are supported by the user repo
 // update() but had no UI (audit gap). Keeps onboarding light: name is optional
 // at signup, editable here anytime.
 export default function EditProfileScreen() {
+  return <Editor key={useSession(s => s.favoriteIdentityVersion)} />;
+}
+
+function Editor() {
   const colors = useThemeColors();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
-  const router = useRouter();
   const t = useT();
   const dir = useDirection();
 
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    db.user
-      .getMe()
-      .then((me) => {
-        if (!active) return;
-        setName(me.displayName ?? '');
-        setEmail(me.email ?? '');
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const save = async () => {
-    if (saving) return;
-    setSaving(true);
-    try {
-      await db.user.update({ displayName: name.trim(), email: email.trim() || undefined });
-      success();
-      router.back();
-    } finally {
-      setSaving(false);
-    }
-  };
+  const { profile, save, saving, saveFailed, retry } = useProfileEditor();
+  const [name, setName] = useState<string>();
+  const [email, setEmail] = useState<string>();
+  const displayName = name ?? profile?.displayName ?? '';
+  const address = email ?? profile?.email ?? '';
 
   return (
     <View style={{ flex: 1 }}>
@@ -65,16 +40,22 @@ export default function EditProfileScreen() {
         <View style={{ width: 40 }} />
       </View>
 
-      {loading ? (
+      {profile === undefined ? (
         <View style={styles.center}>
           <ActivityIndicator color={colors.accent} />
+        </View>
+      ) : !profile ? (
+        <View style={styles.center}>
+          <Text accessibilityRole="alert" style={[styles.label, dir.text]}>{t('common.error')}</Text>
+          <PrimaryButton icon="refresh" label={t('common.retry')} onPress={retry} />
         </View>
       ) : (
         <ScrollView contentContainerStyle={{ padding: 20, gap: 18 }}>
           <View>
             <Text style={[styles.label, dir.text]}>{t('profile.editName')}</Text>
             <TextInput
-              value={name}
+              value={displayName}
+              editable={!saving}
               onChangeText={setName}
               placeholder={t('profile.editName')}
               placeholderTextColor={colors.ink3}
@@ -86,7 +67,8 @@ export default function EditProfileScreen() {
           <View>
             <Text style={[styles.label, dir.text]}>{t('profile.email')}</Text>
             <TextInput
-              value={email}
+              value={address}
+              editable={!saving}
               onChangeText={setEmail}
               placeholder={t('profile.emailPlaceholder')}
               placeholderTextColor={colors.ink3}
@@ -98,7 +80,9 @@ export default function EditProfileScreen() {
               accessibilityLabel={t('profile.email')}
             />
           </View>
-          <PrimaryButton icon="check" label={t('profile.editNameSave')} onPress={save} disabled={saving} />
+          {saveFailed && <Text accessibilityRole="alert" style={[styles.label, dir.text]}>{t('profile.notificationsSaveFailed')}</Text>}
+          <PrimaryButton icon="check" label={t('profile.editNameSave')} loading={saving}
+            onPress={() => save(contactChanges(profile, displayName, address))} />
         </ScrollView>
       )}
     </View>

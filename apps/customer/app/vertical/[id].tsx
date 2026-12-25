@@ -1,5 +1,6 @@
 import { verticalLabel } from '../../src/lib/catalogLanguage';
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
 import { ScrollView, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -32,7 +33,7 @@ export default function VerticalLanding() {
   const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     if (!id) return;
     let mounted = true;
     setLoading(true);
@@ -66,9 +67,9 @@ export default function VerticalLanding() {
     return () => {
       mounted = false;
     };
-  }, [id, revision]);
+  }, [id, revision]));
 
-  const title = vertical ? verticalLabel(vertical, locale) : '';
+  const title = vertical ? verticalLabel(vertical, locale) : id === 'grocery' ? t('vertical.grocery') : '';
 
   return (
     <View style={styles.screen}>
@@ -88,8 +89,9 @@ export default function VerticalLanding() {
           <EmptyState icon="openStore" title={t('common.error')}
             cta={{ label: t('common.retry'), onPress: () => setRevision(n => n + 1) }} />
         ) : merchants.length === 0 ? (
-          <EmptyState icon={vertical?.id === 'pharmacy' ? 'pill' : vertical?.id === 'grocery' ? 'basket' : 'openStore'}
-            title={t('empty.generic.title')} body={vertical?.id === 'grocery' ? t('grocery.empty') : undefined} />
+          <EmptyState icon={vertical?.id === 'pharmacy' ? 'pill' : id === 'grocery' ? 'basket' : 'openStore'}
+            title={t('empty.generic.title')} body={id === 'grocery' ? t('grocery.empty') : undefined}
+            cta={{ label: t('common.retry'), onPress: () => setRevision(n => n + 1) }} />
         ) : (
           merchants.map((r) => <RestaurantCard key={r.id} restaurant={r} />)
         )}
