@@ -6,6 +6,8 @@ import { db } from '../data';
 import { Icon } from './Icon';
 import { IconLabel } from './IconLabel';
 import { useT } from '../i18n';
+import { trackingCopy } from '../lib/trackingCopy';
+import type { Order } from '../data/types';
 import { useDirection } from '../lib/direction';
 import { orderSupportReasons, submitOrderReport, type OrderSupportReason } from '../lib/orderSupport';
 import { font, radius } from '../theme';
@@ -13,11 +15,11 @@ import { makeStyles, useThemeColors } from '../themeProvider';
 
 export function OrderSupportForm({ orderId }: { orderId: string }) {
   const router = useRouter();
-  const t = useT();
   const dir = useDirection();
   const styles = useStyles();
   const colors = useThemeColors();
-  const [order, setOrder] = useState<{ shortCode: string } | null>(null);
+  const [order, setOrder] = useState<Pick<Order, 'shortCode' | 'verticalId'> | null>(null);
+  const t = trackingCopy(useT(), order?.verticalId);
   const [lookup, setLookup] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading');
   const [attempt, setAttempt] = useState(0);
   const [reason, setReason] = useState<OrderSupportReason | null>(null);
@@ -68,7 +70,7 @@ export function OrderSupportForm({ orderId }: { orderId: string }) {
         </Pressable>
       </>}
       {lookup === 'ready' && <>
-        <OrderSupportThreads orderId={orderId} />
+        <OrderSupportThreads orderId={orderId} verticalId={order?.verticalId} />
         <Text style={[styles.label, dir.text]}>{t('orderHelp.reason')}</Text>
         <View accessibilityRole="radiogroup" accessibilityLabel={t('orderHelp.reason')} style={[styles.choices, dir.row]}>
           {orderSupportReasons.map(value => (

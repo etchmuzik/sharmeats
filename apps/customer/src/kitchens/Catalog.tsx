@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { formatKitchenTime, type KitchenProvider, type MealBatch } from '../data/kitchens';
+import type { KitchenResult } from '../data/kitchens/submit';
 import { formatNumber } from '../lib/format';
 import { kitchenPrice } from './price';
 import { Action, KitchenText, useKitchenStyles } from './Controls';
@@ -12,16 +13,15 @@ interface Props {
   service: 'meals' | 'chef';
   providers: KitchenProvider[];
   batches: MealBatch[];
-  requestKey: (signature: string) => string;
-  onSent: (signature: string) => void;
+  onSent: (result: KitchenResult, current: boolean) => void;
   refresh: () => void;
 }
 
-export function Catalog({ service, providers, batches, requestKey, onSent, refresh }: Props) {
+export function Catalog({ service, providers, batches, onSent, refresh }: Props) {
   const { locale, label } = useKitchenCopy();
   const s = useKitchenStyles();
   const [selected, setSelected] = useState<string | null>(null);
-  const common = { requestKey, onSent, refresh, onClose: () => setSelected(null) };
+  const common = { onSent, refresh, onClose: () => setSelected(null) };
   if (service === 'chef') {
     const chefs = providers.filter(p => p.offers_chef && p.status === 'approved');
     if (!chefs.length) return <KitchenText>{label('emptyChef')}</KitchenText>;
@@ -30,7 +30,7 @@ export function Catalog({ service, providers, batches, requestKey, onSent, refre
       <KitchenText kind="muted">{chef.area}</KitchenText>
       {!!chef.bio && <KitchenText>{chef.bio}</KitchenText>}
       {selected === chef.id ? <RequestForm {...common} provider={chef} />
-        : <Action icon="chef" label={label('chefAction')} onPress={() => setSelected(chef.id)} />}
+        : <Action icon="chef" label={label('chefAction')} context={chef.name} onPress={() => setSelected(chef.id)} />}
     </View>)}</>;
   }
 
@@ -46,6 +46,6 @@ export function Catalog({ service, providers, batches, requestKey, onSent, refre
     <KitchenText>{label('cutoff')} · {formatKitchenTime(batch.cutoff_at, locale)}</KitchenText>
     <KitchenText>{label('ready')} · {formatKitchenTime(batch.ready_at, locale)}</KitchenText>
     {selected === batch.id ? <RequestForm {...common} provider={cook} batch={batch} />
-      : <Action icon="mealReady" label={label('mealAction')} onPress={() => setSelected(batch.id)} />}
+      : <Action icon="mealReady" label={label('mealAction')} context={batch.title + ' · ' + cook.name} onPress={() => setSelected(batch.id)} />}
   </View>)}</>;
 }

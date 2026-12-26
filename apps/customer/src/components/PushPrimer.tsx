@@ -21,10 +21,13 @@ import { Modal, Pressable, Text, View } from 'react-native';
 import { font, radius, shadow } from '../theme';
 import { makeStyles } from '../themeProvider';
 import { useT } from '../i18n';
+import { trackingCopy } from '../lib/trackingCopy';
+import type { VerticalId } from '../data/types';
 import { useDirection } from '../lib/direction';
 import { Icon } from './Icon';
 
 export interface PushPrimerProps {
+  verticalId?: VerticalId;
   visible: boolean;
   /** Which value moment triggered this — shapes the headline. */
   context: 'first_order' | 'marketing_opt_in';
@@ -32,9 +35,9 @@ export interface PushPrimerProps {
   onDismiss: () => void;
 }
 
-export function PushPrimer({ visible, context, onAllow, onDismiss }: PushPrimerProps) {
+export function PushPrimer({ visible, context, onAllow, onDismiss, verticalId }: PushPrimerProps) {
   const styles = useStyles();
-  const t = useT();
+  const t = trackingCopy(useT(), verticalId);
   const dir = useDirection();
 
   return (

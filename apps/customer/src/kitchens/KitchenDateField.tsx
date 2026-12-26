@@ -1,17 +1,21 @@
 import { useMemo, useState } from 'react';
 import { useT } from '../i18n';
-import { Keyboard, Pressable, Text, View } from 'react-native';
+import { Keyboard, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { useDirection } from '../lib/direction';
 import { useSession } from '../store/session';
 import { useThemeColors } from '../themeProvider';
 import { Icon } from '../components/Icon';
 import { Field, KitchenText, useKitchenStyles } from './Controls';
-import { cairoToday, normalizedDate, shiftMonth, weeksForMonth } from './calendar';
+import { cairoToday, calendarColumns, normalizedDate, shiftMonth, weeksForMonth } from './calendar';
 
 export function KitchenDateField({ label, value, onChangeText, editable = true, minimum }: {
   label: string; value: string; onChangeText: (next: string) => void; editable?: boolean; minimum?: string;
 }) {
-  const locale = useSession(s => s.locale);
+  const language = useSession(s => s.locale);
+  const locale = language === 'ar' ? 'ar-EG' : language;
+  const { fontScale } = useWindowDimensions();
+  const [gridWidth, setGridWidth] = useState(240);
+  const columns = calendarColumns(gridWidth, fontScale);
   const t = useT();
   const dir = useDirection();
   const colors = useThemeColors();
@@ -62,22 +66,23 @@ export function KitchenDateField({ label, value, onChangeText, editable = true, 
       accessibilityLabel={`${open ? t('kitchens.calendar.close') : t('kitchens.calendar.choose')} · ${label}`} disabled={!editable} onPress={toggle}
       style={[dir.row, { minHeight: 44, gap: 7, alignItems: 'center', alignSelf: dir.alignStart }]}>
       <Icon name={open ? 'close' : 'calendar'} size={19} color={colors.ink} />
-      <Text style={{ color: colors.ink, textDecorationLine: 'underline' }}>{open ? t('kitchens.calendar.close') : t('kitchens.calendar.choose')}</Text>
+      <Text style={{ flexShrink: 1, color: colors.ink, textDecorationLine: 'underline' }}>{open ? t('kitchens.calendar.close') : t('kitchens.calendar.choose')}</Text>
     </Pressable>
-    {open && <View style={styles.card}>
-      <View style={[dir.row, { alignItems: 'center', justifyContent: 'space-between' }]}>
+    {open && <View style={[styles.card, { paddingHorizontal: 4, gap: 6 }]}>
+      <View onLayout={event => setGridWidth(event.nativeEvent.layout.width)}
+        style={[dir.row, { alignItems: 'center', justifyContent: 'space-between' }]}>
         {step(-1, t('kitchens.calendar.previous'), current <= min.slice(0, 7))}
         <View accessibilityLiveRegion="polite" style={{ flex: 1, alignItems: 'center' }}>
           <KitchenText>{formats.month.format(new Date(`${current}-01T12:00:00Z`))}</KitchenText>
         </View>
         {step(1, t('kitchens.calendar.next'), current >= '9999-12')}
       </View>
-      <View style={dir.row} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {columns === 7 && <View style={dir.row} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {Array.from({ length: 7 }, (_, i) => <Text key={i} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ flex: 1, fontSize: 12, textAlign: 'center', color: colors.ink2 }}>
           {formats.weekday.format(new Date(Date.UTC(2025, 0, 4 + i, 12)))}
         </Text>)}
-      </View>
-      {weeksForMonth(current).map((week, row) => <View key={row} style={dir.row}>
+      </View>}
+      {weeksForMonth(current, columns).map((week, row) => <View key={row} style={dir.row}>
         {week.map((day, column) => {
           if (!day) return <View key={column} style={{ flex: 1 }} />;
           const date = new Date(`${day}T12:00:00Z`);
@@ -86,8 +91,10 @@ export function KitchenDateField({ label, value, onChangeText, editable = true, 
           return <Pressable key={column} disabled={disabled} accessibilityRole="button"
             accessibilityState={{ selected: isSelected, disabled }} onPress={() => pick(day)}
             accessibilityLabel={formats.full.format(date) + (day === today ? ` · ${t('kitchens.calendar.today')}` : '')}
-            style={{ flex: 1, minHeight: 44, justifyContent: 'center', alignItems: 'center',
+            style={{ flex: 1, minHeight: columns === 7 ? 44 : 54, justifyContent: 'center', alignItems: 'center',
               backgroundColor: isSelected ? colors.ink : 'transparent', borderRadius: 8 }}>
+            {columns !== 7 && <Text style={{ color: isSelected ? colors.onInk : colors.ink2,
+              textAlign: 'center', fontSize: 12, opacity: disabled ? 0.4 : 1 }}>{formats.weekday.format(date)}</Text>}
             <Text style={{ color: isSelected ? colors.onInk : colors.ink, opacity: disabled ? 0.4 : 1,
               textDecorationLine: day === today ? 'underline' : 'none' }}>{formats.day.format(date)}</Text>
           </Pressable>;

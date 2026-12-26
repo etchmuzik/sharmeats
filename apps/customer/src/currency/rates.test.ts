@@ -25,6 +25,7 @@ import {
   hydrateFxRates,
   refreshFxRates,
   resolveRate,
+  resolveCheckoutRate,
   __resetFxSnapshotForTest,
   __setFxSnapshotForTest,
 } from './rates';
@@ -73,6 +74,23 @@ describe('resolution order', () => {
     expect(resolveRate('EUR')?.stale).toBe(true);
     expect(resolveRate('EUR')?.source).toBe('server');
   });
+});
+
+describe('checkout estimates', () => {
+  it('only formats a fresh, dated server quote without affecting the EGP charge', () => {
+    expect(resolveCheckoutRate('EUR')).toBeNull();
+    __setFxSnapshotForTest([FRESH_EUR], Date.now());
+    expect(resolveCheckoutRate('EUR')?.rate).toBe(FRESH_EUR.rate);
+    expect(resolveCheckoutRate('EGP')).toBeNull();
+    __setFxSnapshotForTest([FRESH_EUR], Date.now() - 72 * 60 * 60 * 1000);
+    expect(resolveCheckoutRate('EUR')).toBeNull();
+  });
+
+  it.each([{ stale: true }, { effectiveAt: '' }, { effectiveAt: 'unknown' }, { effectiveAt: '2999-01-01' }])(
+    'hides unusable server metadata %o', patch => {
+      __setFxSnapshotForTest([{ ...FRESH_EUR, ...patch }], Date.now());
+      expect(resolveCheckoutRate('EUR')).toBeNull();
+    });
 });
 
 describe('degradation', () => {

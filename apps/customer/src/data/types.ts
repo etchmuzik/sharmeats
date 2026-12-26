@@ -136,6 +136,8 @@ export interface SponsoredPlacement {
 }
 
 export interface Restaurant {
+  /** Unknown on legacy data. Only an explicit false rules out cash. */
+  acceptsCash?: boolean;
   id: string;
   slug: string;
   name: string;
@@ -587,7 +589,8 @@ export interface User {
   id: string;
   phone: string;
   displayName: string;
-  email?: string;
+  /** null explicitly clears a saved email. An omitted field leaves it unchanged. */
+  email?: string | null;
   defaultAddressId?: string;
   defaultPaymentMethodId?: string;
   preferredCurrency: 'EGP' | 'EUR' | 'USD' | 'GBP' | 'RUB';

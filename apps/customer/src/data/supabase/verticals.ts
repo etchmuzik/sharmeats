@@ -12,8 +12,8 @@ export const verticalsRepoSupabase = {
   /**
    * Verticals THIS account may enter. The verticals_public_read policy is the
    * whole gate: public launch_stage rows for everyone, private rows only for
-   * holders of an active vertical_private_access grant. The client never
-   * filters — a public user receives only `food` and renders no switcher.
+   * holders of an active vertical_private_access grant. Only expose non-food
+   * shortcuts for the verticals returned by this query.
    */
   async list(): Promise<Vertical[]> {
     const { data, error } = await getSupabase()

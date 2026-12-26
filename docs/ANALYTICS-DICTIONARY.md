@@ -36,7 +36,7 @@ cannot forget them.
 | `app_update_id` | `expo-updates` | absent when running the embedded bundle |
 | `app_channel` | `expo-updates` | e.g. `production` |
 | `app_is_embedded` | `expo-updates` | `true` = no OTA update applied |
-| `app_commit` | `EXPO_PUBLIC_GIT_SHA` | **not wired yet** — see `RELEASE-PROVENANCE.md` |
+| `app_commit` | `EXPO_PUBLIC_GIT_SHA` or `extra.releaseCommit` | Customer 1.2.5 includes the revision when known. See [customer commit attribution](RELEASE-PROVENANCE.md#customer-commit-attribution). |
 | `locale` | session store | `en` / `ar` / `ru` / `it` / `de` |
 | `display_currency` | session store | display only; charges are always EGP |
 | `auth_state` | session store | `anonymous` \| `signed_in` — never the identity |
@@ -51,12 +51,15 @@ different JS; only `app_update_id` distinguishes them.
 | Event | Trigger | Key properties | Owner | Feeds |
 |---|---|---|---|---|
 | `app_opened` | root layout, once session state is hydrated | — | Growth | funnel head; DAU |
+| `service_reel_played` | First actual playback per mounted player | `service`, `entry_point=shelf` | Growth | Playback starts. Loops and resumes do not increment the count. |
+| `service_opened` | Customer selects a service on the shelf or in its player | `service`, `entry_point` (`shelf` or `reel`), `available` when known | Growth | Navigation intent. The pilot pharmacy can appear on the shelf without a video. |
+| `kitchen_request_sent` | The app confirms or recovers a request | `service` (`meals` or `chef`) | Ops | Request confirmations. Recovery can report an existing request. |
 | `restaurant_viewed` | restaurant screen opens | `restaurantId` | Growth | browse → cart |
 | `add_to_cart` | item added | `restaurantId`, item id | Growth | cart conversion |
 | `checkout_opened` | checkout screen opens | `restaurantId` | Growth | checkout conversion |
 | `checkout_attempted` | A customer passes the checkout guards and submits | `attempt_id` | Ops | Distinct submitted checkout attempts. Retries within the same screen share one anonymous measurement ID. |
 | `customization_failed` | The server refuses the submitted choices | `attempt_id`, bounded `reason` | Ops | Distinct affected attempts divided by submitted attempts. Repeated refusals with the same reason count once. |
-| `order_placed` | The app reads the confirmed order | `attempt_id`, `restaurantId`, totals | Ops | Distinct successful attempt IDs divided by distinct submitted attempt IDs. Earlier builds did not emit the ID. |
+| `order_placed` | The app reads the confirmed order | `attempt_id`, `service`, `orderId`, `total`, `payment`, `scheduled`, `promo`, `cashChangeRequested` | Ops | Distinct successful attempt IDs divided by distinct submitted attempt IDs. Earlier builds did not emit the ID. |
 | `order_delivered` | order screen observes `delivered`; **idempotent per order per mount** | `order_id`, `restaurantId` | Ops | funnel close; delivery rate |
 | `reorder_tapped` | "Order again" / saved preset tapped | `restaurantId` | Growth | repeat intent |
 | `featured_tapped` | Featured-carousel card tapped | `restaurantId` | Growth | merchandising CTR — prices future placement |
@@ -76,6 +79,15 @@ different JS; only `app_update_id` distinguishes them.
 | `saved_order_created` | preset saved | — | Growth | saved intent |
 | `service_area_checked` | the backend fee quote resolves for the selected address (Package 05 §E) | `result` (`in_area` \| `failed` — never `out_of_area`: a network error is indistinguishable from a radius rejection client-side) | Growth | funnel: address → checkout |
 | `second_order` | fires with `order_placed` when the account already has ≥ 1 **delivered** order (Package 05 §E) | `priorDelivered` | Growth | retention; funnel close |
+
+### Customer 1.2.5 service events
+
+The [four services with videos](releases/customer-1.2.5/README.md#service-reels)
+use Arabic clips for Arabic and English clips for all other interface languages.
+`locale` always describes the interface. An opening records interest even when
+the shop is closed. A request confirmation does not establish a unique booking
+or a completed delivery. Verify event delivery in staging before using these
+counts in a dashboard. Event order alone cannot attribute a sale to a video.
 
 ### Events named for honesty
 

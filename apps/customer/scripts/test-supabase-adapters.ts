@@ -28,6 +28,7 @@ interface QueryLog {
   table: string;
   op: 'select' | 'insert' | 'update' | 'delete';
   filters: Record<string, unknown>;
+  range?: [number, number];
   payload?: unknown;
 }
 const log: QueryLog[] = [];
@@ -55,6 +56,11 @@ function makeQuery(table: string, op: QueryLog['op'] = 'select', payload?: unkno
     return chain;
   };
   chain.select = noop;
+  chain.overrideTypes = noop;
+  chain.range = (from: number, to: number) => {
+    entry.range = [from, to];
+    return chain;
+  };
   chain.eq = (col: string, val: unknown) => filter(`eq:${col}`)(val);
   chain.neq = (col: string, val: unknown) => filter(`neq:${col}`)(val);
   chain.in = (col: string, val: unknown) => filter(`in:${col}`)(val);
@@ -66,7 +72,9 @@ function makeQuery(table: string, op: QueryLog['op'] = 'select', payload?: unkno
   // Resolution: maybeSingle / single return a single row; otherwise array.
   const resolveArray = () => {
     const data = tableRows[table]?.(entry);
-    return { data: Array.isArray(data) ? data : data == null ? [] : [data], error: null };
+    const rows = Array.isArray(data) ? data : data == null ? [] : [data];
+    // PostgREST includes the upper bound. Array.slice excludes it.
+    return { data: entry.range ? rows.slice(entry.range[0], entry.range[1] + 1) : rows, error: null };
   };
   const resolveOne = () => {
     const data = tableRows[table]?.(entry);
@@ -224,7 +232,11 @@ const orderRow = {
   scheduled_for: null,
 };
 
+const groceryRows = Array.from({ length: 251 }, (_, index) => ({
+  ...restaurantRow, id: 'shop-' + String(index).padStart(3, '0'), vertical_id: 'grocery',
+}));
 tableRows.restaurants = (q) => {
+  if (q.filters['eq:vertical_id'] === 'grocery') return groceryRows;
   if (q.filters['eq:id']) return restaurantRow;
   if (q.filters['eq:slug']) return restaurantRow;
   return [restaurantRow];
@@ -274,6 +286,13 @@ async function run() {
   check('list returns array', Array.isArray(rs) && rs.length === 1);
   check('list maps cuisineLabel', rs[0]?.cuisineLabel === 'Street food · Egyptian');
   check('list maps isOpen24h', rs[0]?.isOpen24h === true);
+  const groceries = await restaurantsRepoSupabase.list({ verticalId: 'grocery' });
+  check('list returns every grocery shop across a page boundary in order',
+    groceries.length === groceryRows.length && groceries.every((row, i) => row.id === groceryRows[i].id));
+  const pages = log.filter(q => q.table === 'restaurants' && q.filters['eq:vertical_id'] === 'grocery');
+  check('each grocery page uses an inclusive range and a stable ID tie-breaker',
+    pages.length === 2 && pages.every((q, i) => q.range?.[0] === i * 250 &&
+      q.range[1] === i * 250 + 249 && q.filters['order:id'] === true));
   const feat = await restaurantsRepoSupabase.listFeatured();
   check('listFeatured filters featured', log.some(
     (q) => q.table === 'restaurants' && q.filters['eq:featured'] === true,

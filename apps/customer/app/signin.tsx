@@ -54,7 +54,8 @@ export default function SignIn() {
       <ThemedStatusBar />
       <StatusBarSpacer />
       <View style={{ paddingHorizontal: 20, paddingTop: 6 }}>
-        <BackButton onPress={() => router.replace(fromKitchen ? '/kitchens/provider' : '/onboarding')} />
+        <BackButton fallback="/onboarding"
+          onPress={fromKitchen ? () => router.replace('/kitchens/provider') : undefined} />
       </View>
 
       <View style={styles.top}>

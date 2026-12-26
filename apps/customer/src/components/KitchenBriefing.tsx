@@ -7,25 +7,27 @@ import type { AllergyKey } from '../data/types';
 import { Icon } from './Icon';
 
 interface Props {
+  isGrocery?: boolean;
   allergens: AllergyKey[];
   notes: string;
   onChangeNotes: (next: string) => void;
 }
 
-export function KitchenBriefing({ allergens, notes, onChangeNotes }: Props) {
+export function KitchenBriefing({ isGrocery, allergens, notes, onChangeNotes }: Props) {
   const colors = useThemeColors();
   const styles = useStyles();
   const t = useT();
   const dir = useDirection();
   const hasAllergens = allergens.length > 0;
+  const title = t(isGrocery ? 'grocery.orderNotes' : 'checkout.kitchenBriefingTitle');
 
   return (
     <View style={styles.card}>
       <View style={[styles.titleRow, dir.row]}>
         <Icon name="receipt" size={20} color={colors.ink} />
-        <Text style={[styles.title, dir.text]}>{t('checkout.kitchenBriefingTitle')}</Text>
+        <Text style={[styles.title, dir.text]}>{title}</Text>
       </View>
-      <Text style={[styles.desc, dir.text]}>{t('checkout.kitchenBriefingDesc')}</Text>
+      {!isGrocery && <Text style={[styles.desc, dir.text]}>{t('checkout.kitchenBriefingDesc')}</Text>}
 
       {hasAllergens && (
         <View style={[styles.allergyBox, dir.row]}>
@@ -41,10 +43,10 @@ export function KitchenBriefing({ allergens, notes, onChangeNotes }: Props) {
       <TextInput
         value={notes}
         onChangeText={onChangeNotes}
-        placeholder={t('checkout.orderWideNotesPlaceholder')}
+        placeholder={t(isGrocery ? 'grocery.notes' : 'checkout.orderWideNotesPlaceholder')}
         placeholderTextColor={colors.ink3}
         multiline
-        accessibilityLabel={t('checkout.kitchenBriefingTitle')}
+        accessibilityLabel={title}
         style={[styles.input, dir.text]}
       />
     </View>
