@@ -1,5 +1,5 @@
 import type { Lang } from './routes';
-import { restaurantMenuLinks } from './catalogData';
+import { orderableSlugs, restaurantMenuLinks } from './catalogData';
 
 interface VenueCopy {
   title: string;
@@ -15,7 +15,7 @@ interface VenueGuide {
   languages: Record<Lang, VenueCopy>;
 }
 
-export const venueGuides: Record<string,VenueGuide> = {
+const allVenueGuides: Record<string,VenueGuide> = {
   pomodoro: {
     section: 'naama-bay',
     verifiedOn: '2026-11-24',
@@ -83,3 +83,9 @@ export const venueGuides: Record<string,VenueGuide> = {
     },
   },
 };
+
+// A menu page is published only while its restaurant takes orders. When one is
+// added to orderableSlugs, also drop its redirect from public/.htaccess.
+export const venueGuides: Record<string,VenueGuide> = Object.fromEntries(
+  Object.entries(allVenueGuides).filter(([slug]) => orderableSlugs.includes(slug)),
+);
