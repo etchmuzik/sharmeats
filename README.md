@@ -1,5 +1,7 @@
 # Sharm Eats
 
+[Customer 1.2.5 release candidate](docs/releases/customer-1.2.5/README.md) · [Audit tracker](docs/releases/customer-1.2.5/audit.md) · [Launch checks](docs/releases/customer-1.2.5/launch.md)
+
 Multi-category delivery **super-app** for Sharm el-Sheikh (food first; groceries/pharmacy slot in with zero schema change). Serves **tourists** (hotels, card, EN/RU/AR) and **residents** (apartments, cash-on-delivery, Arabic-first) from one backend, with a **hybrid fleet** (platform drivers + merchants who self-deliver) and **manual dispatch** now / auto-dispatch ready.
 
 **Build plan:** `~/.claude/plans/lets-build-a-delivery-virtual-whale.md`

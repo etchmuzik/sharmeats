@@ -1,5 +1,13 @@
 # App Store / Play Store "What's New" — release notes
 
+## Customer 1.2.5 · release candidate
+
+Review the [draft notes for five languages](releases/customer-1.2.5/store-copy.md)
+against the [build and verification record](releases/customer-1.2.5/README.md)
+before submitting the release. Track distribution in [#244](https://github.com/etchmuzik/sharmeats/issues/244).
+
+## Earlier customer release
+
 Customer app release covering: new languages (Russian, Italian, German), faster
 delivery (auto-dispatch), invite-a-friend referrals, and smoother hotel delivery.
 
