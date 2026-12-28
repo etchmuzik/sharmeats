@@ -88,6 +88,7 @@ test_files=(
   "supabase/tests/250_scheduled_dispatch_window.test.sql"
   "supabase/tests/251_dispatch_offer_receipts.test.sql"
   "supabase/tests/252_order_kitchen_plan.test.sql"
+  "supabase/tests/307_chef_hours_fixture.test.sql"
   "supabase/tests/253_address_aware_delivery_slots.test.sql"
   "supabase/tests/254_evidenced_restaurant_scorecards.test.sql"
   "supabase/tests/255_dispatch_receipt_admin_assurance.test.sql"
