@@ -51,8 +51,8 @@ different JS; only `app_update_id` distinguishes them.
 | Event | Trigger | Key properties | Owner | Feeds |
 |---|---|---|---|---|
 | `app_opened` | root layout, once session state is hydrated | — | Growth | funnel head; DAU |
-| `service_reel_played` | First actual playback per mounted player | `service`, `entry_point=shelf` | Growth | Playback starts. Loops and resumes do not increment the count. |
-| `service_opened` | Customer selects a service on the shelf or in its player | `service`, `entry_point` (`shelf` or `reel`), `available` when known | Growth | Navigation intent. The pilot pharmacy can appear on the shelf without a video. |
+| `service_reel_played` | First playback of a clip in each language per player session | `service` (including `tour`), `entry_point` (`shelf` or `vertical`), `reel_language` (`en` or `ar`) | Growth | Includes automatic advances. Loops, resumes and returning to the same clip and language do not increment the count. No product identifiers. |
+| `service_opened` | Customer selects a service on the shelf or in its player | `service`, `entry_point` (`shelf` or `reel`), `available` when known | Growth | Navigation intent. Watching the Pharmacy preview alone never fires this event. |
 | `kitchen_request_sent` | The app confirms or recovers a request | `service` (`meals` or `chef`) | Ops | Request confirmations. Recovery can report an existing request. |
 | `restaurant_viewed` | restaurant screen opens | `restaurantId` | Growth | browse → cart |
 | `add_to_cart` | item added | `restaurantId`, item id | Growth | cart conversion |
@@ -82,8 +82,9 @@ different JS; only `app_update_id` distinguishes them.
 
 ### Customer 1.2.5 service events
 
-The [four services with videos](releases/customer-1.2.5/README.md#service-reels)
-use Arabic clips for Arabic and English clips for all other interface languages.
+The [service videos and tour](releases/customer-1.2.5/README.md#service-reels)
+default to Arabic for Arabic and English for all other interface languages.
+Viewers can change video language during playback.
 `locale` always describes the interface. An opening records interest even when
 the shop is closed. A request confirmation does not establish a unique booking
 or a completed delivery. Verify event delivery in staging before using these

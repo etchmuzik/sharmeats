@@ -2,7 +2,6 @@ import type { Vertical, VerticalId } from '../data/types';
 import type { Locale } from '../store/session';
 
 export type HomeService = VerticalId | 'meals' | 'chef';
-export type ReelService = Exclude<HomeService, 'pharmacy'>;
 
 // Restaurants and the two kitchen flows have public entry points. The server
 // still controls store access and the pharmacy pilot.
@@ -28,8 +27,9 @@ export function serviceDestination(service: HomeService) {
 export const serviceActions = {
   food: 'cart.browse',
   grocery: 'services.shop',
+  pharmacy: 'services.browsePharmacy',
   meals: 'services.meals',
   chef: 'services.chef',
 } as const;
 
-export const reelLanguage = (locale: Locale) => locale === 'ar' ? 'ar' : 'en';
+export const reelLanguage = (locale: Locale): 'en' | 'ar' => locale === 'ar' ? 'ar' : 'en';

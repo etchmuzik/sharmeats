@@ -1,10 +1,11 @@
 import { verticalLabel } from '../../src/lib/catalogLanguage';
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
-import { ScrollView, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackButton } from '../../src/components/BackButton';
+import { PlayGlyph, ServiceReel } from '../../src/components/ServiceReel';
 import { RestaurantCard } from '../../src/components/RestaurantCard';
 import { SkeletonRestaurantCard } from '../../src/components/SkeletonRestaurantCard';
 import { EmptyState } from '../../src/components/EmptyState';
@@ -32,6 +33,7 @@ export default function VerticalLanding() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
+  const [watching, setWatching] = useState(false);
 
   useFocusEffect(useCallback(() => {
     if (!id) return;
@@ -66,10 +68,12 @@ export default function VerticalLanding() {
       });
     return () => {
       mounted = false;
+      setWatching(false);
     };
   }, [id, revision]));
 
   const title = vertical ? verticalLabel(vertical, locale) : id === 'grocery' ? t('vertical.grocery') : '';
+  const channel = id === 'grocery' || (id === 'pharmacy' && vertical?.id === id) ? id : null;
 
   return (
     <View style={styles.screen}>
@@ -79,8 +83,19 @@ export default function VerticalLanding() {
         <Text style={[styles.title, dir.text]} numberOfLines={1}>
           {title}
         </Text>
-        <View style={{ width: 40 }} />
+        {channel ? (
+          <Pressable testID={'vertical-watch-' + channel} onPress={() => setWatching(true)}
+            accessibilityRole="button" accessibilityLabel={t('services.watch', { service: title })}
+            style={styles.watch}>
+            <PlayGlyph />
+          </Pressable>
+        ) : <View style={{ width: 44 }} />}
       </View>
+      {watching && channel && (
+        <Modal visible animationType="fade" onRequestClose={() => setWatching(false)}>
+          <ServiceReel initial={channel} label={() => title} onClose={() => setWatching(false)} />
+        </Modal>
+      )}
       <ScrollView
         contentContainerStyle={{ padding: 20, gap: 12, paddingBottom: 40 + insets.bottom }}>
         {loading ? (
@@ -102,6 +117,8 @@ export default function VerticalLanding() {
 
 const useStyles = makeStyles((colors) => ({
   screen: { flex: 1 },
+  watch: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.inkDeep,
+    alignItems: 'center', justifyContent: 'center' },
   nav: {
     flexDirection: 'row',
     alignItems: 'center',

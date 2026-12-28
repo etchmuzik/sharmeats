@@ -1,8 +1,8 @@
 # Sharm Eats Customer 1.2.5
 
-**Release candidate · 26 December 2026**
+**Release candidate · 26 December 2026 · Reel update 29 December 2026**
 
-The customer app has three build artifacts. Store submission, website distribution and real order acceptance are still open. Merging this change does not change merchant hours, publish a store release or enable a service in production.
+The three artifacts below predate the reel update. The new source requires fresh builds for store and Direct distribution. Merging this change does not change merchant hours, publish a store release or enable a service in production.
 
 | Release record | What to check |
 | --- | --- |
@@ -21,7 +21,7 @@ The customer app has three build artifacts. Store submission, website distributi
 
 The two store packages use `eg.sharmeats.customer`. Direct uses `eg.sharmeats.customer.direct`, the `direct` channel and runtime `1.2.5-direct`. Its one-off build used local version numbering. Check the last issued code before the next Direct build and use a value above 4. Keep that branch's unsigned preview configuration out of the store release. See the [Direct Android runbook](../../ANDROID-CUSTOMER-DIRECT.md) and [EAS build runbook](../../EAS-BUILD-RUNBOOK.md).
 
-The downloaded candidates passed archive integrity, package, version, build number, production configuration and embedded source checks. Each includes all eight service videos with byte-for-byte matches to the committed files. Compare Settings → Build with the source links above. A later documentation or test commit will have a different SHA.
+The downloaded candidates passed archive integrity, package, version, build number, production configuration and embedded source checks. Each includes the original eight service videos with byte-for-byte matches to the committed files. **These binaries predate the 18 new films and updated website links below.** Build new candidates from the updated source before testing the additional reels on devices. Compare Settings → Build with the source links above.
 
 ## What ships in the app
 
@@ -33,6 +33,19 @@ The downloaded candidates passed archive integrity, package, version, build numb
 
 ### Service reels
 
+Tap **30s tour** beside Our services on Home to watch the [English](../../../apps/customer/assets/services/tour-en.mp4) or [Arabic](../../../apps/customer/assets/services/tour-ar.mp4) tour. The film shows the customer interface with demonstration listings, orders, prices and timings. The new films invite viewers to download Sharm Eats at [sharmeats.com](https://sharmeats.com/). Customer invitations, shared tracking and legal pages use the same domain.
+
+The [playlist](../../../apps/customer/src/lib/serviceReels.ts) now covers 13 films in two languages, for 26 bundled MP4s. The [branded folder](../../../apps/customer/assets/services/branded) contains the following 12-second reels in both languages.
+
+| Channel | Playback order |
+| --- | --- |
+| Grocery | Match night, Ice cold, Breakfast in Sharm, Fruit break, Market run, then the original Grocery video |
+| Pharmacy | Beach bag, After the swim, Travel essentials |
+
+The Home player has Tour, Grocery and Pharmacy tabs. Grocery and authorized Pharmacy listings also have a play button. The Home player offers shopping only for services already on the current shelf. Watching a film grants no store access. Product examples do not establish stock or delivery coverage.
+
+The four original service films remain available.
+
 | Home service | English | Arabic | Destination |
 | --- | --- | --- | --- |
 | Food | [Video](../../../apps/customer/assets/services/food-en.mp4) | [Video](../../../apps/customer/assets/services/food-ar.mp4) | Restaurant browsing |
@@ -40,7 +53,7 @@ The downloaded candidates passed archive integrity, package, version, build numb
 | Homemade meals | [Video](../../../apps/customer/assets/services/meals-en.mp4) | [Video](../../../apps/customer/assets/services/meals-ar.mp4) | Meal batches |
 | Private chefs | [Video](../../../apps/customer/assets/services/chef-en.mp4) | [Video](../../../apps/customer/assets/services/chef-ar.mp4) | Chef requests |
 
-Customers choose when to play a clip. Playback starts muted, supports pause and sound controls, and pauses in the background. The [service registry](../../../apps/customer/src/lib/homeServices.ts) selects Arabic video for Arabic and English video for the other four interface languages. Unsupported service IDs have no play action. The pharmacy pilot keeps its own access rules. No social media publishing is part of this change.
+Playback starts on request, muted, and pauses in the background. Playlists advance automatically and wrap. Check previous and next, pause, resume, sound and language switching. An Arabic interface starts in Arabic. Other interface languages start in English. Switching the film language leaves the interface unchanged. Confirm that closing the player stops audio, that clips remain usable offline, and that a guest viewing Pharmacy cannot open a restricted store.
 
 The [1.2.4 service work](https://github.com/etchmuzik/sharmeats/commit/0501ec4b6fb7d3cca3a71b0f3944dffefb71a0bf) introduced native video playback. Install a compatible native build before testing. Do not send this bundle as an update to an older runtime.
 
@@ -57,7 +70,9 @@ npm run test:adapters
 
 | Check | Observed result | Limits |
 | --- | --- | --- |
-| TypeScript and unit tests | Type checking passed. 1,262 tests passed across 139 suites. | No production requests. |
+| TypeScript and unit tests | Type checking passed. 1,265 tests passed across 140 suites. | No production requests. |
+| Native exports | Both iOS and Android Expo exports contained all 26 MP4s. Every file matched the source by SHA-256. The additional videos total 31.6 MB before packaging. | Local Hermes bundles with a mock backend. Store binaries and Direct APK require new builds. |
+| Reel player | Seven mobile browser scenarios passed 71 playback and access checks, including Arabic layout, language switching, guest and pilot permissions, a lost permission and a broken clip. All 26 web video files matched the source files. | Local browser fixtures. Native device playback is pending. |
 | Supabase adapter contracts | 44 assertions passed after adding inclusive range support to the test client. A 251-shop fixture crosses a page boundary. | Canned responses. No live database writes. |
 | Mobile web preview | Guest allergy handling, account recovery, store refresh, pack search, short last section, four players, hotel pin requirement, booking recovery and quote refresh passed the exercised scenarios. | Browser fixtures. Narrow kitchen forms were checked across all five locales. |
 | Operator checks | 18 simulated grocery cases covered access, changed stock and prices, route failures, missing pins, minimum spend and quote mismatches. Twelve offline signing wrapper tests used simulated tools. | Private operator utilities. No live order or signing key was used. |

@@ -10,7 +10,8 @@ import { tap } from '../haptics';
 import { useT } from '../i18n';
 import { verticalLabel } from '../lib/catalogLanguage';
 import { useDirection } from '../lib/direction';
-import { homeServices, serviceDestination, type HomeService, type ReelService } from '../lib/homeServices';
+import { homeServices, serviceDestination, type HomeService } from '../lib/homeServices';
+import type { ReelChannel } from '../lib/serviceReels';
 import { useSession } from '../store/session';
 import { font, radius } from '../theme';
 import { makeStyles, useThemeColors } from '../themeProvider';
@@ -33,7 +34,7 @@ export function ServiceShelf({ revision, foodAvailable }: { revision: number; fo
   const styles = useStyles();
   const { width, fontScale } = useWindowDimensions();
   const [verticals, setVerticals] = useState<Vertical[]>([]);
-  const [watching, setWatching] = useState<ReelService | null>(null);
+  const [watching, setWatching] = useState<ReelChannel | null>(null);
 
   const [groceryAvailable, setGroceryAvailable] = useState<boolean>();
   const [supply, setSupply] = useState<{ meals: boolean; chef: boolean }>();
@@ -89,7 +90,16 @@ export function ServiceShelf({ revision, foodAvailable }: { revision: number; fo
 
   return (
     <View style={styles.wrap}>
-      <Text accessibilityRole="header" style={[styles.title, dir.text]}>{t('services.title')}</Text>
+      <View style={[styles.heading, dir.row]}>
+        <Text accessibilityRole="header" style={[styles.title, dir.text]}>{t('services.title')}</Text>
+        <Pressable testID="services-watch-tour" accessibilityRole="button" hitSlop={6}
+          accessibilityLabel={t('services.watch', { service: t('services.tour') })}
+          onPress={() => { tap(); setWatching('tour'); }}
+          style={({ pressed }) => [styles.tour, dir.row, pressed && styles.pressed]}>
+          <PlayGlyph />
+          <Text style={styles.tourText}>{t('services.tour')}</Text>
+        </Pressable>
+      </View>
       {foodAvailable === false && <Text accessibilityRole="alert" style={[styles.notice, dir.text]}>{t('services.closedNow')}</Text>}
       <ScrollView key={dir.isRtl ? 'rtl' : 'ltr'} horizontal showsHorizontalScrollIndicator={false}
         style={{ direction: dir.isRtl ? 'rtl' : 'ltr' }} contentContainerStyle={styles.row}>
@@ -114,27 +124,22 @@ export function ServiceShelf({ revision, foodAvailable }: { revision: number; fo
                   service === 'pharmacy' && { color: colors.ink }]}>{name}</Text>
                 {!!status && <Text style={[styles.status, service === 'chef' && styles.chefText, dir.text]}>{status}</Text>}
               </Pressable>
-              {service !== 'pharmacy' && (
-                <Pressable testID={'services-watch-' + service} accessibilityRole="button"
-                  accessibilityLabel={t('services.watch', { service: name })}
-                  onPress={() => {
-                    tap();
-                    setWatching(service);
-                  }}
-                  style={({ pressed }) => [styles.watch, dir.isRtl ? { left: 0 } : { right: 0 }, pressed && styles.pressed]}>
-                  <View style={[styles.disc, compact && styles.smallDisc, compact && { transform: [
-                    { translateX: dir.isRtl ? -4 : 4 }, { translateY: -4 },
-                  ] }]}><PlayGlyph /></View>
-                </Pressable>
-              )}
+              <Pressable testID={'services-watch-' + service} accessibilityRole="button"
+                accessibilityLabel={t('services.watch', { service: name })}
+                onPress={() => { tap(); setWatching(service); }}
+                style={({ pressed }) => [styles.watch, dir.isRtl ? { left: 0 } : { right: 0 }, pressed && styles.pressed]}>
+                <View style={[styles.disc, compact && styles.smallDisc, compact && { transform: [
+                  { translateX: dir.isRtl ? -4 : 4 }, { translateY: -4 },
+                ] }]}><PlayGlyph /></View>
+              </Pressable>
             </View>
           );
         })}
       </ScrollView>
-      {watching && services.includes(watching) && (
+      {watching && (
         <Modal visible animationType="fade" onRequestClose={() => setWatching(null)}>
-          <ServiceReel service={watching} label={label(watching)}
-            onOpen={() => open(watching)} onClose={() => setWatching(null)} />
+          <ServiceReel initial={watching} services={services} label={label}
+            onOpen={open} onClose={() => setWatching(null)} />
         </Modal>
       )}
     </View>
@@ -143,7 +148,11 @@ export function ServiceShelf({ revision, foodAvailable }: { revision: number; fo
 
 const useStyles = makeStyles(colors => ({
   wrap: { marginTop: 6, marginBottom: 8 },
-  title: { marginHorizontal: 18, fontSize: font.sizes['3xl'], fontWeight: font.weights.bold, color: colors.ink },
+  heading: { marginHorizontal: 18, alignItems: 'center', gap: 8 },
+  title: { flex: 1, fontSize: font.sizes['3xl'], fontWeight: font.weights.bold, color: colors.ink },
+  tour: { maxWidth: '48%', backgroundColor: colors.inkDeep, borderRadius: radius.pill,
+    paddingHorizontal: 13, paddingVertical: 8, alignItems: 'center', gap: 8 },
+  tourText: { flexShrink: 1, color: colors.white, fontSize: font.sizes.sm, fontWeight: font.weights.bold },
   row: { paddingHorizontal: 18, paddingVertical: 9, gap: 8 },
   card: { borderRadius: radius.xl },
   // Fixed brand backdrops paired with fixed high-contrast ink in both themes.
