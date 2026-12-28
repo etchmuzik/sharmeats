@@ -57,6 +57,7 @@
   "kitchens.customer.yours": "La tua richiesta",
   "kitchens.customer.serviceAt": "Orario del servizio · ora del Cairo",
   "kitchens.customer.quote": "Preventivo dello chef",
+  "kitchens.provider.blocked": "La tua area cucina non è disponibile. Contatta l’assistenza.",
   "kitchens.provider.title": "Area cuoco",
   "kitchens.provider.apply": "Candidati come cuoco",
   "kitchens.provider.name": "Nome pubblico",

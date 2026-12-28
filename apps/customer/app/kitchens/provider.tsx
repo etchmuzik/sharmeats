@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackButton } from '../../src/components/BackButton';
@@ -33,9 +33,9 @@ export default function KitchenProviderScreen() {
   const [now, setNow] = useState(Date.now());
   const sequence = useRef(0);
   const locked = useRef(false);
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (silent = false) => {
     const token = ++sequence.current;
-    setLoading(true);
+    if (!silent) setLoading(true);
     setFailed(false);
     try {
       const current = await kitchens.workspace();
@@ -44,7 +44,10 @@ export default function KitchenProviderScreen() {
         setNow(Date.now());
       }
     } catch {
-      if (token === sequence.current) setFailed(true);
+      if (token === sequence.current) {
+        setData(null);
+        setFailed(true);
+      }
     } finally {
       if (token === sequence.current) setLoading(false);
     }
@@ -53,8 +56,24 @@ export default function KitchenProviderScreen() {
     setData(null);
     setFailed(false);
     setMutationError(null);
-    if (hydrated && signedIn) void refresh();
-    return () => { sequence.current += 1; };
+    if (!hydrated || !signedIn) return;
+    void refresh();
+    const listener = AppState.addEventListener('change', state => {
+      if (state === 'active') void refresh();
+      else if (state === 'background') {
+        sequence.current += 1;
+        setData(current => current ? { ...current, bookings: [] } : null);
+      }
+    });
+    // Revalidate a dashboard left open during an account block.
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active' && !locked.current) void refresh(true);
+    }, 60_000);
+    return () => {
+      clearInterval(timer);
+      sequence.current += 1;
+      listener.remove();
+    };
   }, [refresh, hydrated, signedIn, identity]));
 
   useEffect(() => {
@@ -93,10 +112,11 @@ export default function KitchenProviderScreen() {
       {!hydrated || (signedIn && loading && !data) ? <ActivityIndicator color={colors.ink} /> :
         !signedIn ? <PrimaryButton icon="signIn" label={word('signin')} onPress={signIn} /> :
         failed ? <View style={styles.stack}><KitchenText>{word('error')}</KitchenText>
-          <PrimaryButton icon="refresh" label={word('retry')} onPress={refresh} />
+          <PrimaryButton icon="refresh" label={word('retry')} onPress={() => void refresh()} />
           <PrimaryButton variant="secondary" icon="signIn" label={word('signin')} onPress={signIn} />
         </View> : null}
-      {hydrated && signedIn && data && <>
+      {hydrated && signedIn && data?.access_blocked && <KitchenText kind="error">{word('blocked')}</KitchenText>}
+      {hydrated && signedIn && data && !data.access_blocked && <>
         {provider && <View style={styles.stack}><KitchenText kind="heading">{provider.name}</KitchenText><KitchenText>{word(provider.status)}</KitchenText></View>}
         {mutationError === 'save' && <KitchenText kind="error">{word('saveError')}</KitchenText>}
         {mutationError === 'auth' && <PrimaryButton icon="signIn" label={word('signin')} onPress={signIn} />}
@@ -122,7 +142,7 @@ export default function KitchenProviderScreen() {
             <ProviderBatchForm busy={disabled} perform={perform} />
           </>}
         </>}
-        <PrimaryButton variant="secondary" icon="refresh" label={word('refresh')} disabled={busy || loading} onPress={refresh} />
+        <PrimaryButton variant="secondary" icon="refresh" label={word('refresh')} disabled={busy || loading} onPress={() => void refresh()} />
       </>}
     </ScrollView>
   </KeyboardAvoidingView>;
