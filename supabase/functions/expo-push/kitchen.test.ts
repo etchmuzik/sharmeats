@@ -1,8 +1,8 @@
-import { assert, assertEquals } from 'jsr:@std/assert';
+import { assert, assertEquals, assertRejects } from 'jsr:@std/assert';
 import type { SupabaseClient } from 'jsr:@supabase/supabase-js@2';
 import { COPY, resolveCopy, SUPPORTED_LOCALES } from './copy.ts';
 import { DELIVERY_NOTICE_EVENTS } from './deliveryNotice.ts';
-import { claimKitchenAlert } from './queuedOrderMessage.ts';
+import { claimKitchenAlert, currentKitchenChunk } from './queuedOrderMessage.ts';
 import { recipientsAfterPrefs } from './prefs.ts';
 import { sendCurrentRetryAttempts, type RetryAttempt } from './retry.ts';
 
@@ -84,4 +84,35 @@ Deno.test('booking retry keeps the message ID, deadline and target, never resend
   assertEquals(sent[0].data, { event: 'kitchen_quoted', messageId: 'msg', orderId: '', route: '/kitchens/bookings' });
   assertEquals(outcomes.get('stale'), 'permanent_failed');
   assertEquals(outcomes.get('current'), 'expo_accepted');
+});
+
+Deno.test('fresh booking chunks recheck the claimed attempts immediately before sending', async () => {
+  const batch = ['first', 'moved', 'last'].map(token => ({ token }));
+  const ids = new Map(batch.map(({ token }) => [token, 'id-' + token]));
+  const target = (token: string) => ({
+    attempt_id: 'id-' + token, token, message_id: 'msg', user_id: 'cook', expo_project_id: 'project',
+  });
+  let cancelled = false;
+  const db = {
+    rpc(name: string, params: unknown) {
+      assertEquals(name, 'scoped_push_retry_targets');
+      assertEquals(params, { p_attempt_ids: ['id-first', 'id-moved', 'id-last'] });
+      return { data: cancelled ? [] : [target('last'), { ...target('moved'), user_id: 'other' }, target('first')] };
+    },
+  } as unknown as SupabaseClient;
+  const eligible = await currentKitchenChunk(db, 'msg', 'cook', batch, ids);
+  assertEquals(eligible.current, [batch[0], batch[2]]);
+  assertEquals(eligible.skipped.map(row => row.attemptId), ['id-moved']);
+
+  cancelled = true;
+  const stale = await currentKitchenChunk(db, 'msg', 'cook', batch, ids);
+  assertEquals(stale.current, []);
+  assertEquals(stale.skipped.map(row => row.attemptId), [...ids.values()]);
+  assert(stale.skipped.every(row => row.status === 'permanent_failed'));
+});
+
+Deno.test('failed booking recheck stops the first send without treating the audience as stale', async () => {
+  const db = { rpc: () => ({ error: { message: 'temporary outage' } }) } as unknown as SupabaseClient;
+  await assertRejects(() => currentKitchenChunk(db, 'msg', 'cook', [{token:'device'}], new Map([['device', 'id']])),
+    Error, 'Kitchen alert eligibility unavailable');
 });

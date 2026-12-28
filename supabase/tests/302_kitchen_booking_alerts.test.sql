@@ -83,20 +83,56 @@ begin
   assert (select count(*)=1 from public.scoped_push_targets('kitchen_quoted',null,'/kitchens/bookings',array[buyer]));
   assert not exists(select from public.scoped_push_targets('kitchen_quoted',null,'/kitchens/provider',array[buyer]));
 
+  -- The sending worker has claimed a confirmation and persisted attempt #1,
+  -- but the cook cancels before its last audience check.
+  update public.push_messages set status='processing'
+    where idempotency_key='booking:'||meal||':kitchen_meal_confirmed' returning id into strict msg;
+  assert public.claim_enqueued_order_push(msg,'kitchen_meal_confirmed',null);
+  insert into public.push_attempts(message_id,push_token_id,token_snapshot,recipient_user_id,status)
+    select msg,id,token,user_id,'processing' from public.push_tokens where user_id=buyer returning id into strict retry_id;
+  assert (select count(*)=1 from public.scoped_push_retry_targets(array[retry_id]));
+
   set local role authenticated;
   perform pg_temp.booking_actor(buyer);
   perform public.kitchen_booking_action(chef,'accept_quote');
   perform public.kitchen_booking_action(chef,'accept_quote');
   perform public.kitchen_request_meal(request||jsonb_build_object('request_id',cancel_id));
-  perform public.kitchen_booking_action(cancel_id,'cancel');
-  perform public.kitchen_booking_action(cancel_id,'cancel');
   perform public.kitchen_request_meal(request||jsonb_build_object('request_id',decline_id));
+  reset role;
+  update private.kitchen_bookings set service_at=clock_timestamp()+interval '20 seconds'
+    where id in (meal,cancel_id,decline_id);
+  set local role authenticated;
+  perform pg_temp.booking_actor(buyer);
+  perform public.kitchen_booking_action(cancel_id,'cancel');
+  perform public.kitchen_booking_action(cancel_id,'cancel');
   perform pg_temp.booking_actor(cook);
   perform public.kitchen_booking_action(meal,'cancel');
   perform public.kitchen_booking_action(meal,'cancel');
   perform public.kitchen_booking_action(decline_id,'decline');
   perform public.kitchen_booking_action(decline_id,'decline');
   reset role;
+  assert not exists(select from public.scoped_push_retry_targets(array[retry_id])),
+    'A cancelled meal cannot send a previously claimed confirmation';
+
+  -- Simulate the next dispatcher sweep landing just after the scheduled time.
+  -- Only the final decision remains eligible. Its deadline also bounds retries.
+  update private.kitchen_bookings set service_at=now()-interval '10 seconds' where id in (meal,cancel_id,decline_id);
+  for expected in select * from (values
+    (cancel_id,'kitchen_customer_cancelled',cook),
+    (meal,'kitchen_provider_cancelled',buyer),
+    (decline_id,'kitchen_declined',buyer)
+  ) as terminal(booking,ev,recipient) loop
+    update public.push_messages set status='processing'
+      where idempotency_key='booking:'||expected.booking||':'||expected.ev
+        and expires_at=now()+interval '30 minutes' returning id into strict msg;
+    assert public.claim_enqueued_order_push(msg,expected.ev,null),expected.ev;
+    insert into public.push_attempts(message_id,push_token_id,token_snapshot,recipient_user_id,status)
+      select msg,id,token,user_id,'processing' from public.push_tokens
+      where user_id=expected.recipient and app_surface='customer' returning id into strict retry_id;
+    assert (select count(*)=1 from public.scoped_push_retry_targets(array[retry_id]));
+    update public.push_messages set expires_at=now()-interval '1 second' where id=msg;
+    assert not exists(select from public.scoped_push_retry_targets(array[retry_id]));
+  end loop;
 
   for expected in select * from (values
     (meal,'kitchen_requested',cook),(chef,'kitchen_requested',cook),

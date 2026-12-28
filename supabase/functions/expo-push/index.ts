@@ -1,4 +1,4 @@
-import { claimKitchenAlert, claimQueuedOrderMessage } from './queuedOrderMessage.ts';
+import { claimKitchenAlert, claimQueuedOrderMessage, currentKitchenChunk } from './queuedOrderMessage.ts';
 // Supabase Edge Function — Expo push fan-out (Sharm Eats).
 //
 // Internal function called by RPCs/webhooks (service-role auth) to push order
@@ -509,9 +509,16 @@ Deno.serve(async (req: Request) => {
     const operationalOutcomes: AttemptOutcome[] = [];
     for (const [locale, messages] of messagesByLocale) {
       total += messages.length;
-      for (const chunk of expoProjectBatches(messages, entry => entry.project)) {
+      for (const batch of expoProjectBatches(messages, entry => entry.project)) {
         const outcomes: AttemptOutcome[] = marketing ? [] : operationalOutcomes;
+        let chunk = batch;
         try {
+          if (queuedId && body.event.startsWith('kitchen_')) {
+            const checked = await currentKitchenChunk(admin, queuedId, userIds[0], batch, attemptIdByToken);
+            outcomes.push(...checked.skipped);
+            chunk = checked.current;
+            if (!chunk.length) continue;
+          }
           const res = await fetch(EXPO_PUSH_URL, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Accept: 'application/json' },

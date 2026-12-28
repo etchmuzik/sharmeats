@@ -46,7 +46,10 @@ begin
     p_event=>ev, p_recipient_user_ids=>array[recipient],
     p_idempotency_key=>'booking:'||new.id||':'||ev,
     p_route=>private.kitchen_notice_route(ev),
-    p_expires_in=>least(interval '6 hours',new.service_at-now()));
+    -- A last-minute cancellation or decline must survive the next 30s sweep
+    -- and a failed first send. Requests and confirmations still stop at service.
+    p_expires_in=>least(interval '6 hours',case when new.status in ('cancelled','declined')
+      then greatest(interval '30 minutes',new.service_at-now()) else new.service_at-now() end));
   return null;
 exception when others then
   -- Never fail a reservation or leak any request text into the log.
@@ -81,7 +84,8 @@ begin
   return exists (
     select from private.kitchen_bookings b join private.kitchen_providers p on p.id=b.provider_id
     where b.id=booking_id and m.idempotency_key='booking:'||b.id||':'||m.event
-      and b.service_at>statement_timestamp()
+      and m.expires_at>statement_timestamp()
+      and (b.service_at>statement_timestamp() or b.status in ('cancelled','declined'))
       and case m.event
         when 'kitchen_requested' then b.status='requested' and recipient=p.owner_id
         when 'kitchen_customer_cancelled' then b.status='cancelled' and recipient=p.owner_id
