@@ -8,6 +8,7 @@ import { formatKitchenTime, kitchens } from '../../src/data/kitchens';
 import { ProviderApplicationForm, type ProviderAction } from '../../src/kitchens/ProviderApplicationForm';
 import { ProviderBatchForm } from '../../src/kitchens/ProviderBatchForm';
 import { ProviderRequest } from '../../src/kitchens/ProviderRequest';
+import { chefTimeUnavailable } from '../../src/kitchens/chefTimes';
 import { KitchenText, useKitchenStyles } from '../../src/kitchens/Controls';
 import { useProviderLanguage } from '../../src/kitchens/providerControls';
 import { useSession } from '../../src/store/session';
@@ -28,7 +29,7 @@ export default function KitchenProviderScreen() {
   const [data, setData] = useState<Workspace | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
-  const [mutationError, setMutationError] = useState<'save' | 'auth' | null>(null);
+  const [mutationError, setMutationError] = useState<'save' | 'auth' | 'taken' | null>(null);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now());
   const sequence = useRef(0);
@@ -73,7 +74,8 @@ export default function KitchenProviderScreen() {
       onSuccess?.();
     } catch (error) {
       const message = typeof error === 'object' && error && 'message' in error ? String(error.message) : '';
-      setMutationError(/DURABLE_ACCOUNT_REQUIRED|AUTH_REQUIRED|JWT expired/i.test(message) ? 'auth' : 'save');
+      setMutationError(chefTimeUnavailable(error) ? 'taken' :
+        /DURABLE_ACCOUNT_REQUIRED|AUTH_REQUIRED|JWT expired/i.test(message) ? 'auth' : 'save');
     } finally {
       await refresh();
       locked.current = false;
@@ -99,6 +101,7 @@ export default function KitchenProviderScreen() {
       {hydrated && signedIn && data && <>
         {provider && <View style={styles.stack}><KitchenText kind="heading">{provider.name}</KitchenText><KitchenText>{word(provider.status)}</KitchenText></View>}
         {mutationError === 'save' && <KitchenText kind="error">{word('saveError')}</KitchenText>}
+        {mutationError === 'taken' && <KitchenText kind="error">{word('timeTaken')}</KitchenText>}
         {mutationError === 'auth' && <PrimaryButton icon="signIn" label={word('signin')} onPress={signIn} />}
         {(!provider || provider.status === 'rejected') &&
           <ProviderApplicationForm key={provider?.id ?? 'new'} existing={provider} busy={disabled} perform={perform} />}

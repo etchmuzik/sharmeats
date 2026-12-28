@@ -28,6 +28,8 @@ export const kitchens = {
   publishBatch: (data: NewBatch) => call<string>('kitchen_publish_batch', { p_data: data }),
   closeBatch: (id: string) => call<string>('kitchen_close_batch', { p_id: id }),
   requestMeal: (data: MealRequest) => call<string>('kitchen_request_meal', { p_data: data }),
+  chefAvailability: (providerId: string, starts: string[], hours: number) =>
+    call<boolean[]>('kitchen_chef_availability', { p_provider_id: providerId, p_starts: starts, p_hours: hours }),
   requestChef: (data: ChefRequest) => call<string>('kitchen_request_chef', { p_data: data }),
   act: (id: string, action: BookingAction, totalEgp?: number, quoteDetails?: string) =>
     call<string>('kitchen_booking_action', {

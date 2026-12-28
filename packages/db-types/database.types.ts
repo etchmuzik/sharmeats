@@ -6666,6 +6666,10 @@ export type Database = {
         Returns: string
       }
       kitchen_catalog: { Args: Record<PropertyKey, never>; Returns: Json }
+      kitchen_chef_availability: {
+        Args: { p_hours: number; p_provider_id: string; p_starts: string[] }
+        Returns: boolean[]
+      }
       kitchen_close_batch: { Args: { p_id: string }; Returns: string }
       kitchen_my_bookings: { Args: Record<PropertyKey, never>; Returns: Json }
       kitchen_publish_batch: { Args: { p_data: Json }; Returns: string }
