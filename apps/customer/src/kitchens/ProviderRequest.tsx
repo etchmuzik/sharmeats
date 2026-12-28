@@ -1,14 +1,14 @@
 import { useState } from 'react';
-import { Alert, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
 import { PrimaryButton } from '../components/PrimaryButton';
-import { formatKitchenTime, kitchens, type KitchenBooking } from '../data/kitchens';
+import { formatKitchenTime, kitchens, type ProviderBooking } from '../data/kitchens';
 import { KitchenText, Field, useKitchenStyles } from './Controls';
 import { useProviderLanguage } from './providerControls';
 import { numericInput, providerActions } from './providerActions';
 import type { ProviderAction } from './ProviderApplicationForm';
 
 export function ProviderRequest({ booking, busy, perform, now }: {
-  booking: KitchenBooking; busy: boolean; perform: ProviderAction; now: number;
+  booking: ProviderBooking; busy: boolean; perform: ProviderAction; now: number;
 }) {
   const { word, locale } = useProviderLanguage();
   const styles = useKitchenStyles();
@@ -28,6 +28,8 @@ export function ProviderRequest({ booking, busy, perform, now }: {
   return <View style={styles.card}>
     <KitchenText kind="heading">{booking.title || word(isMeal ? 'home' : 'chef')}</KitchenText>
     <KitchenText>{word(actions.status)} · {formatKitchenTime(booking.service_at, locale)} · {word('cairo')}</KitchenText>
+    {booking.contact_phone && (actions.status === 'requested' || actions.status === 'quoted' || actions.status === 'confirmed') &&
+      <KitchenText>{word('contactPhone')} · <Text selectable>{'\u2066' + booking.contact_phone + '\u2069'}</Text></KitchenText>}
     <KitchenText>{word('location')} · {booking.location}</KitchenText>
     <KitchenText>{isMeal ? `${word('quantity')} · ${booking.quantity}` : `${word('guests')} · ${booking.guests} · ${word('hours')} · ${booking.hours}`}</KitchenText>
     {booking.details ? <KitchenText>{booking.details}</KitchenText> : null}

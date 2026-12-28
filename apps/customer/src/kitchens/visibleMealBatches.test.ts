@@ -4,7 +4,7 @@ import type { KitchenProvider, MealBatch } from '../data/kitchens/types';
 
 const cook: KitchenProvider = { id: 'c', name: 'Cook', area: 'Hadaba', bio: '', offers_meals: true, offers_chef: false, status: 'approved' };
 const batch: MealBatch = { id: 'b', provider_id: 'c', title: 'Lunch', description: '', allergens: '', price_egp: 100,
-  portions_left: 4, closed: false, cutoff_at: '2026-12-12T08:00:00Z', ready_at: '2026-12-12T10:00:00Z' };
+  portions_left: 4, max_per_customer: 2, customer_remaining: 2, closed: false, cutoff_at: '2026-12-12T08:00:00Z', ready_at: '2026-12-12T10:00:00Z' };
 const now = Date.parse('2026-12-12T07:30:00Z');
 
 describe('orderable Home Meals batches', () => {

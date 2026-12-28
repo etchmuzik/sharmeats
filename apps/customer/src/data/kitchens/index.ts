@@ -2,14 +2,14 @@ import { randomUUID } from 'expo-crypto';
 import { isBackendLive } from '..';
 import { authRepoSupabase } from '../supabase/auth';
 import { getSupabase } from '../supabase/client';
-import type { BookingAction, ChefRequest, KitchenApplication, KitchenBooking, KitchenProvider, MealBatch, MealRequest, NewBatch } from './types';
+import type { BookingAction, ChefRequest, KitchenApplication, KitchenBooking, KitchenProvider, MealBatch, MealRequest, NewBatch, ProviderBooking } from './types';
 
 export * from './types';
 export * from './time';
 export { randomUUID as newKitchenRequestId };
 
 interface KitchenCatalog { providers: KitchenProvider[]; batches: MealBatch[] }
-interface KitchenWorkspace { provider: KitchenProvider | null; batches: MealBatch[]; bookings: KitchenBooking[] }
+interface KitchenWorkspace { provider: KitchenProvider | null; batches: MealBatch[]; bookings: ProviderBooking[] }
 
 async function call<T>(name: string, params: Record<string, unknown> = {}): Promise<T> {
   if (!isBackendLive) throw new Error('KITCHENS_BACKEND_UNAVAILABLE');
