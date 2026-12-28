@@ -57,6 +57,7 @@
   "kitchens.customer.yours": "Your request",
   "kitchens.customer.serviceAt": "Service time · Cairo time",
   "kitchens.customer.quote": "Chef’s quote",
+  "kitchens.provider.blocked": "Your kitchen workspace is unavailable. Please contact support.",
   "kitchens.provider.title": "Cook dashboard",
   "kitchens.provider.apply": "Apply as a cook",
   "kitchens.provider.name": "Public name",

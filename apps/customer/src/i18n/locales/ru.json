@@ -57,6 +57,7 @@
   "kitchens.customer.yours": "Ваша заявка",
   "kitchens.customer.serviceAt": "Время услуги · время Каира",
   "kitchens.customer.quote": "Предложение повара",
+  "kitchens.provider.blocked": "Доступ к кабинету повара закрыт. Обратитесь в поддержку.",
   "kitchens.provider.title": "Кабинет повара",
   "kitchens.provider.apply": "Подать заявку повара",
   "kitchens.provider.name": "Имя для клиентов",

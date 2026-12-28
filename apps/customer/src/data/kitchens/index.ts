@@ -22,7 +22,7 @@ async function call<T>(name: string, params: Record<string, unknown> = {}): Prom
 
 export const kitchens = {
   catalog: () => call<KitchenCatalog>('kitchen_catalog'),
-  workspace: () => call<KitchenWorkspace>('kitchen_workspace'),
+  workspace: () => call<KitchenWorkspace & { access_blocked?: boolean }>('kitchen_workspace'),
   myBookings: () => call<KitchenBooking[]>('kitchen_my_bookings'),
   apply: (data: KitchenApplication) => call<string>('kitchen_apply', { p_data: data }),
   publishBatch: (data: NewBatch) => call<string>('kitchen_publish_batch', { p_data: data }),

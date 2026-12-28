@@ -57,6 +57,7 @@
   "kitchens.customer.yours": "طلبك",
   "kitchens.customer.serviceAt": "موعد الخدمة · بتوقيت القاهرة",
   "kitchens.customer.quote": "عرض الشيف",
+  "kitchens.provider.blocked": "لوحة المطبخ غير متاحة لحسابك. تواصل مع الدعم.",
   "kitchens.provider.title": "لوحة مقدم الخدمة",
   "kitchens.provider.apply": "قدّم طلبك كطاهٍ",
   "kitchens.provider.name": "الاسم الظاهر للعملاء",

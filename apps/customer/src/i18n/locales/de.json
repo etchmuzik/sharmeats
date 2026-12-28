@@ -57,6 +57,7 @@
   "kitchens.customer.yours": "Deine Anfrage",
   "kitchens.customer.serviceAt": "Termin · Kairoer Zeit",
   "kitchens.customer.quote": "Angebot des Kochs",
+  "kitchens.provider.blocked": "Dein Küchenbereich ist gesperrt. Bitte kontaktiere den Support.",
   "kitchens.provider.title": "Kochbereich",
   "kitchens.provider.apply": "Als Koch bewerben",
   "kitchens.provider.name": "Öffentlicher Name",
