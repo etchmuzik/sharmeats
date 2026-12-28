@@ -12,6 +12,7 @@ import { KitchenText, useKitchenStyles } from '../../src/kitchens/Controls';
 import { useProviderLanguage } from '../../src/kitchens/providerControls';
 import { useSession } from '../../src/store/session';
 import { ThemedStatusBar, useThemeColors } from '../../src/themeProvider';
+import { ChefHoursEditor } from '../../src/kitchens/ChefHoursEditor';
 
 type Workspace = Awaited<ReturnType<typeof kitchens.workspace>>;
 
@@ -103,6 +104,7 @@ export default function KitchenProviderScreen() {
         {(!provider || provider.status === 'rejected') &&
           <ProviderApplicationForm key={provider?.id ?? 'new'} existing={provider} busy={disabled} perform={perform} />}
         {provider?.status === 'approved' && <>
+          {provider.offers_chef && <ChefHoursEditor key={provider.id} disabled={disabled} />}
           <KitchenText kind="heading">{word('requests')}</KitchenText>
           {data.bookings.length === 0 && <KitchenText>{word('noRequests')}</KitchenText>}
           {data.bookings.map(booking => <ProviderRequest key={booking.id} booking={booking} busy={disabled} perform={perform} now={now} />)}
