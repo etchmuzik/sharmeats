@@ -22,3 +22,8 @@ export function availableToCustomer(batch: Pick<MealBatch, 'portions_left' | 'ma
   if (!Number.isInteger(batch.max_per_customer) || !Number.isInteger(batch.customer_remaining)) return null;
   return Math.min(batch.portions_left, batch.max_per_customer, batch.customer_remaining);
 }
+
+/** A cook's explicit edit is never silently changed, even after resizing. */
+export function defaultBatchLimit(portions: number): string {
+  return String(Number.isInteger(portions) && portions > 0 ? Math.min(4, portions) : 4);
+}

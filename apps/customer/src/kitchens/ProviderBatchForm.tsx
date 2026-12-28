@@ -5,16 +5,18 @@ import { cairoLocalToIso, kitchens, newKitchenRequestId } from '../data/kitchens
 import { KitchenDateField } from './KitchenDateField';
 import { KitchenText, Field, useKitchenStyles } from './Controls';
 import { useProviderLanguage } from './providerControls';
-import { wholeNumber } from './bookingInputs';
+import { defaultBatchLimit, wholeNumber } from './bookingInputs';
 import { numericInput } from './providerActions';
 import type { ProviderAction } from './ProviderApplicationForm';
 
-const blank = { title: '', description: '', allergens: '', price: '', portions: '', limit: '', cutoffDay: '', cutoffTime: '', readyDay: '', readyTime: '' };
+const blank = { title: '', description: '', allergens: '', price: '', portions: '', cutoffDay: '', cutoffTime: '', readyDay: '', readyTime: '' };
 
 export function ProviderBatchForm({ busy, perform }: { busy: boolean; perform: ProviderAction }) {
   const { word } = useProviderLanguage();
   const styles = useKitchenStyles();
   const [draft, setDraft] = useState(blank);
+  const [limitEdit, setLimitEdit] = useState<string | null>(null);
+  const limit = limitEdit ?? defaultBatchLimit(numericInput(draft.portions));
   const [invalid, setInvalid] = useState<'invalid' | 'limitError' | null>(null);
   const attempt = useRef<{ fingerprint: string; key: string } | null>(null);
 
@@ -36,7 +38,7 @@ export function ProviderBatchForm({ busy, perform }: { busy: boolean; perform: P
       setInvalid('invalid');
       return;
     }
-    const maxPerCustomer = wholeNumber(draft.limit, portions);
+    const maxPerCustomer = wholeNumber(limit, portions);
     if (!maxPerCustomer) {
       setInvalid('limitError');
       return;
@@ -48,6 +50,7 @@ export function ProviderBatchForm({ busy, perform }: { busy: boolean; perform: P
     const requestId = attempt.current.key;
     await perform(() => kitchens.publishBatch({ ...payload, request_id: requestId }), () => {
       setDraft(blank);
+      setLimitEdit(null);
       setInvalid(null);
       attempt.current = null;
     });
@@ -61,7 +64,8 @@ export function ProviderBatchForm({ busy, perform }: { busy: boolean; perform: P
     <Field maxLength={1000} label={word('allergens')} {...field('allergens')} multiline />
     <Field label={word('price')} {...field('price')} keyboardType="decimal-pad" />
     <Field label={word('qty')} {...field('portions')} keyboardType="number-pad" />
-    <Field label={word('customerLimit')} {...field('limit')} keyboardType="number-pad" maxLength={3} />
+    <Field label={word('customerLimit')} value={limit} editable={!busy}
+      onChangeText={v => { setLimitEdit(v); setInvalid(null); }} keyboardType="number-pad" maxLength={3} />
     {invalid === 'limitError' && <KitchenText kind="error">{word('limitError')}</KitchenText>}
     <KitchenDateField label={word('cutoff') + ' · ' + word('date')} {...field('cutoffDay')} />
     <Field label={word('cutoff') + ' · ' + word('time')} {...field('cutoffTime')} placeholder="HH:mm" />

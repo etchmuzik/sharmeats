@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { availableToCustomer, kitchenContactPhone, wholeNumber } from './bookingInputs';
+import { availableToCustomer, defaultBatchLimit, kitchenContactPhone, wholeNumber } from './bookingInputs';
 
 describe('private booking callback numbers', () => {
   it.each([
@@ -21,6 +21,14 @@ describe('private booking callback numbers', () => {
 });
 
 describe('batch limits', () => {
+  it('defaults to four and follows smaller batches until the cook edits it', () => {
+    expect(defaultBatchLimit(NaN)).toBe('4');
+    expect(defaultBatchLimit(500)).toBe('4');
+    expect(defaultBatchLimit(4)).toBe('4');
+    expect(defaultBatchLimit(3)).toBe('3');
+    expect(defaultBatchLimit(1)).toBe('1');
+  });
+
   it('requires an integer from one up to the batch size', () => {
     for (const value of ['', '0', '-1', '1.5', '1e1', '31']) expect(wholeNumber(value, 30)).toBeNull();
     expect(wholeNumber('١', 30)).toBe(1);
