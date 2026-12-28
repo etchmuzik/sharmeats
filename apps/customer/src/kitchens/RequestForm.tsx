@@ -49,7 +49,7 @@ export function RequestForm({ provider, batch, requestKey, onSent, onClose, refr
   const [error, setError] = useState<KitchenLabel | null>(null);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
-  const portions = batch ? wholeNumber(quantity, availableToCustomer(batch)) : null;
+  const portions = batch ? wholeNumber(quantity, availableToCustomer(batch) ?? 0) : null;
 
   async function send() {
     if (inFlight.current) return;

@@ -39,6 +39,11 @@ export function Catalog({ service, providers, batches, requestKey, onSent, refre
   if (!active.length) return <KitchenText>{label('emptyMeals')}</KitchenText>;
   return <>{active.map(({ batch, cook }) => {
     const remaining = availableToCustomer(batch);
+    if (remaining === null) return <View key={batch.id} style={s.card}>
+      <KitchenText kind="heading">{batch.title}</KitchenText>
+      <KitchenText kind="muted">{label('loadError')}</KitchenText>
+      <Action secondary icon="refresh" label={label('refresh')} onPress={refresh} />
+    </View>;
     return <View key={batch.id} style={s.card}>
       <KitchenText kind="heading">{batch.title}</KitchenText>
       <KitchenText>{cook.name} · {cook.area}</KitchenText>

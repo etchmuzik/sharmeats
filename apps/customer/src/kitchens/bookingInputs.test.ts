@@ -30,9 +30,10 @@ describe('batch limits', () => {
   it('constrains the quantity by stock and the remaining per-customer allowance', () => {
     const batch = { portions_left: 12, max_per_customer: 4, customer_remaining: 2 };
     expect(availableToCustomer(batch)).toBe(2);
+    expect(availableToCustomer({ portions_left: 12 } as typeof batch)).toBeNull();
     expect(availableToCustomer({ ...batch, portions_left: 1 })).toBe(1);
     expect(availableToCustomer({ ...batch, customer_remaining: 0 })).toBe(0);
     expect(availableToCustomer({ ...batch, customer_remaining: 10 })).toBe(4);
-    expect(wholeNumber('3', availableToCustomer(batch))).toBeNull();
+    expect(wholeNumber('3', availableToCustomer(batch) ?? 0)).toBeNull();
   });
 });

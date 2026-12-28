@@ -17,6 +17,8 @@ export function wholeNumber(text: string, max: number): number | null {
   return Number.isSafeInteger(n) && n >= 1 && n <= max ? n : null;
 }
 
-export function availableToCustomer(batch: Pick<MealBatch, 'portions_left' | 'max_per_customer' | 'customer_remaining'>): number {
+export function availableToCustomer(batch: Pick<MealBatch, 'portions_left' | 'max_per_customer' | 'customer_remaining'>): number | null {
+  // A pre-303 catalogue cannot safely describe a customer's allowance.
+  if (!Number.isInteger(batch.max_per_customer) || !Number.isInteger(batch.customer_remaining)) return null;
   return Math.min(batch.portions_left, batch.max_per_customer, batch.customer_remaining);
 }

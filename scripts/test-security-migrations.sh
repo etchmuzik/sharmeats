@@ -96,6 +96,7 @@ test_files=(
   "supabase/tests/258_reviewed_item_recovery.test.sql"
   "supabase/tests/259_item_hold_dispatch_recovery.test.sql"
   "supabase/tests/260_cart_kitchen_alerts.test.sql"
+  "supabase/tests/303_kitchen_limits_fixture.test.sql"
   "supabase/tests/261_order_credit_ceiling.test.sql"
   "supabase/tests/262_cash_entry_receipts.test.sql"
   "supabase/tests/263_settlement_period_exclusivity.test.sql"
