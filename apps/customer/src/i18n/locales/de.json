@@ -1010,5 +1010,12 @@
   "group.notes": "Prüfe deinen Warenkorb. Füge Hinweise und Allergien vor dem Teilen direkt bei den einzelnen Gerichten hinzu.",
   "group.full": "Diese Gruppe hat bereits 10 Gäste.",
   "group.unavailable": "Die Gruppe konnte nicht bestätigt werden. Prüfe Code und Verbindung. Einladungen gelten zwei Stunden.",
-  "group.retry": "Prüfe die Gerichte und wiederhole dieselbe Anfrage, um die Übernahme zu bestätigen."
+  "group.retry": "Prüfe die Gerichte und wiederhole dieselbe Anfrage, um die Übernahme zu bestätigen.",
+  "inbox.kitchen_requested": "Neue Buchungsanfrage",
+  "inbox.kitchen_customer_cancelled": "Anfrage vom Kunden storniert",
+  "inbox.kitchen_quote_accepted": "Angebot angenommen",
+  "inbox.kitchen_meal_confirmed": "Vorbestellung bestätigt",
+  "inbox.kitchen_declined": "Anfrage abgelehnt",
+  "inbox.kitchen_quoted": "Angebot erhalten",
+  "inbox.kitchen_provider_cancelled": "Buchung storniert"
 }

@@ -118,6 +118,7 @@ test_files=(
   "supabase/tests/278_kitchen_escalation.test.sql"
   "supabase/tests/279_driver_offer_retry.test.sql"
   "supabase/tests/280_action_notifications.test.sql"
+  "supabase/tests/302_kitchen_booking_fixture.test.sql"
   "supabase/tests/281_targeted_campaigns.test.sql"
   "supabase/tests/282_notification_outcomes.test.sql"
   "supabase/tests/283_promotion_settlement.test.sql"
