@@ -76,6 +76,7 @@ test_files=(
   "supabase/tests/235_order_item_recovery.test.sql"
   "supabase/tests/237_order_modifier_quantities.test.sql"
   "supabase/tests/238_customer_support_conversations.test.sql"
+  "supabase/tests/305_chef_availability.test.sql"
   "supabase/tests/240_order_handoff_interruptions.test.sql"
   "supabase/tests/241_repeatable_order_notifications.test.sql"
   "supabase/tests/242_scoped_mobile_push.test.sql"
