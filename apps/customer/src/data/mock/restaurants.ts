@@ -1,4 +1,4 @@
-import type { Restaurant } from '../types';
+import type { Restaurant, Vertical } from '../types';
 
 export const RESTAURANTS: Restaurant[] = [
   {
@@ -363,7 +363,7 @@ export const RESTAURANTS: Restaurant[] = [
     name: 'كارفور إكسبرس نعمة',
     // vertical identity lives in verticalId; 'grocery' is no longer a Cuisine
     cuisines: [],
-    cuisineLabel: 'بقالة · توصيل ٤٥ دقيقة',
+    cuisineLabel: 'بقالة',
     coverImage:
       'https://images.unsplash.com/photo-1542838132-92c53300491e?w=900&q=70&auto=format&fit=crop',
     zone: 'naama',
@@ -404,11 +404,12 @@ export const RESTAURANTS: Restaurant[] = [
   },
 ];
 
-/**
- * Mock mode represents an ordinary public customer. Grocery and pharmacy are
- * private pilots in Package 07, so exposing their fixtures here would make
- * local Browse behavior less restrictive than live RLS.
- */
+// Local public catalog. Production visibility comes from the server.
+export const PUBLIC_VERTICALS: Vertical[] = [
+  { id: 'food', nameEn: 'Food', nameAr: 'طعام', icon: 'utensils' },
+  { id: 'grocery', nameEn: 'Groceries', nameAr: 'بقالة', icon: 'shopping-cart' },
+];
+
 export const PUBLIC_RESTAURANTS = RESTAURANTS.filter(
-  (restaurant) => restaurant.verticalId === 'food',
+  restaurant => PUBLIC_VERTICALS.some(v => v.id === restaurant.verticalId),
 );

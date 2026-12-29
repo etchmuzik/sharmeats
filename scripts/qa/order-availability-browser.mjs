@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { signedApi } from './order-decision-browser.mjs';
+import { openPreservedReceipt } from './customer-preserved-receipt.mjs';
 
 export async function verifyCheckoutAvailability({ page, metro, fixture, locale, receiptId, key, basket, output }) {
   const api = new URL(fixture.url);
@@ -26,9 +27,9 @@ export async function verifyCheckoutAvailability({ page, metro, fixture, locale,
   const unavailable = route => route.abort('internetdisconnected');
   page.on('request', onRequest);
   try {
-    // Resume the exact basket and previously persisted attempt from before the client acknowledged placement.
+    // Resume an older client's persisted checkout, which has no payload fingerprint.
     await page.evaluate(({ basket, key }) => {
-      localStorage.setItem('@sharmeats:cart:v1', JSON.stringify({ ...basket, checkoutKey: key }));
+      localStorage.setItem('@sharmeats:cart:v1', JSON.stringify({ ...basket, checkoutKey: key, checkoutSnapshot: null }));
     }, { basket, key });
     const [slotResponse] = await Promise.all([
       page.waitForResponse(r => r.url() === slotsUrl && r.request().method() === 'POST'),
@@ -94,6 +95,7 @@ export async function verifyCheckoutAvailability({ page, metro, fixture, locale,
     assert.ok(receiptRead.ok());
     const ownReceipt = await receiptRead.json();
     assert.equal((Array.isArray(ownReceipt) ? ownReceipt[0] : ownReceipt).id, receiptId);
+    await openPreservedReceipt(page, labels, basket);
     await page.waitForURL(url => url.pathname === '/order/' + receiptId);
     await page.getByTestId('order-tracking-screen').waitFor();
     assert.equal(newPlacementCalls, 0, 'Checking a previous order must only read the receipt');

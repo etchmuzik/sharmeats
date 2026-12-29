@@ -5,6 +5,8 @@ import { db, isBackendLive } from '../data';
 import { toServerLines } from '../lib/cartSync';
 import { track } from '../lib/analytics';
 import { newCheckoutId } from '../lib/checkoutId';
+import { basketQuantitiesValid, mergeIndex, validLineQuantity } from '../lib/cartQuantity';
+import { readCheckoutSnapshot, sameCheckout, type CheckoutSnapshot } from '../lib/checkoutRecovery';
 
 const STORAGE_KEY = '@sharmeats:cart:v1';
 
@@ -20,7 +22,10 @@ interface CartState extends KitchenDraft {
   lines: CartItem[];
   hydrated: boolean;
   checkoutKey: string | null;
-  reserveCheckoutKey: (lines: CartItem[]) => Promise<string>;
+  checkoutSnapshot: CheckoutSnapshot | null;
+  reserveCheckoutKey: (lines: CartItem[], snapshot?: CheckoutSnapshot | null) => Promise<string>;
+  resolveCheckout: (key: string, current: CheckoutSnapshot | null) => 'obsolete' | 'preserved' | 'cleared';
+  releaseCheckoutKey: (key: string) => void;
 
   setKitchenDraft: (lines: CartItem[], patch: Partial<KitchenDraft>) => void;
   hydrate: () => Promise<void>;
@@ -54,7 +59,7 @@ interface CartState extends KitchenDraft {
     restaurantId: string;
     restaurantName: string;
     lines: CartItem[];
-  }) => void;
+  }, retainCheckoutKey?: string | null) => void;
   setQuantity: (lineId: string, qty: number) => void;
   remove: (lineId: string) => void;
   /**
@@ -113,7 +118,7 @@ export function sameBasket(a: CartSnapshot, b: CartSnapshot) {
     && a.allergyReviewRequired === b.allergyReviewRequired;
 }
 
-type StoredCart = KitchenDraft & Pick<CartState, 'restaurantId' | 'restaurantName' | 'lines' | 'checkoutKey'>;
+type StoredCart = KitchenDraft & Pick<CartState, 'restaurantId' | 'restaurantName' | 'lines' | 'checkoutKey' | 'checkoutSnapshot'>;
 
 function kitchenDraft(source?: Partial<KitchenDraft>): KitchenDraft {
   const alerts = source?.aggregateAllergens;
@@ -129,8 +134,8 @@ let latestSave: Promise<void> = Promise.resolve();
 // Serialize local snapshots. A slow older write must never replace a newer
 // checkout key after the server has received an order.
 function writeCart(): Promise<void> {
-  const { restaurantId, restaurantName, lines, checkoutKey, kitchenNotes, aggregateAllergens, allergyReviewRequired } = useCart.getState();
-  const snapshot = JSON.stringify({ restaurantId, restaurantName, lines, checkoutKey, kitchenNotes, aggregateAllergens, allergyReviewRequired } satisfies StoredCart);
+  const { restaurantId, restaurantName, lines, checkoutKey, checkoutSnapshot, kitchenNotes, aggregateAllergens, allergyReviewRequired } = useCart.getState();
+  const snapshot = JSON.stringify({ restaurantId, restaurantName, lines, checkoutKey, checkoutSnapshot, kitchenNotes, aggregateAllergens, allergyReviewRequired } satisfies StoredCart);
   const write = latestSave.then(() => AsyncStorage.setItem(STORAGE_KEY, snapshot));
   latestSave = write.catch(() => undefined);
   return write;
@@ -181,15 +186,37 @@ export const useCart = create<CartState>((set, get) => ({
   ...kitchenDraft(),
   hydrated: false,
   checkoutKey: null,
+  checkoutSnapshot: null,
 
-  reserveCheckoutKey: async (lines) => {
+  reserveCheckoutKey: async (lines, snapshot = null) => {
     const cart = get();
     if (!lines.length || lines !== cart.lines) throw new Error('CART_CHANGED');
+    if (!basketQuantitiesValid(lines)) throw new Error('INVALID_QTY');
     const key = cart.checkoutKey ?? newCheckoutId();
-    set({ checkoutKey: key });
+    // A missing receipt can race an earlier commit. Never rotate the key or
+    // let a second, different payload claim sole ownership of its receipt.
+    const ambiguous = cart.checkoutKey && !sameCheckout(cart.checkoutSnapshot, snapshot);
+    set({ checkoutKey: key, checkoutSnapshot: ambiguous ? null : snapshot });
     await writeCart();
     if (get().lines !== lines || get().checkoutKey !== key) throw new Error('CART_CHANGED');
     return key;
+  },
+
+  releaseCheckoutKey: (key) => {
+    if (get().checkoutKey !== key) return;
+    set({ checkoutKey: null, checkoutSnapshot: null });
+    persist();
+  },
+
+  resolveCheckout: (key, current) => {
+    const cart = get();
+    if (cart.checkoutKey !== key) return 'obsolete';
+    if (!sameCheckout(cart.checkoutSnapshot, current)) {
+      cart.releaseCheckoutKey(key);
+      return 'preserved';
+    }
+    void cart.clearEverywhere();
+    return 'cleared';
   },
 
   setKitchenDraft: (lines, patch) => {
@@ -213,12 +240,14 @@ export const useCart = create<CartState>((set, get) => ({
         // a non-array and throw during render in the always-mounted TabBar.
         // (Mirrors the Array.isArray guard in session.ts hydrate.)
         const lines = Array.isArray(parsed.lines) ? parsed.lines : [];
+        const checkoutKey = typeof parsed.checkoutKey === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(parsed.checkoutKey) ? parsed.checkoutKey : null;
         set({
           ...kitchenDraft(lines.length && parsed.restaurantId ? parsed : undefined),
           restaurantId: parsed.restaurantId ?? null,
           restaurantName: parsed.restaurantName ?? null,
           lines,
-          checkoutKey: typeof parsed.checkoutKey === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(parsed.checkoutKey) ? parsed.checkoutKey : null,
+          checkoutKey,
+          checkoutSnapshot: checkoutKey ? readCheckoutSnapshot(parsed.checkoutSnapshot) : null,
           hydrated: true,
         });
         return;
@@ -237,25 +266,8 @@ export const useCart = create<CartState>((set, get) => ({
     if (!approved && wouldReplaceBasket(current, item.restaurantId)) return false;
     const baseLines = sameRestaurant ? current.lines : [];
 
-    // Merge if same item + identical modifier set + no notes + identical allergens.
-    const sameAllergens = (a?: AllergyKey[], b?: AllergyKey[]): boolean => {
-      const aa = (a ?? []).slice().sort();
-      const bb = (b ?? []).slice().sort();
-      if (aa.length !== bb.length) return false;
-      return aa.every((v, i) => v === bb[i]);
-    };
-    const sameSig = (l: CartItem) =>
-      l.itemId === item.itemId && l.name === item.name && l.basePriceEgp === item.basePriceEgp &&
-      !l.notes &&
-      !item.notes &&
-      l.modifierChoices.length === item.modifierChoices.length &&
-      l.modifierChoices.every(c => item.modifierChoices.some(choice =>
-        choice.optionId === c.optionId && (choice.quantity ?? 1) === (c.quantity ?? 1) &&
-        choice.priceDeltaEgp === c.priceDeltaEgp &&
-        choice.optionName === c.optionName && choice.modifierName === c.modifierName,
-      )) &&
-      sameAllergens(l.allergens, item.allergens);
-    const idx = baseLines.findIndex(sameSig);
+    const idx = mergeIndex(baseLines, item);
+    if (!validLineQuantity(item.quantity) || !validLineQuantity((baseLines[idx]?.quantity ?? 0) + item.quantity)) return false;
 
     let lines: CartItem[];
     if (idx >= 0) {
@@ -285,6 +297,7 @@ export const useCart = create<CartState>((set, get) => ({
       restaurantName: item.restaurantName,
       ...(sameRestaurant ? {} : kitchenDraft()),
       checkoutKey: sameRestaurant ? current.checkoutKey : null,
+      checkoutSnapshot: sameRestaurant ? current.checkoutSnapshot : null,
       lines,
     };
     set(next);
@@ -293,7 +306,9 @@ export const useCart = create<CartState>((set, get) => ({
     return true;
   },
 
-  loadFromOrder: (input) => {
+  loadFromOrder: (input, retainCheckoutKey) => {
+    const current = get();
+    const keepPending = retainCheckoutKey && retainCheckoutKey === current.checkoutKey && input.restaurantId === current.restaurantId;
     // Reset cart entirely with fresh lineIds so quantity edits don't collide with prior lines.
     const lines = input.lines.map((l) => ({
       ...l,
@@ -304,7 +319,8 @@ export const useCart = create<CartState>((set, get) => ({
       restaurantId: input.restaurantId,
       restaurantName: input.restaurantName,
       ...kitchenDraft(lines.length ? input : undefined),
-      checkoutKey: null,
+      checkoutKey: keepPending ? current.checkoutKey : null,
+      checkoutSnapshot: keepPending ? current.checkoutSnapshot : null,
       lines,
     };
     set(next);
@@ -313,6 +329,7 @@ export const useCart = create<CartState>((set, get) => ({
   },
 
   updateLine: (lineId, patch) => {
+    if (!validLineQuantity(patch.quantity)) return;
     const current = get();
     const lines = current.lines.map((l) =>
       l.lineId === lineId
@@ -339,6 +356,7 @@ export const useCart = create<CartState>((set, get) => ({
       get().remove(lineId);
       return;
     }
+    if (!validLineQuantity(qty)) return;
     const lines = current.lines.map((l) => (l.lineId === lineId ? { ...l, quantity: qty } : l));
     set({ lines });
     persist();
@@ -349,7 +367,7 @@ export const useCart = create<CartState>((set, get) => ({
     const current = get();
     const lines = current.lines.filter((l) => l.lineId !== lineId);
     if (lines.length === 0) {
-      set({ lines: [], restaurantId: null, restaurantName: null, checkoutKey: null, ...kitchenDraft() });
+      set({ lines: [], restaurantId: null, restaurantName: null, checkoutKey: null, checkoutSnapshot: null, ...kitchenDraft() });
       persist();
       // An emptied basket is still a state worth mirroring: the other device
       // should not keep offering lines this customer just removed.
@@ -366,7 +384,7 @@ export const useCart = create<CartState>((set, get) => ({
     syncTimer = null;
     syncDirty = false;
     syncEpoch += 1;
-    set({ serverVersion: 0, lines: [], restaurantId: null, restaurantName: null, checkoutKey: null, ...kitchenDraft() });
+    set({ serverVersion: 0, lines: [], restaurantId: null, restaurantName: null, checkoutKey: null, checkoutSnapshot: null, ...kitchenDraft() });
     persist();
   },
 
@@ -416,6 +434,7 @@ export const useCart = create<CartState>((set, get) => ({
       restaurantName: input.restaurantName,
       ...kitchenDraft(lines.length ? input : undefined),
       checkoutKey: null,
+      checkoutSnapshot: null,
       lines,
     };
     set({ ...next, serverVersion: input.version });
@@ -439,6 +458,7 @@ export const useCart = create<CartState>((set, get) => ({
       const operation = (async () => {
         try {
           const s = get();
+          if (!basketQuantitiesValid(s.lines)) return;
           const expected = s.serverVersion;
           const res = await db.cart.upsert({
             restaurantId: s.restaurantId,

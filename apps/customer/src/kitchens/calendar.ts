@@ -23,17 +23,24 @@ export function shiftMonth(month: string, delta: number): string {
   return day.toISOString().slice(0, 7);
 }
 
-export function weeksForMonth(month: string): (string | null)[][] {
+// In a narrow card the weekday travels with its date, leaving a full touch
+// target for each day even when large text would crowd a seven-column grid.
+export function calendarColumns(width: number, fontScale: number): number {
+  if (width >= 7 * Math.max(44, 40 * fontScale)) return 7;
+  return Math.max(1, Math.min(5, Math.floor(width / Math.max(48, 54 * fontScale))));
+}
+
+export function weeksForMonth(month: string, columns = 7): (string | null)[][] {
   const first = new Date(`${month}-01T12:00:00Z`);
-  const offset = (first.getUTCDay() + 1) % 7; // Weeks in Egypt begin on Saturday.
+  const offset = columns === 7 ? (first.getUTCDay() + 1) % 7 : 0; // Weeks in Egypt begin on Saturday.
   const last = new Date(first);
   last.setUTCMonth(last.getUTCMonth() + 1, 0);
   const cells: (string | null)[] = Array(offset).fill(null);
   for (let i = 0; i < last.getUTCDate(); i++) {
     cells.push(new Date(first.getTime() + i * MS_PER_DAY).toISOString().slice(0, 10));
   }
-  while (cells.length % 7) cells.push(null);
+  while (cells.length % columns) cells.push(null);
   const rows = [];
-  for (let i = 0; i < cells.length; i += 7) rows.push(cells.slice(i, i + 7));
+  for (let i = 0; i < cells.length; i += columns) rows.push(cells.slice(i, i + columns));
   return rows;
 }

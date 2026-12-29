@@ -1,5 +1,5 @@
 import { Icon, type IconName } from '../components/Icon';
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { Pressable, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { useDirection } from '../lib/direction';
 import { font, radius } from '../theme';
@@ -7,17 +7,18 @@ import { makeStyles, useThemeColors } from '../themeProvider';
 
 export function KitchenText({ children, kind = 'body' }: {
   children: ReactNode;
-  kind?: 'body' | 'heading' | 'muted' | 'error' | 'title';
+  kind?: 'body' | 'heading' | 'muted' | 'error' | 'title' | 'notice';
 }) {
   const s = useKitchenStyles();
   const dir = useDirection();
   return <Text accessibilityRole={kind === 'heading' || kind === 'title' ? 'header' : undefined}
-    accessibilityLiveRegion={kind === 'error' ? 'polite' : undefined}
-    style={[s.body, s[kind], dir.text]}>{children}</Text>;
+    accessibilityLiveRegion={kind === 'error' || kind === 'notice' ? 'polite' : undefined}
+    style={[s.body, kind !== 'notice' && s[kind], dir.text]}>{children}</Text>;
 }
 
-export function Action({ label, onPress, disabled, secondary, selected, icon }: {
+export function Action({ label, context, onPress, disabled, secondary, selected, icon }: {
   label: string;
+  context?: string;
   onPress: () => void;
   disabled?: boolean;
   secondary?: boolean;
@@ -28,21 +29,26 @@ export function Action({ label, onPress, disabled, secondary, selected, icon }: 
   const dir = useDirection();
   return <Pressable onPress={onPress} disabled={disabled}
     accessibilityRole={selected === undefined ? 'button' : 'tab'}
-    accessibilityLabel={label} accessibilityState={{ disabled: !!disabled, selected }}
+    accessibilityLabel={context ? label + ' · ' + context : label}
+    accessibilityState={{ disabled: !!disabled, selected }} aria-selected={selected}
     style={({ pressed }) => [s.button, dir.row, secondary && !selected && s.secondary, (pressed || disabled) && s.dim]}>
     <Icon name={icon} size={19} color={secondary && !selected ? s.secondaryText.color : s.buttonText.color} />
     <Text style={[s.buttonText, secondary && !selected && s.secondaryText]}>{label}</Text>
   </Pressable>;
 }
 
-export function Field({ label, ...props }: TextInputProps & { label: string }) {
+export function Field({ label, inputRef, error, ...props }: TextInputProps & {
+  label: string; inputRef?: Ref<TextInput>; error?: string;
+}) {
   const s = useKitchenStyles();
   const dir = useDirection();
   const colors = useThemeColors();
   return <View style={s.field}>
     <Text style={[s.fieldLabel, dir.text]}>{label}</Text>
-    <TextInput {...props} accessibilityLabel={label} placeholderTextColor={colors.ink3}
-      style={[s.input, props.multiline && s.multiline, dir.text, props.style]} />
+    <TextInput {...props} ref={inputRef} accessibilityLabel={label} accessibilityHint={error ?? props.accessibilityHint}
+      placeholderTextColor={colors.ink3}
+      style={[s.input, props.multiline && s.multiline, dir.text, error ? { borderColor: colors.red } : null, props.style]} />
+    {!!error && <KitchenText kind="error">{error}</KitchenText>}
   </View>;
 }
 

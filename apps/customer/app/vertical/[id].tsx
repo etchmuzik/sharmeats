@@ -1,9 +1,11 @@
 import { verticalLabel } from '../../src/lib/catalogLanguage';
-import { useEffect, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackButton } from '../../src/components/BackButton';
+import { PlayGlyph, ServiceReel } from '../../src/components/ServiceReel';
 import { RestaurantCard } from '../../src/components/RestaurantCard';
 import { SkeletonRestaurantCard } from '../../src/components/SkeletonRestaurantCard';
 import { EmptyState } from '../../src/components/EmptyState';
@@ -17,8 +19,7 @@ import { useDirection } from '../../src/lib/direction';
 
 /**
  * Vertical landing: the merchant list for one non-food vertical (grocery,
- * pharmacy). Category-chip navigation waits until a vertical has enough
- * merchants to need it — with pilot supply this is a straight list.
+ * pharmacy). The server controls which stores and categories are visible.
  */
 export default function VerticalLanding() {
   const styles = useStyles();
@@ -30,10 +31,17 @@ export default function VerticalLanding() {
   const [vertical, setVertical] = useState<Vertical | null>(null);
   const [merchants, setMerchants] = useState<Restaurant[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [watching, setWatching] = useState(false);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     if (!id) return;
     let mounted = true;
+    setLoading(true);
+    setFailed(false);
+    setVertical(null);
+    setMerchants([]);
     // Resolve the vertical from the user-visible list: a deep link into a
     // vertical this account cannot see resolves null and renders the empty
     // state — indistinguishable from an empty shelf, matching the server's
@@ -50,6 +58,7 @@ export default function VerticalLanding() {
       })
       .catch(() => {
         if (mounted) {
+          setFailed(true);
           setVertical(null);
           setMerchants([]);
         }
@@ -59,10 +68,12 @@ export default function VerticalLanding() {
       });
     return () => {
       mounted = false;
+      setWatching(false);
     };
-  }, [id]);
+  }, [id, revision]));
 
-  const title = vertical ? verticalLabel(vertical, locale) : '';
+  const title = vertical ? verticalLabel(vertical, locale) : id === 'grocery' ? t('vertical.grocery') : '';
+  const channel = id === 'grocery' || (id === 'pharmacy' && vertical?.id === id) ? id : null;
 
   return (
     <View style={styles.screen}>
@@ -72,14 +83,30 @@ export default function VerticalLanding() {
         <Text style={[styles.title, dir.text]} numberOfLines={1}>
           {title}
         </Text>
-        <View style={{ width: 40 }} />
+        {channel ? (
+          <Pressable testID={'vertical-watch-' + channel} onPress={() => setWatching(true)}
+            accessibilityRole="button" accessibilityLabel={t('services.watch', { service: title })}
+            style={styles.watch}>
+            <PlayGlyph />
+          </Pressable>
+        ) : <View style={{ width: 44 }} />}
       </View>
+      {watching && channel && (
+        <Modal visible animationType="fade" onRequestClose={() => setWatching(false)}>
+          <ServiceReel initial={channel} label={() => title} onClose={() => setWatching(false)} />
+        </Modal>
+      )}
       <ScrollView
         contentContainerStyle={{ padding: 20, gap: 12, paddingBottom: 40 + insets.bottom }}>
         {loading ? (
           [0, 1, 2].map((i) => <SkeletonRestaurantCard key={i} />)
+        ) : failed ? (
+          <EmptyState icon="openStore" title={t('common.error')}
+            cta={{ label: t('common.retry'), onPress: () => setRevision(n => n + 1) }} />
         ) : merchants.length === 0 ? (
-          <EmptyState icon={id === 'pharmacy' ? 'pill' : id === 'grocery' ? 'basket' : 'openStore'} title={t('empty.generic.title')} body={t('browse.empty')} />
+          <EmptyState icon={vertical?.id === 'pharmacy' ? 'pill' : id === 'grocery' ? 'basket' : 'openStore'}
+            title={t('empty.generic.title')} body={id === 'grocery' ? t('grocery.empty') : undefined}
+            cta={{ label: t('common.retry'), onPress: () => setRevision(n => n + 1) }} />
         ) : (
           merchants.map((r) => <RestaurantCard key={r.id} restaurant={r} />)
         )}
@@ -90,6 +117,8 @@ export default function VerticalLanding() {
 
 const useStyles = makeStyles((colors) => ({
   screen: { flex: 1 },
+  watch: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.inkDeep,
+    alignItems: 'center', justifyContent: 'center' },
   nav: {
     flexDirection: 'row',
     alignItems: 'center',

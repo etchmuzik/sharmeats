@@ -24,6 +24,9 @@ import { isCrossSellEligible } from '../../src/lib/crossSell';
 import { CartConflictSheet } from '../../src/components/CartConflictSheet';
 import { ActiveOrderBanner } from '../../src/components/ActiveOrderBanner';
 import { decideRestore } from '../../src/lib/cartSync';
+import { basketQuantitiesValid, MAX_LINE_QUANTITY } from '../../src/lib/cartQuantity';
+import { CARD_PAYMENTS_ENABLED } from '../../src/lib/payments';
+import { serviceDestination } from '../../src/lib/homeServices';
 import { restoreServerCart, restoreFailureReason } from '../../src/lib/cartRestore';
 import { isBackendLive } from '../../src/data';
 import type { ServerCart } from '../../src/data/types';
@@ -45,6 +48,8 @@ export default function CartTab() {
   const locale = useSession((s) => s.locale);
   const dir = useDirection();
   const lines = useCart((s) => s.lines);
+  const checkoutKey = useCart(s => s.checkoutKey);
+  const invalidQuantity = !basketQuantitiesValid(lines);
   const restaurantId = useCart((s) => s.restaurantId);
   const restaurantName = useCart((s) => s.restaurantName);
   const subtotal = useCart((s) => s.subtotal());
@@ -61,7 +66,10 @@ export default function CartTab() {
   const quoteKey = JSON.stringify([restaurantId, addressId, subtotal]);
   const current = preview?.key === quoteKey ? preview : null;
   const venue = restaurant?.id === restaurantId ? restaurant : null;
-  const shortBy = Math.max(0, (current?.quote.minimumOrderEgp ?? venue?.minOrderEgp ?? 0) - subtotal);
+  const cashUnavailable = !CARD_PAYMENTS_ENABLED && venue?.acceptsCash === false;
+  const isStore = !!venue && venue.verticalId !== 'food';
+  const shortBy = current && !current.quote.belowMinimum ? 0
+    : Math.max(0, (current?.quote.minimumOrderEgp ?? venue?.minOrderEgp ?? 0) - subtotal);
   const openMenu = () => restaurantId && router.push(`/restaurant/${restaurantId}`);
   const chooseAddress = () => router.push('/address/picker');
 
@@ -383,8 +391,13 @@ export default function CartTab() {
                   tap();
                   router.push(`/item/${l.itemId}?lineId=${l.lineId}`);
                 }}
-                onChangeQty={(n) => setQuantity(l.lineId, n)}
+                onChangeQty={(n) => setQuantity(l.lineId, Math.min(n, MAX_LINE_QUANTITY))}
                 onRemove={() => {
+                  const current = useCart.getState();
+                  if (current.checkoutKey && current.lines.length === 1) {
+                    confirmClear();
+                    return;
+                  }
                   success();
                   remove(l.lineId);
                 }}
@@ -403,6 +416,8 @@ export default function CartTab() {
         </View>
 
         <View style={[styles.card, { marginTop: 14 }]}>
+          {invalidQuantity && <Text accessibilityRole="alert" style={[styles.notes, dir.text]}>{t('cart.quantityLimit')}</Text>}
+          {cashUnavailable && <Text accessibilityRole="alert" style={[styles.notes, dir.text]}>{t('checkout.cashUnavailable')}</Text>}
           {shortBy > 0 && <Pressable onPress={openMenu} accessibilityRole="button">
             <IconLabel icon="warning" style={styles.clear}>{t('checkout.minOrderShort', { amount: formatEgp(shortBy, locale) })}</IconLabel>
           </Pressable>}
@@ -411,7 +426,7 @@ export default function CartTab() {
             <Text style={styles.linePrice}>{formatEgp(subtotal, locale)}</Text>
           </View>
           {current && !current.inRange ? <Pressable accessibilityRole="button" onPress={chooseAddress}>
-            <Text style={[styles.notes, dir.text]}>{t('error.outOfRange')}</Text>
+            <Text style={[styles.notes, dir.text]}>{t(isStore ? 'checkout.storeOutOfRange' : 'error.outOfRange')}</Text>
           </Pressable> : current ? <>
             {([
               ['checkout.delivery', current.quote.deliveryFeeEgp],
@@ -476,12 +491,17 @@ export default function CartTab() {
         style={[styles.bottom, floatAction && styles.floating, { paddingBottom: tabsClearance }]}>
         <PrimaryButton
           variant="floating"
-          icon={current?.quote.belowMinimum ? 'add' : 'orderReceipt'}
+          icon={checkoutKey ? 'orderReceipt' : cashUnavailable ? 'search' : current?.quote.belowMinimum ? 'add' : 'orderReceipt'}
           testID="cart-checkout"
-          label={current && !current.inRange ? t('address.chooseAddress') : current?.quote.belowMinimum
+          disabled={invalidQuantity && !checkoutKey && !cashUnavailable}
+          label={checkoutKey ? t('orders.reorderReviewCheckout')
+            : cashUnavailable ? t(isStore ? 'checkout.chooseNearbyStore' : 'checkout.chooseNearby')
+            : current && !current.inRange ? t('address.chooseAddress') : current?.quote.belowMinimum
             ? t('checkout.minOrderShort', { amount: formatEgp(shortBy, locale) })
             : current ? t('cart.checkout', { amount: formatEgp(current.quote.totalEgp, locale) }) : t('cart.continueCheckout')}
-          onPress={current && !current.inRange ? chooseAddress : current?.quote.belowMinimum ? openMenu : () => router.push('/checkout')}
+          onPress={checkoutKey ? () => router.push('/checkout')
+            : cashUnavailable ? () => router.push(serviceDestination(venue.verticalId))
+            : current && !current.inRange ? chooseAddress : current?.quote.belowMinimum ? openMenu : () => router.push('/checkout')}
         />
       </View>
     </View>
@@ -588,7 +608,7 @@ function CartLineRow({
           <Icon name="trash" size={19} color={colors.red} />
         </Pressable>
         <View style={[styles.row, dir.row]}>
-          <QuantityStepper value={line.quantity} onChange={onChangeQty} min={1} label={description} size="sm" />
+          <QuantityStepper value={line.quantity} onChange={onChangeQty} min={1} max={MAX_LINE_QUANTITY} label={description} size="sm" />
           <Text style={styles.linePrice}>{lineTotal}</Text>
         </View>
       </View>
