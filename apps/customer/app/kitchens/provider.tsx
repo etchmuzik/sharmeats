@@ -133,6 +133,8 @@ export default function KitchenProviderScreen() {
               <KitchenText>{word('ready')} · {formatKitchenTime(batch.ready_at, locale)}</KitchenText>
               <KitchenText>{word('cutoff')} · {formatKitchenTime(batch.cutoff_at, locale)}</KitchenText>
               <KitchenText>{word('qty')} · {batch.portions_left} · {word('price')} · {batch.price_egp.toLocaleString(locale)}</KitchenText>
+              {batch.max_per_customer != null &&
+                <KitchenText>{word('customerLimit')} · {batch.max_per_customer.toLocaleString(locale)}</KitchenText>}
               {batch.closed || Date.parse(batch.cutoff_at) <= now ? <KitchenText>{word('closed')}</KitchenText> :
                 <PrimaryButton icon="close" label={word('close')} variant="secondary" disabled={disabled} onPress={() => Alert.alert(word('close'), batch.title, [
                   { text: word('keep'), style: 'cancel' },

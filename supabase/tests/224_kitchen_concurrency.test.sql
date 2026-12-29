@@ -19,8 +19,8 @@ insert into auth.users(id,is_anonymous) select cook,false from kitchen_race
   union all select buyer_a,true from kitchen_race union all select buyer_b,false from kitchen_race;
 insert into private.kitchen_providers(id,owner_id,name,area,bio,offers_meals,offers_chef,status)
   select provider,cook,'Concurrency fixture','Hadaba','',true,true,'approved' from kitchen_race;
-insert into private.kitchen_batches(id,provider_id,request_digest,title,description,allergens,price_egp,portions,cutoff_at,ready_at)
-  select batch,provider,''::bytea,'One portion','','Contains milk',50,1,now()+interval '1 day',now()+interval '2 days'
+insert into private.kitchen_batches(id,provider_id,request_digest,title,description,allergens,price_egp,portions,max_per_customer,cutoff_at,ready_at)
+  select batch,provider,''::bytea,'One portion','','Contains milk',50,1,1,now()+interval '1 day',now()+interval '2 days'
   from kitchen_race;
 insert into private.kitchen_bookings(id,customer_id,provider_id,request_digest,kind,title,status,service_at,hours,
                                     guests,location,details,total_egp,quote_details)
@@ -65,7 +65,7 @@ declare
   f kitchen_race%rowtype; meal jsonb; first_query text; second_query text;
 begin
   select * into strict f from kitchen_race;
-  meal := jsonb_build_object('batch_id',f.batch,'quantity',1,'location','Test address','details','');
+  meal := jsonb_build_object('batch_id',f.batch,'quantity',1,'location','Test address','details','','contact_phone','+447700900123');
   first_query := format('select public.kitchen_request_meal(%L)',meal || jsonb_build_object('request_id',f.meal_a));
   second_query := format('select public.kitchen_request_meal(%L)',meal || jsonb_build_object('request_id',f.meal_b));
   perform pg_temp.kitchen_race_calls(f.buyer_a, f.buyer_b, first_query, second_query, 'INSUFFICIENT_PORTIONS');
@@ -77,6 +77,16 @@ begin
   perform pg_temp.kitchen_race_calls(f.buyer_a, f.buyer_a, first_query, first_query, null);
   assert (select count(*)=1 from private.kitchen_bookings where batch_id=f.batch);
   assert (select portions_left=0 from private.kitchen_batch_cards where id=f.batch);
+
+  -- Enough stock for both requests, but one remaining customer allocation.
+  -- Different request IDs and callback numbers must still serialize on the batch.
+  perform dblink_exec('k_first',format('delete from private.kitchen_bookings where id=%L',f.meal_a));
+  perform dblink_exec('k_first',format('update private.kitchen_batches set portions=8 where id=%L',f.batch));
+  second_query := format('select public.kitchen_request_meal(%L)',
+    meal || jsonb_build_object('request_id',f.meal_b,'contact_phone','+447700900124'));
+  perform pg_temp.kitchen_race_calls(f.buyer_a,f.buyer_a,first_query,second_query,'CUSTOMER_LIMIT_EXCEEDED');
+  assert (select count(*)=1 from private.kitchen_bookings where batch_id=f.batch);
+  assert (select portions_left=7 from private.kitchen_batch_cards where id=f.batch);
 
   perform pg_temp.kitchen_race_calls(f.buyer_a,f.buyer_b,
     format('select public.kitchen_booking_action(%L,%L)',f.chef_a,'accept_quote'),

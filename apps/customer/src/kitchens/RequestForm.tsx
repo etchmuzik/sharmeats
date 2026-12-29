@@ -1,3 +1,5 @@
+import { availableToCustomer, kitchenContactPhone, wholeNumber } from './bookingInputs';
+import { useSession } from '../store/session';
 import { useDirection } from '../lib/direction';
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
@@ -15,15 +17,10 @@ export function customerKitchenError(error: unknown): KitchenLabel {
   if (/CUTOFF|BATCH_EXPIRED/.test(message)) return 'expired';
   if (/SERVICE_IN_PAST/.test(message)) return 'dates';
   if (/INVALID_QUANTITY/.test(message)) return 'quantityError';
+  if (/INVALID_CONTACT_PHONE/.test(message)) return 'phoneError';
+  if (/CUSTOMER_LIMIT_EXCEEDED/.test(message)) return 'limitError';
   if (/CAPACITY|SOLD_OUT|UNAVAILABLE|PORTIONS|TOO_LATE|OVERLAP|CONFLICT|INVALID_BOOKING_TRANSITION|BOOKING_NOT_FOUND|EXPIRED|CLOSED/.test(message)) return 'stale';
   return 'submitError';
-}
-
-function wholeNumber(text: string, max: number) {
-  const digits = text.trim().replace(/[٠-٩۰-۹]/g, value => String(value.charCodeAt(0) % 16));
-  if (!/^\d+$/.test(digits)) return null;
-  const n = Number(digits);
-  return Number.isSafeInteger(n) && n >= 1 && n <= max ? n : null;
 }
 
 interface Props {
@@ -44,22 +41,27 @@ export function RequestForm({ provider, batch, requestKey, onSent, onClose, refr
   const [hours, setHours] = useState('');
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
+  const sessionPhone = useSession(state => state.isSignedIn ? state.phone : null);
+  const [editedPhone, setEditedPhone] = useState<string | null>(null);
+  const phone = editedPhone ?? kitchenContactPhone(sessionPhone ?? '') ?? '';
   const [location, setLocation] = useState('');
   const [details, setDetails] = useState('');
   const [error, setError] = useState<KitchenLabel | null>(null);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
-  const portions = batch ? wholeNumber(quantity, Math.min(500, batch.portions_left)) : null;
+  const portions = batch ? wholeNumber(quantity, availableToCustomer(batch) ?? 0) : null;
 
   async function send() {
     if (inFlight.current) return;
     setError(null);
     if (!location.trim()) return setError('fields');
-    const common = { location: location.trim(), details: details.trim() };
+    const contactPhone = kitchenContactPhone(phone);
+    if (!contactPhone) return setError('phoneError');
+    const common = { contact_phone: contactPhone, location: location.trim(), details: details.trim() };
     let request: Omit<MealRequest, 'request_id'> | Omit<ChefRequest, 'request_id'>;
     if (batch) {
       if (Date.parse(batch.cutoff_at) <= Date.now()) return setError('expired');
-      if (!portions) return setError('quantityError');
+      if (!portions) return setError(wholeNumber(quantity, batch.portions_left) ? 'limitError' : 'quantityError');
       request = { batch_id: batch.id, quantity: portions, ...common };
     } else {
       const serviceAt = cairoLocalToIso(date, time);
@@ -98,12 +100,16 @@ export function RequestForm({ provider, batch, requestKey, onSent, onClose, refr
     </>}
     <Field label={label(batch ? 'location' : 'chefLocation')} value={location} onChangeText={setLocation}
       maxLength={500} editable={!busy} />
+    <Field label={label('contactPhone')} value={phone} onChangeText={setEditedPhone}
+      keyboardType="phone-pad" textContentType="telephoneNumber" autoComplete="tel"
+      style={{ writingDirection: 'ltr' }} maxLength={40} editable={!busy} />
+    <KitchenText kind="muted">{label('contactHint')}</KitchenText>
     <Field label={label(batch ? 'mealNotes' : 'chefNotes')} value={details} onChangeText={setDetails}
       maxLength={2000} multiline editable={!busy} />
-    <KitchenText kind="muted">{label('contactHint')}</KitchenText>
     {!!batch && portions !== null && <KitchenText>{label('total')} · {kitchenPrice(portions * batch.price_egp, locale)}</KitchenText>}
     <KitchenText kind="muted">{label(batch ? 'mealTerms' : 'chefTerms')}</KitchenText>
     {error && <KitchenText kind="error">{label(error)}</KitchenText>}
+    {error === 'limitError' && <Action icon="refresh" label={label('refresh')} onPress={refresh} secondary />}
     {(error === 'expired' || error === 'stale') && <Action icon="refresh" label={label('refresh')} onPress={refresh} secondary />}
     <Action icon="send" label={label(batch ? 'sendMeal' : 'sendChef')} disabled={busy} onPress={() => void send()} />
     <Action icon={dir.isRtl ? 'chevronForward' : 'chevronBack'} label={label('back')} disabled={busy} onPress={onClose} secondary />

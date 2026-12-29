@@ -19,11 +19,13 @@ export interface MealBatch {
   allergens: string;
   price_egp: number;
   portions_left: number;
+  max_per_customer: number;
+  customer_remaining: number;
   closed: boolean;
   cutoff_at: string;
   ready_at: string;
 }
-export interface NewBatch extends Omit<MealBatch, 'id' | 'provider_id' | 'portions_left' | 'closed'> {
+export interface NewBatch extends Omit<MealBatch, 'id' | 'provider_id' | 'portions_left' | 'customer_remaining' | 'closed'> {
   request_id: string;
   portions: number;
 }
@@ -32,6 +34,7 @@ export interface MealRequest {
   batch_id: string;
   quantity: number;
   location: string;
+  contact_phone: string;
   details: string;
 }
 export interface ChefRequest {
@@ -41,6 +44,7 @@ export interface ChefRequest {
   hours: number;
   guests: number;
   location: string;
+  contact_phone: string;
   details: string;
 }
 export interface KitchenBooking {
@@ -58,5 +62,9 @@ export interface KitchenBooking {
   details: string;
   total_egp: number | null;
   quote_details: string | null;
+}
+/** Only the owning provider's workspace returns the active contact. */
+export interface ProviderBooking extends KitchenBooking {
+  contact_phone: string | null;
 }
 export type BookingAction = 'confirm_meal' | 'decline' | 'quote' | 'accept_quote' | 'cancel' | 'complete';
