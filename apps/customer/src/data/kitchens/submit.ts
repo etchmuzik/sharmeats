@@ -19,6 +19,8 @@ export async function submitKitchenRequest(
   owner: string, draft: KitchenDraft, api: SubmissionApi,
 ): Promise<KitchenResult> {
   if (!owner) throw new Error('AUTH_REQUIRED');
+  // Keep the v1 key across phone edits and upgrades. An earlier submission
+  // may already be booked, in which case its original contact details apply.
   const identity = 'batch_id' in draft
     ? ['meal', draft.batch_id, draft.quantity]
     : ['chef', draft.provider_id, draft.service_at, draft.hours, draft.guests];

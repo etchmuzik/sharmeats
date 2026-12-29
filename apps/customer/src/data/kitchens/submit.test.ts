@@ -19,7 +19,7 @@ vi.mock('expo-crypto', () => ({
   digestStringAsync: async (algo: string, input: string) => createHash(algo).update(input).digest('hex'),
 }));
 
-const fields = { location: 'Room 404', details: 'Private instructions' };
+const fields = { contact_phone: '+447700900123', location: 'Room 404', details: 'Private instructions' };
 const meal = { batch_id: 'batch-one', quantity: 2, ...fields };
 const chef = { provider_id: 'chef-one', service_at: '2031-01-01T19:30:00Z', hours: 2, guests: 3, ...fields };
 const post = vi.fn(async (data: MealRequest | ChefRequest, _owner: string) => data.request_id);
@@ -43,6 +43,22 @@ it.each([meal, chef])('reconciles a lost receipt across restart before repeating
   expect(persisted.size).toBe(0);
   await expect(restarted.submitKitchenRequest('account-a', draft, api)).resolves.toBe('submitted');
   expect(post.mock.calls[1][0].request_id).not.toBe(id);
+});
+
+it.each([
+  { draft: meal, identity: ['meal', meal.batch_id, meal.quantity] },
+  { draft: chef, identity: ['chef', chef.provider_id, chef.service_at, chef.hours, chef.guests] },
+])('recovers a pre-phone receipt after a contact edit without sending a duplicate %#', async ({ draft, identity }) => {
+  const oldKey = 'kitchen-request:v1:' + createHash('sha256')
+    .update(JSON.stringify(['me', ...identity, draft.location, draft.details])).digest('hex');
+  const id = randomUUID();
+  persisted.set(oldKey, id);
+  myBookings.mockResolvedValueOnce([{ id }]);
+  const edited = { ...draft, contact_phone: '+447700900456' };
+  await expect(submitKitchenRequest('me', edited, api)).resolves.toBe('recovered');
+  expect(post).not.toHaveBeenCalled();
+  expect(save).not.toHaveBeenCalled();
+  expect(persisted.size).toBe(0);
 });
 
 it('holds the same request id through lookup failure and a later safe retry', async () => {

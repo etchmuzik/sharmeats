@@ -47,6 +47,9 @@ const ALLOWED: readonly RegExp[] = [
   // Catalog: campaigns and back-in-stock point here.
   new RegExp(`^/item/${UUID}$`),
   new RegExp(`^/restaurant/${UUID}$`),
+  // Fixed landing screens only. Never accept booking data or actions.
+  /^\/kitchens\/provider$/,
+  /^\/kitchens\/bookings$/,
   // Informational screens, safe to land on.
   /^\/support$/,
   new RegExp(`^/support/case/${UUID}$`),

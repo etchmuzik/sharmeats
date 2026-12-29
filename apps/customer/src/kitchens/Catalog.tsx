@@ -7,6 +7,7 @@ import { kitchenPrice } from './price';
 import { Action, KitchenText, useKitchenStyles } from './Controls';
 import { RequestForm } from './RequestForm';
 import { useKitchenCopy } from './copy';
+import { availableToCustomer } from './bookingInputs';
 import { visibleMealBatches } from './visibleMealBatches';
 
 interface Props {
@@ -36,16 +37,28 @@ export function Catalog({ service, providers, batches, onSent, refresh }: Props)
 
   const active = visibleMealBatches(providers, batches, Date.now());
   if (!active.length) return <KitchenText>{label('emptyMeals')}</KitchenText>;
-  return <>{active.map(({ batch, cook }) => <View key={batch.id} style={s.card}>
-    <KitchenText kind="heading">{batch.title}</KitchenText>
-    <KitchenText>{cook.name} · {cook.area}</KitchenText>
-    {!!batch.description && <KitchenText>{batch.description}</KitchenText>}
-    <KitchenText kind="muted">{batch.allergens ? label('allergens') + ' · ' + batch.allergens : label('missingAllergens')}</KitchenText>
-    <KitchenText>{kitchenPrice(batch.price_egp, locale)} · {label('price')}</KitchenText>
-    <KitchenText>{label('available')} · {formatNumber(batch.portions_left, locale)}</KitchenText>
-    <KitchenText>{label('cutoff')} · {formatKitchenTime(batch.cutoff_at, locale)}</KitchenText>
-    <KitchenText>{label('ready')} · {formatKitchenTime(batch.ready_at, locale)}</KitchenText>
-    {selected === batch.id ? <RequestForm {...common} provider={cook} batch={batch} />
-      : <Action icon="mealReady" label={label('mealAction')} context={batch.title + ' · ' + cook.name} onPress={() => setSelected(batch.id)} />}
-  </View>)}</>;
+  return <>{active.map(({ batch, cook }) => {
+    const remaining = availableToCustomer(batch);
+    if (remaining === null) return <View key={batch.id} style={s.card}>
+      <KitchenText kind="heading">{batch.title}</KitchenText>
+      <KitchenText kind="muted">{label('loadError')}</KitchenText>
+      <Action secondary icon="refresh" label={label('refresh')} onPress={refresh} />
+    </View>;
+    return <View key={batch.id} style={s.card}>
+      <KitchenText kind="heading">{batch.title}</KitchenText>
+      <KitchenText>{cook.name} · {cook.area}</KitchenText>
+      {!!batch.description && <KitchenText>{batch.description}</KitchenText>}
+      <KitchenText kind="muted">{batch.allergens ? label('allergens') + ' · ' + batch.allergens : label('missingAllergens')}</KitchenText>
+      <KitchenText>{kitchenPrice(batch.price_egp, locale)} · {label('price')}</KitchenText>
+      <KitchenText>{label('available')} · {formatNumber(batch.portions_left, locale)}</KitchenText>
+      <KitchenText>{label('customerLimit')} · {formatNumber(batch.max_per_customer, locale)}</KitchenText>
+      {remaining > 0 && remaining < batch.max_per_customer &&
+        <KitchenText>{label('canOrder')} · {formatNumber(remaining, locale)}</KitchenText>}
+      <KitchenText>{label('cutoff')} · {formatKitchenTime(batch.cutoff_at, locale)}</KitchenText>
+      <KitchenText>{label('ready')} · {formatKitchenTime(batch.ready_at, locale)}</KitchenText>
+      {remaining === 0 ? <KitchenText kind="muted">{label('limitReached')}</KitchenText>
+        : selected === batch.id ? <RequestForm {...common} provider={cook} batch={batch} />
+        : <Action icon="mealReady" label={label('mealAction')} context={batch.title + ' · ' + cook.name} onPress={() => setSelected(batch.id)} />}
+    </View>;
+  })}</>;
 }

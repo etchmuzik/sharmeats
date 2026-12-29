@@ -186,3 +186,23 @@ describe('isUnread', () => {
     expect(isUnread(msg({ openedAt: '2026-07-30T10:30:00.000Z' }))).toBe(true);
   });
 });
+
+describe('kitchen booking alerts', () => {
+  it.each([
+    ['kitchen_requested', '/kitchens/provider'],
+    ['kitchen_customer_cancelled', '/kitchens/provider'],
+    ['kitchen_quote_accepted', '/kitchens/provider'],
+    ['kitchen_meal_confirmed', '/kitchens/bookings'],
+    ['kitchen_declined', '/kitchens/bookings'],
+    ['kitchen_quoted', '/kitchens/bookings'],
+    ['kitchen_provider_cancelled', '/kitchens/bookings'],
+  ])('opens the correct dashboard for %s without an order', (event, route) => {
+    const row = msg({ event, route, customBody: 'private note' });
+    expect(inboxRoute(row)).toBe(route);
+    expect(inboxCopyKeys(row)).toEqual({
+      titleKey: route === '/kitchens/provider' ? 'kitchens.provider.title' : 'kitchens.customer.bookings',
+      detailKey: 'inbox.' + event,
+      literalBody: undefined,
+    });
+  });
+});

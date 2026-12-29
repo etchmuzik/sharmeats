@@ -1,4 +1,4 @@
--- Run after migration 224 on a disposable Supabase database.
+-- Run after migrations 224 and 303 on a disposable Supabase database.
 \set ON_ERROR_STOP on
 begin;
 set local plpgsql.check_asserts = on;
@@ -16,6 +16,8 @@ begin
 end;
 $$;
 
+grant execute on function pg_temp.claim(uuid,text), pg_temp.expect_error(text,text) to authenticated;
+
 do $test$
 declare
   cook uuid := gen_random_uuid(); buyer uuid := gen_random_uuid(); stranger uuid := gen_random_uuid();
@@ -23,8 +25,8 @@ declare
   chef uuid := gen_random_uuid(); overlap uuid := gen_random_uuid(); adjacent uuid := gen_random_uuid();
   app jsonb := '{"name":"Kitchen test","area":"Hadaba","bio":"Cook","offers_meals":true,"offers_chef":true}';
   batch_data jsonb := jsonb_build_object('request_id',batch,'title','Test meal','description','Test batch',
-    'allergens','Contains eggs','price_egp',75.50,'portions',2,'cutoff_at',now()+interval '1 day','ready_at',now()+interval '2 days');
-  meal_data jsonb := jsonb_build_object('request_id',meal,'batch_id',batch,'quantity',2,'location','Private address','details','Private instructions','total_egp',1);
+    'allergens','Contains eggs','price_egp',75.50,'portions',2,'max_per_customer',2,'cutoff_at',now()+interval '1 day','ready_at',now()+interval '2 days');
+  meal_data jsonb := jsonb_build_object('request_id',meal,'batch_id',batch,'quantity',2,'location','Private address','contact_phone','+447700900123','details','Private instructions','total_egp',1);
   chef_data jsonb; before_catalog jsonb; c jsonb;
 begin
   insert into auth.users(id,is_anonymous) values(cook,false),(buyer,true),(stranger,false),(admin_id,false);
@@ -105,7 +107,7 @@ begin
   perform pg_temp.expect_error(format('select public.kitchen_request_meal(%L)',meal_data || jsonb_build_object('request_id',gen_random_uuid())),'BATCH_UNAVAILABLE');
 
   chef_data := jsonb_build_object('provider_id',provider,'service_at',now()+interval '3 days','hours',2,
-      'guests',4,'location','Private villa','details','Dinner');
+      'guests',4,'location','Private villa','contact_phone','+447700900123','details','Dinner');
   perform public.kitchen_request_chef(chef_data || jsonb_build_object('request_id',chef));
   perform public.kitchen_request_chef(chef_data || jsonb_build_object('request_id',overlap));
   perform public.kitchen_request_chef(chef_data || jsonb_build_object('request_id',adjacent,'service_at',now()+interval '3 days 2 hours'));

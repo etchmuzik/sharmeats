@@ -21,6 +21,13 @@ export interface InboxCopyKeys {
 
 // Past events have no active CTA, even when the original push requested a reply.
 const EVENT_DETAILS: Record<string, string> = {
+  kitchen_requested: 'inbox.kitchen_requested',
+  kitchen_customer_cancelled: 'inbox.kitchen_customer_cancelled',
+  kitchen_quote_accepted: 'inbox.kitchen_quote_accepted',
+  kitchen_meal_confirmed: 'inbox.kitchen_meal_confirmed',
+  kitchen_declined: 'inbox.kitchen_declined',
+  kitchen_quoted: 'inbox.kitchen_quoted',
+  kitchen_provider_cancelled: 'inbox.kitchen_provider_cancelled',
   order_accepted: 'status.accepted',
   order_ready: 'status.ready',
   order_picked_up: 'status.picked_up',
@@ -39,6 +46,13 @@ const EVENT_DETAILS: Record<string, string> = {
 };
 
 const EVENT_LABELS: Record<string, string> = {
+  kitchen_requested: 'kitchens.provider.title',
+  kitchen_customer_cancelled: 'kitchens.provider.title',
+  kitchen_quote_accepted: 'kitchens.provider.title',
+  kitchen_meal_confirmed: 'kitchens.customer.bookings',
+  kitchen_declined: 'kitchens.customer.bookings',
+  kitchen_quoted: 'kitchens.customer.bookings',
+  kitchen_provider_cancelled: 'kitchens.customer.bookings',
   order_paid: 'inbox.labelOrder',
   order_item_decision: 'inbox.labelOrder',
   order_accepted: 'inbox.labelOrder',

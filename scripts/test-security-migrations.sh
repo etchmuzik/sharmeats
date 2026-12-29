@@ -67,6 +67,7 @@ test_files=(
   "supabase/tests/232_order_support_reports.test.sql"
   "supabase/tests/236_operator_support_inbox.test.sql"
   "supabase/tests/220_restrict_restaurant_commission_read.test.sql"
+  "supabase/tests/304_blocked_kitchen_workspace.test.sql"
   "supabase/tests/221_server_payment_gate.test.sql"
   "supabase/tests/222_featured_merchandising_and_trigger_acl.test.sql"
   "supabase/tests/225_role_checks_fail_closed.test.sql"
@@ -75,6 +76,7 @@ test_files=(
   "supabase/tests/235_order_item_recovery.test.sql"
   "supabase/tests/237_order_modifier_quantities.test.sql"
   "supabase/tests/238_customer_support_conversations.test.sql"
+  "supabase/tests/305_chef_availability.test.sql"
   "supabase/tests/240_order_handoff_interruptions.test.sql"
   "supabase/tests/241_repeatable_order_notifications.test.sql"
   "supabase/tests/242_scoped_mobile_push.test.sql"
@@ -88,6 +90,7 @@ test_files=(
   "supabase/tests/250_scheduled_dispatch_window.test.sql"
   "supabase/tests/251_dispatch_offer_receipts.test.sql"
   "supabase/tests/252_order_kitchen_plan.test.sql"
+  "supabase/tests/307_chef_hours_fixture.test.sql"
   "supabase/tests/253_address_aware_delivery_slots.test.sql"
   "supabase/tests/254_evidenced_restaurant_scorecards.test.sql"
   "supabase/tests/255_dispatch_receipt_admin_assurance.test.sql"
@@ -96,6 +99,7 @@ test_files=(
   "supabase/tests/258_reviewed_item_recovery.test.sql"
   "supabase/tests/259_item_hold_dispatch_recovery.test.sql"
   "supabase/tests/260_cart_kitchen_alerts.test.sql"
+  "supabase/tests/303_kitchen_limits_fixture.test.sql"
   "supabase/tests/261_order_credit_ceiling.test.sql"
   "supabase/tests/262_cash_entry_receipts.test.sql"
   "supabase/tests/263_settlement_period_exclusivity.test.sql"
@@ -118,6 +122,7 @@ test_files=(
   "supabase/tests/278_kitchen_escalation.test.sql"
   "supabase/tests/279_driver_offer_retry.test.sql"
   "supabase/tests/280_action_notifications.test.sql"
+  "supabase/tests/302_kitchen_booking_fixture.test.sql"
   "supabase/tests/281_targeted_campaigns.test.sql"
   "supabase/tests/282_notification_outcomes.test.sql"
   "supabase/tests/283_promotion_settlement.test.sql"
@@ -129,6 +134,7 @@ test_files=(
   "supabase/tests/297_custody_settlements.test.sql"
   "supabase/tests/298_written_founding_terms.test.sql"
   "supabase/tests/299_on_the_spot_onboarding.test.sql"
+  "supabase/tests/306_prescription_checkout.test.sql"
 )
 
 # Guard against silent orphaning.
