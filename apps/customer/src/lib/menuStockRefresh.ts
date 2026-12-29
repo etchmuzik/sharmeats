@@ -1,5 +1,11 @@
 import type { MenuItem } from '../data/types';
 
+// A stocked prescription product remains visible in the catalog. The app
+// cannot accept it in a basket until prescription approval exists (migration 306).
+export function isItemOrderable(item: Pick<MenuItem, 'isAvailable' | 'requiresPrescription'>): boolean {
+  return item.isAvailable === true && !item.requiresPrescription;
+}
+
 export const menuStockPollMs = 30_000;
 
 /** A visible paused option has a deadline. Dishes hidden by RLS are discovered by the bounded poll. */
