@@ -6,7 +6,7 @@ import LoginPage from './login/page';
 import ResetPasswordPage from './reset-password/page';
 
 const auth = vi.hoisted(() => ({
-  signUp: vi.fn(), resetPasswordForEmail: vi.fn(), onAuthStateChange: vi.fn(), updateUser: vi.fn(),
+  signUp: vi.fn(), signInWithPassword: vi.fn(), resetPasswordForEmail: vi.fn(), onAuthStateChange: vi.fn(), updateUser: vi.fn(),
 }));
 vi.mock('@/lib/supabase/client', () => ({ createSupabaseBrowserClient: () => ({ auth }) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }));
@@ -39,12 +39,44 @@ it('returns confirmation links to the merchant site and disables duplicate submi
   expect(screen.queryByRole('button', { name: 'Create account' })).toBeNull();
 });
 
+it('translates the empty-email error without submitting a recovery request', () => {
+  render(<MerchantLanguageProvider><LoginPage /></MerchantLanguageProvider>);
+  fireEvent.click(screen.getByRole('button', { name: 'Forgot password?' }));
+  expect(screen.getByRole('alert')).toHaveTextContent(/Enter your email first/);
+  fireEvent.click(screen.getByRole('button', { name: 'العربية' }));
+  expect(screen.getByRole('alert')).toHaveTextContent(/أدخل بريدك الإلكتروني/);
+  expect(auth.resetPasswordForEmail).not.toHaveBeenCalled();
+});
+
+it('uses the current language when sign-in finishes after a language switch', async () => {
+  auth.signInWithPassword.mockResolvedValue({ error: { code: 'invalid_credentials', message: 'private detail' } });
+  render(<MerchantLanguageProvider><LoginPage /></MerchantLanguageProvider>);
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'owner@example.invalid' } });
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fixture-only' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+  fireEvent.click(screen.getByRole('button', { name: 'العربية' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(/راجع البريد/);
+  fireEvent.click(screen.getByRole('button', { name: 'English' }));
+  expect(screen.getByRole('alert')).toHaveTextContent(/Check your email and password/);
+  expect(screen.getByRole('alert')).not.toHaveTextContent('private detail');
+  expect(auth.signInWithPassword).toHaveBeenCalledTimes(1);
+});
+
 it('uses the merchant recovery route and neutral acknowledgement', async () => {
   auth.resetPasswordForEmail.mockResolvedValue({ error: null });
   render(<MerchantLanguageProvider><LoginPage /></MerchantLanguageProvider>);
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'owner@example.invalid' } });
   fireEvent.click(screen.getByRole('button', { name: 'Forgot password?' }));
   expect(await screen.findByRole('status')).toHaveTextContent(/If that email has an account/);
+  fireEvent.click(screen.getByRole('button', { name: 'العربية' }));
+  expect(screen.getByRole('status')).toHaveTextContent(/لو البريد مسجّل/);
+  fireEvent.click(screen.getByRole('button', { name: 'English' }));
+  expect(screen.getByRole('status')).toHaveTextContent(/If that email has an account/);
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: '' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Forgot password?' }));
+  expect(screen.queryByRole('status')).toBeNull();
+  expect(screen.getByRole('alert')).toHaveTextContent(/Enter your email first/);
+  expect(auth.resetPasswordForEmail).toHaveBeenCalledTimes(1);
   expect(auth.resetPasswordForEmail).toHaveBeenCalledWith('owner@example.invalid', {
     redirectTo: window.location.origin + '/reset-password',
   });
