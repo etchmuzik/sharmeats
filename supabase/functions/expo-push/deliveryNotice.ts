@@ -13,6 +13,8 @@ export function alertPresentation(event: string): {
   priority?: 'high';
 } {
   switch (event) {
+    case 'kitchen_requested':
+    case 'kitchen_quoted':
     case 'order_item_decision':
     case 'customer_handoff_request':
       return { channelId: 'default', priority: 'high' };

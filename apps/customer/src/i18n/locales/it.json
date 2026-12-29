@@ -1024,5 +1024,12 @@
   "group.notes": "Controlla prima il carrello. Aggiungi note e allergie a ciascun piatto prima di inviare.",
   "group.full": "Il gruppo ha già 10 ospiti.",
   "group.unavailable": "Impossibile verificare il gruppo. Controlla il codice e la connessione. L’invito dura due ore.",
-  "group.retry": "Controlla i piatti e riprova la stessa richiesta per confermare la raccolta."
+  "group.retry": "Controlla i piatti e riprova la stessa richiesta per confermare la raccolta.",
+  "inbox.kitchen_requested": "Nuova richiesta",
+  "inbox.kitchen_customer_cancelled": "Richiesta annullata dal cliente",
+  "inbox.kitchen_quote_accepted": "Preventivo accettato",
+  "inbox.kitchen_meal_confirmed": "Preordine confermato",
+  "inbox.kitchen_declined": "Richiesta rifiutata",
+  "inbox.kitchen_quoted": "Preventivo ricevuto",
+  "inbox.kitchen_provider_cancelled": "Prenotazione annullata"
 }

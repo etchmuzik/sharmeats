@@ -1024,5 +1024,12 @@
   "group.notes": "راجع السلة الأول. حط ملاحظات المطبخ والحساسية على كل طبق قبل ما تبعت.",
   "group.full": "الطلب فيه ١٠ ضيوف بالفعل.",
   "group.unavailable": "مقدرناش نأكد الطلب الجماعي. راجع الكود والاتصال بالإنترنت. الدعوة صالحة ساعتين.",
-  "group.retry": "راجع وحاول تاني بنفس الطلب عشان تتأكد إن الأطباق اتجمعت."
+  "group.retry": "راجع وحاول تاني بنفس الطلب عشان تتأكد إن الأطباق اتجمعت.",
+  "inbox.kitchen_requested": "طلب حجز جديد",
+  "inbox.kitchen_customer_cancelled": "العميل ألغى الطلب",
+  "inbox.kitchen_quote_accepted": "العميل وافق على العرض",
+  "inbox.kitchen_meal_confirmed": "تم تأكيد طلب الوجبة",
+  "inbox.kitchen_declined": "تم رفض الطلب",
+  "inbox.kitchen_quoted": "وصلك عرض من الشيف",
+  "inbox.kitchen_provider_cancelled": "تم إلغاء الحجز"
 }

@@ -1024,5 +1024,12 @@
   "group.notes": "Review your cart first. Add kitchen notes and allergies to individual dishes before sharing.",
   "group.full": "This group already has 10 guests.",
   "group.unavailable": "Couldn’t confirm the group. Check the code and your connection. Invitations last two hours.",
-  "group.retry": "Review and retry the same request to confirm whether your meals were collected."
+  "group.retry": "Review and retry the same request to confirm whether your meals were collected.",
+  "inbox.kitchen_requested": "New booking request",
+  "inbox.kitchen_customer_cancelled": "Customer cancelled",
+  "inbox.kitchen_quote_accepted": "Quote accepted",
+  "inbox.kitchen_meal_confirmed": "Meal preorder confirmed",
+  "inbox.kitchen_declined": "Request declined",
+  "inbox.kitchen_quoted": "Chef quote received",
+  "inbox.kitchen_provider_cancelled": "Booking cancelled"
 }
