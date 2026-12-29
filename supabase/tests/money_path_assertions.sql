@@ -1,47 +1,33 @@
--- money_path_assertions.sql — Package 04 Slice A: the executable money-path proof.
+-- Disposable local Supabase only. After scripts/staging-local-up.sh, run
+-- PGPASSWORD=postgres psql -X -h 127.0.0.1 -p 54322 -U postgres -d postgres -f supabase/tests/money_path_assertions.sql
 --
--- Runs the eight scenario families the spec requires against a SCRATCH database
--- restored to production schema (never production — it places orders), inside one
--- BEGIN..ROLLBACK. Usage:
+-- The eight scenarios use public order, credit, settlement and refund RPCs.
+-- Fixture-only writes model identities, historic card payment methods, provider
+-- attempts and refund requests, reporting dates and a snapshot repair incident.
+-- No provider, file upload, message or payment leaves this transaction.
+-- The launch guard must reject new card sales throughout normal checkout.
 --
---   psql -d "$SCRATCH_DB" -f supabase/tests/money_path_assertions.sql
---
--- Exit contract: every step prints PASS in the summary table; any violated
--- invariant raises 'FAIL: ...' and aborts. 34 assertions across the families.
---
--- ================= THE RPC-ONLY RULE =================
--- Money and order state are created ONLY through the public RPC surface —
--- place_order, advance_order_status, assign_driver, driver_respond,
--- mark_cod_collected, redeem_credit, admin_issue_credit, record_cash_handin,
--- generate_settlements, generate_driver_settlements, settle_paymob_payment,
--- finalize_full_card_refund — exactly as the apps and edge functions do. Direct
--- writes are permitted for exactly three things, mirroring their real writers:
---   1. base entities that exist before any order (users/auth.users, restaurant
---      geo, menu, addresses, platform/vertical config) — created by onboarding
---      flows and operators in prod, out of scope for a money-path proof;
---   2. payment_attempts rows — service-plane state the paymob-intention edge
---      function writes directly with the service key; the pack does the same;
---   3. order_refunds request rows — written by the paymob-refund edge function
---      (service key) before it calls the provider.
--- Anything else written directly would prove nothing: the whole point is that
--- the public surface alone produces books that balance.
---
--- ================= THE FOUR IDENTITIES (asserted per completed scenario) ======
---   I1  order total = subtotal + delivery + tax + service + small-order + tip
---       − discount            (credit arrives AS discount via a minted promo code)
---   I2  captured/refunded = the authoritative provider and refund records
---       (card: paymob_txn_id + a paid payment_attempt; COD: the cod_collected
---        cash-ledger row; refunds: succeeded order_refunds rows)
---   I3  merchant payable + platform commission + driver components = the
---       documented treatment (docs/FINANCIALS.md): commission floor(subtotal ×
---       snapshot pct / 100); driver keeps 100% of delivery fee + tip;
---       merchant net = card_sales − commission + COD-discount reimbursement;
---       driver net = gross − COD collected
---   I4  driver cash balance = sum over the immutable ledger — via THREE
---       independent surfaces (my_cash_balance, driver_cash_balance view, raw sum)
+-- I1  Total = subtotal + delivery + tax + service + small order + tip - discount.
+-- I2  Capture/refund matches the payment attempt, refund or COD ledger record.
+-- I3  For a platform delivery, the merchant earns food sales less commission.
+--     Driver earnings are independent of COD held in custody (migration 297).
+-- I4  Driver cash = opening + collections - hand-ins - refunds + adjustments.
 
 \set ON_ERROR_STOP on
 begin;
+set local timezone = 'Africa/Cairo';
+do $$
+begin
+  if to_regclass('private.local_staging_migrations') is null
+     or not exists (select from public.restaurants where slug='fixture-restaurant'
+       and id='e2e00000-0000-4000-8000-000000000010')
+     or exists (select from public.platform_settings where key='functions_base_url'
+       and nullif(value #>> '{}','') is not null)
+     or not exists (select from pg_trigger where tgrelid='public.orders'::regclass
+       and tgname='orders_reject_non_cod_payment_trg' and tgenabled='O') then
+    raise exception 'FAIL: requires disposable local staging with notifications off and COD guard enabled';
+  end if;
+end $$;
 
 create temp table pack(step text, result text) on commit drop;
 
@@ -55,7 +41,7 @@ declare fn text;
 begin
   foreach fn in array array['place_order','advance_order_status','assign_driver',
     'driver_respond','mark_cod_collected','redeem_credit','admin_issue_credit',
-    'record_cash_handin','generate_settlements','generate_driver_settlements',
+    'record_cash_entry_once','generate_settlements','generate_driver_settlements',
     'settle_paymob_payment','finalize_full_card_refund','my_cash_balance',
     'payment_reconciliation_report'] loop
     if not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -73,7 +59,9 @@ create or replace function pg_temp.as_user(p_uid uuid) returns void
 language plpgsql as $$
 begin
   perform set_config('request.jwt.claims',
-    json_build_object('sub', p_uid, 'role', 'authenticated')::text, true);
+    json_build_object('sub', p_uid, 'role', 'authenticated',
+      'aal', case when exists(select from auth.mfa_factors where user_id=p_uid and status='verified')
+        then 'aal2' else 'aal1' end)::text, true);
 end $$;
 
 create or replace function pg_temp.as_service() returns void
@@ -91,12 +79,15 @@ begin
     email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
   values (v, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
     v || '@pack.test', 'x', now(), now(), now(), '{}'::jsonb, '{}'::jsonb);
-  insert into public.users (id, phone, display_name, role)
-  values (v, '+2011' || substr(md5(v::text), 1, 7), p_name, p_role::app_role)
-  on conflict (id) do update set role = excluded.role, display_name = excluded.display_name;
+  -- The auth trigger created the profile. The repeated checkouts belong to
+  -- returning customers, independently of the first-day COD order limit.
+  update public.users set role = p_role::app_role, display_name = p_name,
+    created_at = now() - interval '7 days' where id=v;
+  if not found then raise exception 'FAIL: missing profile for %', p_role; end if;
   return v;
 end $$;
 
+\ir fixture_driver_documents.sql
 create temp table fx (k text primary key, v uuid);
 
 do $$
@@ -104,49 +95,47 @@ declare
   v_rest uuid; v_cust uuid; v_cust2 uuid; v_drvuser uuid; v_drv uuid;
   v_staffuser uuid; v_admin uuid; v_disp uuid; v_addr uuid; v_sec uuid; v_item uuid;
 begin
-  select id into v_rest from public.restaurants where slug = 'dryrun-cafe';
-  if v_rest is null then
-    raise exception 'FAIL: fixture restaurant dryrun-cafe missing — restore the scratch DB first';
-  end if;
-
-  -- Fixture config, mirroring prod: the vertical is live, the restaurant has a
-  -- location, and the ceiling mode observes (prod defaults, mig 149).
-  update public.verticals set is_active = true, launch_stage = 'public' where id = 'food';
-
-  -- Prod keeps pgcrypto in the `extensions` schema and redeem_credit calls
-  -- extensions.gen_random_bytes by qualified name (mig 120's fix). A scratch
-  -- restore lands pgcrypto in `public`, so mirror prod's layout with a shim.
-  if not exists (select 1 from pg_namespace where nspname = 'extensions') then
-    create schema extensions;
-  end if;
-  if not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-                  where n.nspname = 'extensions' and p.proname = 'gen_random_bytes') then
-    create function extensions.gen_random_bytes(int) returns bytea
-      language sql as 'select public.gen_random_bytes($1)';
-  end if;
-  update public.restaurants
-     set geo = st_setsrid(st_makepoint(34.3300, 27.9158), 4326)::geography
-   where id = v_rest;
+  select id into strict v_rest from public.restaurants where slug = 'fixture-restaurant';
+  update public.zones set dispatch_mode='manual' where id='naama';
+  -- Allow the request to reach the server's COD-only persistence guard.
+  update public.restaurants set accepts_card=true where id=v_rest;
 
   v_cust  := pg_temp.mk_user('customer', 'Pack Customer');
   v_cust2 := pg_temp.mk_user('customer', 'Pack Customer 2');
   v_admin := pg_temp.mk_user('admin', 'Pack Admin');
   v_disp  := pg_temp.mk_user('dispatcher', 'Pack Dispatcher');
+  insert into auth.mfa_factors(id,user_id,factor_type,status,created_at,updated_at)
+    values(gen_random_uuid(),v_admin,'totp','verified',now(),now()),
+          (gen_random_uuid(),v_disp,'totp','verified',now(),now());
+  insert into private.platform_operator_capabilities(user_id,capability,granted_by,reason)
+    values(v_disp,'dispatch_orders',v_admin,'Rollback-only finance test');
   v_staffuser := pg_temp.mk_user('merchant_staff', 'Pack Staff');
-  insert into public.merchant_staff (restaurant_id, profile_id) values (v_rest, v_staffuser);
+  insert into public.merchant_staff (restaurant_id, profile_id, staff_role) values (v_rest, v_staffuser, 'manager');
   v_drvuser := pg_temp.mk_user('driver', 'Pack Driver');
   insert into public.drivers (profile_id, name, is_active, is_verified, status)
-  values (v_drvuser, 'Pack Driver', true, true, 'online') returning id into v_drv;
+  values (v_drvuser, 'Pack Driver', true, true, 'offline') returning id into v_drv;
+  perform pg_temp.as_user(v_drvuser);
+  begin
+    perform public.driver_ping(34.3305,27.9107,'online');
+    raise exception 'FAIL: missing driver documents did not prevent going online';
+  exception when check_violation then
+    if sqlerrm <> 'DRIVER_NOT_ELIGIBLE' then raise; end if;
+  end;
+  perform set_config('request.jwt.claims', null, true);
+  perform pg_temp.driver_documents(v_drvuser, v_admin);
+  perform pg_temp.as_user(v_drvuser);
+  perform public.driver_ping(34.3305,27.9107,'online');
+  perform set_config('request.jwt.claims', null, true);
 
   insert into public.menu_sections (restaurant_id, name) values (v_rest, 'Pack') returning id into v_sec;
   insert into public.menu_items (restaurant_id, section_id, name, price_egp, is_available)
   values (v_rest, v_sec, 'Pack Meal', 100, true) returning id into v_item;
 
-  -- 300 m from the restaurant — inside any sane radius.
-  insert into public.addresses (user_id, kind, label, room_number, geo)
-  values (v_cust, 'hotel', 'Pack Hotel', '101',
-          st_setsrid(st_makepoint(34.3330, 27.9160), 4326)::geography)
+  insert into public.addresses(user_id, kind, label, street_text, building, geo)
+  values(v_cust, 'street', 'Finance test', 'Test street', '1', st_point(34.331,27.9105,4326))
   returning id into v_addr;
+  insert into public.addresses(user_id, kind, label, street_text, building, geo)
+  values(v_cust2, 'street', 'Second buyer', 'Test street', '2', st_point(34.331,27.9105,4326));
 
   insert into fx values ('rest', v_rest), ('cust', v_cust), ('cust2', v_cust2),
     ('admin', v_admin), ('disp', v_disp), ('staff', v_staffuser),
@@ -167,9 +156,9 @@ begin
   -- transaction, so it never survives; this pack is ONE transaction, so the
   -- second placement would collide. Clearing it between calls changes nothing
   -- about what is being proven.
-  drop table if exists _lines;
+  drop table if exists pg_temp._lines;
   perform pg_temp.as_user((select v from fx where k = 'cust'));
-  select id into v_ord from public.place_order(
+  select id into strict v_ord from public.place_order(
     p_restaurant_id => (select v from fx where k = 'rest'),
     p_address_id    => (select v from fx where k = 'addr'),
     p_cart          => jsonb_build_array(jsonb_build_object(
@@ -202,9 +191,8 @@ begin
   perform public.assign_driver(p_ord, (select v from fx where k = 'drv'));
   perform set_config('request.jwt.claims', null, true);
 
-  select id into v_assign from public.order_assignments
-   where order_id = p_ord and status = 'offered'
-   order by assigned_at desc limit 1;
+  select id into strict v_assign from public.order_assignments
+   where order_id = p_ord and status = 'offered' and driver_id=(select v from fx where k='drv');
   perform pg_temp.as_user((select v from fx where k = 'drvuser'));
   perform public.driver_respond(v_assign, true);
   perform set_config('request.jwt.claims', null, true);
@@ -219,8 +207,8 @@ create or replace function pg_temp.assert_i1(p_ord uuid) returns void
 language plpgsql as $$
 declare o public.orders;
 begin
-  select * into o from public.orders where id = p_ord;
-  if o.total_egp <> greatest(0, o.subtotal_egp + o.delivery_fee_egp + o.tax_egp
+  select * into strict o from public.orders where id = p_ord;
+  if o.total_egp is distinct from greatest(0, o.subtotal_egp + o.delivery_fee_egp + o.tax_egp
        + o.service_fee_egp + o.small_order_fee_egp + o.tip_egp - o.discount_egp) then
     raise exception 'FAIL: I1 broken on %: total % <> % + % + % + % + % + % - %',
       p_ord, o.total_egp, o.subtotal_egp, o.delivery_fee_egp, o.tax_egp,
@@ -238,6 +226,7 @@ begin
   perform pg_temp.assert_i1(v_ord);
   select total_egp into v_total from public.orders where id = v_ord;
 
+  insert into fx values ('cod',v_ord);
   perform pg_temp.deliver(v_ord);
 
   -- Wrong amount refused BEFORE the right one lands (collect EXACT amount).
@@ -245,8 +234,8 @@ begin
   begin
     perform public.mark_cod_collected(v_ord, v_total - 1);
     raise exception 'FAIL: COD accepted a wrong amount';
-  exception when others then
-    if sqlerrm like 'FAIL:%' then raise; end if;  -- COD_AMOUNT_MISMATCH expected
+  exception when check_violation then
+    if sqlerrm <> 'COD_AMOUNT_MISMATCH' then raise; end if;
   end;
 
   select coalesce(sum(delta_egp), 0) into v_bal_before
@@ -261,7 +250,7 @@ begin
   if (select delta_egp from public.driver_cash_ledger
        where ref_order_id = v_ord and reason = 'cod_collected') <> v_total then
     raise exception 'FAIL: I2 COD — ledger delta <> order total'; end if;
-  if (select payment_status from public.orders where id = v_ord) <> 'paid' then
+  if (select payment_status from public.orders where id = v_ord) is distinct from 'paid' then
     raise exception 'FAIL: I2 COD — order not marked paid'; end if;
 
   -- Collection is idempotent: a second call must not double-credit the ledger.
@@ -270,7 +259,7 @@ begin
   perform set_config('request.jwt.claims', null, true);
   select coalesce(sum(delta_egp), 0) into v_bal_after
     from public.driver_cash_ledger where driver_id = (select v from fx where k = 'drv');
-  if v_bal_after <> v_bal_before + v_total then
+  if v_bal_after is distinct from v_bal_before + v_total then
     raise exception 'FAIL: repeated COD collection changed the ledger (% -> %)',
       v_bal_before + v_total, v_bal_after; end if;
 
@@ -287,14 +276,14 @@ insert into pack values ('10_cod_lifecycle','PASS');
 -- SCENARIO 2 — COD cancellation before pickup and after acceptance
 -- ===========================================================================
 do $$
-declare v_ord uuid; e text;
+declare v_ord uuid;
 begin
   -- Before acceptance: the customer may cancel their own placed order.
   v_ord := pg_temp.place('cash_on_delivery');
   perform pg_temp.advance(v_ord, 'cancelled', 'cust');
-  if (select status from public.orders where id = v_ord) <> 'cancelled' then
+  if (select status from public.orders where id = v_ord) is distinct from 'cancelled' then
     raise exception 'FAIL: customer could not cancel a placed order'; end if;
-  if (select payment_status from public.orders where id = v_ord) <> 'pending' then
+  if (select payment_status from public.orders where id = v_ord) is distinct from 'pending' then
     raise exception 'FAIL: cancellation touched payment_status'; end if;
   if exists (select 1 from public.order_financials where order_id = v_ord) then
     raise exception 'FAIL: a cancelled order entered the financial snapshot'; end if;
@@ -304,12 +293,12 @@ begin
   perform pg_temp.advance(v_ord, 'accepted', 'staff');
   begin
     perform pg_temp.advance(v_ord, 'cancelled', 'cust');
-    e := 'NO ERROR';
-  exception when others then e := sqlerrm; end;
-  if e = 'NO ERROR' then
-    raise exception 'FAIL: customer cancelled an ACCEPTED order'; end if;
+    raise exception 'FAIL: customer cancelled an ACCEPTED order';
+  exception when check_violation then
+    if sqlerrm <> 'ILLEGAL_TRANSITION: accepted -> cancelled' then raise; end if;
+  end;
   perform pg_temp.advance(v_ord, 'cancelled', 'disp');
-  if (select status from public.orders where id = v_ord) <> 'cancelled' then
+  if (select status from public.orders where id = v_ord) is distinct from 'cancelled' then
     raise exception 'FAIL: dispatcher could not cancel post-acceptance'; end if;
   if exists (select 1 from public.order_financials where order_id = v_ord) then
     raise exception 'FAIL: post-acceptance cancellation entered the snapshot'; end if;
@@ -328,17 +317,31 @@ begin
 
   perform pg_temp.as_user((select v from fx where k = 'cust'));
   v_bal := public.my_credit_balance();
-  if v_bal <> 60 then raise exception 'FAIL: issued 60, balance %', v_bal; end if;
+  if v_bal is distinct from 60 then raise exception 'FAIL: issued 60, balance %', v_bal; end if;
   v_code := public.redeem_credit(60);
-  if public.my_credit_balance() <> 0 then
+  if public.my_credit_balance() is distinct from 0 then
     raise exception 'FAIL: redeem did not debit the balance'; end if;
   perform set_config('request.jwt.claims', null, true);
+
+  -- A second customer's own address and a valid item ensure that a different
+  -- guard (for example ADDRESS_NOT_FOUND) cannot masquerade as credit isolation.
+  drop table if exists pg_temp._lines;
+  perform pg_temp.as_user((select v from fx where k = 'cust2'));
+  select id into strict v_ord from public.place_order(
+    p_restaurant_id => (select v from fx where k = 'rest'),
+    p_address_id => (select id from public.addresses where user_id=auth.uid()),
+    p_cart => jsonb_build_array(jsonb_build_object(
+      'item_id', (select v from fx where k = 'item'), 'quantity', 2)),
+    p_payment_method => 'cash_on_delivery', p_promo_code => v_code);
+  if (select discount_egp from public.orders where id=v_ord) is distinct from 0 then
+    raise exception 'FAIL: another customer used the credit code'; end if;
+  perform pg_temp.advance(v_ord,'cancelled','cust2');
 
   -- Credit spends WITH COD (the current contract permits it): the minted code
   -- lands as discount_egp and I1 still balances.
   v_ord := pg_temp.place('cash_on_delivery', 0, v_code);
   perform pg_temp.assert_i1(v_ord);
-  if (select discount_egp from public.orders where id = v_ord) <> 60 then
+  if (select discount_egp from public.orders where id = v_ord) is distinct from 60 then
     raise exception 'FAIL: credit code did not become a 60 EGP discount'; end if;
 
   -- The credit ledger records the redemption exactly once.
@@ -346,47 +349,54 @@ begin
        where user_id = (select v from fx where k = 'cust')
          and reason = 'redeem' and delta_egp = -60) <> 1 then
     raise exception 'FAIL: credit ledger missing the redeem row'; end if;
-
-  -- Another customer cannot spend a code minted from THIS customer's credit.
-  drop table if exists _lines;
-  perform pg_temp.as_user((select v from fx where k = 'cust2'));
-  begin
-    perform public.place_order(
-      p_restaurant_id => (select v from fx where k = 'rest'),
-      p_address_id    => (select v from fx where k = 'addr'),
-      p_cart          => jsonb_build_array(jsonb_build_object(
-                           'item_id', (select v from fx where k = 'item'), 'quantity', 2)),
-      p_payment_method => 'cash_on_delivery',
-      p_promo_code     => v_code);
-    raise exception 'FAIL: a stranger spent another customer''s credit code';
-  exception when others then
-    if sqlerrm like 'FAIL:%' then raise; end if;
-  end;
-  perform set_config('request.jwt.claims', null, true);
 end $$;
 insert into pack values ('30_credit_alone_and_with_cod','PASS');
+
+-- Only a synthetic pending order may stand in for a pre-221 card checkout.
+-- The table lock, method switch and guard restoration share one transaction.
+-- Capture, fulfilment and refunds still exercise the real public RPCs.
+create function pg_temp.historical_card(p_tip int default 0) returns uuid
+language plpgsql as $$
+declare v_ord uuid := pg_temp.place('cash_on_delivery',p_tip);
+begin
+  alter table public.orders disable trigger orders_reject_non_cod_payment_trg;
+  update public.orders set payment_method='card', payment_method_kind='card', payment_label='Card'
+    where id=v_ord and user_id=(select v from fx where k='cust')
+      and payment_method='cash_on_delivery' and status='placed' and payment_status='pending';
+  if not found then raise exception 'FAIL: historical card fixture requires pending COD'; end if;
+  alter table public.orders enable trigger orders_reject_non_cod_payment_trg;
+  return v_ord;
+end $$;
 
 -- ===========================================================================
 -- SCENARIO 4 — card: success, decline, abandonment, timeout, delayed webhook,
 --              duplicate webhook
 -- ===========================================================================
 do $$
-declare v_ord uuid; v_total int; v_user uuid; r jsonb; e text; v_cnt int;
+declare v_ord uuid; v_total int; v_user uuid; r jsonb; v_cnt int;
 begin
   v_user := (select v from fx where k = 'cust');
 
+  begin
+    perform pg_temp.place('card');
+    raise exception 'FAIL: new card checkout succeeded';
+  exception when check_violation then
+    if sqlerrm <> 'CARD_PAYMENTS_DISABLED' then raise; end if;
+  end;
+
   -- SUCCESS: intention (service-plane) → webhook settles → merchant can accept.
-  v_ord := pg_temp.place('card', 15);
+  v_ord := pg_temp.historical_card(15);
+  insert into fx values ('card',v_ord);
   perform pg_temp.assert_i1(v_ord);
   select total_egp into v_total from public.orders where id = v_ord;
 
   -- An unpaid card order cannot advance (CARD_NOT_PAID) — money gates status.
   begin
     perform pg_temp.advance(v_ord, 'accepted', 'staff');
-    e := 'NO ERROR';
-  exception when others then e := sqlerrm; end;
-  if e = 'NO ERROR' then
-    raise exception 'FAIL: merchant accepted an UNPAID card order'; end if;
+    raise exception 'FAIL: merchant accepted an UNPAID card order';
+  exception when check_violation then
+    if sqlerrm not like 'CARD_NOT_PAID:%' then raise; end if;
+  end;
 
   insert into public.payment_attempts (order_id, user_id, status, amount_egp,
     integration_id, provider_order_id)
@@ -403,49 +413,48 @@ begin
   perform set_config('request.jwt.claims', null, true);
 
   -- I2 (card): captured = provider records, both sides.
-  if (select paymob_txn_id from public.orders where id = v_ord) <> 'TXN-PACK-1' then
+  if (select paymob_txn_id from public.orders where id = v_ord) is distinct from 'TXN-PACK-1' then
     raise exception 'FAIL: I2 card — order does not carry the settling txn'; end if;
-  if (select status from public.payment_attempts where provider_order_id = 'PO-PACK-1') <> 'paid' then
+  if (select status from public.payment_attempts where provider_order_id = 'PO-PACK-1') is distinct from 'paid' then
     raise exception 'FAIL: I2 card — attempt not marked paid'; end if;
 
   perform pg_temp.deliver(v_ord);
   -- Card delivery books driver earnings with zero COD.
-  if (select cod_collected from public.driver_earnings where order_id = v_ord) <> 0 then
+  if (select cod_collected from public.driver_earnings where order_id = v_ord) is distinct from 0 then
     raise exception 'FAIL: card order booked COD into driver earnings'; end if;
   if (select total from public.driver_earnings where order_id = v_ord)
-     <> (select delivery_fee_egp + tip_egp from public.orders where id = v_ord)
+     is distinct from (select delivery_fee_egp + tip_egp from public.orders where id = v_ord)
         + coalesce((select bonus_per_delivery_egp from public.driver_loyalty
                      where driver_id = (select v from fx where k = 'drv')), 0) then
     raise exception 'FAIL: I3 — driver earning <> fee + tip + bonus'; end if;
 
   -- DECLINE: the attempt fails at the provider; the order never pays.
-  v_ord := pg_temp.place('card');
+  v_ord := pg_temp.historical_card();
   select total_egp into v_total from public.orders where id = v_ord;
   insert into public.payment_attempts (order_id, user_id, status, amount_egp,
     integration_id, provider_order_id, last_error)
   values (v_ord, v_user, 'failed', v_total, 'INT-PACK', 'PO-PACK-DECL', 'card_declined');
-  if (select payment_status from public.orders where id = v_ord) <> 'pending' then
+  if (select payment_status from public.orders where id = v_ord) is distinct from 'pending' then
     raise exception 'FAIL: a declined attempt changed the order'; end if;
 
   -- ABANDONMENT/TIMEOUT: stale pending checkout; the reconciler cancels it.
   -- (Backdating placed_at is fixture time-travel, not money-state mutation.)
   update public.orders set placed_at = now() - interval '45 minutes' where id = v_ord;
   v_cnt := public.reconcile_stale_card_orders();
-  if v_cnt < 1 then raise exception 'FAIL: reconciler cancelled nothing'; end if;
+  if coalesce(v_cnt,0) < 1 then raise exception 'FAIL: reconciler cancelled nothing'; end if;
   if (select payment_status || '/' || status from public.orders where id = v_ord)
-     <> 'failed/cancelled' then
+     is distinct from 'failed/cancelled' then
     raise exception 'FAIL: stale card order not failed/cancelled'; end if;
 
-  -- DELAYED WEBHOOK after local cancel: settlement legally records the capture
-  -- (the money moved at the provider) — and the mig-181 detector flags the
-  -- resulting cancelled-but-captured order for refund.
+  -- A delayed webhook records the simulated capture after local cancellation.
+  -- Reconciliation must flag the cancelled order for a refund.
   insert into public.payment_attempts (order_id, user_id, status, amount_egp,
     integration_id, provider_order_id)
   values (v_ord, v_user, 'ready', v_total, 'INT-PACK', 'PO-PACK-LATE');
   perform pg_temp.as_service();
   r := public.settle_paymob_payment('PO-PACK-LATE', 'TXN-PACK-LATE', v_total * 100, 'INT-PACK');
   perform set_config('request.jwt.claims', null, true);
-  if (select payment_status from public.orders where id = v_ord) <> 'paid' then
+  if (select payment_status from public.orders where id = v_ord) is distinct from 'paid' then
     raise exception 'FAIL: delayed webhook did not record the capture'; end if;
   perform pg_temp.as_user((select v from fx where k = 'admin'));
   if not exists (select 1 from public.payment_reconciliation_report(30)
@@ -460,10 +469,10 @@ insert into pack values ('40_card_rails','PASS');
 -- SCENARIO 5 — full refund, duplicate request, provider retry
 -- ===========================================================================
 do $$
-declare v_ord uuid; v_total int; v_user uuid; v_ref uuid; r jsonb; v_got uuid; e text;
+declare v_ord uuid; v_total int; v_user uuid; v_ref uuid; r jsonb; v_got uuid;
 begin
   v_user := (select v from fx where k = 'cust');
-  v_ord := pg_temp.place('card');
+  v_ord := pg_temp.historical_card();
   select total_egp into v_total from public.orders where id = v_ord;
   insert into public.payment_attempts (order_id, user_id, status, amount_egp,
     integration_id, provider_order_id)
@@ -472,6 +481,7 @@ begin
   r := public.settle_paymob_payment('PO-PACK-RF', 'TXN-PACK-RF', v_total * 100, 'INT-PACK');
   perform set_config('request.jwt.claims', null, true);
 
+  if (r->>'transitioned')::bool is not true then raise exception 'FAIL: refund fixture capture'; end if;
   -- The refund request row, as the paymob-refund edge function writes it.
   insert into public.order_refunds (order_id, amount_egp, reason, status)
   values (v_ord, v_total, 'customer request', 'requested') returning id into v_ref;
@@ -486,12 +496,14 @@ begin
 
   perform pg_temp.as_service();
   v_got := public.finalize_full_card_refund(v_ref, 'PROV-PACK-RF');
+  if v_got is distinct from v_ord then raise exception 'FAIL: wrong refund order'; end if;
   -- PROVIDER RETRY with the same reference: quiet idempotent success.
   v_got := public.finalize_full_card_refund(v_ref, 'PROV-PACK-RF');
   perform set_config('request.jwt.claims', null, true);
 
+  if v_got is distinct from v_ord then raise exception 'FAIL: wrong refund replay order'; end if;
   -- I2 (refund): refunded = the authoritative refund record, exactly once.
-  if (select payment_status from public.orders where id = v_ord) <> 'refunded' then
+  if (select payment_status from public.orders where id = v_ord) is distinct from 'refunded' then
     raise exception 'FAIL: I2 refund — order not refunded'; end if;
   if (select count(*) from public.order_refunds
        where order_id = v_ord and status = 'succeeded') <> 1 then
@@ -511,78 +523,103 @@ declare
   v_rest uuid := (select v from fx where k = 'rest');
   v_drv uuid := (select v from fx where k = 'drv');
   s public.restaurant_settlements; d public.driver_settlements;
-  agg record; v_n int; v_bal int; v_stmt int;
+  v_week date := private.cairo_sunday(now()) - 7;
+  v_request uuid := gen_random_uuid();
+  v_balance int;
+  agg record;
 begin
-  perform pg_temp.as_user((select v from fx where k = 'admin'));
-  v_n := public.generate_settlements(current_date, current_date);
-  v_n := v_n + public.generate_driver_settlements(current_date, current_date);
+  -- I4. Check cash outstanding before the shift closes. The app writer takes a
+  -- request ID. Retrying the same receipt must not move any additional cash.
+  select sum(delta_egp) into v_balance from public.driver_cash_ledger where driver_id=v_drv;
+  perform pg_temp.as_user((select v from fx where k='drvuser'));
+  if v_balance is null or v_balance <= 0
+     or public.my_cash_balance() is distinct from v_balance
+     or (select balance_egp from public.driver_cash_balance where driver_id=v_drv) is distinct from v_balance then
+    raise exception 'FAIL: I4 driver cash views disagree before hand-in'; end if;
+  perform set_config('request.jwt.claims',json_build_object(
+    'sub',(select v from fx where k='admin'),'role','authenticated','aal','aal1')::text,true);
+  begin
+    perform public.record_cash_entry_once(v_request,v_drv,v_balance,'hand_in');
+    raise exception 'FAIL: hand-in succeeded without admin MFA';
+  exception when check_violation then
+    if sqlerrm not like 'MFA_REQUIRED:%' then raise; end if;
+  end;
+  perform pg_temp.as_user((select v from fx where k='admin'));
+  if public.record_cash_entry_once(v_request,v_drv,v_balance,'hand_in') is distinct from 0 then
+    raise exception 'FAIL: cash outstanding after full hand-in'; end if;
+  if public.record_cash_entry_once(v_request,v_drv,v_balance,'hand_in') is distinct from 0
+     or (select count(*) from public.driver_cash_ledger where driver_id=v_drv and reason='hand_in') <> 1 then
+    raise exception 'FAIL: repeated receipt changed custody'; end if;
+
+  begin
+    perform public.record_cash_entry_once(v_request,v_drv,v_balance+1,'hand_in');
+    raise exception 'FAIL: same receipt accepted a different hand-in amount';
+  exception when invalid_parameter_value then
+    if sqlerrm <> 'CASH_REQUEST_MISMATCH' then raise; end if;
+  end;
+
+  -- Incomplete periods must fail even for a verified operator.
+  begin
+    perform public.generate_settlements(v_week+7,v_week+13);
+    raise exception 'FAIL: accepted an incomplete Cairo week';
+  exception when invalid_parameter_value then
+    if sqlerrm <> 'COMPLETED_CAIRO_WEEK_REQUIRED' then raise; end if;
+  end;
+
+  -- Model a completed Sunday–Saturday week on the local ledger. Only reporting
+  -- timestamps for our own rows move. Order states and amounts stay untouched.
+  update private.settlement_cutover set first_sunday=least(first_sunday,v_week);
+  update private.delivery_order_outcomes set occurred_at=v_week + time '12:00'
+    where order_id in (select v from fx where k in ('cod','card'));
+  update public.driver_cash_ledger set created_at=v_week + case when reason='hand_in'
+    then time '13:00' else time '12:00' end where driver_id=v_drv;
+  perform public.generate_settlements(v_week,v_week+6);
+  perform public.generate_driver_settlements(v_week,v_week+6);
   perform set_config('request.jwt.claims', null, true);
 
-  -- I3 merchant: recompute the documented treatment from order_financials and
-  -- demand the settlement row equals it. Pack orders delivered today: one COD
-  -- (scenario 1) and one card (scenario 4).
-  select * into s from public.restaurant_settlements
-   where restaurant_id = v_rest and period_start = current_date and period_end = current_date;
-  if s.id is null then raise exception 'FAIL: no merchant settlement generated'; end if;
+  -- I3. Compare independent RPC results to the two actual financial snapshots.
+  -- The platform driver collected the COD sale, so the merchant is due both
+  -- food subtotals less commission. No restaurant collected cash directly.
+  select * into strict s from public.restaurant_settlements
+   where restaurant_id=v_rest and period_start=v_week and period_end=v_week+6;
+  select sum(subtotal_egp) filter(where payment_method='cash_on_delivery') as cod,
+         sum(subtotal_egp) filter(where payment_method='card') as card,
+         sum(floor(subtotal_egp * commission_pct / 100.0)) as comm,
+         bool_and(commission_egp = floor(subtotal_egp * commission_pct / 100.0)) as correct
+    into agg from public.order_financials
+   where restaurant_id=v_rest and order_id in (select v from fx where k in ('cod','card'));
+  if agg.correct is not true or agg.card is distinct from 200 or agg.cod is distinct from 200
+     or s.accounting_version is distinct from 2 or s.review_required is not false
+     or s.order_count <> 2 or s.gross_sales_egp is distinct from agg.cod + agg.card
+     or s.cod_sales_egp is distinct from agg.cod or s.driver_cod_sales_egp is distinct from agg.cod
+     or s.self_cod_sales_egp is distinct from 0 or s.card_sales_egp is distinct from agg.card
+     or s.commission_egp is distinct from agg.comm
+     or s.net_payable_egp is distinct from agg.cod + agg.card - agg.comm then
+    raise exception 'FAIL: I3 merchant statement disagrees with platform food sales and commission';
+  end if;
 
-  select coalesce(sum(subtotal_egp), 0) as gross,
-         coalesce(sum(subtotal_egp) filter (where payment_method = 'cash_on_delivery'), 0) as cod,
-         coalesce(sum(subtotal_egp) filter (where payment_method <> 'cash_on_delivery'), 0) as card,
-         coalesce(sum(commission_egp), 0) as comm,
-         coalesce(sum(discount_egp) filter (where payment_method = 'cash_on_delivery'), 0) as cod_disc
-    into agg
-    from public.order_financials
-   where restaurant_id = v_rest and delivered_at::date = current_date;
-
-  if s.gross_sales_egp <> agg.gross or s.cod_sales_egp <> agg.cod
-     or s.card_sales_egp <> agg.card or s.commission_egp <> agg.comm then
-    raise exception 'FAIL: I3 merchant — settlement row disagrees with order_financials'; end if;
-  if s.net_payable_egp <> agg.card - agg.comm + agg.cod_disc then
-    raise exception 'FAIL: I3 merchant — net % <> card % - commission % + cod_discount %',
-      s.net_payable_egp, agg.card, agg.comm, agg.cod_disc; end if;
-
-  -- Commission itself follows the documented snapshot math on every pack order.
-  if exists (
-    select 1 from public.order_financials f
-      join public.orders o on o.id = f.order_id
-     where f.restaurant_id = v_rest and f.delivered_at::date = current_date
-       and f.commission_egp <> floor(f.subtotal_egp * f.commission_pct / 100.0)::int) then
-    raise exception 'FAIL: I3 — commission <> floor(subtotal * snapshot pct / 100)'; end if;
-
-  -- I3 driver: gross = fee + tip + bonus; net = gross − COD collected.
-  select * into d from public.driver_settlements
-   where driver_id = v_drv and period_start = current_date and period_end = current_date;
-  if d.id is null then raise exception 'FAIL: no driver settlement generated'; end if;
-  select coalesce(sum(total), 0) as gross, coalesce(sum(cod_collected), 0) as cod into agg
-    from public.driver_earnings
-   where driver_id = v_drv and created_at::date = current_date;
-  if d.gross_earnings_egp <> agg.gross or d.cod_collected_egp <> agg.cod
-     or d.net_payable_egp <> agg.gross - agg.cod then
-    raise exception 'FAIL: I3 driver — settlement disagrees with earnings (% % % vs % %)',
-      d.gross_earnings_egp, d.cod_collected_egp, d.net_payable_egp, agg.gross, agg.cod; end if;
-
-  -- I4: the driver's cash balance is the ledger sum — three independent surfaces.
-  select coalesce(sum(delta_egp), 0) into v_bal
-    from public.driver_cash_ledger where driver_id = v_drv;
-  perform pg_temp.as_user((select v from fx where k = 'drvuser'));
-  if public.my_cash_balance() <> v_bal then
-    raise exception 'FAIL: I4 — my_cash_balance <> ledger sum'; end if;
-  -- The driver reads their own statement.
-  select count(*) into v_stmt from public.my_driver_settlements(12);
-  if v_stmt < 1 then raise exception 'FAIL: driver cannot read their statement'; end if;
+  -- I3 + I4. Gross wages are paid in full. COD custody is balanced separately.
+  select * into strict d from public.driver_settlements
+   where driver_id=v_drv and period_start=v_week and period_end=v_week+6;
+  select sum(delivery_fee_share + tip + bonus) as gross, sum(cod_collected) as cod
+    into agg from public.driver_earnings
+   where driver_id=v_drv and order_id in (select v from fx where k in ('cod','card'));
+  if d.accounting_version is distinct from 2 or d.review_required is not false or d.delivery_count <> 2
+     or d.gross_earnings_egp is distinct from agg.gross or d.net_payable_egp is distinct from agg.gross
+     or d.cod_collected_egp is distinct from agg.cod or agg.cod is distinct from v_balance
+     or d.opening_cash_egp <> 0 or d.handed_in_egp <> v_balance or d.closing_cash_egp <> 0
+     or d.cash_refunded_egp <> 0 or d.cash_adjusted_egp <> 0 then
+    raise exception 'FAIL: I3/I4 driver statement disagrees with earnings and custody';
+  end if;
+  perform pg_temp.as_user((select v from fx where k='drvuser'));
+  if not exists(select from public.my_driver_settlements(12) where id=d.id and net_payable_egp=d.net_payable_egp)
+     or public.my_cash_balance() is distinct from 0
+     or (select balance_egp from public.driver_cash_balance where driver_id=v_drv) is distinct from 0
+     or (select sum(delta_egp) from public.driver_cash_ledger where driver_id=v_drv) is distinct from 0 then
+    raise exception 'FAIL: I4 driver statement missing or cash remains after hand-in'; end if;
   perform set_config('request.jwt.claims', null, true);
-  if (select balance_egp from public.driver_cash_balance where driver_id = v_drv) <> v_bal then
-    raise exception 'FAIL: I4 — balance view <> ledger sum'; end if;
-
-  -- HAND-IN closes the loop: admin records it; balance returns to zero.
-  perform pg_temp.as_user((select v from fx where k = 'admin'));
-  v_bal := public.record_cash_handin(v_drv, v_bal);
-  perform set_config('request.jwt.claims', null, true);
-  if v_bal <> 0 then raise exception 'FAIL: hand-in left balance %', v_bal; end if;
-  perform pg_temp.as_user((select v from fx where k = 'drvuser'));
-  if public.my_cash_balance() <> 0 then
-    raise exception 'FAIL: I4 — driver still shows cash after hand-in'; end if;
-  perform set_config('request.jwt.claims', null, true);
+  raise notice 'Completed Cairo week %: merchant due %, driver due %, COD handed in %, closing cash % EGP',
+    v_week,s.net_payable_egp,d.net_payable_egp,d.handed_in_egp,d.closing_cash_egp;
 end $$;
 insert into pack values ('60_settlements_and_cash','PASS');
 
@@ -597,7 +634,7 @@ begin
   -- failure path: an open repair item MUST surface through the operator report.
   -- The failure row is injected directly — mig 135's queue is written from an
   -- exception handler, and no public RPC can (or should) produce the failure.
-  select order_id into v_ord from public.order_financials limit 1;
+  select v into strict v_ord from fx where k='cod';
   insert into public.order_financials_failures (order_id, sqlstate, message)
   values (v_ord, 'P0001', 'pack: simulated snapshot failure')
   on conflict (order_id) do update set resolved_at = null;

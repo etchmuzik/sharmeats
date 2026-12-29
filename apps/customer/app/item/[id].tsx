@@ -33,7 +33,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { db } from '../../src/data';
 import { useMenuStockRefresh } from '../../src/lib/useMenuStockRefresh';
 import { useKeyboardVisible } from '../../src/lib/useKeyboardVisible';
-import { nextMenuStockRead, unavailableStockChoices } from '../../src/lib/menuStockRefresh';
+import { isItemOrderable, nextMenuStockRead, unavailableStockChoices } from '../../src/lib/menuStockRefresh';
 import {
   type AllergyKey,
   type CartItemModifierChoice,
@@ -288,17 +288,18 @@ export default function ItemModal() {
   const conflictKey = JSON.stringify([item.id, choices.map(c => [c.optionId, c.quantity ?? 1]), conflicts]);
   const blocked = hasConflict && acknowledgedConflict !== conflictKey;
 
+  const orderable = isItemOrderable(item);
   const restaurantOpen = effectiveIsOpen(restaurant);
   const floatAction = !keyboardVisible && Platform.OS === 'ios' && restaurantOpen && !stockStale && !stockChanged
-    && item.isAvailable && !isConfirmingAdd && profileStatus !== 'loading' && !checkingReceipt;
+    && orderable && !isConfirmingAdd && profileStatus !== 'loading' && !checkingReceipt;
   const venueBlocksAdd = !isEditing && !restaurantOpen && restaurant.availability !== null && !scheduledOrdersEnabled();
 
   // A stock refresh can land while the customer is reviewing a price or basket prompt.
   const draft = JSON.stringify([draftId, item.name, item.priceEgp, choices, qty, notes, allergies,
-    conflicts, restaurantOpen, stockStale, stockChanged, item.isAvailable, incomplete?.id, profileStatus]);
+    conflicts, restaurantOpen, stockStale, stockChanged, orderable, incomplete?.id, profileStatus]);
   latestDraft.current = draft;
   const saveLine = (snapshot: ReturnType<typeof useCart.getState>) => {
-    if (submitLock.current || stockStale || stockChanged || venueBlocksAdd || !item.isAvailable ||
+    if (submitLock.current || stockStale || stockChanged || venueBlocksAdd || !orderable ||
         incomplete || blocked || profileStatus !== 'ready') return;
     if (!sameBasket(snapshot, useCart.getState()) || latestDraft.current !== draft) {
       showAlert(t('cart.updatedWhileReviewing'));
@@ -352,6 +353,7 @@ export default function ItemModal() {
   };
 
   const onSubmit = async () => {
+    if (!orderable) return;
     Keyboard.dismiss();
     if (incomplete || blocked || profileStatus === 'manual') {
       const offset = incomplete ? groupPositions.current.get(incomplete.id) : allergyY.current;
@@ -444,17 +446,12 @@ export default function ItemModal() {
             ))}
           </View>
 
-          {/* The detail screen is the last surface before add-to-cart, so it
-              carries the full condition rather than just the badge: the
-              customer needs to know they must produce a prescription AT THE
-              DOOR, while they can still decide not to order. */}
-          {item.requiresPrescription && (
+          {item.requiresPrescription ? (
             <View style={[styles.rxNotice, { alignItems: dir.alignStart }]} accessibilityRole="alert">
               <RxBadge />
               <Text style={[styles.rxNoticeText, dir.text]}>{t('item.rxNote')}</Text>
             </View>
-          )}
-
+          ) : <>
           {item.modifiers.map((m) => (
             <View key={m.id} onLayout={e => { groupPositions.current.set(m.id, e.nativeEvent.layout.y); }}>
               <ModifierGroup
@@ -560,6 +557,7 @@ export default function ItemModal() {
             <Text style={[styles.qtyLabel, dir.text]}>{t('item.quantity')}</Text>
             <QuantityStepper value={qty} onChange={setQty} min={1} max={20} />
           </View>
+          </>}
         </View>
         {keyboardVisible && renderFooter(item, restaurant)}
       </ScrollView>
@@ -596,10 +594,11 @@ export default function ItemModal() {
         <PrimaryButton
           variant="floating"
           testID={isEditing ? 'item-update-cart' : 'item-add-to-cart'}
-          loading={profileStatus === 'loading' || checkingReceipt}
-          icon={venueBlocksAdd || !item.isAvailable || blocked ? 'warning' : isConfirmingAdd ? 'check' : isEditing ? 'edit' : 'cart'}
+          loading={orderable && (profileStatus === 'loading' || checkingReceipt)}
+          icon={venueBlocksAdd || !orderable || blocked ? 'warning' : isConfirmingAdd ? 'check' : isEditing ? 'edit' : 'cart'}
           label={
-            venueBlocksAdd ? t(availabilityLabel(restaurant)) : !item.isAvailable ? t('saved.unavailable')
+            item.requiresPrescription ? t('item.rxUnavailable')
+              : venueBlocksAdd ? t(availabilityLabel(restaurant)) : !item.isAvailable ? t('saved.unavailable')
               : incomplete ? t('item.chooseGroup', { group: incomplete.name })
               : blocked || profileStatus === 'manual' ? t('item.reviewAllergies')
               : isConfirmingAdd
@@ -609,7 +608,7 @@ export default function ItemModal() {
               : t('item.addToCart', { amount: formatEgp(linePrice, locale) })
           }
           onPress={onSubmit}
-          disabled={stockStale || stockChanged || venueBlocksAdd || !item.isAvailable || isConfirmingAdd}
+          disabled={stockStale || stockChanged || venueBlocksAdd || !orderable || isConfirmingAdd}
           style={isConfirmingAdd ? styles.addConfirmation : undefined}
         />
       </View>

@@ -2,7 +2,7 @@
 
 import { useMerchantLanguage } from '../MerchantLanguage';
 import { MerchantAuth } from '../MerchantShell';
-import { safeDisplayError } from '@/lib/displayError';
+import { hasErrorMarker } from '@/lib/displayError';
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -10,31 +10,66 @@ import Link from 'next/link';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { LegalLinks } from '../LegalLinks';
 
+// Keep a single message key so existing and in-flight feedback follows the language switch.
+const feedbackCopy = {
+  missingEmail: {
+    en: 'Enter your email first, then tap “Forgot password”.',
+    ar: 'أدخل بريدك الإلكتروني أولاً ثم اضغط على «نسيت كلمة المرور؟».',
+  },
+  confirmEmail: {
+    en: 'Confirm your email using the link in your inbox or spam folder.',
+    ar: 'أكّد بريدك عبر الرابط في صندوق الوارد أو الرسائل غير المرغوب فيها.',
+  },
+  invalidCredentials: {
+    en: 'Check your email and password, or reset your password below.',
+    ar: 'راجع البريد وكلمة المرور أو أعد تعيين كلمة المرور بالأسفل.',
+  },
+  tooManyAttempts: {
+    en: 'Too many attempts. Please wait a moment and try again.',
+    ar: 'محاولات كثيرة. انتظر قليلًا ثم حاول مرة أخرى.',
+  },
+  signInFailed: {
+    en: 'Could not sign in. Please try again.',
+    ar: 'تأكد من البريد وكلمة المرور ثم حاول مرة أخرى.',
+  },
+  resetFailed: {
+    en: 'Could not send the reset email. Please try again.',
+    ar: 'تعذّر إرسال رابط التعيين. حاول مرة أخرى.',
+  },
+  resetSent: {
+    en: 'If that email has an account, check its inbox and spam folder for a reset link.',
+    ar: 'لو البريد مسجّل، راجع الوارد والرسائل غير المرغوب فيها للعثور على رابط إعادة التعيين.',
+  },
+};
+
+function authError(error: unknown, fallback: 'signInFailed' | 'resetFailed') {
+  if (hasErrorMarker(error, 'RATE_LIMIT') || hasErrorMarker(error, 'TOO_MANY_REQUESTS')) return 'tooManyAttempts';
+  if (fallback === 'signInFailed') {
+    if (hasErrorMarker(error, 'EMAIL_NOT_CONFIRMED')) return 'confirmEmail';
+    if (hasErrorMarker(error, 'INVALID_CREDENTIALS') || hasErrorMarker(error, 'INVALID_LOGIN_CREDENTIALS')) return 'invalidCredentials';
+  }
+  return fallback;
+}
+
 export default function LoginPage() {
-  const { text } = useMerchantLanguage();
+  const { language, text } = useMerchantLanguage();
   const router = useRouter();
   const supabase = createSupabaseBrowserClient();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<keyof typeof feedbackCopy | null>(null);
+  const message = feedback && feedbackCopy[feedback][language];
 
   async function signIn() {
     setBusy(true);
-    setError(null);
-    setNotice(null);
+    setFeedback(null);
     const { error } = await supabase.auth.signInWithPassword({
       email: email.trim().toLowerCase(),
       password,
     });
     setBusy(false);
-    if (error) return setError(safeDisplayError(error, {
-      known: {
-        EMAIL_NOT_CONFIRMED: text('Confirm your email using the link in your inbox or spam folder.', 'أكّد بريدك عبر الرابط في صندوق الوارد أو الرسائل غير المرغوب فيها.'),
-        INVALID_CREDENTIALS: text('Check your email and password, or reset your password below.', 'راجع البريد وكلمة المرور أو أعد تعيين كلمة المرور بالأسفل.'),
-      },
-      fallback: text('Could not sign in. Please try again.', 'تأكد من البريد وكلمة المرور ثم حاول مرة أخرى.') }));
+    if (error) return setFeedback(authError(error, 'signInFailed'));
     router.replace('/');
     router.refresh();
   }
@@ -44,19 +79,14 @@ export default function LoginPage() {
   // locked-out restaurant owner can now self-recover (previously impossible).
   async function sendReset() {
     const addr = email.trim().toLowerCase();
-    if (!addr) {
-      setError(text('Enter your email first, then tap “Forgot password”.', 'أدخل بريدك الإلكتروني أولاً ثم اضغط على «نسيت كلمة المرور؟».'));
-      return;
-    }
+    if (!addr) return setFeedback('missingEmail');
     setBusy(true);
-    setError(null);
-    setNotice(null);
+    setFeedback(null);
     const { error } = await supabase.auth.resetPasswordForEmail(addr, {
       redirectTo: `${window.location.origin}/reset-password`,
     });
     setBusy(false);
-    if (error) return setError(safeDisplayError(error, { fallback: text('Could not send the reset email. Please try again.', 'تعذّر إرسال رابط التعيين. حاول مرة أخرى.') }));
-    setNotice(text('If that email has an account, check its inbox and spam folder for a reset link.', 'لو البريد مسجّل، راجع الوارد والرسائل غير المرغوب فيها للعثور على رابط إعادة التعيين.'));
+    setFeedback(error ? authError(error, 'resetFailed') : 'resetSent');
   }
 
   return (
@@ -101,9 +131,10 @@ export default function LoginPage() {
         </button>
       </form>
 
-      {error && <p role="alert" className="mt-4 rounded-lg bg-redsoft px-3 py-2 text-sm text-red">{error}</p>}
-      {notice && (
-        <p role="status" className="mt-4 rounded-lg bg-greensoft px-3 py-2 text-sm text-green">{notice}</p>
+      {feedback === 'resetSent' ? (
+        <p role="status" className="mt-4 rounded-lg bg-greensoft px-3 py-2 text-sm text-green">{message}</p>
+      ) : message && (
+        <p role="alert" className="mt-4 rounded-lg bg-redsoft px-3 py-2 text-sm text-red">{message}</p>
       )}
 
       <p className="mt-4 text-center text-sm text-ink2">

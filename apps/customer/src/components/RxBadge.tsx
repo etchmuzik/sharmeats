@@ -1,22 +1,4 @@
-/**
- * "Prescription required" marker for a catalog item.
- *
- * WHY THIS EXISTS. Pharmacy is a live vertical and its catalog already contains
- * a prescription-only antibiotic. Until now the customer app discarded
- * `requires_prescription` when mapping menu rows, so that item rendered exactly
- * like sunscreen — same row, same price, same tap-to-add. A customer would only
- * learn about the requirement when the driver refused to hand the item over, at
- * the door, after paying.
- *
- * The server already enforces the rule (mig 160 refuses to let an Rx item exist
- * in a vertical that cannot express it). This component is the part that makes
- * the requirement VISIBLE, before checkout, where it can still change what the
- * customer does.
- *
- * Deliberately styled as a WARNING rather than a neutral tag: it is a condition
- * of delivery, not a garnish like "spicy" or "vegan". It reuses the app's red
- * accent so it reads with the same weight as an allergen conflict.
- */
+/** Prescription products remain visible for reference but cannot be ordered. */
 import { Text, View } from 'react-native';
 import { font, radius } from '../theme';
 import { makeStyles, useThemeColors } from '../themeProvider';
