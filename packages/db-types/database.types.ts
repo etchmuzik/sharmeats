@@ -6675,6 +6675,11 @@ export type Database = {
       kitchen_publish_batch: { Args: { p_data: Json }; Returns: string }
       kitchen_request_chef: { Args: { p_data: Json }; Returns: string }
       kitchen_request_meal: { Args: { p_data: Json }; Returns: string }
+      kitchen_chef_hours: { Args: Record<PropertyKey, never>; Returns: Json }
+      kitchen_save_chef_hours: {
+        Args: { p_overrides: Json; p_revision: number; p_weekly: Json }
+        Returns: Json
+      }
       kitchen_workspace: { Args: Record<PropertyKey, never>; Returns: Json }
       kyc_storage_path_indexed: { Args: { p_name: string }; Returns: boolean }
       lifecycle_eligible: {

@@ -36,3 +36,18 @@ export const kitchens = {
       p_id: id, p_action: action, p_total_egp: totalEgp ?? null, p_quote_details: quoteDetails ?? null,
     }),
 };
+
+// Wall-clock minutes in Cairo. Sunday is index 0 and 1440 is midnight at day end.
+export interface ChefWindow { start: number; end: number }
+export interface ChefHours {
+  revision: number;
+  weekly: ChefWindow[][];
+  overrides: { date: string; windows: ChefWindow[] }[];
+}
+
+export const chefHoursApi = {
+  read: () => call<ChefHours>('kitchen_chef_hours'),
+  save: ({ weekly, overrides, revision }: ChefHours) => call<ChefHours>('kitchen_save_chef_hours', {
+    p_weekly: weekly, p_overrides: overrides, p_revision: revision,
+  }),
+};
