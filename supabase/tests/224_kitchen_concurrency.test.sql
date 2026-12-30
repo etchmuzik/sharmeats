@@ -23,6 +23,11 @@ insert into private.kitchen_providers(id,owner_id,name,area,bio,offers_meals,off
 -- by the competing confirmation, even if the test runs across Cairo midnight.
 do $$
 begin
+  -- Since 325 a service is live only with its own review.
+  if to_regclass('private.kitchen_service_reviews') is not null then
+    insert into private.kitchen_service_reviews(provider_id,service,health_valid_until,approved_by,approved_at)
+      select provider,service,current_date+300,cook,now() from kitchen_race cross join unnest(array['meals','chef']) service;
+  end if;
   if to_regclass('private.kitchen_chef_hours') is not null then
     insert into private.kitchen_chef_hours(provider_id,weekly,overrides)
       select provider,to_jsonb(array_fill('[{"start":0,"end":1440}]'::jsonb,array[7])), '[]'

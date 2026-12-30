@@ -33,6 +33,11 @@ begin
   insert into auth.users(id,is_anonymous) values(cook,false),(buyer,false);
   insert into private.kitchen_providers(id,owner_id,name,area,bio,offers_meals,offers_chef,status)
   values(provider,cook,'PRIVATE cook','Hadaba','Test',true,true,'approved');
+  -- Since 325 a service is live only with its own review.
+  if to_regclass('private.kitchen_service_reviews') is not null then
+    insert into private.kitchen_service_reviews(provider_id,service,health_valid_until,approved_by,approved_at)
+      select provider,service,current_date+300,cook,now() from unnest(array['meals','chef']) service;
+  end if;
   insert into public.push_tokens(user_id,token,platform,app_surface,expo_project_id)
     values (cook,'ExpoPushToken['||gen_random_uuid()||']','ios','customer','d3628b78-b35a-4d15-a48a-c12b9579b682')
     returning id into target;

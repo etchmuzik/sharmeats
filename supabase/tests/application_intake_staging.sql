@@ -34,6 +34,8 @@ declare
   cook_view jsonb;
   catalog jsonb;
   receipt text := replace(gen_random_uuid()::text || gen_random_uuid()::text,'-','');
+  seen jsonb := '{"identity":true,"health_certificate":true,"payment":true,"terms":true}'::jsonb
+    || jsonb_build_object('health_valid_until',current_date+300);
   profile jsonb := '{"name":"Chef fixture","area":"Naama","bio":"Dinner","offers_meals":false,"offers_chef":true}';
   cook_profile jsonb := '{"name":"Cook fixture","area":"Hadaba","bio":"Lunch","offers_meals":true,"offers_chef":false}';
 begin
@@ -79,7 +81,7 @@ begin
   assert public.kitchen_workspace()->'provider'->>'status' = 'pending';
   assert not (public.kitchen_catalog()->'providers' @> jsonb_build_array(jsonb_build_object('id',chef_id)));
   begin
-    perform public.kitchen_admin_review(chef_id,true);
+    perform public.kitchen_admin_approve_service(chef_id,'chef',seen);
     raise exception 'Chef approved their own application';
   exception when check_violation then assert sqlerrm = 'NOT_AUTHORIZED'; end;
   begin
@@ -94,7 +96,7 @@ begin
   -- Even an enrolled reviewer needs a second factor to decide.
   perform pg_temp.applicant(reviewer);
   begin
-    perform public.kitchen_admin_review(chef_id,true);
+    perform public.kitchen_admin_approve_service(chef_id,'chef',seen);
     raise exception 'First-factor admin approved a chef';
   exception when check_violation then assert starts_with(sqlerrm,'MFA_REQUIRED'); end;
   perform pg_temp.applicant(reviewer,'aal2');
@@ -106,8 +108,12 @@ begin
   exception when check_violation then assert sqlerrm = 'KYC_INCOMPLETE'; end;
   assert exists (select from public.admin_rider_applications() where application_id = rider and public_state = 'new');
   perform public.admin_review_rider_application(rider,'needs_info');
-  perform public.kitchen_admin_review(chef_id,true);
-  perform public.kitchen_admin_review(chef_id,true);
+  begin
+    perform public.kitchen_admin_review(chef_id,true);
+    raise exception 'One-press approval skipped the checks';
+  exception when check_violation then assert sqlerrm = 'SERVICE_CHECKS_REQUIRED'; end;
+  perform public.kitchen_admin_approve_service(chef_id,'chef',seen);
+  perform public.kitchen_admin_approve_service(chef_id,'chef',seen);
   perform public.kitchen_admin_review(cook_id,false);
   perform pg_temp.applicant(chef);
   chef_view := public.kitchen_workspace();

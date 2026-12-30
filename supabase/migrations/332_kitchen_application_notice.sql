@@ -1,6 +1,8 @@
 -- The cook sees the result in the signed-in workspace. Keep the decision,
 -- identity and application off the lock screen and out of notification data.
 -- Deploy localized expo-push copy before enabling this producer.
+-- Released after 325: the first approved service, or a decline, is the decision.
+-- Undo: scripts/rollback-332-cook-review-notice.sql.
 set local lock_timeout='3s';
 
 alter table private.kitchen_providers add column review_notice_id uuid;

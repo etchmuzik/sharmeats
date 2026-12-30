@@ -66,7 +66,14 @@ begin
   perform pg_temp.claim(cook);
   assert public.kitchen_apply(app) = provider; -- Reapply after rejection.
   perform pg_temp.claim(admin_id,'aal2');
-  perform public.kitchen_admin_review(provider,true);
+  -- 325 replaced the one-press approval with a checked approval per service.
+  if to_regprocedure('public.kitchen_admin_approve_service(uuid,text,jsonb)') is null then
+    perform public.kitchen_admin_review(provider,true);
+  else
+    perform pg_temp.expect_error(format('select public.kitchen_admin_review(%L,true)',provider),'SERVICE_CHECKS_REQUIRED');
+    perform public.kitchen_admin_approve_service(provider,service,'{"identity":true,"health_certificate":true,"payment":true,"terms":true}'::jsonb
+      || jsonb_build_object('health_valid_until',current_date+300)) from unnest(array['meals','chef']) service;
+  end if;
   perform pg_temp.claim(cook);
   -- The 303 fixture predates mandatory hours. In the full schema a chef
   -- must choose a schedule before the visits below are bookable.
