@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getSupabase } from '@/lib/supabase';
 import { ZONES } from '@/data/zones';
 import { freshReceipt, mobileNumber, receiptFrom, validReceipt, type RiderLanguage } from '../drive/riderApplicationModel';
-import { INQUIRY, INQUIRY_KINDS, INQUIRY_STORAGE, inquiryStatus, kindFrom, validInquiry, type InquiryKind, type InquiryStatus } from './joinModel';
+import { INQUIRY, INQUIRY_KINDS, INQUIRY_STORAGE, inquiryStatus, kindFrom, validInquiry, type Inquiry, type InquiryKind } from './joinModel';
 import '../drive/drive.css';
 import './join.css';
 
@@ -17,11 +17,13 @@ export default function JoinPage() {
   const [ready, setReady] = useState(false);
   const [kind, setKind] = useState<InquiryKind | null>(null);
   const [receipt, setReceipt] = useState('');
-  const [status, setStatus] = useState<InquiryStatus | null>(null);
+  // What the server confirmed for this receipt. Never set from what was typed or chosen.
+  const [saved, setSaved] = useState<Inquiry | null>(null);
+  const [leftOut, setLeftOut] = useState(false);
   const [form, setForm] = useState({ name: '', business: '', phone: '', area: '', consent: false });
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [error, setError] = useState<'invalid' | 'unavailable' | 'unknown' | 'lookup' | null>(null);
+  const [error, setError] = useState<'invalid' | 'unavailable' | 'unknown' | 'lookup' | 'unsettled' | null>(null);
   const inFlight = useRef(false);
   const started = useRef(false);
   const card = useRef<HTMLElement>(null);
@@ -32,20 +34,22 @@ export default function JoinPage() {
     try { window.localStorage.setItem(INQUIRY_STORAGE, key); } catch { /* storage is off; the private link is still shown */ }
   }
   function forget() {
-    setReceipt(''); setStatus(null); setCopied(false); setError(null);
+    setReceipt(''); setSaved(null); setLeftOut(false); setCopied(false); setError(null);
     try { window.localStorage.removeItem(INQUIRY_STORAGE); } catch { /* optional */ }
   }
 
-  async function check(key: string, fromLink: boolean) {
-    if (inFlight.current) return;
+  async function check(key: string, fromLink: boolean): Promise<Inquiry | 'none' | 'failed'> {
+    if (inFlight.current) return 'failed';
     inFlight.current = true; setBusy(true); setError(null);
     try {
       const { data, error: failure } = await getSupabase().rpc('get_partner_inquiry_status', { p_receipt: key });
       if (failure) throw failure;
-      if (validInquiry(data)) { remember(key); setStatus(data); }
+      if (validInquiry(data)) { remember(key); setSaved(data); return data; }
+      if (data !== null) throw new Error('Unreadable inquiry');
       // A saved key the server never got belongs to an unfinished form: keep it for the retry.
-      else if (fromLink) setError('unknown');
-    } catch { setError('lookup'); } finally { inFlight.current = false; setBusy(false); }
+      if (fromLink) setError('unknown');
+      return 'none';
+    } catch { setError('lookup'); return 'failed'; } finally { inFlight.current = false; setBusy(false); }
   }
 
   useEffect(() => {
@@ -66,15 +70,32 @@ export default function JoinPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // A private link pasted into this open page changes only the hash, so nothing reloads by itself.
+  useEffect(() => {
+    const opened = () => { if (window.location.hash.includes('receipt=')) window.location.reload(); };
+    window.addEventListener('hashchange', opened);
+    return () => window.removeEventListener('hashchange', opened);
+  }, []);
+
   function address(change: (url: URL) => void) {
     const url = new URL(window.location.href);
     change(url);
     window.history.replaceState(null, '', url);
   }
-  function choose(next: InquiryKind) {
+  const showCard = () => window.requestAnimationFrame(() => { card.current?.scrollIntoView({ block: 'start' }); card.current?.focus({ preventScroll: true }); });
+  async function choose(next: InquiryKind) {
+    if (inFlight.current) return;
+    if (saved) setLeftOut(false);
+    else if (validReceipt(receipt) && next !== kind) {
+      // The last answer never came. Find out what happened to that request before another one starts.
+      const found = await check(receipt, false);
+      if (found === 'failed') { setError('unsettled'); showCard(); return; }
+      if (found === 'none') forget(); else setLeftOut(found.kind !== next);
+    }
+    if (next !== kind) setForm(now => ({ ...now, consent: false }));
     setKind(next); setError(null);
     address(url => url.searchParams.set('for', INQUIRY[next].link));
-    window.requestAnimationFrame(() => { card.current?.scrollIntoView({ block: 'start' }); card.current?.focus({ preventScroll: true }); });
+    showCard();
   }
 
   async function submit() {
@@ -83,16 +104,20 @@ export default function JoinPage() {
     const name = form.name.trim(), business = form.business.trim();
     if (!phone || name.length < 2 || business.length < 2 || !form.area || !form.consent) { setError('invalid'); return; }
     inFlight.current = true; setBusy(true); setError(null);
+    const key = validReceipt(receipt) ? receipt : freshReceipt();
+    let changed = false;
     try {
-      const key = validReceipt(receipt) ? receipt : freshReceipt();
       remember(key); // before sending, so a lost reply can be retried without a second copy
       const { data, error: failure } = await getSupabase().rpc('submit_partner_inquiry', {
         p_receipt: key, p_kind: kind, p_name: name, p_business: business, p_phone: phone, p_area: form.area, p_consent: true,
       });
-      if (failure || !validInquiry(data)) throw failure ?? new Error('Unconfirmed inquiry');
-      setStatus(data);
+      changed = failure?.message === 'INQUIRY_MISMATCH';
+      if (failure || !validInquiry(data) || data.kind !== kind) throw failure ?? new Error('Unconfirmed inquiry');
+      setSaved(data); setLeftOut(false);
       setForm({ name: '', business: '', phone: '', area: '', consent: false });
     } catch { setError('unavailable'); } finally { inFlight.current = false; setBusy(false); }
+    // The first try did arrive, and these details differ from it: show that one, and say so.
+    if (changed) { setLeftOut(true); await check(key, false); }
   }
 
   const privateLink = ready && validReceipt(receipt) ? `${window.location.origin}/join/?lang=${lang}#receipt=${receipt}` : '';
@@ -102,8 +127,8 @@ export default function JoinPage() {
     { id: 'restaurant', href: signup, name: t('Restaurant or café', 'مطعم أو كافيه'), note: t('Add a new place, or ask to manage one that is already listed.', 'ضيف مكان جديد، أو اطلب إدارة مكان موجود عندنا.') },
     { id: 'hotel', href: signup, name: t('Hotel restaurant or café', 'مطعم أو كافيه في فندق'), note: t('Sign up each outlet on its own.', 'سجّل كل مطعم أو كافيه لوحده.') },
     { id: 'driver', href: `/drive/?lang=${lang}`, name: t('Delivery driver', 'مندوب توصيل'), note: t('Apply in a minute and follow your application. The Driver app is there too.', 'قدّم في دقيقة وتابع طلبك. تطبيق المندوب موجود هناك كمان.') },
-    { id: 'home-cook', href: `${home}cook/`, name: t('Home cook', 'طباخ أكل بيتي'), note: t('Apply in the Sharm Eats app. We check your papers before customers can order.', 'قدّم من تطبيق شرم إيتس. بنراجع أوراقك قبل ما العملاء يقدروا يطلبوا.') },
-    { id: 'private-chef', href: `${home}cook/`, name: t('Private chef', 'شيف خاص'), note: t('Apply in the Sharm Eats app. You can offer this, homemade meals or both, and we approve each one separately.', 'قدّم من تطبيق شرم إيتس. تقدر تقدّم الخدمة دي أو الأكل البيتي أو الاتنين، وبنوافق على كل خدمة لوحدها.') },
+    { id: 'home-cook', href: `${home}cook/`, name: t('Home cook', 'طباخ أكل بيتي'), note: t('Apply in the Sharm Eats app. Our team asks for your papers and checks them before customers can order.', 'قدّم من تطبيق شرم إيتس. فريقنا بيطلب أوراقك ويراجعها قبل ما العملاء يقدروا يطلبوا.') },
+    { id: 'private-chef', href: `${home}cook/`, name: t('Private chef', 'شيف خاص'), note: t('Apply in the Sharm Eats app. If you also want to sell homemade meals, choose both when you apply. We approve each one separately.', 'قدّم من تطبيق شرم إيتس. لو عايز تبيع أكل بيتي كمان، اختار الاتنين وإنت بتقدّم. بنوافق على كل خدمة لوحدها.') },
   ];
   const field = (key: 'name' | 'business' | 'phone', label: string, extra: React.InputHTMLAttributes<HTMLInputElement>) => <>
     <label htmlFor={`join-${key}`}>{label}</label>
@@ -133,12 +158,15 @@ export default function JoinPage() {
       <section aria-labelledby="join-later">
         <h2 id="join-later">{t('Not open yet', 'لسه مش متاح')}</h2>
         <p>{t('Leave your number and we will talk to you first.', 'سيب رقمك وهنكلمك الأول.')}</p>
-        <ul className="join-list">{INQUIRY_KINDS.map(item => <li key={item}><button type="button" data-join={INQUIRY[item].link} aria-pressed={kind === item} disabled={!ready || busy} onClick={() => choose(item)}>
+        <ul className="join-list">{INQUIRY_KINDS.map(item => <li key={item}><button type="button" data-join={INQUIRY[item].link} aria-pressed={kind === item} disabled={!ready || busy} onClick={() => void choose(item)}>
           <strong>{INQUIRY[item].name[lang]}</strong><span>{INQUIRY[item].note[lang]}</span></button></li>)}</ul>
       </section>
-      {ready && (kind || status || error) && <section className="drive-card" ref={card} tabIndex={-1} aria-busy={busy} aria-labelledby="join-card">
-        {status ? <>
-          <div role="status" aria-live="polite"><h2 id="join-card">{inquiryStatus[status][lang][0]}</h2><p className="drive-card-lead">{inquiryStatus[status][lang][1]}</p></div>
+      {ready && (kind || saved || error) && <section className="drive-card" ref={card} tabIndex={-1} aria-busy={busy} aria-labelledby="join-card">
+        {saved ? <>
+          <div role="status" aria-live="polite"><h2 id="join-card">{inquiryStatus[saved.status][lang][0]}</h2>
+            <p className="join-kind">{INQUIRY[saved.kind].name[lang]}</p>
+            <p className="drive-card-lead">{inquiryStatus[saved.status][lang][1]}</p>
+            {(leftOut || (kind && kind !== saved.kind)) && <p className="join-left-out">{t('This is the request you sent first. What you changed or chose after it was not sent. Save the link below, then leave details again.', 'ده الطلب اللي بعته الأول. اللي غيّرته أو اخترته بعده ما اتبعتش. احفظ الرابط اللي تحت، وبعدين سيب بياناتك تاني.')}</p>}</div>
           <p className="drive-note">{t('Save this private link to check later, even on another phone.', 'احفظ الرابط الخاص ده عشان تتابع بعدين، حتى من موبايل تاني.')}</p>
           <label htmlFor="join-link">{t('Private link', 'الرابط الخاص')}</label>
           <input id="join-link" readOnly value={privateLink} dir="ltr" onFocus={e => e.target.select()} />
@@ -165,9 +193,10 @@ export default function JoinPage() {
         </> : <h2 id="join-card">{t('Your request', 'طلبك')}</h2>}
         {error && <p role="alert" className="drive-error">{error === 'invalid' ? t('Check your name, business name, Egyptian mobile number, area and consent.', 'راجع اسمك واسم النشاط ورقم الموبايل المصري والمنطقة والموافقة.')
           : error === 'unavailable' ? t('We could not confirm that we got it. Try again here: it will not be saved twice. Or ask us on WhatsApp.', 'مقدرناش نتأكد إنه وصل. جرّب تاني من هنا، مش هيتسجّل مرتين. أو كلمنا على واتساب.')
+          : error === 'unsettled' ? t('We can’t tell yet if your last request arrived, so nothing new was started. Choose again shortly.', 'لسه مش عارفين آخر طلب وصل ولا لأ، فما بدأناش طلب جديد. اختار تاني بعد شوية.')
           : error === 'lookup' ? t('We can’t show your request right now. Try again shortly.', 'مش قادرين نعرض طلبك دلوقتي. جرّب تاني بعد شوية.')
           : t('No request was found with that private link.', 'مفيش طلب بالرابط الخاص ده.')}</p>}
-        {error === 'lookup' && !status && <button className="drive-link" type="button" disabled={busy} onClick={() => void check(receipt, false)}>{t('Try again', 'جرّب تاني')}</button>}
+        {error === 'lookup' && !saved && <button className="drive-link" type="button" disabled={busy} onClick={() => void check(receipt, false)}>{t('Try again', 'جرّب تاني')}</button>}
       </section>}
       <aside className="drive-help"><h2>{t('Already started?', 'بدأت قبل كده؟')}</h2>
         <p>{t('Restaurants sign in to their dashboard. Drivers open their private link. Cooks and chefs open the Sharm Eats app.', 'المطاعم تسجّل الدخول للوحة التحكم. المناديب يفتحوا رابط المتابعة. الطباخين والشيفات يفتحوا تطبيق شرم إيتس.')}</p>

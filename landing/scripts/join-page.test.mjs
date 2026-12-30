@@ -13,10 +13,10 @@ test('each closed service has a stable link and words in both languages', () => 
 });
 test('a leaving-your-number reply never reads as approval', () => {
   for (const status of ['new', 'contacted', 'closed']) {
-    assert.ok(validInquiry(status));
+    assert.ok(validInquiry({ kind: 'grocery', status }));
     assert.doesNotMatch(inquiryStatus[status].en.join(' '), /approved|accepted/i);
   }
-  for (const other of ['approved', null, undefined, { status: 'new' }]) assert.equal(validInquiry(other), false);
+  for (const other of ['new', null, undefined, { status: 'new' }, { kind: 'grocery', status: 'approved' }, { kind: 'driver', status: 'new' }]) assert.equal(validInquiry(other), false);
 });
 test('the page and the database offer the same kinds', () => {
   const sql = readFileSync(new URL('../../supabase/migrations/326_partner_inquiries.sql', import.meta.url), 'utf8');

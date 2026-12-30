@@ -25,18 +25,25 @@ revoke all on private.partner_inquiries from public, anon, authenticated;
 
 -- Same shape as the rider form (310): the browser makes the private receipt
 -- before the first try, so a lost reply can be retried without a second copy.
+-- A receipt belongs to one request: anything else sent with it is refused, so
+-- nobody is told that a request was saved when it was not.
 create function public.submit_partner_inquiry(
   p_receipt text, p_kind text, p_name text, p_business text, p_phone text, p_area text, p_consent boolean
-) returns text language plpgsql security definer set search_path = '' as $$
-declare digest bytea; mobile text; known text;
+) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare digest bytea; mobile text; known private.partner_inquiries;
 begin
   if p_receipt is null or p_receipt !~ '^[a-f0-9]{64}$' then raise exception 'INQUIRY_INVALID' using errcode='23514'; end if;
   digest:=sha256(convert_to(p_receipt,'UTF8'));
   perform pg_advisory_xact_lock(hashtextextended('partner-inquiry-receipt:'||encode(digest,'hex'),0));
-  select status into known from private.partner_inquiries where receipt_digest=digest;
-  if found then return known; end if;
-  if p_phone is null or length(p_phone)>40 then raise exception 'INQUIRY_INVALID' using errcode='23514'; end if;
-  mobile:=private.partner_mobile(p_phone);
+  if length(p_phone)<=40 then mobile:=private.partner_mobile(p_phone); end if;
+  select * into known from private.partner_inquiries where receipt_digest=digest;
+  if found then
+    if (known.kind,known.contact_name,known.business_name,known.phone,known.area)
+       is distinct from (p_kind,btrim(p_name),btrim(p_business),mobile,p_area) then
+      raise exception 'INQUIRY_MISMATCH' using errcode='23514';
+    end if;
+    return jsonb_build_object('kind',known.kind,'status',known.status);
+  end if;
   if p_consent is distinct from true or mobile is null
      or p_kind is null or p_kind not in ('hotel_group','grocery','shop','pharmacy','meal_plan')
      or p_name is null or length(btrim(p_name)) not between 2 and 80 or p_name ~ '[[:cntrl:]]'
@@ -53,13 +60,13 @@ begin
   insert into private.partner_inquiries(receipt_digest,kind,contact_name,business_name,phone,area,consent_at)
     values(digest,p_kind,btrim(p_name),btrim(p_business),mobile,p_area,clock_timestamp());
   perform private.team_alert('partner_inquiry','New partner inquiry waiting for a call. Open https://admin.sharmeats.online/partner-inquiries/');
-  return 'new';
+  return jsonb_build_object('kind',p_kind,'status','new');
 end $$;
 
--- The private receipt is needed even to see this one word.
-create function public.get_partner_inquiry_status(p_receipt text) returns text
+-- The private receipt is needed even to see these two words.
+create function public.get_partner_inquiry_status(p_receipt text) returns jsonb
 language sql stable security definer set search_path = '' as $$
-  select status from private.partner_inquiries
+  select jsonb_build_object('kind',kind,'status',status) from private.partner_inquiries
   where p_receipt ~ '^[a-f0-9]{64}$' and receipt_digest=sha256(convert_to(p_receipt,'UTF8'))
 $$;
 

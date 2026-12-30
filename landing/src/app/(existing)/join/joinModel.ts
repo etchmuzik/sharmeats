@@ -5,9 +5,14 @@ export const INQUIRY_STORAGE = 'sharmeats.partner-inquiry.receipt.v1';
 export const INQUIRY_KINDS = ['hotel_group', 'grocery', 'shop', 'pharmacy', 'meal_plan'] as const;
 export type InquiryKind = typeof INQUIRY_KINDS[number];
 export type InquiryStatus = 'new' | 'contacted' | 'closed';
+export type Inquiry = { kind: InquiryKind; status: InquiryStatus };
 type Words = Record<RiderLanguage, string>;
 
-export const validInquiry = (value: unknown): value is InquiryStatus => value === 'new' || value === 'contacted' || value === 'closed';
+export function validInquiry(value: unknown): value is Inquiry {
+  if (typeof value !== 'object' || value === null) return false;
+  const { kind, status } = value as Record<string, unknown>;
+  return INQUIRY_KINDS.some(known => known === kind) && (status === 'new' || status === 'contacted' || status === 'closed');
+}
 
 export const INQUIRY: Record<InquiryKind, { link: string; name: Words; note: Words }> = {
   hotel_group: { link: 'hotel-group', name: { en: 'Hotel with several outlets', ar: 'فندق فيه أكتر من مطعم' },
