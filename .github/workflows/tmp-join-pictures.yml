@@ -1,0 +1,50 @@
+# Temporary: pictures of the draft Join page, taken from the build that ships,
+# against a stand-in API. Nothing is deployed.
+name: tmp join pictures
+on:
+  push:
+    branches: [deploy/join-pictures-build]
+permissions:
+  contents: write
+jobs:
+  pictures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      SHA: c0ece21794bc7b26b601b9be2a463ba75b745581
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: "${{ env.SHA }}", persist-credentials: false }
+      - uses: actions/setup-node@v5
+        with: { node-version-file: .nvmrc, cache: npm, cache-dependency-path: landing/package-lock.json }
+      - name: Build
+        working-directory: landing
+        env:
+          SHARMEATS_TRACKING_CI_FIXTURE: '1'
+          NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
+        run: |
+          npm ci --no-audit --no-fund
+          ./scripts/build-hostinger.sh
+      - name: Browser
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund playwright@1.58.2
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Pictures
+        id: test
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/browser/node_modules/playwright
+          JOIN_FIXTURE_ORIGIN: http://127.0.0.1:48931
+          JOIN_SCREENS: /tmp/o
+        run: |
+          mkdir -p /tmp/o
+          python3 -m http.server 48931 --bind 127.0.0.1 --directory landing/out >/dev/null 2>&1 &
+          for _ in $(seq 20); do curl -sf -o /dev/null http://127.0.0.1:48931/join/ && break; sleep 0.5; done
+          set -o pipefail
+          node landing/scripts/test-join-browser.cjs 2>&1 | tee /tmp/o/result.txt
+      - name: Hand over
+        if: always() && steps.test.outcome != 'skipped'
+        run: |
+          cd /tmp/o && git init -q -b tmp && git add -A
+          git -c user.name=ci -c user.email=ci@example.invalid commit -qm "Join page pictures from ${SHA:0:7}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "tmp:deploy/join-pictures"
