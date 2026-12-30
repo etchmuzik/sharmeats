@@ -78,13 +78,14 @@ export async function verifyPhoneChat({ page, api, fixture, role, result, output
 
 /** The restaurant dashboard: a waiting ticket, and an order that has already finished. */
 export async function verifyMerchantChat({ browser, origin, openBoard, api, fixture, output, rows, finished }) {
+  const cook = await person(api, fixture, 'cook');
+  // Earlier checks left messages on the finished orders. Start with none waiting.
+  for (const { deliveredOrderId } of finished) await cook.read(deliveredOrderId);
   for (const { customerLocale: locale, browserCheckoutOrderId: orderId } of rows) {
     const ar = locale === 'ar';
     const t = (en, arabic) => ar ? arabic : en;
     const customer = await person(api, fixture, 'customer_' + locale);
-    const cook = await person(api, fixture, 'cook');
     const finishedId = finished.find(row => row.customerLocale === locale).deliveredOrderId;
-    await cook.read(finishedId);
     const { ctx, page } = await openBoard(browser, origin, 'cook', locale, { width: 390, height: 844 });
     try {
       await page.goto(origin + '/#order-' + orderId, { waitUntil: 'domcontentloaded' });
