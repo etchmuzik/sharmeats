@@ -437,13 +437,31 @@ export async function confirmSelfDeliveryCash(order: RestaurantOrder): Promise<v
   if (error) throw error;
 }
 
-/** Toggle the restaurant open/closed (RLS restaurants_merchant_update permits it). */
+/** A zero-row update can succeed under RLS. Require the requested state back. */
 export async function setRestaurantOpen(restaurantId: string, open: boolean): Promise<void> {
-  const { error } = await getSupabase()
+  const { data, error } = await getSupabase()
     .from('restaurants')
     .update({ is_open: open })
-    .eq('id', restaurantId);
+    .eq('id', restaurantId)
+    .select('id, is_open')
+    .single();
   if (error) throw error;
+  if (data?.id !== restaurantId || data.is_open !== open) throw new Error('Unconfirmed restaurant status');
+}
+
+/** Retain individual receipts so a failed refresh can't turn a refusal into a local success. */
+export async function setKitchenOpen(brands: KitchenBrand[], open: boolean) {
+  const targets = brands.filter(brand => brand.isOpen !== open);
+  const results = await Promise.allSettled(
+    targets.map(brand => setRestaurantOpen(brand.restaurantId, open)),
+  );
+  const confirmed = new Set<string>();
+  const failed: { brand: KitchenBrand; reason: unknown }[] = [];
+  results.forEach((result, i) => {
+    if (result.status === 'fulfilled') confirmed.add(targets[i].restaurantId);
+    else failed.push({ brand: targets[i], reason: result.reason });
+  });
+  return { confirmed, failed };
 }
 
 /** Is this order still active (not terminal)? */

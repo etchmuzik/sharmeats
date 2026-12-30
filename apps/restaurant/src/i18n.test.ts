@@ -41,11 +41,12 @@ describe('restaurant operational translations', () => {
       translate('ar', 'home.brandUpdatePartial', {
         updated: 1,
         total: 3,
-        state: translate('ar', 'home.brandStateClosed'),
-        brands: 'Smash',
-        cause: translate('ar', 'home.updateFailed'),
+        failures: translate('ar', 'home.brandFailure', {
+          brand: 'Smash',
+          cause: translate('ar', 'home.updateFailed'),
+        }),
       }),
-    ).toBe('تم تحديث 1 من 3 علامات — ما زالت مغلقة: Smash (تعذر التحديث)');
+    ).toBe('التغييرات المؤكدة 1 من 3.\nSmash — تعذر التحديث');
   });
 
   it('returns the expected reading direction', () => {

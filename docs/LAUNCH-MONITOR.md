@@ -62,3 +62,12 @@ update public.platform_settings set value = to_jsonb('manual'::text) where key='
 ```
 
 Re-enable with `to_jsonb('auto'::text)`.
+
+## 5. Applications and delivery coverage
+
+Run [application-readiness.sql](../scripts/qa/application-readiness.sql) as an authorized operator on the intended project. It runs in a read-only transaction. Use the private dashboard to act on a count.
+
+- Review [new riders](https://admin.sharmeats.online/riders/), [restaurant applications](https://admin.sharmeats.online/onboarding/), [claims](https://admin.sharmeats.online/claims/) and [cook applications](https://admin.sharmeats.online/kitchen-providers/). A cook offering both services appears once in the combined queue. A second factor is required for review.
+- Check the [support queue](https://admin.sharmeats.online/support/). An uncompleted sign-in code means the attempt was still unmatched after 20 minutes. Confirm provider delivery separately.
+- A stale app error check can coexist with a healthy uptime check. Investigate the internal error watcher if the last check is missing or more than 30 minutes old. Inspect transport errors when pending feed entries are over ten minutes old.
+- If a platform venue is open without verified online drivers, confirm staffed coverage before promotion. Open [dispatch](https://admin.sharmeats.online/) immediately for ready orders with no driver. The totals include test orders. Check the individual order before acting. A driver counted as online can still be out of range, busy, missing GPS updates or ineligible.
