@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
-import { DRIVER_DOC_TYPES, listMyKycDocuments, uploadKycDocument, type KycDocument } from '../src/kyc';
+import { DRIVER_DOC_TYPES, KycFileTooLargeError, listMyKycDocuments, uploadKycDocument, type KycDocument } from '../src/kyc';
 import { font, radius, spacing, type Palette } from '../src/theme';
 import { useThemeColors } from '../src/themeProvider';
 import { useI18n } from '../src/i18n-context';
@@ -20,6 +20,13 @@ function statusColor(status: KycDocument['status'], colors: Palette): string {
     pending: colors.amberText,
   }[status];
 }
+// Same quality as delivery photos: it keeps a full phone photo of a card readable and well under the
+// 5 MB limit. Compatible makes iPhones hand over JPEG instead of HEIC.
+const PHOTO_OPTIONS: ImagePicker.ImagePickerOptions = {
+  mediaTypes: ['images'],
+  quality: 0.6,
+  preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
+};
 const DOC_LABELS: Record<string, TranslationKey> = {
   national_id: 'kyc.nationalId',
   driving_license: 'kyc.licence',
@@ -63,16 +70,26 @@ export default function DriverKyc() {
       .filter((d) => d.doc_type === type)
       .sort((a, b) => b.created_at.localeCompare(a.created_at))[0] ?? null;
 
-  const pickAndUpload = async (docType: string) => {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert(t('kyc.permission'), t('kyc.permissionBody'));
+  const pickAndUpload = async (docType: string, source: 'camera' | 'gallery') => {
+    let result: ImagePicker.ImagePickerResult;
+    try {
+      const perm = source === 'camera'
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert(t('kyc.permission'), t(source === 'camera' ? 'kyc.cameraPermissionBody' : 'kyc.permissionBody'), [
+          { text: t('kyc.notNow'), style: 'cancel' },
+          { text: t('kyc.openSettings'), onPress: () => { void Linking.openSettings(); } },
+        ]);
+        return;
+      }
+      result = source === 'camera'
+        ? await ImagePicker.launchCameraAsync(PHOTO_OPTIONS)
+        : await ImagePicker.launchImageLibraryAsync(PHOTO_OPTIONS);
+    } catch {
+      Alert.alert(t('kyc.failed'), t(source === 'camera' ? 'kyc.cameraFailed' : 'kyc.retry'));
       return;
     }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      quality: 0.7,
-    });
     if (result.canceled || !result.assets?.[0]?.uri) return;
     setUploading(docType);
     try {
@@ -86,7 +103,7 @@ export default function DriverKyc() {
       );
       await load();
     } catch (e) {
-      Alert.alert(t('kyc.failed'), e instanceof Error && direction.direction === 'ltr' ? e.message : t('kyc.retry'));
+      Alert.alert(t('kyc.failed'), e instanceof KycFileTooLargeError ? t('kyc.tooLarge') : e instanceof Error && direction.direction === 'ltr' ? e.message : t('kyc.retry'));
     } finally {
       setUploading(null);
     }
@@ -140,8 +157,8 @@ export default function DriverKyc() {
                   <Text style={{ marginTop: 4, fontSize: font.sizes.sm, color: colors.redText }}>{doc.review_note}</Text>
                 )}
                 <Pressable
-                  onPress={() => pickAndUpload(key)}
-                  disabled={isUploading}
+                  onPress={() => pickAndUpload(key, 'camera')}
+                  disabled={uploading !== null}
                   accessibilityRole="button"
                   style={{
                     marginTop: spacing.md,
@@ -161,9 +178,17 @@ export default function DriverKyc() {
                         fontSize: font.sizes.base,
                       }}
                     >
-                      {doc ? t('kyc.replace') : t('kyc.upload')}
+                      {doc ? t('kyc.retake') : t('kyc.takePhoto')}
                     </Text>
                   )}
+                </Pressable>
+                <Pressable
+                  onPress={() => pickAndUpload(key, 'gallery')}
+                  disabled={uploading !== null}
+                  accessibilityRole="button"
+                  style={{ minHeight: 44, marginTop: spacing.sm, alignItems: 'center', justifyContent: 'center' }}
+                >
+                  <Text style={{ color: colors.accentText, fontWeight: '700', fontSize: font.sizes.base }}>{t('kyc.fromGallery')}</Text>
                 </Pressable>
               </View>
             );
