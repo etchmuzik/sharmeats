@@ -22,6 +22,14 @@
   RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
   RewriteRule ^((?:(?:ar|ru|it|de)/)?order)/?$ https://sharmeats.com/$1/ [R=302,L]
 
+  # Older Instagram profile links use the root with a source tag. Send those
+  # clicks to the download choices without changing language or tracking URLs.
+  RewriteCond %{HTTP_HOST} ^sharmeats\.online(?::[0-9]+)?$ [NC]
+  RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+  RewriteCond %{QUERY_STRING} !(?:^|&)lang= [NC]
+  RewriteCond %{QUERY_STRING} (?:^|&)utm_source=(?:ig|instagram)(?:&|$) [NC]
+  RewriteRule ^$ https://sharmeats.com/order/ [R=302,L]
+
   # Old single-language home links now have indexed locale paths on both aliases.
   RewriteCond %{HTTP_HOST} ^(?:www\.)?sharmeats\.(?:online|com)(?::[0-9]+)?$ [NC]
   RewriteCond %{QUERY_STRING} ^lang=(ar|ru|it|de)$

@@ -32,6 +32,8 @@ for prefix in '' ar/ ru/ it/ de/; do
       "https://sharmeats.com/${prefix}order/?$query"
   done
 done
+assert_redirect 'https://sharmeats.online/?utm_source=ig&utm_medium=profile' 302 \
+  'https://sharmeats.com/order/?utm_source=ig&utm_medium=profile'
 # The .online www canonicalization remains the existing first hop.
 assert_redirect 'https://www.sharmeats.online/?lang=ar' 301 \
   'https://sharmeats.online/?lang=ar'
