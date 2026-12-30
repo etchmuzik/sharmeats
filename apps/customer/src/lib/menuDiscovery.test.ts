@@ -37,3 +37,32 @@ it('matches pack sizes, separate units, identifiers and equivalent digits', () =
     expect(menuGroups(sections, [eggs], query)[0].items).toEqual([eggs]);
   }
 });
+
+it('carries multilingual search into the menu and requires every word on the same item', () => {
+  const find = (query: string) => menuGroups(sections, [drink, item], query).flatMap(group => group.items.map(i => i.id));
+  expect(find('pizza basil')).toEqual(['1']);
+  expect(find('Пицца')).toEqual(['1']);
+  expect(find('قَهْوَة iced')).toEqual(['2']);
+  expect(find('Kaffee')).toEqual(['2']);
+  expect(find('pizza iced')).toEqual([]);
+});
+
+it('looks up a local brand in either script and keeps the requested pack size', () => {
+  const small = { ...drink, name: 'Pepsi', unit: '330 ml' };
+  const large = { ...drink, id: '3', name: 'بيبسي', unit: '١٠٠٠ ml' };
+  const find = (query: string) => menuGroups(sections, [small, large], query).flatMap(group => group.items);
+  expect(find('بيبسي ٣٣٠')).toEqual([small]);
+  expect(find('Pepsi 1000')).toEqual([large]);
+  expect(find('Pepsi 500')).toEqual([]);
+});
+
+it('keeps ambiguous grocery translations out of home cooking and Italian restaurant menus', () => {
+  const home = [{ id: 'meals', name: 'أكل بيتي' }];
+  expect(menuGroups(home, [item], 'Beyti', 'food')).toEqual([]);
+  expect(menuGroups(home, [item], 'بيتي', 'food')[0].items).toEqual([item]);
+  expect(menuGroups(sections, [{ ...item, description: 'Molto piccante' }], 'مولتو', 'food')).toEqual([]);
+  const milk = { ...drink, name: 'لبن بيتي' };
+  const snack = { ...drink, name: 'Molto' };
+  expect(menuGroups(sections, [milk], 'Beyti', 'grocery')[0].items).toEqual([milk]);
+  expect(menuGroups(sections, [snack], 'مولتو', 'grocery')[0].items).toEqual([snack]);
+});

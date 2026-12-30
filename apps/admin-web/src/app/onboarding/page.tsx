@@ -8,6 +8,7 @@ import { hasErrorMarker, safeDisplayError } from '@/lib/displayError';
 import { loadOnboardingQueue, missingForApproval, type OnboardingQueueRow, type PartnerChecklist } from '@/lib/onboardingQueue';
 import { thinMenuWarning } from '@/lib/documentReview';
 import { applicantLine, approvalQuestion, checkAdvice, type PartnerApplicant } from '@/lib/partnerApplicant';
+import { MenuFilesLink } from '@/components/MenuFilesLink';
 import { SignOutButton } from '../SignOutButton';
 import { type ReadyResult, ResultMessageBar } from '../ResultMessageBar';
 import { useToast } from '../Toast';
@@ -405,6 +406,7 @@ export default function OnboardingQueuePage() {
                       : canApprove ? 'Everything is in. Ready to approve.' : `Still missing: ${row.missing.join(', ')}.`}
                   </p>
 
+                  <MenuFilesLink restaurantId={row.id} />
                   {thinMenuWarning(row.menuItems) && row.menuItems > 0 && <p className="mt-1 text-amber-800">{thinMenuWarning(row.menuItems)}</p>}
 
                   <div className="mt-3 flex flex-wrap gap-2">

@@ -19,6 +19,7 @@ import { MerchantApplication } from '../MerchantShell';
 import { useMerchantLanguage } from '../MerchantLanguage';
 import { PartnerOverview } from './PartnerOverview';
 import { ClaimEvidence } from './ClaimEvidence';
+import { MenuFiles } from './MenuFiles';
 import { Wizard } from './Wizard';
 
 type Step =
@@ -264,6 +265,11 @@ function ClaimPending({ claim, onWithdrawn }: { claim: MyClaim; onWithdrawn: () 
         {text('Have your priced menu ready for the team. This page updates as your review progresses. Approval keeps the listing hidden and closed until publication and your separate opening action.', 'جهّز قائمة الطعام بالأسعار لفريقنا. تتحدّث الصفحة تلقائيًا أثناء المراجعة. بعد الموافقة يظل المطعم مخفيًا ومغلقًا حتى ينشره الفريق وتفتحه بنفسك.')}
       </p>
       <ClaimEvidence claim={claim} />
+      <section className="space-y-3 rounded-xl border border-line p-4 text-sm">
+        <h2 className="font-bold">{text('Send us your menu', 'أرسل لنا قائمة الطعام')}</h2>
+        <p className="text-ink2">{text('Photos or a PDF, as you have it. We make the dishes from it and check every price.', 'صور أو ملف PDF كما هو عندك. نضيف الأصناف منه ونراجع كل سعر.')}</p>
+        <MenuFiles restaurantId={null} />
+      </section>
       {error && <p role="alert" className="rounded-lg bg-redsoft px-3 py-2 text-sm text-red">{error}</p>}
       <button type="button" disabled={busy} onClick={() => void withdraw()}
         className="rounded-xl border border-line px-4 py-3 font-semibold text-ink disabled:opacity-50">
