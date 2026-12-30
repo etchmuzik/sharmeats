@@ -1,0 +1,254 @@
+// Private login links against a real local Supabase: Auth, database and the two
+// functions, with made-up people. Refuses anything but this computer.
+//
+//   bash scripts/staging-local-up.sh, with [auth.mfa.totp] enabled in the
+//   stack's config, then
+//   DENO=deno node scripts/qa/login-links-stack.mjs          run the checks
+//   DENO=deno node scripts/qa/login-links-stack.mjs --serve  keep the gateway up
+//
+// The gateway on 54330 sends /functions/v1/* to the functions and the rest to
+// Supabase, so the dashboards and the website can be opened against it.
+import assert from 'node:assert/strict';
+import { createHmac, randomBytes } from 'node:crypto';
+import { execFileSync, spawn } from 'node:child_process';
+import http from 'node:http';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+const STACK = 'http://127.0.0.1:54321';
+const DB = 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
+const GATEWAY = 54330;
+const env = Object.fromEntries(execFileSync('supabase', ['status', '-o', 'env'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+  .split('\n').map(line => /^(\w+)="?(.*?)"?$/.exec(line)).filter(Boolean).map(m => [m[1], m[2]]));
+assert.equal(env.API_URL, STACK, 'Only a stack on this computer');
+const ANON = env.ANON_KEY, SERVICE = env.SERVICE_ROLE_KEY;
+
+const sql = q => execFileSync('psql', [DB, '-XAtqv', 'ON_ERROR_STOP=1', '-c', q], { encoding: 'utf8' }).trim();
+const functions = { 'admin-accounts': 54331, 'partner-start': 54332 };
+let logs = '';
+const children = Object.entries(functions).map(([name, port]) => {
+  const child = spawn(process.env.DENO ?? 'deno', ['run', '--allow-net', '--allow-env', `supabase/functions/${name}/index.ts`], {
+    env: { ...process.env, DENO_SERVE_ADDRESS: `tcp:127.0.0.1:${port}`, SUPABASE_URL: STACK, SUPABASE_ANON_KEY: ANON, SUPABASE_SERVICE_ROLE_KEY: SERVICE, NO_PROXY: '127.0.0.1' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  child.stdout.on('data', d => { logs += d; }); child.stderr.on('data', d => { logs += d; });
+  return child;
+});
+const gateway = http.createServer((req, res) => {
+  const name = /^\/functions\/v1\/([\w-]+)/.exec(req.url)?.[1];
+  if (name && !functions[name]) { res.writeHead(404).end(); return; }
+  const out = http.request({ host: '127.0.0.1', port: name ? functions[name] : 54321, path: req.url, method: req.method, headers: req.headers }, back => {
+    res.writeHead(back.statusCode, back.headers); back.pipe(res);
+  });
+  out.on('error', () => { if (!res.headersSent) res.writeHead(502); res.end(); });
+  req.pipe(out);
+}).listen(GATEWAY, '127.0.0.1');
+const stop = () => { children.forEach(c => c.kill()); gateway.close(); };
+process.on('exit', stop);
+
+const call = async (path, { token = ANON, body, method = 'POST', key = ANON } = {}) => {
+  const res = await fetch(`http://127.0.0.1:${GATEWAY}${path}`, { method, headers: { apikey: key, authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
+  const text = await res.text();
+  return { status: res.status, data: text ? JSON.parse(text) : null };
+};
+const signIn = (email, password) => call('/auth/v1/token?grant_type=password', { body: { email, password } });
+const admin = (token, body) => call('/functions/v1/admin-accounts', { token, body });
+const open = token => call('/functions/v1/partner-start', { body: { token } });
+const rpc = (name, body, token) => call(`/rest/v1/rpc/${name}`, { token, body });
+const make = async (email, role) => {
+  const password = randomBytes(12).toString('hex');
+  const { data } = await call('/auth/v1/admin/users', { token: SERVICE, key: SERVICE, body: { email, password, email_confirm: true } });
+  if (role !== 'customer') sql(`update public.users set role='${role}' where id='${data.id}'`);
+  return { id: data.id, email, password, token: (await signIn(email, password)).data.access_token };
+};
+/** The six digits an authenticator app would show now. */
+const code = secret => {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const bits = [...secret.replace(/=+$/, '')].map(c => alphabet.indexOf(c).toString(2).padStart(5, '0')).join('');
+  const counter = Buffer.alloc(8); counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
+  const mac = createHmac('sha1', Buffer.from(bits.match(/.{8}/g).map(b => parseInt(b, 2)))).update(counter).digest();
+  return String((mac.readUInt32BE(mac.at(-1) & 15) & 0x7fffffff) % 1e6).padStart(6, '0');
+};
+
+for (let i = 0; i < 100 && (await open('x').catch(() => ({ status: 0 }))).status !== 410; i++) await sleep(300);
+for (let i = 0; i < 100 && (await admin(ANON, {}).catch(() => ({ status: 502 }))).status === 502; i++) await sleep(300);
+
+const run = String(Date.now()).slice(-8);
+const phone = n => `010${String(Number(run) + n).padStart(8, '0').slice(-8)}`;
+const boss = await make(`boss-${run}@example.test`, 'admin');
+const noCode = await make(`nocode-${run}@example.test`, 'admin');
+const customer = await make(`customer-${run}@example.test`, 'customer');
+{
+  const { data: factor } = await call('/auth/v1/factors', { token: boss.token, body: { factor_type: 'totp', friendly_name: 'qa' } });
+  const { data: challenge } = await call(`/auth/v1/factors/${factor.id}/challenge`, { token: boss.token, body: {} });
+  const { data: session } = await call(`/auth/v1/factors/${factor.id}/verify`, { token: boss.token, body: { challenge_id: challenge.id, code: code(factor.totp.secret) } });
+  assert.ok(session.access_token, 'authenticator sign-in');
+  Object.assign(boss, { token: session.access_token, refresh: session.refresh_token, secret: factor.totp.secret });
+}
+
+if (process.argv.includes('--serve')) {
+  console.log(JSON.stringify({ gateway: `http://127.0.0.1:${GATEWAY}`, email: boss.email, password: boss.password, secret: boss.secret, run }));
+  await new Promise(() => {});
+}
+
+let passed = 0;
+const secrets = [];
+const check = async (name, work) => { await work(); passed++; console.log(`ok ${name}`); };
+const rider = async (n, more = {}) => {
+  const r = await admin(boss.token, { action: 'create_rider', link: true, name: `Fixture ${n}`, phone: phone(n), vehicle: 'motorbike', plate: '', ...more });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  secrets.push(r.data.link_token);
+  return { ...r.data, profile: sql(`select profile_id from public.drivers where id='${r.data.driver_id}'`) };
+};
+const newLogin = async (body, link = true) => {
+  const r = await admin(boss.token, { action: 'new_login', link, ...body });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(link ? 'password' in r.data : 'link_token' in r.data, false);
+  secrets.push(r.data.link_token ?? r.data.password);
+  return r;
+};
+const shown = async token => { const r = await open(token); assert.equal(r.status, 200, JSON.stringify(r.data)); secrets.push(r.data.password); return r.data; };
+const ended = async token => { const r = await open(token); assert.deepEqual([r.status, r.data], [410, { error: 'link_ended' }]); };
+const state = async (id, kind = 'driver') => (await rpc('admin_login_status', { p_kind: kind }, boss.token)).data.find(row => row.record_id === id);
+
+try {
+  await check('one press gives a link, no password, and an easy email', async () => {
+    const r = await rider(1);
+    assert.equal(r.email, `${phone(1)}@sharmeats.com`);
+    assert.match(r.link_token, /^[0-9a-f]{40}$/);
+    assert.equal('password' in r, false);
+    assert.equal((await state(r.driver_id)).link_state, 'sent');
+    assert.equal(sql(`select count(*) from private.login_links where token_hash like '%${r.link_token}%'`), '0', 'only a hash is stored');
+    const login = await shown(r.link_token);
+    assert.equal(login.kind, 'driver'); assert.equal(login.name, 'Fixture 1'); assert.equal(login.login, r.email);
+    assert.match(login.password, /^[b-z]{4}-[2-9]{4}-[b-z]{4}$/);
+    assert.equal((await state(r.driver_id)).link_state, 'opened');
+    const session = await signIn(login.login, login.password);
+    assert.equal(session.status, 200);
+    assert.equal((await state(r.driver_id)).link_state, 'used');
+    await ended(r.link_token);
+    // Signed in, and still not approved for work.
+    assert.equal((await rpc('my_driver_state', {}, session.data.access_token)).data[0].state, 'pending');
+    assert.equal(sql(`select is_verified from public.drivers where id='${r.driver_id}'`), 'f');
+  });
+
+  await check('only an admin with the authenticator code can make, reset or cancel', async () => {
+    const r = await rider(2);
+    for (const body of [{ action: 'create_rider', link: true, name: 'No', phone: phone(90) }, { action: 'new_login', link: true, kind: 'driver', record_id: r.driver_id }]) {
+      assert.deepEqual([(await admin(noCode.token, body)).data.error], ['mfa_required']);
+      assert.equal((await admin(customer.token, body)).data.error, 'not_admin');
+      assert.equal((await admin(ANON, body)).status, 401);
+    }
+    for (const token of [noCode.token, customer.token, ANON]) {
+      assert.notEqual((await rpc('admin_cancel_login_link', { p_profile_id: r.profile }, token)).status, 200);
+      assert.notEqual((await rpc('admin_begin_login', { p_kind: 'driver', p_record_id: r.driver_id, p_profile_id: r.profile, p_token_hash: null, p_new: false }, token)).status, 200);
+      assert.notEqual((await rpc('open_login_link', { p_token_hash: 'x' }, token)).status, 200);
+    }
+    assert.notEqual((await rpc('open_login_link', { p_token_hash: 'x' }, boss.token)).status, 200, 'not even an admin');
+    assert.equal((await state(r.driver_id)).link_state, 'sent');
+  });
+
+  await check('a lost answer can be repeated, and each password ends the one before', async () => {
+    const r = await rider(3);
+    const first = await shown(r.link_token), second = await shown(r.link_token);
+    assert.equal((await signIn(r.email, first.password)).status, 400);
+    assert.equal((await signIn(r.email, second.password)).status, 200);
+    await ended(r.link_token);
+  });
+
+  await check('ten presses at once stay within five', async () => {
+    const r = await rider(4);
+    const answers = await Promise.all(Array.from({ length: 10 }, () => open(r.link_token)));
+    assert.equal(answers.filter(a => a.status === 200).length, 5);
+    assert.equal(answers.filter(a => a.status === 410).length, 5);
+    await ended(r.link_token);
+  });
+
+  await check('expired, cancelled, replaced and made-up links all end the same way', async () => {
+    const r = await rider(5);
+    sql(`update private.login_links set expires_at=now()-interval '1 second' where profile_id='${r.profile}'`);
+    await ended(r.link_token);
+    assert.equal((await state(r.driver_id)).link_state, 'expired');
+    const again = await newLogin({ kind: 'driver', record_id: r.driver_id });
+    const newest = await newLogin({ kind: 'driver', record_id: r.driver_id });
+    await ended(again.data.link_token);
+    assert.equal((await rpc('admin_cancel_login_link', { p_profile_id: r.profile }, boss.token)).data, true);
+    await ended(newest.data.link_token);
+    assert.equal((await state(r.driver_id)).link_state, 'cancelled');
+    for (const token of ['f'.repeat(40), '', null, 'F'.repeat(40), "' or 1=1"]) await ended(token);
+  });
+
+  await check('a new login ends the old password and open sessions', async () => {
+    const r = await rider(6);
+    const old = await shown(r.link_token);
+    const session = (await signIn(r.email, old.password)).data;
+    const fresh = await newLogin({ kind: 'driver', record_id: r.driver_id });
+    assert.equal((await signIn(r.email, old.password)).status, 400);
+    assert.equal((await call('/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: session.refresh_token } })).status, 400);
+    assert.equal((await state(r.driver_id)).link_state, 'sent');
+    assert.equal((await signIn(r.email, (await shown(fresh.data.link_token)).password)).status, 200);
+    // Shown on the spot instead: works once made, and ends an open link.
+    const link = await newLogin({ kind: 'driver', record_id: r.driver_id });
+    const here = await newLogin({ kind: 'driver', record_id: r.driver_id }, false);
+    await ended(link.data.link_token);
+    assert.equal((await signIn(r.email, here.data.password)).status, 200);
+  });
+
+  await check('a link dies with the access it was for', async () => {
+    const off = await rider(7), blocked = await rider(8), other = await rider(9);
+    sql(`update public.drivers set is_active=false where id='${off.driver_id}'`);
+    await ended(off.link_token);
+    sql(`update public.users set is_blocked=true where id='${blocked.profile}'`);
+    await ended(blocked.link_token);
+    sql(`update public.users set role='customer' where id='${other.profile}'`);
+    await ended(other.link_token);
+    sql(`update public.users set role='driver' where id='${other.profile}'`);
+    assert.equal((await rpc('admin_delete_driver', { p_id: other.driver_id }, boss.token)).data.result, 'deleted');
+    await ended(other.link_token);
+  });
+
+  await check('a restaurant owner gets the same, and only for their own login', async () => {
+    const place = sql(`select id from public.restaurants r where not is_active and vertical_id='food' and merchant_type='third_party' and onboarding_status='live'
+      and not exists(select from public.merchant_staff s where s.restaurant_id=r.id) order by id limit 1`);
+    const r = await admin(boss.token, { action: 'onboard_restaurant', link: true, owner_name: 'Fixture Owner', owner_phone: phone(20), proof: 'Met at the counter', restaurant_id: place });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal('password' in r.data, false);
+    secrets.push(r.data.link_token);
+    const login = await shown(r.data.link_token);
+    assert.equal(login.kind, 'restaurant');
+    const session = await signIn(login.login, login.password);
+    assert.equal(session.status, 200);
+    await ended(r.data.link_token);
+    assert.equal(sql(`select is_active or is_open from public.restaurants where id='${place}'`), 'f', 'still hidden and closed');
+    const again = await newLogin({ kind: 'restaurant', record_id: place, profile_id: r.data.profile_id });
+    // Nobody else's login can be reached through this restaurant or a driver.
+    const driver = await rider(21);
+    for (const [kind, record, profile] of [['restaurant', place, boss.id], ['restaurant', place, noCode.id], ['restaurant', place, customer.id],
+      ['restaurant', place, driver.profile], ['restaurant', driver.driver_id, r.data.profile_id], ['driver', place, undefined]]) {
+      const refused = await admin(boss.token, { action: 'new_login', link: true, kind, record_id: record, profile_id: profile });
+      assert.equal(refused.data.error, 'not_eligible', JSON.stringify(refused.data));
+    }
+    assert.equal((await signIn(noCode.email, noCode.password)).status, 200, 'a refused request changes no password');
+    sql(`delete from public.merchant_staff where restaurant_id='${place}'`);
+    await ended(again.data.link_token);
+    sql(`update public.restaurants set onboarding_status='live' where id='${place}'`);
+  });
+
+  await check('a dashboard page opened before the release still works', async () => {
+    const r = await admin(boss.token, { action: 'create_rider', name: 'Fixture Old', phone: phone(30), vehicle: 'car', plate: '' });
+    assert.equal(r.status, 200);
+    assert.equal((await signIn(r.data.email, r.data.password)).status, 200);
+    const reset = await admin(boss.token, { action: 'reset_rider_password', driver_id: r.data.driver_id });
+    secrets.push(r.data.password, reset.data.password);
+    assert.equal((await signIn(r.data.email, reset.data.password)).status, 200);
+    assert.equal((await admin(boss.token, { action: 'create_rider', link: true, name: 'Twice', phone: phone(30) })).data.error, 'account_exists');
+  });
+
+  await check('the log names who and what, and no secret is written anywhere', async () => {
+    const actions = sql(`select string_agg(distinct action,',' order by action) from private.admin_record_log where admin_id='${boss.id}'`);
+    for (const action of ['login_made', 'login_link', 'login_shown', 'login_cancelled']) assert.ok(actions.includes(action), action);
+    const stored = sql(`select coalesce(string_agg(l::text,' '),'') from private.login_links l`) + sql(`select coalesce(string_agg(l::text,' '),'') from private.admin_record_log l`);
+    for (const secret of secrets) { assert.ok(!logs.includes(secret)); assert.ok(!stored.includes(secret)); }
+  });
+  console.log(`${passed} checks passed`);
+} finally { stop(); }
+process.exit(0);

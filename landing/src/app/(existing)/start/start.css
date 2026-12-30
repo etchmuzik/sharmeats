@@ -1,0 +1,17 @@
+.start-page .drive-intro { margin-bottom:22px; }
+.start-page .drive-intro h1, .start-page .drive-card h1 { font-size:clamp(28px,7vw,40px); line-height:1.25; font-weight:850; margin:0 0 8px; overflow-wrap:anywhere; }
+.start-steps { list-style:none; counter-reset:start; margin:0; padding:0; display:grid; gap:14px; }
+.start-steps > li { counter-increment:start; position:relative; }
+.start-steps > li > h2 { display:flex; align-items:center; gap:10px; }
+.start-steps > li > h2::before { content:counter(start); flex:0 0 32px; height:32px; display:grid; place-items:center; border-radius:50%; background:var(--lime); color:var(--forest); font-size:16px; }
+.start-steps p { margin:10px 0 0; color:#425b4c; }
+.start-steps ul { list-style:disc; padding-inline-start:22px; margin:8px 0 0; }
+.start-page .drive-primary.start-link { display:grid; place-items:center; text-align:center; box-sizing:border-box; }
+.start-small { font-size:14px; }
+.start-other { margin-top:6px; font-size:14px; }
+.start-other summary { min-height:44px; display:flex; align-items:center; cursor:pointer; text-decoration:underline; font-weight:750; color:var(--forest); }
+.start-field label { display:block; }
+.start-field > div { display:flex; gap:8px; }
+.drive-card .start-field input:not([type=checkbox]) { flex:1; min-width:0; font:600 16px/1.4 ui-monospace,Menlo,Consolas,monospace; text-align:left; }
+.start-field button { flex:0 0 auto; min-width:78px; min-height:49px; border-radius:11px; background:var(--lime); color:var(--ink); font-weight:800; }
+.start-again { text-decoration:underline; font-weight:800; min-height:44px; }

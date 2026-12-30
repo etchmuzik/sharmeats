@@ -139,4 +139,7 @@ begin
   assert not exists(select from private.admin_record_log l where l::text ~ '(010|Grill|Road|@)');
 end $$;
 \echo Restaurant and login edit, delete, hide and restore rules passed.
+\if :{?keep_restaurant_fixture}
+\else
 rollback;
+\endif

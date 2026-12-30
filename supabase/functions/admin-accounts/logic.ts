@@ -4,9 +4,11 @@ export const VEHICLES = ['scooter', 'motorbike', 'bicycle', 'car'] as const;
 export type Vehicle = (typeof VEHICLES)[number];
 
 /** Riders sign in with an email. Many have none, so one is made from the phone
- *  number on a domain that receives no mail; the account is created confirmed,
- *  so nothing is ever sent there. */
-export const RIDER_LOGIN_DOMAIN = 'riders.sharmeats.online';
+ *  number they already know: 01001234567@sharmeats.com. It is a user name, not
+ *  a mailbox; the account is created confirmed, so nothing is sent there. */
+export const RIDER_LOGIN_DOMAIN = 'sharmeats.com';
+/** Logins made before that. They keep working. */
+const OLD_RIDER_LOGIN_DOMAIN = 'riders.sharmeats.online';
 
 export interface RiderInput {
   name: string;
@@ -37,29 +39,58 @@ export function parseRider(body: Record<string, unknown>): Parsed<RiderInput> {
   const plate = typeof body.plate === 'string' ? body.plate.trim() : '';
   if (name.length < 2 || name.length > 80) return { ok: false, error: 'invalid_name' };
   if (!phone) return { ok: false, error: 'invalid_phone' };
-  if (rawEmail && (!EMAIL_RE.test(rawEmail) || rawEmail.endsWith('@' + RIDER_LOGIN_DOMAIN))) return { ok: false, error: 'invalid_email' };
+  if (rawEmail && (!EMAIL_RE.test(rawEmail) || [RIDER_LOGIN_DOMAIN, OLD_RIDER_LOGIN_DOMAIN].some((d) => rawEmail.endsWith('@' + d)))) return { ok: false, error: 'invalid_email' };
   if (!(VEHICLES as readonly string[]).includes(vehicle)) return { ok: false, error: 'invalid_vehicle' };
   if (plate.length > 20) return { ok: false, error: 'invalid_plate' };
   return { ok: true, value: { name, phone, email: rawEmail || null, vehicle: vehicle as Vehicle, plate } };
 }
 
 export function riderLoginEmail(input: Pick<RiderInput, 'email' | 'phone'>): string {
-  return input.email ?? `rider-${input.phone.slice(1)}@${RIDER_LOGIN_DOMAIN}`;
+  return input.email ?? `0${input.phone.slice(3)}@${RIDER_LOGIN_DOMAIN}`;
 }
 
-// No 0/O, 1/l/I: these passwords are handed to a rider.
-const ALPHABET = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+// Small letters without vowels or l, and digits without 0 and 1: nothing to
+// mistake for something else, no capitals to switch to, and no words by accident.
+const LETTERS = 'bcdfghjkmnpqrstvwxyz';
+const DIGITS = '23456789';
 
-/** A 12-character temporary password from a cryptographic source. */
+/** A password someone can read off a screen, like "hkmp-4827-wxyz". Random
+ *  letters and digits from a cryptographic source, about 46 bits. */
 export function temporaryPassword(random: (n: number) => Uint8Array = (n) => crypto.getRandomValues(new Uint8Array(n))): string {
-  const out: string[] = [];
-  while (out.length < 12) {
-    for (const b of random(24)) {
-      // Rejection sampling keeps every character equally likely.
-      if (b < 256 - (256 % ALPHABET.length) && out.length < 12) out.push(ALPHABET[b % ALPHABET.length]);
+  const pick = (from: string, count: number) => {
+    let out = '';
+    while (out.length < count) {
+      for (const b of random(count * 2)) {
+        // Rejection sampling keeps every character equally likely.
+        if (b < 256 - (256 % from.length) && out.length < count) out += from[b % from.length];
+      }
     }
-  }
-  return out.join('');
+    return out;
+  };
+  return [pick(LETTERS, 4), pick(DIGITS, 4), pick(LETTERS, 4)].join('-');
+}
+
+/** The secret in a private link: 160 random bits, in characters a chat app
+ *  never cuts off the end of a link. */
+export function linkToken(random: (n: number) => Uint8Array = (n) => crypto.getRandomValues(new Uint8Array(n))): string {
+  return Array.from(random(20), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** What the database keeps in place of the secret. */
+export async function tokenHash(token: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export interface LoginTarget { kind: 'driver' | 'restaurant'; recordId: string; profileId: string | null }
+
+/** Which login a request is about. The database decides whether it may be changed. */
+export function parseLoginTarget(body: Record<string, unknown>): LoginTarget | null {
+  const recordId = str(body.record_id);
+  const profileId = str(body.profile_id) || null;
+  if ((body.kind !== 'driver' && body.kind !== 'restaurant') || !UUID_RE.test(recordId)) return null;
+  if (profileId ? !UUID_RE.test(profileId) : body.kind === 'restaurant') return null;
+  return { kind: body.kind, recordId, profileId };
 }
 
 /** Map a database refusal to a short code the dashboard shows in words. */

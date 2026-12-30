@@ -7,6 +7,8 @@ import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { hasErrorMarker, safeDisplayError } from '@/lib/displayError';
 import { loadOnboardingQueue, missingForApproval, type OnboardingQueueRow, type PartnerChecklist } from '@/lib/onboardingQueue';
 import { thinMenuWarning } from '@/lib/documentReview';
+import { signInProblem, type LoginStatus } from '@/lib/loginLinks';
+import { InviteLinks } from '@/components/InviteLinks';
 import { SignOutButton } from '../SignOutButton';
 import { type ReadyResult, ResultMessageBar } from '../ResultMessageBar';
 import { useToast } from '../Toast';
@@ -25,6 +27,8 @@ interface QueueRow extends OnboardingQueueRow {
   missing: string[] | null;
   menuItems: number;
   founding: boolean;
+  /** What stops the owner from signing in, or null. */
+  login: string | null;
 }
 
 type Phase =
@@ -57,15 +61,21 @@ export default function OnboardingQueuePage() {
       toast('Could not load queue', 'error');
       return;
     }
-    const [agreements, removed] = await Promise.all([
+    const [agreements, removed, signIns] = await Promise.all([
       supabase.rpc('admin_founding_recorded'),
       supabase.rpc('admin_removed_partners', { p_kind: 'restaurant' }),
+      supabase.rpc('admin_login_status', { p_kind: 'restaurant' }),
     ]);
-    if (agreements.error || removed.error) {
+    if (agreements.error || removed.error || signIns.error) {
       setRows([]);
       toast('Could not verify the queue. Retry before approving.', 'error');
       return;
     }
+    // One person who can sign in is enough to finish the application.
+    const problem = (id: string) => {
+      const people = ((signIns.data ?? []) as LoginStatus[]).filter((row) => row.record_id === id).map(signInProblem);
+      return people.length === 0 ? 'Nobody can sign in for this restaurant yet.' : people.includes(null) ? null : people[0];
+    };
     const founding = new Set<string>(agreements.data ?? []);
     const deleted = new Set((removed.data ?? []) as string[]);
     const list = restaurants.filter((r) => !deleted.has(r.id));
@@ -117,7 +127,7 @@ export default function OnboardingQueuePage() {
         const menuItems = ((itemsRes.data ?? []) as { restaurant_id: string }[]).filter(
           (m) => m.restaurant_id === r.id,
         ).length;
-        return { ...r, docs, menuItems, missing: missing.get(r.id) ?? null, founding: founding.has(r.id) };
+        return { ...r, docs, menuItems, missing: missing.get(r.id) ?? null, founding: founding.has(r.id), login: problem(r.id) };
       }),
     );
   }, [filter, toast]);
@@ -267,6 +277,8 @@ export default function OnboardingQueuePage() {
       </header>
 
       <div className="mx-auto max-w-4xl space-y-5 p-6">
+        <InviteLinks kind="restaurant" />
+
         <div className="flex items-center gap-2">
           <button
             onClick={() => setFilter('submitted')}
@@ -305,6 +317,8 @@ export default function OnboardingQueuePage() {
                   <p className="text-ink2">
                     {row.zone} · {row.phone ?? 'no phone'}
                   </p>
+                  {row.login && <p className="mt-1 font-semibold">{row.login}{' '}
+                    <Link className="underline" href={`/menu?restaurant=${row.id}`}>Open its logins</Link></p>}
                   {row.onboarding_rejection_reason && (
                     <p className="mt-1 text-red-600">
                       Rejected: {row.onboarding_rejection_reason}
