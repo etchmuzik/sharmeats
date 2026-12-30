@@ -152,10 +152,10 @@ export default function StartPage({ android }: { android: DriverAndroidRelease }
               <li className="drive-card"><h2>{t('Finish your details', 'كمّل بيانات المطعم')}</h2>
                 <ul>
                   <li>{t('Accept the partner terms', 'وافق على شروط الشركاء')}</li>
-                  <li>{t('Photos of the commercial register, tax card and food licence', 'صور السجل التجاري والبطاقة الضريبية ورخصة المنشأة الغذائية')}</li>
-                  <li>{t('Where we pay you', 'بيانات استلام الفلوس')}</li>
+                  <li>{t('Add your menu', 'أضف المنيو')}</li>
+                  <li>{t('Tell us where to pay you', 'اكتب بيانات استلام الفلوس')}</li>
                 </ul>
-                <p>{t('The dashboard shows what is left. We check everything and tell you when customers can see you.', 'لوحة المطعم هتوريك إيه اللي ناقص. هنراجع كل حاجة ونبلغك لما العملا يقدروا يشوفوك.')}</p>
+                <p>{t('The dashboard shows what is left. We tell you when customers can see you.', 'لوحة المطعم هتوريك إيه اللي ناقص. هنبلغك لما العملا يقدروا يشوفوك.')}</p>
               </li>
             </>}
           </ol>
