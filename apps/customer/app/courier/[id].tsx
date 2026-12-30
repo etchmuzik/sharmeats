@@ -1,17 +1,17 @@
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, Linking, Platform, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Linking, Platform, ScrollView, Share, Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackButton } from '../../src/components/BackButton';
-import MapView, { Marker } from '../../src/components/DeliveryMap';
 import { useCourierCopy, type CourierLabel } from '../../src/courier/copy';
+import { RiderMap } from '../../src/courier/RiderMap';
 import { courierCanCancel, courierError, courierIsOpen, courierStage } from '../../src/courier/journey';
 import { courier, type CourierJob } from '../../src/data/courier';
 import { Action, KitchenText, useKitchenStyles } from '../../src/kitchens/Controls';
 import { kitchenPrice } from '../../src/kitchens/price';
 import { dialerUrl } from '../../src/lib/dial';
 import { useDirection } from '../../src/lib/direction';
-import { font, radius } from '../../src/theme';
+import { font } from '../../src/theme';
 import { ThemedStatusBar, useThemeColors } from '../../src/themeProvider';
 
 const POLL_MS = 10_000;
@@ -98,12 +98,7 @@ export default function CourierJobScreen() {
         {rider && <View style={s.card}>
           <KitchenText kind="muted">{label('rider')}</KitchenText>
           <KitchenText>{[rider.name, rider.plate].filter(Boolean).join(' · ')}</KitchenText>
-          {rider.lat != null && rider.lng != null && <View style={{ height: 190, borderRadius: radius.lg, overflow: 'hidden' }}>
-            <MapView style={StyleSheet.absoluteFill}
-              region={{ latitude: rider.lat, longitude: rider.lng, latitudeDelta: 0.03, longitudeDelta: 0.03 }}>
-              <Marker coordinate={{ latitude: rider.lat, longitude: rider.lng }} title={label('rider')} />
-            </MapView>
-          </View>}
+          {rider.lat != null && rider.lng != null && <RiderMap lat={rider.lat} lng={rider.lng} title={label('rider')} />}
           {dial && <Action icon="phone" label={label('call')} onPress={() => { void Linking.openURL(dial).catch(() => {}); }} />}
         </View>}
         {detail.delivery_code && code('deliveryCode', 'deliveryCodeHelp', detail.delivery_code, true)}

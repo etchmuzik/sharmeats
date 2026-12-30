@@ -146,6 +146,7 @@ async function deliver(customer, driver, job, locale) {
   await press(does.arrived);
   await task.getByRole('textbox', { name: does.pickupCode, exact: true }).fill(await codeOf(customer, say.pickupCode));
   await shot(driver, locale + '-6-rider-collect');
+  await customer.getByTestId('courier-map').waitFor();
   await shot(customer, locale + '-7-customer-tracking');
   await press(does.collectAction);
   await task.getByRole('textbox', { name: does.dropoffCode, exact: true }).fill(await codeOf(customer, say.deliveryCode));
