@@ -1,6 +1,7 @@
+import { readWithDeadline } from '../../src/lib/readWithDeadline';
 import { useDiscoveryLocation } from '../../src/hooks/DiscoveryLocation';
 import { useSponsoredPlacement } from '../../src/hooks/useSponsoredPlacement';
-import { browseChips, discover } from '../../src/lib/discovery';
+import { browseChips, browseEmptyState, discover } from '../../src/lib/discovery';
 import { MenuPhoto } from '../../src/components/MenuPhoto';
 import { dishTerms } from '../../src/lib/catalogSearch';
 import { restaurantMatchesQuery } from '../../src/lib/catalogLanguage';
@@ -150,7 +151,7 @@ export default function BrowseTab() {
     (async () => {
       try {
         const selectedFlags = activeFlagKey.split('|') as ItemFlag[];
-        const ids = await db.menus.restaurantIdsForFlags(selectedFlags);
+        const ids = await readWithDeadline(() => db.menus.restaurantIdsForFlags(selectedFlags));
         if (!cancelled) setFlagResult({ key: activeFlagKey, restaurantIds: ids });
       } catch {
         // A failed index must not strand the list: match nothing and say so,
@@ -176,7 +177,7 @@ export default function BrowseTab() {
     catalogRequestPending.current = true;
     if (manual) setRefreshing(true);
     try {
-      const r = await db.restaurants.list();
+      const r = await readWithDeadline(() => db.restaurants.list());
       setAll(r);
       setCatalogStatus('ready');
     } catch {
@@ -232,8 +233,9 @@ export default function BrowseTab() {
           flags: [...activeFlags], restaurantIds: new Set(eligible.map(r => r.id)),
           cancelled: () => cancelled,
         };
-        const results = budget ? [await findPricedMeals(budget, filter, limit + 1)] :
-          await Promise.all(dishTerms(q).map(term => db.menus.search(term, limit + 1, filter)));
+        const results = await readWithDeadline(async () => budget
+          ? [await findPricedMeals(budget, filter, limit + 1)]
+          : Promise.all(dishTerms(q).map(term => db.menus.search(term, limit + 1, filter))));
         const items = [...new Map(results.flat().map(item => [item.id, item])).values()];
         const matches = items.flatMap((item): MenuMatch[] => {
           const restaurant = restaurantsById.get(item.restaurantId);
@@ -266,6 +268,7 @@ export default function BrowseTab() {
   const { origin, approximate, zone } = useDiscoveryLocation();
   const filtered = useMemo(() => {
     const q = query.toLowerCase().trim();
+    const searchTerms = dishTerms(q);
     const catalog = origin || zone ? discover(all, zone, origin, approximate) : all;
     const result = catalog.filter((r) => {
       if (openNow && !effectiveIsOpen(r)) return false;
@@ -280,7 +283,7 @@ export default function BrowseTab() {
         }
       }
       if (!q) return true;
-      return dishTerms(q).some(term => restaurantMatchesQuery(r, term, locale));
+      return searchTerms.some(term => restaurantMatchesQuery(r, term, locale));
     });
     // filter() already copied, so in-place sort is safe. Catalog is small
     // (curated ~20 merchants) — client-side sorting is fine.
@@ -309,6 +312,7 @@ export default function BrowseTab() {
   // different problems, and only the second one has a fix the user can act on.
   // Sort is excluded — it reorders, it never removes.
   const activeFilterCount = (openNow ? 1 : 0) + activeFlags.size + (cuisine !== 'all' ? 1 : 0);
+  const emptyState = browseEmptyState(all.length, activeFilterCount, trimmedQuery);
 
   const clearFilters = useCallback(() => {
     tap();
@@ -601,7 +605,17 @@ export default function BrowseTab() {
           // A pending or failed catalog is not an empty set of results.
           placement.sponsor || catalogStatus !== 'ready' || searchingDishes || waitingForFlags || visibleMenuSearchFailed ? null : (
             <View testID="browse-catalog-empty" style={styles.emptyWrap}>
-              {dietaryFilterFailed ? (
+              {emptyState === 'noRestaurants' ? (
+                <>
+                  <Text accessibilityLiveRegion="polite" style={styles.emptyTitle}>{t('home.emptyBody')}</Text>
+                  <Pressable testID="browse-refresh-empty" accessibilityRole="button"
+                    accessibilityLabel={t('common.retry')}
+                    disabled={refreshing} accessibilityState={{ busy: refreshing, disabled: refreshing }}
+                    onPress={onRefresh} style={styles.retryButton}>
+                    <IconLabel icon="refresh" style={styles.retryText}>{t(refreshing ? 'common.loading' : 'common.retry')}</IconLabel>
+                  </Pressable>
+                </>
+              ) : dietaryFilterFailed ? (
                 // The filter did not exclude everything — it failed. Saying
                 // "nothing matches these filters" would send the user to clear
                 // filters that were never applied.
@@ -622,15 +636,13 @@ export default function BrowseTab() {
               ) : (
                 <>
                   <Text style={styles.emptyTitle}>
-                    {activeFilterCount > 0
+                    {emptyState === 'filtered'
                       ? t('browse.emptyFiltered')
-                      : trimmedQuery.length > 0
+                      : emptyState === 'query'
                         ? t('browse.emptyQuery', { query: trimmedQuery })
                         : t('browse.empty')}
                   </Text>
-                  {/* Filters are the only empty state with a fix the user can
-                      act on, so it gets a button rather than a suggestion. */}
-                  {activeFilterCount > 0 ? (
+                  {emptyState === 'filtered' ? (
                     <Pressable
                       onPress={clearFilters}
                       style={({ pressed }) => [styles.emptyBtn, pressed && { opacity: 0.9 }]}
@@ -638,7 +650,7 @@ export default function BrowseTab() {
                       <IconLabel icon="close" style={styles.emptyBtnText}>{t('browse.clearFilters')}</IconLabel>
                     </Pressable>
                   ) : (
-                    trimmedQuery.length > 0 && (
+                    emptyState === 'query' && (
                       <Text style={styles.emptyBody}>{t('browse.emptyQueryHint')}</Text>
                     )
                   )}

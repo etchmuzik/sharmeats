@@ -1,6 +1,6 @@
 import { kitchens } from '../data/kitchens';
 import { track } from '../lib/analytics';
-import { effectiveIsOpen } from '../lib/openHours';
+import { readWithDeadline } from '../lib/readWithDeadline';
 import { useCallback, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -10,7 +10,7 @@ import { tap } from '../haptics';
 import { useT } from '../i18n';
 import { verticalLabel } from '../lib/catalogLanguage';
 import { useDirection } from '../lib/direction';
-import { homeServices, serviceDestination, type HomeService } from '../lib/homeServices';
+import { homeServices, serviceDestination, storeAvailability, type HomeService } from '../lib/homeServices';
 import type { ReelChannel } from '../lib/serviceReels';
 import { useSession } from '../store/session';
 import { font, radius } from '../theme';
@@ -36,21 +36,23 @@ export function ServiceShelf({ revision, foodAvailable }: { revision: number; fo
   const [verticals, setVerticals] = useState<Vertical[]>([]);
   const [watching, setWatching] = useState<ReelChannel | null>(null);
 
-  const [groceryAvailable, setGroceryAvailable] = useState<boolean>();
+  const [stores, setStores] = useState<Partial<Record<'grocery' | 'pharmacy', boolean>>>({});
   const [supply, setSupply] = useState<{ meals: boolean; chef: boolean }>();
 
   useFocusEffect(useCallback(() => {
     let active = true;
-    db.verticals.list().then(async rows => {
+    readWithDeadline(() => db.verticals.list()).then(rows => {
       if (!active) return;
       setVerticals(rows);
-      const visible = rows.some(row => row.id === 'grocery');
-      const shops = visible ? await db.restaurants.list({ verticalId: 'grocery' }) : [];
-      if (active) setGroceryAvailable(shops.some(shop => effectiveIsOpen(shop) && shop.acceptsCash !== false));
+      for (const verticalId of ['grocery', 'pharmacy'] as const) {
+        void storeAvailability(verticalId, rows, () => db.restaurants.list({ verticalId })).then(status => {
+          if (active) setStores(current => ({ ...current, [verticalId]: status }));
+        });
+      }
     }).catch(() => {
-      if (active) { setVerticals([]); setGroceryAvailable(undefined); }
+      if (active) { setVerticals([]); setStores({}); }
     });
-    kitchens.catalog().then(catalog => {
+    readWithDeadline(() => kitchens.catalog()).then(catalog => {
       if (active) setSupply({
         meals: catalog.batches.some(b => !b.closed && b.portions_left > 0 && Date.parse(b.cutoff_at) > Date.now()),
         chef: catalog.providers.some(p => p.offers_chef),
@@ -61,12 +63,12 @@ export function ServiceShelf({ revision, foodAvailable }: { revision: number; fo
       setWatching(null);
       setVerticals([]);
       setSupply(undefined);
-      setGroceryAvailable(undefined);
+      setStores({});
     };
   }, [revision]));
 
   const available: Partial<Record<HomeService, boolean>> = {
-    food: foodAvailable, grocery: groceryAvailable, ...supply,
+    food: foodAvailable, ...stores, ...supply,
   };
   const services = homeServices(verticals);
   const space = width - 36 - 8 * (services.length - 1);
