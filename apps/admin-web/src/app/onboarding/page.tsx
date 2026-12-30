@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { hasErrorMarker, safeDisplayError } from '@/lib/displayError';
 import { loadOnboardingQueue, missingForApproval, type OnboardingQueueRow, type PartnerChecklist } from '@/lib/onboardingQueue';
+import { thinMenuWarning } from '@/lib/documentReview';
 import { SignOutButton } from '../SignOutButton';
 import { type ReadyResult, ResultMessageBar } from '../ResultMessageBar';
 import { useToast } from '../Toast';
@@ -176,7 +177,7 @@ export default function OnboardingQueuePage() {
       if (!reason?.trim()) return;
     } else if (
       !window.confirm(
-        `Approve ${row.name} after checking business authority, payout details and any written rate agreement? It will be visible and closed until the kitchen opens.`,
+        `${thinMenuWarning(row.menuItems) ? thinMenuWarning(row.menuItems) + '\n\n' : ''}Approve ${row.name} after checking business authority, payout details and any written rate agreement? It will be visible and closed until the kitchen opens.`,
       )
     ) {
       return;
@@ -342,6 +343,8 @@ export default function OnboardingQueuePage() {
                       ? 'Could not check what is missing. Reload the page before approving.'
                       : canApprove ? 'Everything is in. Ready to approve.' : `Still missing: ${row.missing.join(', ')}.`}
                   </p>
+
+                  {thinMenuWarning(row.menuItems) && row.menuItems > 0 && <p className="mt-1 text-amber-800">{thinMenuWarning(row.menuItems)}</p>}
 
                   <div className="mt-3 flex flex-wrap gap-2">
                     <Link

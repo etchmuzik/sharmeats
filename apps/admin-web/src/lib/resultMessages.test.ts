@@ -19,7 +19,7 @@ it('opens the right chat with the message filled in, or the contact picker witho
 
 it('has both languages for every result and never mentions a login or password value', () => {
   const kinds: ResultKind[] = ['restaurant_live', 'restaurant_rejected', 'claim_approved', 'claim_rejected',
-    'rider_approved', 'rider_login', 'document_rejected'];
+    'rider_approved', 'rider_login', 'rider_needs_info', 'rider_not_accepted', 'document_rejected'];
   for (const kind of kinds) {
     const en = resultText({ kind }, false);
     const ar = resultText({ kind }, true);
@@ -33,4 +33,11 @@ it('names the document type and the admin reason only', () => {
   const driver = resultText({ kind: 'document_rejected', subject: 'driver', document: 'vehicle_reg', reason: 'photo is blurred' }, false);
   expect(driver).toContain('vehicle registration in the Driver app. Reason: photo is blurred.');
   expect(resultText({ kind: 'document_rejected', subject: 'restaurant', document: 'tax_card' }, true)).toContain('البطاقة الضريبية');
+});
+
+it('writes a ready-made reason in the language of each message', () => {
+  const message = { kind: 'document_rejected', subject: 'driver', document: 'national_id', reason: 'سبب بالعربي\nReason in English' } as const;
+  expect(resultText(message, true)).toContain('السبب: سبب بالعربي.');
+  expect(resultText(message, true)).not.toContain('Reason in English');
+  expect(resultText(message, false)).toContain('Reason: Reason in English.');
 });

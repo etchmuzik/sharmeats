@@ -26,7 +26,9 @@ it('requires a verification reference and confirms acceptance separately from is
     fireEvent.click(accept);
     expect(await screen.findByText('Accepted for onboarding')).toBeTruthy();
     expect(rpc).toHaveBeenCalledWith('admin_review_rider_application',{p_application_id:'fixture-1',p_status:'approved',p_reference:'phone verified'});
-    expect(provision).not.toHaveBeenCalled();
+    // Accepting opens the filled-in login form; it never makes the login by itself.
+    expect(provision).toHaveBeenCalledTimes(1);
+    expect(rpc.mock.calls.every(([name]) => name==='admin_rider_applications' || name==='admin_review_rider_application')).toBe(true);
     fireEvent.click(screen.getByRole('button',{name:'Prepare rider login'}));
     expect(provision).toHaveBeenCalledWith(app);
   } finally { view.unmount(); }
@@ -41,5 +43,15 @@ it('never exposes approval controls for a linked rider and keeps failed reads vi
     await waitFor(()=>expect(screen.getByText('Driver onboarding')).toBeTruthy());
     expect(screen.queryByRole('button',{name:'Accept for onboarding'})).toBeNull();
     expect(screen.queryByRole('button',{name:'Link existing rider'})).toBeNull();
+  } finally { view.unmount(); }
+});
+
+it('hands over a message to send when more information is needed, and sends nothing itself', async () => {
+  rpc.mockImplementation(async (name:string) => ({ data: name==='admin_rider_applications' ? [fixture] : null }));
+  const onResult=vi.fn();
+  const view=render(<RiderApplicationQueue disabled={false} refreshToken={0} onProvision={vi.fn()} onResult={onResult} />);
+  try {
+    fireEvent.click(await screen.findByRole('button',{name:'Needs information'}));
+    await waitFor(()=>expect(onResult).toHaveBeenCalledWith({ who:'Fixture Rider',phone:'+201000000000',message:{ kind:'rider_needs_info' } }));
   } finally { view.unmount(); }
 });

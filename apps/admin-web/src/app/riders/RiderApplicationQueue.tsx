@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
+import { type ReadyResult } from '../ResultMessageBar';
 import { useToast } from '../Toast';
 
 export interface RiderApplication {
@@ -17,8 +18,10 @@ const LABEL: Record<string, string> = {
 const areaLabel = (area: string | null) => area?.replace(/_/g, ' ') || 'Area not provided';
 const btn = 'rounded-lg border border-line px-3 py-2 text-sm font-semibold disabled:opacity-50';
 
-export default function RiderApplicationQueue({ refreshToken, onProvision, disabled }: {
+export default function RiderApplicationQueue({ refreshToken, onProvision, onResult, disabled }: {
   refreshToken: number; onProvision: (application: RiderApplication) => void; disabled: boolean;
+  /** A decision the applicant should hear about, ready to send on WhatsApp. */
+  onResult?: (result: ReadyResult) => void;
 }) {
   const { toast } = useToast();
   const [rows, setRows] = useState<RiderApplication[]>([]);
@@ -51,7 +54,7 @@ export default function RiderApplicationQueue({ refreshToken, onProvision, disab
   async function review(app: RiderApplication, status: RiderApplication['status']) {
     if (busy || disabled || loading) return;
     if (status === 'approved' && (!references[app.application_id]?.trim() || references[app.application_id].trim().length < 6)) return;
-    if (status === 'approved' && !window.confirm('Accept this application for onboarding? The applicant cannot deliver until the separate driver account and document checks pass.')) return;
+    if (status === 'approved' && !window.confirm('Accept this application for onboarding? Next you make their login below. They cannot deliver until their documents are approved.')) return;
     if (status === 'rejected' && !window.confirm('Mark this application not accepted? This decision will be visible through their private status link.')) return;
     setBusy(true);
     try {
@@ -60,6 +63,11 @@ export default function RiderApplicationQueue({ refreshToken, onProvision, disab
       });
       if (error) throw error;
       toast('Application status saved. No message was sent.', 'success');
+      if (status === 'needs_info' || status === 'rejected') {
+        onResult?.({ who: app.full_name, phone: app.phone, message: { kind: status === 'rejected' ? 'rider_not_accepted' : 'rider_needs_info' } });
+      }
+      // Fills in the login form. Making the login stays a separate press.
+      if (status === 'approved' && !app.matching_driver_id) onProvision({ ...app, status: 'approved', public_state: 'approved' });
       setReferences(previous => ({ ...previous, [app.application_id]: '' }));
     } catch { toast('Could not confirm the application update. Refresh before retrying.', 'error'); }
     finally { await load(); setBusy(false); }

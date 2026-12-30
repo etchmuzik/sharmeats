@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
-import { RESTAURANT_DOC_TYPES, UnusablePhotoError, uploadKycDocument } from '@/lib/kyc';
+import { RESTAURANT_DOC_TYPES, UnusablePhotoError, refusalReason, uploadKycDocument } from '@/lib/kyc';
 import type { MyClaim } from '@/lib/claims';
 import { useMerchantLanguage } from '../MerchantLanguage';
 import { type PayoutArgs, PayoutForm } from './PayoutForm';
@@ -12,10 +12,12 @@ interface Status {
   account_ready: boolean;
   payout_ready: boolean;
   docs: Record<string, 'pending' | 'approved' | 'rejected'>;
+  /** Why each refused document was refused; absent on an older database. */
+  notes?: Record<string, string>;
 }
 
 export function ClaimEvidence({ claim }: { claim: MyClaim }) {
-  const { text } = useMerchantLanguage();
+  const { text, language } = useMerchantLanguage();
   const client = useMemo(() => createSupabaseBrowserClient(), []);
   const [status, setStatus] = useState<Status | null>(null);
   const [busy, setBusy] = useState(false);
@@ -69,10 +71,12 @@ export function ClaimEvidence({ claim }: { claim: MyClaim }) {
       <p>{text('JPG, PNG or WebP up to 5 MB each.', 'صور JPG أو PNG أو WebP بحد أقصى ٥ ميجابايت لكل صورة.')}</p>
       {RESTAURANT_DOC_TYPES.map(doc => {
         const state = status.docs[doc.key];
+        const why = state === 'rejected' ? refusalReason(status.notes?.[doc.key], language === 'ar') : null;
         return <label key={doc.key} className="block">
           {text(doc.label, doc.hint)} · {state === 'approved' ? text('Approved', 'مقبول')
             : state === 'pending' ? text('Under review', 'قيد المراجعة')
               : state === 'rejected' ? text('Please upload again', 'أعد الرفع') : text('Required', 'مطلوب')}
+          {why && <span className="block text-red">{why}</span>}
           {(!state || state === 'rejected') && <input type="file" accept="image/jpeg,image/png,image/webp"
             className="mt-1 block w-full" disabled={busy}
             onChange={e => { upload(doc.key, e.target.files?.[0]); e.target.value = ''; }} />}
