@@ -25,12 +25,21 @@ export function sameCheckout(a: CheckoutSnapshot | null, b: CheckoutSnapshot | n
 }
 
 export async function lookupCheckoutReceipt(lookup: () => Promise<string | null>) {
+  // Bound just this read. Never time out a submission into a second POST.
+  // Only null means a confirmed absence. A slow or failed read must retain
+  // the checkout key and let the customer check their receipt again.
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const id = await lookup();
+    const timeout = new Promise<undefined>(resolve => {
+      timer = setTimeout(() => resolve(undefined), 15_000);
+    });
+    const id = await Promise.race([lookup(), timeout]);
     if (id === null) return { status: 'missing' } as const;
-    if (id) return { status: 'found', id } as const;
+    if (typeof id === 'string' && id.trim()) return { status: 'found', id } as const;
   } catch {
     // A failed read cannot establish that the previous attempt was rejected.
+  } finally {
+    clearTimeout(timer);
   }
   return { status: 'unknown' } as const;
 }

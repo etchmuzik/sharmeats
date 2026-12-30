@@ -145,7 +145,7 @@ export default function Checkout() {
   const allergyReviewRequired = useCart(s => s.allergyReviewRequired);
   const setKitchenDraft = useCart(s => s.setKitchenDraft);
   // Drop-off chip and free-text driver note (gate code, "ring twice"), threaded to
-  // db.orders.create(). Both belong to the address they were written for, so
+  // db.orders.submitCheckout(). Both belong to the address they were written for, so
   // switching addresses starts them empty instead of sending the old ones along.
   const [dropoffDraft, setDropoffDraft] = useState<DropoffDraft>(EMPTY_DROPOFF_DRAFT);
   const dropoffAddressId = address?.id ?? null;
@@ -494,7 +494,7 @@ export default function Checkout() {
         throw new Error('CART_CHANGED');
       }
       const alerts = checkoutAllergens(lines, draft.aggregateAllergens, kitchenNoteTranslations);
-      const order = await db.orders.create({
+      const order = await db.orders.submitCheckout({
         restaurantId: restaurant.id,
         restaurantName: restaurant.name,
         items: lines,
