@@ -18,7 +18,7 @@ it('renders a restored choice immediately even while a legacy catalog row still 
   from.mockImplementation((table: keyof typeof rows) => {
     const result = { data: rows[table], error: null };
     const query = { select: (columns: string) => { if (table === 'modifier_options') optionSelection = columns; if (table === 'menu_items') dishSelection = columns; return query; },
-      in: () => query, eq: () => query, order: () => Promise.resolve(result), maybeSingle: () => Promise.resolve(result) };
+      in: () => query, eq: () => query, order: () => query, range: () => Promise.resolve(result), maybeSingle: () => Promise.resolve(result) };
     return query;
   });
   const item = await menusRepoSupabase.getItem('dish');

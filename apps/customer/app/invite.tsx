@@ -12,10 +12,7 @@ import { useT } from '../src/i18n';
 import { tap, success } from '../src/haptics';
 import { db } from '../src/data';
 import { track } from '../src/lib/analytics';
-
-// The public landing page carries deep links; sharing it alongside the code
-// gives a friend a one-tap path to the app stores.
-const SHARE_URL = 'https://sharmeats.online';
+import { PUBLIC_SITE } from '../src/lib/publicSite';
 
 type ViewState =
   | { kind: 'loading' }
@@ -62,7 +59,7 @@ export default function Invite() {
   const share = async () => {
     if (!code) return;
     success();
-    const message = t('invite.shareMessage', { code, url: SHARE_URL });
+    const message = t('invite.shareMessage', { code, url: PUBLIC_SITE });
     try {
       const result = await Share.share({ message });
       // Only count a genuine share — a dismissed sheet isn't a referral sent,

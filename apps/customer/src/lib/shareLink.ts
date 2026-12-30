@@ -8,7 +8,7 @@
  * would need `generateStaticParams` at build time — impossible for tokens minted
  * later.
  */
-const SHARE_BASE = 'https://sharmeats.online';
+import { PUBLIC_SITE } from './publicSite';
 
 /** Path of the public tracking page on the marketing site. */
 export const SHARE_PATH = '/track';
@@ -21,7 +21,7 @@ export const SHARE_PATH = '/track';
  * schema change away from producing a broken or ambiguous link.
  */
 export function shareUrlFor(token: string): string {
-  return `${SHARE_BASE}${SHARE_PATH}?t=${encodeURIComponent(token)}`;
+  return `${PUBLIC_SITE}${SHARE_PATH}/?t=${encodeURIComponent(token)}`;
 }
 
 /**

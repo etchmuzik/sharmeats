@@ -6,6 +6,7 @@ import { allowedItemDecisions, confirmItemDecision, readCurrentItemRecovery, rem
 import type { Order } from '../data/types';
 import { useReorder } from '../hooks/useReorder';
 import { useT } from '../i18n';
+import { trackingCopy } from '../lib/trackingCopy';
 import { useDirection } from '../lib/direction';
 import { formatEgp, formatNumber } from '../lib/format';
 import { confirmedDeliveryTime } from '../lib/openHours';
@@ -18,7 +19,7 @@ import { makeStyles } from '../themeProvider';
 export function KitchenRequestCard({ order, now, onChanged }: { order: Order; now: number; onChanged: (decision: ItemRecovery) => void }) {
   const { id: orderId, restaurantId, status } = order;
   const { checking, review } = useReorder('kitchen_cancellation');
-  const t = useT();
+  const t = trackingCopy(useT(), order.verticalId);
   const dir = useDirection();
   const locale = useSession(s => s.locale);
   const router = useRouter();

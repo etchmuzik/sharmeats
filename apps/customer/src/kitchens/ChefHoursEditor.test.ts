@@ -50,7 +50,7 @@ const press = (label: string) => render().actions.get(label)!();
 beforeEach(() => {
   ui.state = [];
   ui.rpc.mockReset();
-  ui.session.mockClear();
+  ui.session.mockClear().mockResolvedValue({ userId: 'test-chef' });
 });
 
 describe('approved chef dashboard hours editor', () => {

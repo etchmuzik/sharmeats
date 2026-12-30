@@ -63,7 +63,7 @@ export function RestaurantCard({
           {/* The name owns the full row: the closed/prayer pill lives in the
               badge row below so a long (especially Arabic) name never loses
               width to it. */}
-          <Text style={[styles.name, dir.text, styles.nameWithHeart]} numberOfLines={2}>
+          <Text style={[styles.name, dir.text, dir.isRtl ? styles.nameRtl : styles.nameLtr]} numberOfLines={2}>
             {restaurant.name}
           </Text>
           <Text style={[styles.cuisine, dir.text]}>{cuisineLabel}</Text>
@@ -140,7 +140,8 @@ const useStyles = makeStyles((colors) => ({
   },
   body: { flex: 1, gap: 4 },
   name: { fontSize: font.sizes['3xl'], fontWeight: font.weights.bold, color: colors.ink },
-  nameWithHeart: { paddingEnd: 28 },
+  nameLtr: { paddingRight: 28 },
+  nameRtl: { paddingLeft: 28 },
   cuisine: { fontSize: font.sizes.md, color: colors.ink2 },
   badgeRow: { flexDirection: 'row', gap: 6, marginTop: 2 },
   metrics: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 'auto', flexWrap: 'wrap' },

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { KitchenProvider, MealBatch } from '../data/kitchens';
 import { ProviderBatchForm } from './ProviderBatchForm';
@@ -7,6 +8,7 @@ import { RequestForm } from './RequestForm';
 // identity and transport are stand-ins. Hook values persist between renders.
 const ui = vi.hoisted(() => ({
   state: [] as unknown[], cursor: 0, rpc: vi.fn(), sent: vi.fn(),
+  pending: new Map<string, string>(), uuid: vi.fn(() => 'request-id'),
   identity: { isSignedIn: true, phone: undefined as string | null | undefined },
 }));
 vi.mock('react', async original => ({
@@ -19,8 +21,16 @@ vi.mock('react', async original => ({
     }];
   },
   useRef: (current: unknown) => ui.state[ui.cursor++] ??= { current },
+  useCallback: (callback: unknown) => callback,
 }));
 vi.mock('react-native', () => ({ View: 'View' }));
+vi.mock('expo-router', () => ({ useFocusEffect: vi.fn() }));
+vi.mock('../lib/analytics', () => ({ track: vi.fn() }));
+vi.mock('@react-native-async-storage/async-storage', () => ({ default: {
+  getItem: async (key: string) => ui.pending.get(key) ?? null,
+  setItem: async (key: string, value: string) => { ui.pending.set(key, value); },
+  removeItem: async (key: string) => { ui.pending.delete(key); },
+} }));
 vi.mock('../components/PrimaryButton', () => ({ PrimaryButton: 'Button' }));
 vi.mock('../lib/direction', () => ({ useDirection: () => ({}) }));
 vi.mock('../store/session', () => ({ useSession: (pick: (s: typeof ui.identity) => unknown) => pick(ui.identity) }));
@@ -34,9 +44,12 @@ vi.mock('./ChefTimePicker', () => ({
 vi.mock('./Controls', () => ({
   Action: 'Button', Field: 'Field', KitchenText: 'Text', useKitchenStyles: () => ({}),
 }));
-vi.mock('expo-crypto', () => ({ randomUUID: () => 'publish-id' }));
-vi.mock('../data', () => ({ isBackendLive: true }));
-vi.mock('../data/supabase/auth', () => ({ authRepoSupabase: { ensureSession: async () => {} } }));
+vi.mock('expo-crypto', () => ({
+  randomUUID: ui.uuid, CryptoDigestAlgorithm: { SHA256: 'sha256' },
+  digestStringAsync: async (algorithm: string, value: string) => createHash(algorithm).update(value).digest('hex'),
+}));
+vi.mock('../data', () => ({ isBackendLive: true, db: { auth: { ensureSession: async () => ({ userId: 'owner' }) } } }));
+vi.mock('../data/supabase/auth', () => ({ authRepoSupabase: { ensureSession: async () => ({ userId: 'owner' }) } }));
 vi.mock('../data/supabase/client', () => ({ getSupabase: () => ({ rpc: ui.rpc }) }));
 
 const provider: KitchenProvider = {
@@ -79,14 +92,16 @@ function form(component: () => unknown) {
 
 function customer(batch?: MealBatch) {
   return form(() => RequestForm({
-    provider, batch, requestKey: () => 'request-id', onSent: ui.sent, onClose: vi.fn(), refresh: vi.fn(),
+    provider, batch, onSent: ui.sent, onClose: vi.fn(), refresh: vi.fn(),
   }));
 }
 
 beforeEach(() => {
   ui.state = [];
   ui.identity = { isSignedIn: true, phone: '01001234567' };
-  ui.rpc.mockReset().mockResolvedValue({ data: 'accepted' });
+  ui.pending.clear();
+  ui.uuid.mockReset().mockReturnValue('request-id');
+  ui.rpc.mockReset().mockImplementation(async (_name, data) => ({ data: data?.p_data?.request_id ?? 'accepted' }));
   ui.sent.mockReset();
   vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2028-01-01T00:00Z'));
 });
@@ -143,6 +158,7 @@ describe('kitchen requests', () => {
 
 describe('publishing a meal batch', () => {
   it('submits the chosen cap and catches an oversized cap after a batch shrinks', async () => {
+    ui.uuid.mockReturnValue('publish-id');
     const batch = form(() => ProviderBatchForm({
       busy: false, perform: async (operation, done) => { await operation(); done?.(); },
     }));
