@@ -18,10 +18,10 @@ it('honors the Arabic signup URL and switches the entire form to English without
   history.replaceState(null, '', '/signup/?lang=ar');
   render(<MerchantLanguageProvider><SignupPage /></MerchantLanguageProvider>);
   expect(await screen.findByRole('main')).toHaveAttribute('dir', 'rtl');
-  expect(screen.getByText(/السجل التجاري والبطاقة الضريبية/)).toBeVisible();
+  expect(screen.getByText(/جهّز قائمة الطعام بالأسعار/)).toBeVisible();
   expect(screen.getByRole('link', { name: 'شروط الشركاء' })).toHaveAttribute('href', 'https://sharmeats.online/partner-terms');
   fireEvent.click(screen.getByRole('button', { name: 'English' }));
-  expect(screen.getByText(/commercial registration, tax card and food licence/)).toBeVisible();
+  expect(screen.getByText(/Have your menu with prices in EGP/)).toBeVisible();
   expect(screen.getByText(/15%.*12%.*prior written agreement/)).toBeVisible();
   expect(screen.getByText(/Sunday payout/)).toBeVisible();
   expect(auth.signUp).not.toHaveBeenCalled();

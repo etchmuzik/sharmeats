@@ -4,7 +4,8 @@ import { safeDisplayError } from '@/lib/displayError';
 
 /**
  * The merchant's home while their application is under review (submitted) or
- * after a rejection. Checklist: submitted ✓ → terms → payout → 3 KYC docs → menu
+ * after a rejection. Checklist: submitted ✓ → terms → payout → menu, and the
+ * three KYC docs while that setting is on (migration 329); extra otherwise
  * (ops-seeded) → go-live. Doc statuses refetch on upload and every 30s (cheap poll — the page
  * is only ever open pre-launch, realtime channel not worth it here).
  */
@@ -12,24 +13,22 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { MERCHANT_TERMS_VERSION, type StaffOnboardingRow } from '@/lib/onboarding';
-import {
-  type KycDocument, RESTAURANT_DOC_TYPES, UnusablePhotoError, listMyKycDocuments, refusalReason, uploadKycDocument,
-} from '@/lib/kyc';
+import { type KycDocument, RESTAURANT_DOC_TYPES, listMyKycDocuments } from '@/lib/kyc';
 import { useMerchantLanguage } from '../MerchantLanguage';
 import { MerchantApplication } from '../MerchantShell';
 import { inSharm, type MapPoint } from '@/lib/mapLocation';
 import { LocationPicker } from './LocationPicker';
 import { type PayoutArgs, PayoutForm } from './PayoutForm';
+import { PaperRows, latestPapers, usePaperUpload } from './BusinessPapers';
 
-interface Checklist { terms_accepted?: boolean; payout_ready?: boolean; priced_items?: number; location_set?: boolean }
+interface Checklist { terms_accepted?: boolean; payout_ready?: boolean; priced_items?: number; location_set?: boolean; docs_required?: boolean }
 
 export function ApplicationStatus({
   staff, phase,
 }: { staff: StaffOnboardingRow; phase: 'submitted' | 'rejected' }) {
-  const { text, language } = useMerchantLanguage();
+  const { text } = useMerchantLanguage();
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const [docs, setDocs] = useState<KycDocument[] | null>(null);
-  const [uploading, setUploading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // null while unknown; only an explicit false shows the terms step.
   const [termsAccepted, setTermsAccepted] = useState<boolean | null>(null);
@@ -83,12 +82,10 @@ export function ApplicationStatus({
     return () => { cancelled = true; };
   }, [supabase, staff.restaurant_id]);
 
-  // Latest doc per type wins (re-uploads supersede).
-  const latestByType = new Map<string, KycDocument>();
-  for (const d of docs ?? []) {
-    const prev = latestByType.get(d.doc_type);
-    if (!prev || d.created_at > prev.created_at) latestByType.set(d.doc_type, d);
-  }
+  const { uploading, pick: onPick } = usePaperUpload(staff.restaurant_id, refresh, setError);
+  const latestByType = latestPapers(docs ?? []);
+  // Only the database can say that papers are not needed.
+  const papersNeeded = checklist?.docs_required !== false;
   const approvedCount = RESTAURANT_DOC_TYPES
     .filter((t) => latestByType.get(t.key)?.status === 'approved').length;
 
@@ -98,24 +95,8 @@ export function ApplicationStatus({
   if (checklist?.location_set === false) yours.push(text('put the pin on the map', 'وضع الدبوس على الخريطة'));
   if (checklist?.payout_ready === false) yours.push(text('add your payout details', 'إضافة بيانات استلام المستحقات'));
   const docsToSend = RESTAURANT_DOC_TYPES.filter((t) => { const d = latestByType.get(t.key); return !d || d.status === 'rejected'; }).length;
-  if (docs !== null && docsToSend > 0) yours.push(text(`send ${docsToSend} document ${docsToSend === 1 ? 'photo' : 'photos'}`, `إرسال صور المستندات (المتبقي ${docsToSend})`));
+  if (papersNeeded && docs !== null && docsToSend > 0) yours.push(text(`send ${docsToSend} document ${docsToSend === 1 ? 'photo' : 'photos'}`, `إرسال صور المستندات (المتبقي ${docsToSend})`));
   if (checklist && (checklist.priced_items ?? 0) < 1) yours.push(text('add your dishes and prices', 'إضافة الأصناف والأسعار'));
-
-  async function onPick(docType: string, file: File | undefined) {
-    if (!file) return;
-    setUploading(docType);
-    setError(null);
-    try {
-      await uploadKycDocument(supabase, staff.restaurant_id, docType, file);
-      await refresh();
-    } catch (e: unknown) {
-      setError(e instanceof UnusablePhotoError
-        ? text('That file cannot be used. Take a photo of the document, or choose a JPG or PNG picture.', 'لا يمكن استخدام هذا الملف. صوّر المستند أو اختر صورة JPG أو PNG.')
-        : safeDisplayError(e, { fallback: text('The photo did not upload. Check your connection and try again.', 'لم تُرفع الصورة. راجع الاتصال وحاول مرة أخرى.') }));
-    } finally {
-      setUploading(null);
-    }
-  }
 
   async function acceptTerms() {
     if (!termsTicked) return;
@@ -172,7 +153,9 @@ export function ApplicationStatus({
         <div className="rounded-xl border border-red bg-redsoft p-4 text-sm">
           <p className="font-bold text-red">{text('Your application was not approved.', 'لم تتم الموافقة على طلبك.')}</p>
           <p className="mt-1">{staff.restaurants.onboarding_rejection_reason ?? text('Contact support for details.', 'تواصل مع الدعم للتفاصيل.')}</p>
-          <p className="mt-2 text-ink2">{text('Fix the documents below and our team will take another look, or email partners@sharmeats.online.', 'حدّث المستندات أدناه ليعيد الفريق مراجعتها أو راسل partners@sharmeats.online.')}</p>
+          <p className="mt-2 text-ink2">{papersNeeded
+            ? text('Fix the documents below and our team will take another look, or email partners@sharmeats.online.', 'حدّث المستندات أدناه ليعيد الفريق مراجعتها أو راسل partners@sharmeats.online.')
+            : text('Fix this below and our team will take another look, or email partners@sharmeats.online.', 'عدّل المطلوب أدناه ليعيد الفريق المراجعة أو راسل partners@sharmeats.online.')}</p>
         </div>
       )}
 
@@ -183,7 +166,9 @@ export function ApplicationStatus({
             : text('Everything is in. It is our turn now.', 'وصلنا كل شيء. الدور علينا الآن.')}</p>
           <p className="mt-1 text-ink2">{yours.length
             ? yours.join(text(', ', '، ')) + '.'
-            : text('We check your documents and menu, then your restaurant appears as closed. This page updates by itself.', 'نراجع المستندات والقائمة، ثم يظهر مطعمك مغلقًا. هذه الصفحة تتحدّث تلقائيًا.')}</p>
+            : papersNeeded
+              ? text('We check your documents and menu, then your restaurant appears as closed. This page updates by itself.', 'نراجع المستندات والقائمة، ثم يظهر مطعمك مغلقًا. هذه الصفحة تتحدّث تلقائيًا.')
+              : text('We check your details and menu, then your restaurant appears as closed. This page updates by itself.', 'نراجع بياناتك والقائمة، ثم يظهر مطعمك مغلقًا. هذه الصفحة تتحدّث تلقائيًا.')}</p>
         </div>
       )}
 
@@ -243,42 +228,17 @@ export function ApplicationStatus({
         )}
 
         <li className="rounded-xl border border-line p-4 text-sm">
-          <p className="font-bold">
+          {!papersNeeded && <p className="font-bold">{text('Business papers can come later', 'مستندات المطعم يمكن إضافتها لاحقًا')}</p>}
+          {papersNeeded && <p className="font-bold">
             {text(`Business documents (${approvedCount}/3 approved)`, `مستندات المطعم (تمت الموافقة على ${approvedCount} من ٣)`)}
-          </p>
-          <p className="mt-1 text-ink2">{text('A clear phone photo of each one is enough.', 'تكفي صورة واضحة بالهاتف لكل مستند.')}</p>
+          </p>}
+          <p className="mt-1 text-ink2">{papersNeeded
+            ? text('A clear phone photo of each one is enough.', 'تكفي صورة واضحة بالهاتف لكل مستند.')
+            : text('You can open without them. Add a clear phone photo of each one now or after you open.', 'يمكنك الفتح بدونها. أضف صورة واضحة بالهاتف لكل مستند الآن أو بعد الفتح.')}</p>
           {docs === null ? (
             <p className="mt-2 text-ink2">{text('Loading…', 'جارٍ التحميل…')}</p>
           ) : (
-            <ul className="mt-2 flex flex-col gap-2">
-              {RESTAURANT_DOC_TYPES.map((t) => {
-                const doc = latestByType.get(t.key);
-                return (
-                  <li key={t.key} className="flex items-center justify-between gap-2">
-                    <span>
-                      {text(t.label, t.hint)}
-                      {doc?.status === 'approved' && text(' · approved', ' · مقبول')}
-                      {doc?.status === 'pending' && text(' · under review', ' · قيد المراجعة')}
-                      {doc?.status === 'rejected' && (
-                        <span className="text-red"> · {refusalReason(doc.review_note, language === 'ar') ?? text('rejected — re-upload', 'مرفوض، أعد الرفع')}</span>
-                      )}
-                    </span>
-                    {doc?.status !== 'approved' && (
-                      <label className="shrink-0 cursor-pointer rounded-lg border border-line px-3 py-2 font-bold focus-within:outline focus-within:outline-2 focus-within:outline-sea">
-                        {uploading === t.key ? text('Uploading…', 'جارٍ الرفع…') : doc ? text('Re-upload', 'أعد الرفع') : text('Upload', 'رفع')}
-                        <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only"
-                          disabled={uploading !== null}
-                          onChange={(e) => {
-                            const file = e.currentTarget.files?.[0];
-                            e.currentTarget.value = ''; // Allow retrying the same photo after a failed upload.
-                            void onPick(t.key, file);
-                          }} />
-                      </label>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+            <PaperRows docs={docs} uploading={uploading} onPick={(type, file) => void onPick(type, file)} />
           )}
         </li>
 

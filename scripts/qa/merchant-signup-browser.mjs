@@ -1,6 +1,7 @@
 // Join as a restaurant on a phone, the way an owner would: create the account,
 // sign in, say the restaurant is not listed, set the location every way the
-// page offers, apply, and send a document. Runs the production export of merchant-web against a
+// page offers, apply, and send a document. Half the journeys run with business
+// papers switched off, and go on to add one from the open dashboard. Runs the production export of merchant-web against a
 // stubbed API, so it needs no database and touches no real account.
 //
 //   node scripts/qa/merchant-signup-browser.mjs   (after merchant-web's build:export)
@@ -29,14 +30,14 @@ const copy = {
     pinHere: 'Put the pin here', pinSet: /Pin set/, blocked: /not sharing its location/, outside: /outside Sharm/, close: /This is close/, notLink: /not a Google Maps link/,
     noTiles: /map picture did not load/, blind: /map picture is not showing/, dragFirst: /Drag the map until the pin is on your restaurant first/, wallet: 'Mobile wallet', walletNo: 'Wallet number (+20…)', holder: 'Account holder name',
     submit: 'Submit application', later: 'Map pin still to add', set: 'Map pin set', addPin: 'Put your restaurant on the map', create: 'Create account', confirm: /Confirm your email using the link/, goSignIn: 'Continue to sign in',
-    payLater: 'Add later', taxCard: 'Tax card', upload: 'Upload', badFile: /cannot be used/, reviewing: /under review/,
+    payLater: 'Add later', taxCard: 'Tax card', upload: 'Upload', badFile: /cannot be used/, reviewing: /under review/, papersNow: /Business documents \(/, papersLater: 'Business papers can come later', papersCard: 'Business papers', askPapers: /document photo/, licence: 'Food licence',
     save: 'Save the location', saved: 'Location saved.', needed: /Add your address/, steps: 'Your next steps', dishes: 'Add your dishes', section: 'Add section', back: 'Back to your application' },
   ar: { signIn: 'تسجيل الدخول', notListed: 'مطعمي غير موجود', name: 'اسم المطعم', phone: 'رقم التواصل (‎+20…)',
     next: 'متابعة', area: 'المنطقة', address: 'العنوان', here: /استخدم موقعي/, find: 'عرض', box: /الصق رابط خرائط جوجل/,
     pinHere: 'ضع الدبوس هنا', pinSet: /تم وضع الدبوس\. اسحب/, blocked: /يمنع هذه الصفحة/, outside: /خارج شرم الشيخ/, close: /هذا المكان قريب/, notLink: /ليس رابط خرائط جوجل/,
     noTiles: /لم تظهر صورة الخريطة/, blind: /صورة الخريطة لا تظهر/, dragFirst: /اسحب الخريطة أولًا/, wallet: 'محفظة موبايل', walletNo: 'رقم المحفظة (‎+20…)', holder: 'اسم صاحب الحساب',
     submit: 'إرسال الطلب', later: 'الدبوس على الخريطة لم يُضف بعد', set: 'تم وضع الدبوس على الخريطة', addPin: 'ضع مطعمك على الخريطة', create: 'إنشاء حساب', confirm: /افتح رابط تأكيد البريد/, goSignIn: 'متابعة لتسجيل الدخول',
-    payLater: 'أضفها لاحقًا', taxCard: 'البطاقة الضريبية', upload: 'رفع', badFile: /لا يمكن استخدام هذا الملف/, reviewing: /قيد المراجعة/,
+    payLater: 'أضفها لاحقًا', taxCard: 'البطاقة الضريبية', upload: 'رفع', badFile: /لا يمكن استخدام هذا الملف/, reviewing: /قيد المراجعة/, papersNow: /مستندات المطعم \(/, papersLater: 'مستندات المطعم يمكن إضافتها لاحقًا', papersCard: 'مستندات المطعم', askPapers: /إرسال صور المستندات/, licence: 'رخصة تشغيل / سلامة الغذاء',
     save: 'حفظ الموقع', saved: 'تم حفظ الموقع.', needed: /اكتب عنوان المطعم/, steps: 'خطواتك التالية', dishes: 'أضف الأصناف', section: 'إضافة قسم', back: 'الرجوع إلى طلبك' },
 };
 
@@ -78,14 +79,14 @@ async function stubApi(context, state) {
         return reply({ url: `https://www.google.com/maps/place/Fixture/data=!3d${door.lat}!4d${door.lng}` });
       }
       case '/rest/v1/rpc/apply_as_restaurant': state.applied = body(); return reply('00000000-0000-4000-8000-0000000000aa');
-      case '/rest/v1/rpc/partner_onboarding_checklist': return reply({ terms_accepted: true, payout_ready: !pinLaterFixture(state), priced_items: 0, location_set: state.pinned });
+      case '/rest/v1/rpc/partner_onboarding_checklist': return reply({ terms_accepted: true, payout_ready: !pinLaterFixture(state), priced_items: 0, location_set: state.pinned, docs_required: state.papersNeeded });
       case '/rest/v1/rpc/set_restaurant_location': state.saved = body(); state.pinned = true; return reply(null);
       case '/rest/v1/menu_sections': case '/rest/v1/menu_items': return reply([]);
-      case '/rest/v1/restaurants': return reply({ onboarding_status: 'submitted' });
+      case '/rest/v1/restaurants': return reply({ onboarding_status: state.approved ? 'approved' : 'submitted' });
       case '/rest/v1/merchant_staff': {
         if (!state.applied) return reply([]);
         const row = { restaurant_id: '00000000-0000-4000-8000-0000000000aa', staff_role: 'owner',
-          restaurants: { name: 'Fixture Grill', is_open: false, is_active: false, onboarding_status: 'submitted', onboarding_rejection_reason: null } };
+          restaurants: { name: 'Fixture Grill', is_open: false, is_active: state.approved, onboarding_status: state.approved ? 'approved' : 'submitted', onboarding_rejection_reason: null } };
         return reply(request.headers().accept?.includes('vnd.pgrst.object') ? row : [row]);
       }
       default:
@@ -93,6 +94,7 @@ async function stubApi(context, state) {
           state.uploaded = { path: url.pathname };
           return reply({ Key: url.pathname, Id: 'o1' });
         }
+        if (state.approved) return reply([]); // The order board asks for much that this journey is not about.
         state.unknown.push(url.pathname); return reply({ message: 'not stubbed' }, 404);
     }
   });
@@ -127,7 +129,7 @@ async function checkLayout(page, where) {
 async function journey(engine, device, name, locale, pinLater) {
   const t = copy[locale];
   const browser = await engine.launch();
-  const state = { applied: null, saved: null, pinned: !pinLater, asked: [], unknown: [], documents: [], uploaded: null, signedUp: null, tiles: !pinLater };
+  const state = { applied: null, saved: null, pinned: !pinLater, asked: [], unknown: [], documents: [], uploaded: null, signedUp: null, tiles: !pinLater, papersNeeded: pinLater, approved: false };
   const problems = [];
   try {
     const context = await browser.newContext({ ...devices[device], locale: locale === 'ar' ? 'ar-EG' : 'en-GB' });
@@ -261,6 +263,10 @@ async function journey(engine, device, name, locale, pinLater) {
     await page.getByText(t.saved, { exact: true }).waitFor();
     await checkLayout(page, 'status page');
 
+    // Papers are asked for only while the setting is on, and can be added either way.
+    await page.getByText(state.papersNeeded ? t.papersNow : t.papersLater).first().waitFor();
+    assert.equal(await page.getByText(t.askPapers).count(), state.papersNeeded ? 1 : 0, 'papers in the next steps');
+
     // A PDF is explained; a phone photo over the 5 MB limit simply goes through.
     const taxCard = page.locator('li', { hasText: t.taxCard }).last();
     await taxCard.locator('input[type=file]').setInputFiles({ name: 'card.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
@@ -293,9 +299,22 @@ async function journey(engine, device, name, locale, pinLater) {
       assert.ok(lng < door.lng && lng > door.lng - 0.001, `drag moved the pin to ${lng}`);
       assert.deepEqual(state.asked, [{ link: 'https://maps.app.goo.gl/Fixture1' }]);
     }
+    if (!state.papersNeeded) {
+      // Approved without papers: the owner adds the licence later, from the dashboard.
+      state.approved = true;
+      await page.goto(`${origin}/`);
+      const papers = page.getByRole('group', { name: t.papersCard, exact: true });
+      await papers.scrollIntoViewIfNeeded();
+      const licence = papers.locator('li', { hasText: t.licence });
+      await licence.locator('input[type=file]').setInputFiles({ name: 'licence.png', mimeType: 'image/png', buffer: tile });
+      await licence.getByText(t.reviewing).waitFor();
+      assert.match(state.uploaded.path, /restaurant-food_license-[0-9]+\.png$/);
+      await checkLayout(page, 'open dashboard');
+      await shot('8-papers-later');
+    }
     assert.deepEqual(problems, []);
     assert.deepEqual(state.unknown, []);
-    console.log(`PASS ${name} ${locale} ${pinLater ? 'address now, pin later' : 'pin now'}`);
+    console.log(`PASS ${name} ${locale} ${pinLater ? 'address now, pin later, papers needed' : 'pin now, papers later'}`);
   } catch (error) {
     if (screens) await browser.contexts()[0]?.pages()[0]?.screenshot({ path: join(screens, `${name}-${locale}-FAILED.png`), fullPage: true }).catch(() => {});
     throw error;
