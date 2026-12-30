@@ -19,7 +19,8 @@ it('opens the right chat with the message filled in, or the contact picker witho
 
 it('has both languages for every result and never mentions a login or password value', () => {
   const kinds: ResultKind[] = ['restaurant_live', 'restaurant_rejected', 'claim_approved', 'claim_rejected',
-    'rider_approved', 'rider_login', 'rider_needs_info', 'rider_not_accepted', 'document_rejected'];
+    'rider_approved', 'rider_login', 'rider_needs_info', 'rider_not_accepted', 'document_rejected',
+    'cook_live', 'cook_sent_back', 'cook_paused'];
   for (const kind of kinds) {
     const en = resultText({ kind }, false);
     const ar = resultText({ kind }, true);
