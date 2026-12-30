@@ -14,6 +14,7 @@ import { type ReadyResult, ResultMessageBar } from '../ResultMessageBar';
 import { useToast } from '../Toast';
 import { Skeleton } from '../Skeleton';
 import { CHANGE_REFUSED, EditDriver, VEHICLES, type Details } from './EditDriver';
+import { nextForRider } from './nextForRider';
 import RiderApplicationQueue, { type RiderApplication } from './RiderApplicationQueue';
 
 type Phase =
@@ -41,19 +42,6 @@ const EMPTY: NewRider = { name: '', phone: '', email: '', vehicle: 'motorbike', 
 function lastSeen(iso: string | null): string {
   if (!iso) return 'Never online';
   return `Last online ${new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`;
-}
-
-/** The one thing that has to happen next, and who has to do it. */
-export function nextForRider(r: Pick<Rider, 'is_active' | 'is_verified' | 'last_ping_at' | 'readiness' | 'login'>): string {
-  if (!r.is_active) return 'Switched off.';
-  const problem = signInProblem(r.login);
-  if (problem) return problem;
-  const documents = r.readiness?.documents ?? {};
-  const theirs = (Object.keys(RIDER_DOCUMENTS) as Array<keyof typeof RIDER_DOCUMENTS>).filter(key => !documents[key] || documents[key] === 'rejected');
-  if (theirs.length) return `Before their first delivery they still send: ${theirs.map(key => RIDER_DOCUMENTS[key]).join(', ')}.`;
-  if (!readyForApproval(r.readiness)) return 'Waiting for you: check their documents.';
-  if (!r.is_verified) return 'Waiting for you: press Approve.';
-  return r.last_ping_at ? 'Ready to work.' : 'Approved. They have not gone online yet.';
 }
 
 /**

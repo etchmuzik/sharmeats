@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import RidersPage, { nextForRider } from './page';
+import RidersPage from './page';
+import { nextForRider } from './nextForRider';
 
 const { rpc, createRider, newLogin } = vi.hoisted(() => ({ rpc: vi.fn(), createRider: vi.fn(), newLogin: vi.fn() }));
 const roster = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[] }));
