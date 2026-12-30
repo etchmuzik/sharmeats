@@ -478,7 +478,7 @@ try {
             await verifyPhoneWidth(page, role);
             await page.screenshot({ path: resolve(output, role + '-' + result.locale + '.png') });
             await verifyChatLink(page, metro, role, result);
-            if (role === 'restaurant') await verifyPhoneChat({ page, api, fixture, role, result, output, responseTimes });
+            await verifyPhoneChat({ page, api, fixture, role, result, output, responseTimes });
             if (role === 'restaurant') await verifyRestaurantStock({ page, metro, api, locale: result.locale, output });
           }
           completed.push({ role, customerLocale: result.locale, deliveredOrderId: result.orderId,
