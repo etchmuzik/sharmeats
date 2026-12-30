@@ -4,20 +4,20 @@
 // The caller is checked before touching Auth and again in provision_driver.
 // With "link": true the answer holds a one-time link secret and no password;
 // the page behind it (partner-start) gives the login to its owner.
+// Every password handed over is set by the database, in the transaction that
+// checks the admin and ends older links. Nothing here changes one afterwards.
 // Never log or cache issued passwords, and never delete a login on a timeout.
 
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import {
   classifyOnboardError,
   classifyRpcError,
-  linkToken,
   ownerLoginEmail,
   parseLoginTarget,
   parseOnboard,
   parseRider,
   riderLoginEmail,
   temporaryPassword,
-  tokenHash,
 } from './logic.ts';
 
 const CORS = {
@@ -77,16 +77,16 @@ Deno.serve(async (req: Request) => {
     });
 
     // Every login handed over goes through here: the database checks again that
-    // it belongs to this driver or restaurant, ends older links and logs it.
-    const handOver = async (kind: string, recordId: string, profileId: string | null, isNew: boolean, password: string | null) => {
-      const token = password === null ? linkToken() : null;
-      const { data, error } = await userClient.rpc('admin_begin_login', {
-        p_kind: kind, p_record_id: recordId, p_profile_id: profileId,
-        p_token_hash: token && await tokenHash(token), p_new: isNew,
-      });
-      return { error, profileId: data as string | null, secret: token ? { link_token: token } : { password } };
-    };
+    // it belongs to this driver or restaurant, ends older links, sets the
+    // password and logs it, all at once.
     const wantsLink = body.link === true;
+    const handOver = async (kind: string, recordId: string, profileId: string | null, isNew: boolean) => {
+      const { data, error } = await userClient.rpc('admin_begin_login', {
+        p_kind: kind, p_record_id: recordId, p_profile_id: profileId, p_link: wantsLink, p_new: isNew,
+      });
+      const made = (data as { login: string; secret: string }[] | null)?.[0];
+      return { error, made: made && { email: made.login, ...(wantsLink ? { link_token: made.secret } : { password: made.secret }) } };
+    };
     // The service key may not read drivers or merchant_staff, so ask as the admin.
     const recordOf = async (kind: string, profileId: string) => {
       const { data, error } = await userClient.rpc('admin_login_status', { p_kind: kind });
@@ -99,11 +99,10 @@ Deno.serve(async (req: Request) => {
       if (!parsed.ok) return json({ error: parsed.error }, 400);
       const rider = parsed.value;
       const email = riderLoginEmail(rider);
-      const password = temporaryPassword();
 
       const { data: created, error: createErr } = await admin.auth.admin.createUser({
         email,
-        password,
+        password: temporaryPassword(), // replaced below, never handed over
         email_confirm: true,
         user_metadata: { display_name: rider.name },
       });
@@ -125,8 +124,8 @@ Deno.serve(async (req: Request) => {
         // recover the receipt. Only definitive SQL rejections allow cleanup.
         const { recordId, error: readErr } = await recordOf('driver', created.user.id);
         if (recordId) {
-          const { error, secret } = await handOver('driver', recordId, created.user.id, true, wantsLink ? null : password);
-          return error ? json({ error: 'check_login' }, 503) : json({ email, ...secret, driver_id: recordId }, 200);
+          const { made } = await handOver('driver', recordId, created.user.id, true);
+          return made ? json({ ...made, driver_id: recordId }, 200) : json({ error: 'check_login' }, 503);
         }
         if (readErr || provErr?.code !== '23514') return json({ error: 'check_login' }, 503);
         const { error: cleanupErr } = await admin.auth.admin.deleteUser(created.user.id);
@@ -134,8 +133,8 @@ Deno.serve(async (req: Request) => {
         const c = classifyRpcError(provErr);
         return json({ error: c.error }, c.status);
       }
-      const { error, secret } = await handOver('driver', driverId, created.user.id, true, wantsLink ? null : password);
-      return error ? json({ error: 'check_login' }, 503) : json({ email, ...secret, driver_id: driverId }, 200);
+      const { made } = await handOver('driver', driverId, created.user.id, true);
+      return made ? json({ ...made, driver_id: driverId }, 200) : json({ error: 'check_login' }, 503);
     }
 
     // A new login for someone who already has one: a link to send, or the
@@ -144,19 +143,12 @@ Deno.serve(async (req: Request) => {
     if (body.action === 'new_login' || body.action === 'reset_rider_password') {
       const target = parseLoginTarget(body.action === 'new_login' ? body : { kind: 'driver', record_id: body.driver_id });
       if (!target) return json({ error: 'not_eligible' }, 400);
-      const password = temporaryPassword();
-      const { error: beginErr, profileId, secret } = await handOver(target.kind, target.recordId, target.profileId, false, wantsLink ? null : password);
-      if (beginErr || !profileId) {
-        const c = classifyRpcError(beginErr);
+      const { error, made } = await handOver(target.kind, target.recordId, target.profileId, false);
+      if (!made) {
+        const c = classifyRpcError(error);
         return json({ error: c.error }, c.status);
       }
-      const { data: updated, error: updErr } = await admin.auth.admin.updateUserById(profileId, { password });
-      if (updErr || !updated?.user) {
-        // The old password still works, so the new link must not.
-        await userClient.rpc('admin_cancel_login_link', { p_profile_id: profileId });
-        return json({ error: 'failed' }, 500);
-      }
-      return json({ email: updated.user.email, ...secret }, 200);
+      return json(made, 200);
     }
 
     if (body.action === 'onboard_restaurant') {
@@ -164,11 +156,10 @@ Deno.serve(async (req: Request) => {
       if (!parsed.ok) return json({ error: parsed.error }, 400);
       const o = parsed.value;
       const email = ownerLoginEmail(o.ownerPhone);
-      const password = temporaryPassword();
 
       const { data: created, error: createErr } = await admin.auth.admin.createUser({
         email,
-        password,
+        password: temporaryPassword(), // replaced below, never handed over
         email_confirm: true,
         user_metadata: { display_name: o.ownerName },
       });
@@ -200,8 +191,8 @@ Deno.serve(async (req: Request) => {
         // fresh read; only a definitive SQL refusal deletes the new login.
         const { recordId, error: readErr } = await recordOf('restaurant', created.user.id);
         if (recordId) {
-          const { error, secret } = await handOver('restaurant', recordId, created.user.id, true, wantsLink ? null : password);
-          return error ? json({ error: 'check_login' }, 503) : json({ email, ...secret, restaurant_id: recordId, profile_id: created.user.id }, 200);
+          const { made } = await handOver('restaurant', recordId, created.user.id, true);
+          return made ? json({ ...made, restaurant_id: recordId, profile_id: created.user.id }, 200) : json({ error: 'check_login' }, 503);
         }
         if (readErr || onboardErr?.code !== '23514') return json({ error: 'check_login' }, 503);
         const { error: cleanupErr } = await admin.auth.admin.deleteUser(created.user.id);
@@ -209,8 +200,8 @@ Deno.serve(async (req: Request) => {
         const c = classifyOnboardError(onboardErr);
         return json({ error: c.error }, c.status);
       }
-      const { error, secret } = await handOver('restaurant', restaurantId, created.user.id, true, wantsLink ? null : password);
-      return error ? json({ error: 'check_login' }, 503) : json({ email, ...secret, restaurant_id: restaurantId, profile_id: created.user.id }, 200);
+      const { made } = await handOver('restaurant', restaurantId, created.user.id, true);
+      return made ? json({ ...made, restaurant_id: restaurantId, profile_id: created.user.id }, 200) : json({ error: 'check_login' }, 503);
     }
 
     // Fail closed for cached dashboards that still expose the old action.

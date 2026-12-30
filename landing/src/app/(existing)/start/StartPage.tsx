@@ -13,7 +13,7 @@ const DASHBOARD = 'https://merchant.sharmeats.online/login/';
 
 /**
  * Where the private link from an admin lands. Opening the page asks nothing and
- * uses nothing up. "Show my login" makes the password at that moment.
+ * uses nothing up. "Show my login" asks for it, and gives the same answer until they sign in.
  */
 export default function StartPage({ android }: { android: DriverAndroidRelease }) {
   const [lang, setLang] = useState<StartLanguage>('en');
@@ -92,7 +92,7 @@ export default function StartPage({ android }: { android: DriverAndroidRelease }
     </> : <div role="status">
       {field('login', t('Email address', 'البريد الإلكتروني'))}
       {field('password', t('Password', 'كلمة المرور'))}
-      <p className="start-small">{t('Take a screenshot to keep it. If this page closes before you sign in, open the link in our message again: you get a new password.', 'خد لقطة شاشة عشان تحتفظ بيها. لو الصفحة اتقفلت قبل ما تسجّل الدخول، افتح الرابط من رسالتنا تاني وهيطلعلك كلمة مرور جديدة.')}</p>
+      <p className="start-small">{t('Take a screenshot to keep it. If this page closes before you sign in, open the link in our message again.', 'خد لقطة شاشة عشان تحتفظ بيها. لو الصفحة اتقفلت قبل ما تسجّل الدخول، افتح الرابط من رسالتنا تاني.')}</p>
     </div>}
     {offline && <p role="alert" className="drive-error">{t('No connection to us right now. Check your internet, then press again. Your link still works.', 'مفيش اتصال دلوقتي. راجع الإنترنت واضغط تاني. الرابط بتاعك لسه شغّال.')}
       {login && <> <button type="button" className="start-again" onClick={() => void show()}>{t('Try again', 'حاول تاني')}</button></>}</p>}

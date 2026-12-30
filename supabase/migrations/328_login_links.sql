@@ -1,12 +1,13 @@
 -- Private links that give a driver or a restaurant login to its owner.
 --
--- An admin makes the link; the old password stops working at once. The page
--- behind the link asks for a new password only when its button is pressed, so
--- a chat preview can't use it up and no password is ever in a message.
+-- The password changes in one place only: the transaction in which an admin
+-- makes or cancels the link. Opening the link changes nothing, so a slow or
+-- repeated opening can never bring an old password back, and two open pages
+-- show the same one. The password is worked out from the link's secret and a
+-- salt kept here, so neither the link's secret nor the password is stored.
 -- One link belongs to one login and one driver or restaurant. It ends at the
--- first sign-in, after three days, after five openings, or when it is
--- cancelled or replaced. Only a hash of it is stored. It approves nobody.
--- Undo: scripts/rollback-328-login-links.sql.
+-- first sign-in, after three days, or when it is cancelled or replaced. It
+-- approves nobody. Undo: scripts/rollback-328-login-links.sql.
 set local lock_timeout='3s';
 
 create table private.login_links (
@@ -14,13 +15,16 @@ create table private.login_links (
   profile_id uuid not null references auth.users(id) on delete cascade,
   kind text not null check (kind in ('driver','restaurant')),
   record_id uuid not null,
+  -- sha256 of what partner-start sends, which is itself sha256 of the secret.
   token_hash text not null unique check (token_hash ~ '^[0-9a-f]{64}$'),
+  salt bytea, -- gone once the link has ended
   created_by uuid not null,
   created_at timestamptz not null default clock_timestamp(),
   expires_at timestamptz not null default clock_timestamp()+interval '3 days',
   openings int not null default 0,
   opened_at timestamptz,
-  ended_at timestamptz
+  ended_at timestamptz,
+  check (ended_at is not null or salt is not null)
 );
 create unique index login_links_one_open on private.login_links(profile_id) where ended_at is null;
 alter table private.login_links enable row level security;
@@ -51,11 +55,33 @@ $$;
 
 create function private.login_link_open(p_link private.login_links) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select p_link.ended_at is null and p_link.expires_at>clock_timestamp() and p_link.openings<5
+  select p_link.ended_at is null and p_link.expires_at>clock_timestamp() and p_link.openings<20
     and private.login_belongs(p_link.kind,p_link.record_id,p_link.profile_id)
     and exists(select from auth.users where id=p_link.profile_id
       and (last_sign_in_at is null or last_sign_in_at<p_link.created_at))
 $$;
+
+create function private.sha256_hex(p text) returns text
+language sql immutable set search_path = '' as $$ select encode(sha256(convert_to(p,'UTF8')),'hex') $$;
+
+-- Twenty random bytes as something to read off a screen, like hkmp-4827-wxyz:
+-- small letters without vowels or l, digits without 0 and 1, about 46 bits.
+create function private.readable_password(p bytea) returns text
+language sql immutable strict set search_path = '' as $$
+  select string_agg(case when i between 4 and 7 then substr('23456789',get_byte(p,8+i-4)%8+1,1)
+      else substr('bcdfghjkmnpqrstvwxyz',(get_byte(p,k)*256+get_byte(p,k+1))%20+1,1) end
+    || case when i in (3,7) then '-' else '' end, '' order by i)
+  from (select i, case when i<4 then i*2 else 12+(i-8)*2 end as k from generate_series(0,11) i) x
+$$;
+
+-- The same hash Supabase Auth makes, written in the caller's transaction.
+create function private.set_login_password(p_profile uuid, p_password text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  update auth.users set encrypted_password=extensions.crypt(p_password,extensions.gen_salt('bf',10)), updated_at=now() where id=p_profile;
+  -- Changing a password leaves phones that are signed in as they are.
+  delete from auth.sessions where user_id=p_profile;
+end $$;
 
 -- The check the admin-accounts function makes before it touches any login.
 create function public.require_login_admin() returns void
@@ -64,62 +90,82 @@ begin
   perform private.require_admin_with_code();
 end $$;
 
--- Called as the admin, right before the password changes. p_token_hash null
--- means the password is shown to the admin instead of a link being made. A
--- driver has one login, so p_profile_id may be null for them. Returns whose
--- password to change.
-create function public.admin_begin_login(p_kind text, p_record_id uuid, p_profile_id uuid, p_token_hash text, p_new boolean)
-returns uuid language plpgsql security definer set search_path = '' as $$
+-- Makes a new login for a driver or a restaurant, all in one transaction: ends
+-- older links, changes the password, ends open sessions, writes the log.
+-- With p_link the secret is that of a link to send, otherwise the password
+-- itself, for someone standing next to the admin. A driver has one login, so
+-- p_profile_id may be null for them.
+create function public.admin_begin_login(p_kind text, p_record_id uuid, p_profile_id uuid, p_link boolean, p_new boolean)
+returns table(profile_id uuid, login text, secret text)
+language plpgsql security definer set search_path = '' as $$
+#variable_conflict use_column
+declare
+  who uuid := p_profile_id;
+  token text := encode(extensions.gen_random_bytes(20),'hex');
+  link_salt bytea := extensions.gen_random_bytes(32);
+  proof text := private.sha256_hex(token);
+  password text := private.readable_password(extensions.hmac(convert_to(proof,'UTF8'),link_salt,'sha256'));
+  log_kind text := case p_kind when 'driver' then 'driver' else 'restaurant_login' end;
 begin
   perform private.require_admin_with_code();
-  if p_kind='driver' and p_profile_id is null then
-    select d.profile_id into p_profile_id from public.drivers d where d.id=p_record_id;
+  if p_kind='driver' and who is null then
+    select d.profile_id into who from public.drivers d where d.id=p_record_id;
   end if;
-  perform pg_advisory_xact_lock(hashtextextended('login:'||p_profile_id,0));
-  if p_profile_id is null or p_profile_id=auth.uid() or not private.login_belongs(p_kind,p_record_id,p_profile_id) then
+  perform pg_advisory_xact_lock(hashtextextended('login:'||who,0));
+  if who is null or who=auth.uid() or not private.login_belongs(p_kind,p_record_id,who) then
     raise exception 'NOT_ELIGIBLE' using errcode='23514';
   end if;
-  update private.login_links set ended_at=clock_timestamp() where profile_id=p_profile_id and ended_at is null;
-  -- Changing a password leaves phones that are signed in as they are.
-  delete from auth.sessions where user_id=p_profile_id;
-  if p_token_hash is not null then
-    insert into private.login_links(profile_id,kind,record_id,token_hash,created_by)
-      values(p_profile_id,p_kind,p_record_id,p_token_hash,auth.uid());
+  update private.login_links l set ended_at=clock_timestamp(), salt=null where l.profile_id=who and l.ended_at is null;
+  perform private.set_login_password(who,password);
+  if p_link then
+    insert into private.login_links(profile_id,kind,record_id,token_hash,salt,created_by)
+      values(who,p_kind,p_record_id,private.sha256_hex(proof),link_salt,auth.uid());
   end if;
-  if p_new then perform private.log_admin_change('login_made',case p_kind when 'driver' then 'driver' else 'restaurant_login' end,
-    case p_kind when 'driver' then p_record_id else p_profile_id end); end if;
-  perform private.log_admin_change(case when p_token_hash is null then 'login_shown' else 'login_link' end,
-    case p_kind when 'driver' then 'driver' else 'restaurant_login' end,
-    case p_kind when 'driver' then p_record_id else p_profile_id end);
-  return p_profile_id;
+  if p_new then perform private.log_admin_change('login_made',log_kind,case p_kind when 'driver' then p_record_id else who end); end if;
+  perform private.log_admin_change(case when p_link then 'login_link' else 'login_shown' end,log_kind,
+    case p_kind when 'driver' then p_record_id else who end);
+  return query select who, u.email::text, case when p_link then token else password end from auth.users u where u.id=who;
 end $$;
 
+-- Cancelling a link that nobody has signed in with also ends the password it
+-- showed, so a link that went to the wrong person is worth nothing.
 create function public.admin_cancel_login_link(p_profile_id uuid) returns boolean
 language plpgsql security definer set search_path = '' as $$
 declare link private.login_links;
 begin
   perform private.require_admin_with_code();
-  update private.login_links set ended_at=clock_timestamp() where profile_id=p_profile_id and ended_at is null returning * into link;
+  perform pg_advisory_xact_lock(hashtextextended('login:'||p_profile_id,0));
+  select * into link from private.login_links where profile_id=p_profile_id and ended_at is null for update;
   if not found then return false; end if;
+  if not exists(select from auth.users where id=p_profile_id and last_sign_in_at>=link.created_at) then
+    perform private.set_login_password(p_profile_id,private.readable_password(extensions.gen_random_bytes(20)));
+  end if;
+  update private.login_links set ended_at=clock_timestamp(), salt=null where id=link.id;
   perform private.log_admin_change('login_cancelled',case link.kind when 'driver' then 'driver' else 'restaurant_login' end,
     case link.kind when 'driver' then link.record_id else link.profile_id end);
   return true;
 end $$;
 
--- Only the partner-start function calls this. One statement decides and counts,
--- so two presses at the same moment can't pass the limit.
-create function public.open_login_link(p_token_hash text)
-returns table(profile_id uuid, kind text, display_name text, login text)
+-- Only the partner-start function calls this, with sha256 of the link's secret.
+-- It changes no password. The row lock makes it wait for a cancel or a newer
+-- login that is under way, and then it finds the link ended. If the password
+-- was changed by any other road, it says the link has ended rather than show
+-- one that doesn't work.
+create function public.open_login_link(p_proof text)
+returns table(kind text, display_name text, login text, password text)
 language plpgsql security definer set search_path = '' as $$
-declare link private.login_links;
+declare link private.login_links; found_password text;
 begin
-  select * into link from private.login_links l where l.token_hash=p_token_hash for update;
+  select * into link from private.login_links l where l.token_hash=private.sha256_hex(p_proof) for update;
   if not found or not private.login_link_open(link) then return; end if;
+  found_password := private.readable_password(extensions.hmac(convert_to(p_proof,'UTF8'),link.salt,'sha256'));
+  if not exists(select from auth.users u where u.id=link.profile_id
+      and u.encrypted_password=extensions.crypt(found_password,u.encrypted_password)) then return; end if;
   update private.login_links l set openings=l.openings+1, opened_at=coalesce(l.opened_at,clock_timestamp()) where l.id=link.id;
-  return query select u.id, link.kind,
+  return query select link.kind,
       coalesce((select d.name from public.drivers d where link.kind='driver' and d.id=link.record_id),
                (select r.name from public.restaurants r where link.kind='restaurant' and r.id=link.record_id),''),
-      u.email::text
+      u.email::text, found_password
     from auth.users u where u.id=link.profile_id;
 end $$;
 
@@ -143,10 +189,11 @@ begin
       order by k.id desc limit 1) l on true;
 end $$;
 
-revoke all on function private.login_belongs(text,uuid,uuid), private.login_link_open(private.login_links) from public, anon, authenticated;
-revoke all on function public.require_login_admin(), public.admin_begin_login(text,uuid,uuid,text,boolean),
+revoke all on function private.login_belongs(text,uuid,uuid), private.login_link_open(private.login_links), private.sha256_hex(text),
+  private.readable_password(bytea), private.set_login_password(uuid,text) from public, anon, authenticated;
+revoke all on function public.require_login_admin(), public.admin_begin_login(text,uuid,uuid,boolean,boolean),
   public.admin_cancel_login_link(uuid), public.admin_login_status(text) from public, anon;
-grant execute on function public.require_login_admin(), public.admin_begin_login(text,uuid,uuid,text,boolean),
+grant execute on function public.require_login_admin(), public.admin_begin_login(text,uuid,uuid,boolean,boolean),
   public.admin_cancel_login_link(uuid), public.admin_login_status(text) to authenticated;
 revoke all on function public.open_login_link(text) from public, anon, authenticated;
 grant execute on function public.open_login_link(text) to service_role;
