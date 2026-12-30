@@ -1,0 +1,36 @@
+  android ar applied after 6 fields and 9 taps
+  row after applying: submitted active=false address=12 King Street payout=none pin=none
+  a 8.4 MB photo was stored as image/jpeg 1824667
+  approve without payout: PAYOUT_REQUIRED; submitted active=false address=12 King Street payout=none pin=POINT(34.3267 27.9133)
+  checklist {"visible": false, "login_ready": true, "location_set": true, "payout_ready": true, "priced_items": 1, "docs_approved": 3, "terms_accepted": true}
+  approved: approved active=true address=12 King Street payout=wallet/Fixture Owner/+201000000000 pin=POINT(34.3267 27.9133)
+PASS android ar new
+  android ar claimed after 5 fields and 6 taps
+PASS android ar claim
+  android en applied after 6 fields and 9 taps
+  row after applying: submitted active=false address=12 King Street payout=none pin=none
+  a 8.4 MB photo was stored as image/jpeg 1824816
+  approve without payout: PAYOUT_REQUIRED; submitted active=false address=12 King Street payout=none pin=POINT(34.3267 27.9133)
+  checklist {"visible": false, "login_ready": true, "location_set": true, "payout_ready": true, "priced_items": 1, "docs_approved": 3, "terms_accepted": true}
+  approved: approved active=true address=12 King Street payout=wallet/Fixture Owner/+201000000000 pin=POINT(34.3267 27.9133)
+PASS android en new
+  android en claimed after 5 fields and 6 taps
+PASS android en claim
+  iphone ar applied after 6 fields and 9 taps
+  row after applying: submitted active=false address=12 King Street payout=none pin=none
+  a 8.5 MB photo was stored as image/jpeg 1824411
+  approve without payout: PAYOUT_REQUIRED; submitted active=false address=12 King Street payout=none pin=POINT(34.3267 27.9133)
+  checklist {"visible": false, "login_ready": true, "location_set": true, "payout_ready": true, "priced_items": 1, "docs_approved": 3, "terms_accepted": true}
+  approved: approved active=true address=12 King Street payout=wallet/Fixture Owner/+201000000000 pin=POINT(34.3267 27.9133)
+PASS iphone ar new
+  iphone ar claimed after 5 fields and 6 taps
+PASS iphone ar claim
+  iphone en applied after 6 fields and 9 taps
+  row after applying: submitted active=false address=12 King Street payout=none pin=none
+  a 8.5 MB photo was stored as image/jpeg 1824700
+  approve without payout: PAYOUT_REQUIRED; submitted active=false address=12 King Street payout=none pin=POINT(34.3267 27.9133)
+  checklist {"visible": false, "login_ready": true, "location_set": true, "payout_ready": true, "priced_items": 1, "docs_approved": 3, "terms_accepted": true}
+  approved: approved active=true address=12 King Street payout=wallet/Fixture Owner/+201000000000 pin=POINT(34.3267 27.9133)
+PASS iphone en new
+  iphone en claimed after 5 fields and 6 taps
+PASS iphone en claim

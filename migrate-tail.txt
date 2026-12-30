@@ -1,0 +1,5 @@
+
+Re-run this script before every Maestro run: it re-applies the fixtures,
+cancels the fixture account's open orders and empties its server cart
+(the README's clean-slate contract).
+============================================================================
