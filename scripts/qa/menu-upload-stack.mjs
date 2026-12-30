@@ -187,8 +187,7 @@ const browser = await chromium.launch();
 try {
   const merchant = await dashboard('merchant-web', 4401); sites.push(merchant);
   const phone = await visit(browser, merchant.origin, (await signIn(owner)).session, devices['Pixel 7']);
-  await phone.goto(`${merchant.origin}/onboarding/`);
-  await phone.getByText('2 received', { exact: true }).or(phone.getByText('3 received', { exact: true })).waitFor();
+  await phone.goto(`${merchant.origin}/`);
   // The one sent a moment ago was never recorded: opening the page finishes it.
   await phone.getByText('3 received', { exact: true }).waitFor();
   const pages = [await drawn(phone, ['Grills', 'Kofta 120', 'Shish tawook 140']), await drawn(phone, ['Drinks', 'Tea 10'])];
@@ -220,7 +219,10 @@ try {
   const desk = await visit(browser, team.origin, verified.session, { viewport: { width: 1280, height: 900 } });
   await desk.goto(`${team.origin}/menu-files/`);
   await desk.getByRole('button', { name: /Made-up Grill/ }).click();
-  await desk.locator('img[alt="Menu file 1"]').waitFor();
+  // The first two are a few made-up bytes. The third is a real picture from the phone.
+  await desk.getByRole('group', { name: 'Files' }).getByRole('button', { name: '3', exact: true }).click();
+  await desk.locator('img[alt="Menu file 3"]').waitFor();
+  await desk.waitForFunction(() => document.querySelector('img[alt="Menu file 3"]')?.naturalWidth > 2000);
   const dishes = () => sql(`select count(*) from public.menu_items where restaurant_id='${kitchen}'`);
   await desk.getByLabel(/One dish per line/).fill('Grills:\nKofta 120\nShish tawook 140\nDrinks:\nTea 10');
   const add = desk.getByRole('button', { name: 'Add 3 dishes', exact: true });
