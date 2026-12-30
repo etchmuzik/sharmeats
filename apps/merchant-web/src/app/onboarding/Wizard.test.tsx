@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { MerchantLanguageProvider } from '../MerchantLanguage';
 import { Wizard } from './Wizard';
@@ -7,7 +7,7 @@ const zones = vi.hoisted(() => vi.fn());
 const apply = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/supabase/client', () => ({
   createSupabaseBrowserClient: () => ({
-    from: () => ({ select: () => ({ eq: zones }) }),
+    from: () => ({ select: () => ({ eq: () => ({ abortSignal: zones }) }) }),
     auth: { signOut: vi.fn() },
   }),
 }));
@@ -53,6 +53,48 @@ it('recovers a failed zone query, shows Arabic zone names and reaches review bef
   fireEvent.click(screen.getByRole('button', { name: 'Submit application' }));
   await waitFor(() => expect(apply).toHaveBeenCalledTimes(1));
   expect(apply.mock.calls[0][1]).toMatchObject({ zone: 'hadaba', address: '12 King Street', lat: null, lng: null, payoutMethod: 'wallet', payoutWallet: '01000000000' });
+});
+
+it('offers a localized retry after a stalled area lookup and ignores late results', async () => {
+  vi.useFakeTimers();
+  try {
+    let finishOld!: (result: unknown) => void;
+    zones.mockImplementationOnce(() => new Promise(resolve => { finishOld = resolve; }))
+      .mockResolvedValueOnce({ data: [{ id: 'hadaba', name_en: 'Hadaba', name_ar: 'الهضبة' }], error: null });
+    render(<MerchantLanguageProvider><Wizard onSubmitted={vi.fn()} /></MerchantLanguageProvider>);
+    fireEvent.change(screen.getByLabelText('Restaurant name'), { target: { value: 'Fixture' } });
+    fireEvent.change(screen.getByLabelText('Contact phone (+20…)'), { target: { value: '01000000000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.change(screen.getByLabelText('Address'), { target: { value: '12 King Street' } });
+    expect(screen.getByLabelText('Area')).toBeDisabled();
+    expect(screen.getByText('Loading areas…')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'العربية' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(12_000); });
+    expect(zones.mock.calls[0][0].aborted).toBe(true);
+    expect(screen.getByRole('alert')).toHaveTextContent('تعذّر تحميل المناطق');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'إعادة تحميل المناطق' })); });
+    fireEvent.change(screen.getByLabelText('المنطقة'), { target: { value: 'hadaba' } });
+    await act(async () => {
+      finishOld({ data: [{ id: 'old', name_en: 'Old area', name_ar: 'قديمة' }], error: null });
+      await vi.advanceTimersByTimeAsync(12_000);
+    });
+    expect(screen.getByLabelText('المنطقة')).toHaveValue('hadaba');
+    expect(screen.getByLabelText('العنوان')).toHaveValue('12 King Street');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(zones).toHaveBeenCalledTimes(2);
+    expect(apply).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('aborts a pending area lookup on unmount', () => {
+  zones.mockImplementation(() => new Promise(() => {}));
+  const { unmount } = render(<MerchantLanguageProvider><Wizard onSubmitted={vi.fn()} /></MerchantLanguageProvider>);
+  const signal = zones.mock.calls[0][0];
+  expect(signal.aborted).toBe(false);
+  unmount();
+  expect(signal.aborted).toBe(true);
 });
 
 it('keeps a pasted Google Maps position through to the application', async () => {
