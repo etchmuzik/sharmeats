@@ -45,14 +45,34 @@ $$;
 revoke all on function private.apply_kitchen_reviews(uuid)
   from public, anon, authenticated;
 
--- Nobody with everything paused is listed to customers.
+-- Asked every time, so a certificate that ends stops new work by itself. It
+-- still counts on its last day, in Cairo.
+create function private.kitchen_service_live(p_id uuid, p_service text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists(select from private.kitchen_providers p join private.kitchen_service_reviews r on r.provider_id=p.id
+    where p.id=p_id and p.status='approved' and r.service=p_service and r.paused_at is null
+      and r.health_valid_until >= (statement_timestamp() at time zone 'Africa/Cairo')::date)
+$$;
+revoke all on function private.kitchen_service_live(uuid,text) from public, anon, authenticated;
+
+-- The app's catalog and the cook's own screen both read offers from here.
+create or replace view private.kitchen_provider_cards as
+select id, name, area, bio,
+  offers_meals and (status<>'approved' or private.kitchen_service_live(id,'meals')) as offers_meals,
+  offers_chef and (status<>'approved' or private.kitchen_service_live(id,'chef')) as offers_chef,
+  status from private.kitchen_providers;
+
+-- Customers see nobody without a live service, and no meals from an ended one.
 do $migration$
 declare
   source text := pg_get_functiondef('public.kitchen_catalog()'::regprocedure);
-  target text := $old$using(id) where p.status = 'approved'$old$;
+  people text := $old$using(id) where p.status = 'approved'$old$;
+  meals text := $old$where p.status = 'approved' and p.offers_meals$old$;
 begin
-  if length(source)-length(replace(source,target,'')) <> length(target) then raise exception 'Unexpected kitchen_catalog'; end if;
-  execute replace(source,target,target||' and (p.offers_meals or p.offers_chef)');
+  if length(source)-length(replace(source,people,'')) <> length(people)
+     or length(source)-length(replace(source,meals,'')) <> length(meals) then raise exception 'Unexpected kitchen_catalog'; end if;
+  source := replace(source,people,people||' and (p.offers_meals or p.offers_chef)');
+  execute replace(source,meals,meals||$new$ and private.kitchen_service_live(p.id,'meals')$new$);
 end $migration$;
 
 create function public.kitchen_admin_approve_service(p_id uuid, p_service text, p_checks jsonb)
@@ -174,21 +194,28 @@ begin
 end;
 $$;
 
--- A pause also stops requests that were waiting for an answer. Declining,
--- cancelling and completing keep working, so nobody is left stuck.
-create function private.guard_paused_kitchen_booking() returns trigger
+-- The last word, whatever called it: no new meal, working hours, request, quote
+-- or acceptance without a live service. Bookings already agreed are left alone:
+-- declining, cancelling and completing keep working.
+create function private.guard_kitchen_service() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-  if not exists(select from private.kitchen_providers p where p.id=new.provider_id and p.status='approved'
-      and case new.kind when 'meal' then p.offers_meals else p.offers_chef end) then
+  if not private.kitchen_service_live(new.provider_id,
+      case when tg_argv[0]='booking' then case to_jsonb(new)->>'kind' when 'meal' then 'meals' else 'chef' end else tg_argv[0] end) then
     raise exception 'SERVICE_PAUSED' using errcode='23514';
   end if;
   return new;
 end $$;
-revoke all on function private.guard_paused_kitchen_booking() from public, anon, authenticated;
-create trigger guard_paused_kitchen_booking before update of status on private.kitchen_bookings
+revoke all on function private.guard_kitchen_service() from public, anon, authenticated;
+create trigger guard_kitchen_service before insert on private.kitchen_batches
+for each row execute function private.guard_kitchen_service('meals');
+create trigger guard_kitchen_service before insert or update on private.kitchen_chef_hours
+for each row execute function private.guard_kitchen_service('chef');
+create trigger guard_kitchen_service before insert on private.kitchen_bookings
+for each row execute function private.guard_kitchen_service('booking');
+create trigger guard_kitchen_service_answer before update of status on private.kitchen_bookings
 for each row when (new.status in ('quoted','confirmed') and new.status is distinct from old.status)
-execute function private.guard_paused_kitchen_booking();
+execute function private.guard_kitchen_service('booking');
 
 revoke all on function public.kitchen_admin_approve_service(uuid,text,jsonb),
   public.kitchen_admin_pause_service(uuid,text,text) from public, anon;

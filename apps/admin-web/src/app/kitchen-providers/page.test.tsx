@@ -63,6 +63,7 @@ it('pauses one service with a reason and says what stays booked', async () => {
   render(<KitchenProviders />);
   const meals = await screen.findByRole('region', { name: 'Homemade meals for Test Cook' });
   expect(within(meals).getByText(/The health certificate ended on 2020-01-01/)).toBeTruthy();
+  expect(within(meals).getByText('Stopped, certificate ended')).toBeTruthy();
   expect(screen.getByText('Paused because: Customer complaint')).toBeTruthy();
   const pause = within(meals).getByRole('button', { name: 'Pause homemade meals' }) as HTMLButtonElement;
   expect(pause.disabled).toBe(true);

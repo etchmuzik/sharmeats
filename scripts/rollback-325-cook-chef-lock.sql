@@ -2,7 +2,16 @@
 -- Live services stay live. Anyone with everything paused goes back to review. The
 -- checks, dates and pause reasons are lost, and one press approves everything again.
 begin;
-drop trigger guard_paused_kitchen_booking on private.kitchen_bookings;
+drop trigger guard_kitchen_service on private.kitchen_batches;
+drop trigger guard_kitchen_service on private.kitchen_chef_hours;
+drop trigger guard_kitchen_service on private.kitchen_bookings;
+drop trigger guard_kitchen_service_answer on private.kitchen_bookings;
+create or replace view private.kitchen_provider_cards as
+select id, name, area, bio, offers_meals, offers_chef, status from private.kitchen_providers;
+do $$ begin
+  execute replace(replace(pg_get_functiondef('public.kitchen_catalog()'::regprocedure),' and (p.offers_meals or p.offers_chef)',''),
+    ' and private.kitchen_service_live(p.id,''meals'')','');
+end $$;
 create or replace function public.kitchen_admin_review(p_id uuid, p_approve boolean) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare v_status text := case when p_approve then 'approved' else 'rejected' end;
@@ -69,15 +78,12 @@ begin
 end;
 $$;
 drop function public.kitchen_admin_approve_service(uuid,text,jsonb), public.kitchen_admin_pause_service(uuid,text,text),
-  private.guard_paused_kitchen_booking(), private.apply_kitchen_reviews(uuid);
+  private.guard_kitchen_service(), private.apply_kitchen_reviews(uuid), private.kitchen_service_live(uuid,text);
 drop table private.kitchen_service_reviews;
 update private.kitchen_providers set status='pending', offers_meals=requested_meals, offers_chef=requested_chef
   where not offers_meals and not offers_chef;
 alter table private.kitchen_providers drop constraint kitchen_providers_offer;
 alter table private.kitchen_providers add constraint kitchen_providers_check check (offers_meals or offers_chef);
-do $$ begin
-  execute replace(pg_get_functiondef('public.kitchen_catalog()'::regprocedure),' and (p.offers_meals or p.offers_chef)','');
-end $$;
 alter table private.kitchen_providers drop column requested_meals, drop column requested_chef;
 commit;
 notify pgrst,'reload schema';

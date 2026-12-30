@@ -46,7 +46,7 @@ do $test$
 declare
   cook uuid:=gen_random_uuid(); chef uuid:=gen_random_uuid(); buyer uuid:=gen_random_uuid(); boss uuid:=gen_random_uuid();
   both_ways uuid; other uuid; batch uuid:=gen_random_uuid(); meal uuid:=gen_random_uuid(); waiting uuid:=gen_random_uuid();
-  job uuid:=gen_random_uuid(); job2 uuid:=gen_random_uuid();
+  job uuid:=gen_random_uuid(); job2 uuid:=gen_random_uuid(); last_day uuid:=gen_random_uuid(); last_visit uuid:=gen_random_uuid();
   form jsonb:='{"name":"Lock test","area":"Hadaba","bio":"Cook","offers_meals":true,"offers_chef":true}';
   batch_data jsonb; meal_data jsonb; chef_data jsonb; hours text; missing text; row jsonb;
 begin
@@ -163,6 +163,41 @@ begin
   perform pg_temp.claim(boss,'aal2'); execute pg_temp.approve(both_ways,'meals');
   assert public.kitchen_catalog()->'providers' @> jsonb_build_array(jsonb_build_object('id',both_ways,'offers_meals',true,'offers_chef',false));
 
+  -- A certificate counts on its last day in Cairo. From the next day nothing new
+  -- starts, with no job or person needed, and agreed bookings stay.
+  perform pg_temp.claim(boss,'aal2'); execute pg_temp.approve(both_ways,'chef');
+  perform pg_temp.claim(buyer);
+  for late in 0..1 loop
+    reset role;
+    update private.kitchen_service_reviews set health_valid_until=(now() at time zone 'Africa/Cairo')::date-late where provider_id=both_ways;
+    set local role authenticated;
+    perform pg_temp.claim(buyer);
+    if late=0 then
+      assert public.kitchen_catalog()->'providers' @> jsonb_build_array(jsonb_build_object('id',both_ways,'offers_meals',true,'offers_chef',true));
+      assert public.kitchen_catalog()->'batches' @> jsonb_build_array(jsonb_build_object('id',batch));
+      perform public.kitchen_request_meal(meal_data||jsonb_build_object('request_id',last_day));
+      perform public.kitchen_request_chef(chef_data||jsonb_build_object('request_id',last_visit,'service_at',date_trunc('day',now())+interval '5 days 12 hours'));
+      perform pg_temp.claim(cook);
+      perform public.kitchen_booking_action(last_visit,'quote',800,'Dinner');
+    else
+      assert not public.kitchen_catalog()->'providers' @> jsonb_build_array(jsonb_build_object('id',both_ways));
+      assert not public.kitchen_catalog()->'batches' @> jsonb_build_array(jsonb_build_object('id',batch));
+      perform pg_temp.fails(format('select public.kitchen_request_meal(%L)',meal_data||jsonb_build_object('request_id',gen_random_uuid())),'SERVICE_PAUSED');
+      perform pg_temp.fails(format('select public.kitchen_request_chef(%L)',chef_data||jsonb_build_object('request_id',gen_random_uuid(),'service_at',date_trunc('day',now())+interval '6 days 12 hours')),'SERVICE_PAUSED');
+      perform pg_temp.fails(format('select public.kitchen_booking_action(%L,%L)',last_visit,'accept_quote'),'SERVICE_PAUSED');
+      perform pg_temp.claim(cook);
+      perform pg_temp.fails(format('select public.kitchen_booking_action(%L,%L)',last_day,'confirm_meal'),'SERVICE_PAUSED');
+      perform pg_temp.fails(format('select public.kitchen_publish_batch(%L)',batch_data||jsonb_build_object('request_id',gen_random_uuid())),'SERVICE_PAUSED');
+      perform pg_temp.fails(replace(replace(hours,'1440','600'),',0)',',1)'),'SERVICE_PAUSED');
+      assert public.kitchen_workspace()->'provider' @> '{"status":"approved","offers_meals":false,"offers_chef":false}';
+      assert public.kitchen_workspace()->'bookings' @> jsonb_build_array(jsonb_build_object('id',job,'status','confirmed'));
+      perform public.kitchen_booking_action(last_day,'decline');
+    end if;
+  end loop;
+  -- A new certificate brings the service back.
+  perform pg_temp.claim(boss,'aal2'); execute pg_temp.approve(both_ways,'chef');
+  assert public.kitchen_catalog()->'providers' @> jsonb_build_array(jsonb_build_object('id',both_ways,'offers_meals',false,'offers_chef',true));
+
   -- Sent back, corrected and sent again. The correction may ask for fewer services.
   perform public.kitchen_admin_review('00000000-0000-0000-0000-000000003251',false);
   perform pg_temp.fails(pg_temp.approve('00000000-0000-0000-0000-000000003251','meals'),'NO_OPEN_APPLICATION');
@@ -193,6 +228,6 @@ do $$ begin
     and to_regprocedure('public.kitchen_admin_approve_service(uuid,text,jsonb)') is null
     and not exists(select from pg_attribute where attrelid='private.kitchen_providers'::regclass and attname='requested_meals' and not attisdropped)
     and (select status='pending' and offers_meals from private.kitchen_providers)
-    and position('p.offers_meals or p.offers_chef' in pg_get_functiondef('public.kitchen_catalog()'::regprocedure))=0;
+    and pg_get_functiondef('public.kitchen_catalog()'::regprocedure) not similar to '%(p.offers_meals or p.offers_chef|kitchen_service_live)%';
 end $$;
 \echo 'PASS 325 cook and chef lock'

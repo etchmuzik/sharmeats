@@ -49,10 +49,10 @@ export function ServiceReview({ who, item, disabled, onApprove, onPause }: {
     <section aria-label={`${name} for ${who}`} className="space-y-3 rounded-lg border border-line p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-semibold">{name}</h3>
-        <span className="text-sm font-semibold">{STATE[item.state]}</span>
+        <span className="text-sm font-semibold">{item.state === 'live' && ended ? 'Stopped, certificate ended' : STATE[item.state]}</span>
       </div>
       {item.health_valid_until && <p className={ended ? 'text-sm font-semibold text-red-700' : 'text-sm text-ink2'}>
-        {ended ? `The health certificate ended on ${item.health_valid_until}. ${item.state === 'live' ? 'Pause this service or save the new one.' : ''}`
+        {ended ? `The health certificate ended on ${item.health_valid_until}. ${item.state === 'live' ? 'Nobody can book this service until you save the new one. Agreed bookings stay.' : ''}`
           : `Health certificate valid until ${item.health_valid_until}`}</p>}
       {item.state === 'paused' && <p className="text-sm">Paused because: {item.pause_reason}</p>}
       {item.upcoming > 0 && <p className="text-sm">{item.upcoming} agreed {item.upcoming === 1 ? 'booking is' : 'bookings are'} still coming up.{item.state === 'paused' && ' Call the customer if it should not go ahead.'}</p>}
