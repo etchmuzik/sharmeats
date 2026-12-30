@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Verify the shared document root actually applies the important redirects on
+# each public host. A version.json check alone misses host-conditional rules.
+set -euo pipefail
+
+assert_redirect() {
+  local url="$1" wanted_code="$2" wanted_location="$3"
+  local result expected
+  result=$(curl --silent --show-error --max-time 30 --retry 2 --output /dev/null \
+    --write-out '%{http_code} %{redirect_url}' --header 'Cache-Control: no-cache' "$url")
+  expected="$wanted_code $wanted_location"
+  if [[ "$result" != "$expected" ]]; then
+    printf 'Unexpected redirect from %s: got "%s"; expected "%s"\n' \
+      "$url" "$result" "$expected" >&2
+    return 1
+  fi
+  printf 'OK %s → %s\n' "$url" "$result"
+}
+
+for host in sharmeats.online sharmeats.com www.sharmeats.com; do
+  for locale in ar ru it de; do
+    assert_redirect "https://$host/?lang=$locale" 301 "https://$host/$locale/"
+  done
+  assert_redirect "https://$host/go/ios/?lang=ar&from=order" 302 \
+    'https://apps.apple.com/eg/app/sharm-eats/id6776864451'
+done
+# The .online www canonicalization remains the existing first hop.
+assert_redirect 'https://www.sharmeats.online/?lang=ar' 301 \
+  'https://sharmeats.online/?lang=ar'
