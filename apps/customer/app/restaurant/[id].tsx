@@ -123,7 +123,8 @@ export default function RestaurantDetail() {
     return nextMenuStockRead(menu.items, Date.now());
   }, () => setStockStale(true));
 
-  const groups = useMemo(() => menuGroups(sections, items, query), [sections, items, query]);
+  const vertical = restaurant?.verticalId;
+  const groups = useMemo(() => menuGroups(sections, items, query, vertical), [sections, items, query, vertical]);
   const shownSection = groups.some(g => g.section.id === activeSection) ? activeSection : groups[0]?.section.id;
   const search = (value: string) => {
     selectedTarget.current = null;

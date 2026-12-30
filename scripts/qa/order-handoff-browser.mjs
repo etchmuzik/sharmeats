@@ -234,11 +234,11 @@ async function verifyBrowseCatalogRecovery(page, metro, locale) {
   await page.route(catalogGet, stub);
   try {
     await page.goto(metro.url + '/browse', { waitUntil: 'domcontentloaded' });
-    await empty.getByText(labels['browse.empty'], { exact: true }).waitFor();
+    await empty.getByText(labels['home.emptyBody'], { exact: true }).waitFor();
     assert.equal(await error.count(), 0, 'A successful empty catalog is not a network error');
 
     response = 'error';
-    await page.reload({ waitUntil: 'domcontentloaded' });
+    await empty.getByRole('button', { name: labels['common.retry'], exact: true }).click();
     await error.waitFor();
     assert.ok(failedRequests > 0 && await empty.count() === 0, 'A catalog network error is not an empty search');
     const search = page.getByPlaceholder(labels['home.searchHint'], { exact: true });

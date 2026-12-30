@@ -1,4 +1,4 @@
--- Takes away what 329_order_chat_sync.sql added. Run it as one transaction, and
+-- Takes away what 330_order_chat_sync.sql added. Run it as one transaction, and
 -- put the earlier restaurant dashboard back first: the new one needs these functions.
 -- Messages stay. Who read what goes back to one shared mark.
 drop function public.merchant_order_threads();

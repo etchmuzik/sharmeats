@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { onboardRestaurant, type OnboardRequest } from '@/lib/adminAccounts';
 import { dishCount, parseQuickMenu } from '@/lib/quickMenu';
+import { MenuUploadBox } from '@/components/MenuUploadBox';
 import { SignOutButton } from '../SignOutButton';
 import { useToast } from '../Toast';
 
@@ -297,7 +298,10 @@ export default function OnboardNowPage() {
             </section>
 
             <section className="flex flex-col gap-3">
-              <h2 className="text-base font-bold">4. Menu, quick</h2>
+              <h2 className="text-base font-bold">4. Menu</h2>
+              <p className="text-sm text-ink2">Photograph every page or pick the PDF, and make the dishes later. Or skip it: the owner can send it too.</p>
+              <MenuUploadBox restaurantId={issued.restaurantId} />
+              <h3 className="mt-2 text-sm font-bold">Or type it now</h3>
               <p className="text-sm text-ink2">One dish per line with its price. A line ending in “:” starts a section. Arabic is fine.</p>
               <textarea className={`${field} min-h-48 font-mono`} value={menuText} onChange={(e) => setMenuText(e.target.value)}
                 placeholder={'Sandwiches:\nFoul - 15\nطعمية ٢٠\nDrinks:\nTea 10'} aria-label="Quick menu" />

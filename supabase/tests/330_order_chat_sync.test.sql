@@ -49,7 +49,7 @@ insert into public.orders select ord,buyer,venue,d1,'A1','preparing'::public.ord
 -- A message read before this change stays read for both the kitchen and the customer.
 insert into public.order_messages(order_id,sender_id,sender_role,body,read_at) select ord,buyer,'customer','Earlier',now() from ids;
 
-\ir ../migrations/329_order_chat_sync.sql
+\ir ../migrations/330_order_chat_sync.sql
 
 do $$
 declare i ids; a public.order_messages; b public.order_messages; key uuid := gen_random_uuid(); t record;
@@ -135,7 +135,7 @@ begin
     and not has_schema_privilege('authenticated','private','usage')
     and not has_table_privilege('authenticated','private.order_message_reads','select');
 end $$;
-\ir ../../scripts/rollback-329-order-chat-sync.sql
+\ir ../../scripts/rollback-330-order-chat-sync.sql
 do $$ begin
   assert to_regclass('private.order_message_reads') is null and to_regprocedure('public.send_order_message(uuid,text)') is not null;
   assert (select count(*)=1 from pg_proc where proname='send_order_message');
