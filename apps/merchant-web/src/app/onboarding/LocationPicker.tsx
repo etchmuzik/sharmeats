@@ -86,8 +86,8 @@ export function LocationPicker({ value, onChange, start }: {
         if (precise && error.code !== 1) { locate(false); return; }
         setBusy(null);
         if (error.code === 1) {
-          problem('Location is blocked for this site on your phone. Search, paste a Google Maps link or drag the map instead.',
-            'الموقع محظور لهذا الموقع الإلكتروني على هاتفك. ابحث أو الصق رابط خرائط جوجل أو اسحب الخريطة.');
+          problem('Your phone is not sharing its location with this page. Search, paste a Google Maps link or drag the map instead.',
+            'هاتفك يمنع هذه الصفحة من معرفة موقعك. ابحث أو الصق رابط خرائط جوجل أو اسحب الخريطة.');
         } else {
           problem('Your phone could not find its location. Search, paste a Google Maps link or drag the map instead.',
             'تعذّر على هاتفك تحديد الموقع. ابحث أو الصق رابط خرائط جوجل أو اسحب الخريطة.');
