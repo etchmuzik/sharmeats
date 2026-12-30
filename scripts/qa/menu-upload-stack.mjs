@@ -86,7 +86,7 @@ const zone = sql("select id from public.zones where is_active order by id limit 
 const apply = (user, name) => must(rpc(user.token, 'apply_as_restaurant', {
   p_name: name, p_description: '', p_cuisines: [], p_phone: '01000000000', p_address: 'Behind the made-up market', p_zone: zone, p_lat: null, p_lng: null,
   p_is_open_24h: false, p_prep_low: 20, p_prep_high: 30, p_payout_method: '', p_payout_bank_name: '', p_payout_iban: '', p_payout_wallet: '', p_payout_holder: '',
-  p_terms_version: 'fixture' }), `apply as ${name}`);
+  p_terms_version: '2026-07-24-merchant-v1' }), `apply as ${name}`);
 
 // --- Before the application --------------------------------------------------
 const photo = file(owner, 'new', 'jpg');
