@@ -30,8 +30,19 @@ the Customer Expo project. Neither build needs a tester invitation to compile.
    Remove the temporary credential file when the submission finishes. Never
    put passwords or encoded keystores in shell arguments, logs or Git.
 4. Check the resulting APK with `apksigner verify --verbose --print-certs`,
-   `aapt2 dump badging` and `shasum -a 256`. Verify the exact release package,
-   increasing version code, supported ABIs, minimum SDK, Firebase app ID,
+   `aapt2 dump badging` and `shasum -a 256`. Use the offline fail-closed gate
+   from the repository root, with explicit intended version and build:
+
+   ```bash
+   node scripts/verify-direct-apk.mjs /private/path/candidate.apk 1.2.6 5 \
+     "$ANDROID_HOME/build-tools/36.0.0"
+   ```
+
+   It rejects unsigned, mismatched signer/package/version, non-increasing
+   builds, debug/test APKs and minimum SDK drift, and prints candidate
+   manifest JSON without changing files or uploading anything. If a minimum
+   OS or signing policy change is intended, review that change first. A PASS
+   is not a release approval. Separately verify supported ABIs, Firebase app ID,
    production backend, Direct update runtime and channel. Reject debug,
    staging and fixture builds.
 5. On a clean Android device without a tester account, check the installer,
