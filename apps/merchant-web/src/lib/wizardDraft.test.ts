@@ -81,9 +81,12 @@ describe('validateStep', () => {
     expect(validateStep(3, { ...w, payoutWallet: '+2010', payoutHolder: 'Me' })).toMatch(/wallet/);
     expect(validateStep(3, { ...w, payoutWallet: '٠١٠٠٠٠٠٠٠٠٠', payoutHolder: 'Me' })).toBeNull();
   });
-  it('step 4 requires terms acceptance', () => {
-    expect(validateStep(4, emptyDraft())).toMatch(/terms/i);
-    expect(validateStep(4, { ...emptyDraft(), termsAccepted: true })).toBeNull();
+  it('step 4, the menu, never holds anyone up', () => {
+    expect(validateStep(4, emptyDraft())).toBeNull();
+  });
+  it('step 5 requires terms acceptance', () => {
+    expect(validateStep(5, emptyDraft())).toMatch(/terms/i);
+    expect(validateStep(5, { ...emptyDraft(), termsAccepted: true })).toBeNull();
   });
 });
 

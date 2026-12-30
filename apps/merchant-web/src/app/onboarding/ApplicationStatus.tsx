@@ -19,6 +19,7 @@ import { useMerchantLanguage } from '../MerchantLanguage';
 import { MerchantApplication } from '../MerchantShell';
 import { inSharm, type MapPoint } from '@/lib/mapLocation';
 import { LocationPicker } from './LocationPicker';
+import { MenuFiles } from './MenuFiles';
 import { type PayoutArgs, PayoutForm } from './PayoutForm';
 
 interface Checklist { terms_accepted?: boolean; payout_ready?: boolean; priced_items?: number; location_set?: boolean }
@@ -41,6 +42,7 @@ export function ApplicationStatus({
   const [savingPayout, setSavingPayout] = useState(false);
   const [pin, setPin] = useState<MapPoint | null>(null);
   const [savingPin, setSavingPin] = useState(false);
+  const [menuFiles, setMenuFiles] = useState(0);
 
   const refresh = useCallback(async () => {
     try {
@@ -99,7 +101,8 @@ export function ApplicationStatus({
   if (checklist?.payout_ready === false) yours.push(text('add your payout details', 'إضافة بيانات استلام المستحقات'));
   const docsToSend = RESTAURANT_DOC_TYPES.filter((t) => { const d = latestByType.get(t.key); return !d || d.status === 'rejected'; }).length;
   if (docs !== null && docsToSend > 0) yours.push(text(`send ${docsToSend} document ${docsToSend === 1 ? 'photo' : 'photos'}`, `إرسال صور المستندات (المتبقي ${docsToSend})`));
-  if (checklist && (checklist.priced_items ?? 0) < 1) yours.push(text('add your dishes and prices', 'إضافة الأصناف والأسعار'));
+  // Once the menu file is here, making the dishes is the team's turn.
+  if (checklist && (checklist.priced_items ?? 0) < 1 && menuFiles === 0) yours.push(text('send your menu', 'إرسال قائمة الطعام'));
 
   async function onPick(docType: string, file: File | undefined) {
     if (!file) return;
@@ -286,11 +289,14 @@ export function ApplicationStatus({
           {(checklist?.priced_items ?? 0) > 0
             ? <span className="font-bold">{text(`Menu ready: ${checklist?.priced_items} dishes with prices.`, `قائمة الطعام جاهزة: عدد الأصناف بالأسعار ${checklist?.priced_items}.`)}</span>
             : <>
-              <p className="font-bold">{text('Menu still needed', 'قائمة الطعام مطلوبة')}</p>
-              <p className="mt-1 text-ink2">{text('Add your dishes with prices in EGP now, or send us your menu and we add it with you.', 'أضف الأصناف بأسعارها بالجنيه المصري الآن، أو أرسل لنا القائمة ونضيفها معك.')}</p>
+              <p className="font-bold">{menuFiles > 0 ? text('We have your menu', 'وصلتنا قائمتك') : text('Menu still needed', 'قائمة الطعام مطلوبة')}</p>
+              <p className="mt-1 text-ink2">{menuFiles > 0
+                ? text('We make the dishes from it and check every price. You can still add files.', 'نضيف الأصناف منها ونراجع كل سعر. يمكنك إضافة ملفات أخرى.')
+                : text('Send photos or a PDF and we make the dishes from it, or add them yourself with prices in EGP.', 'أرسل صورًا أو ملف PDF ونضيف الأصناف منه، أو أضفها بنفسك بالأسعار بالجنيه المصري.')}</p>
             </>}
+          <div className="mt-3"><MenuFiles restaurantId={staff.restaurant_id} onWaiting={setMenuFiles} /></div>
           <Link href={`/menu?brand=${encodeURIComponent(staff.restaurant_id)}`} className="mt-3 inline-block rounded-lg border border-line px-4 py-3 font-bold">
-            {(checklist?.priced_items ?? 0) > 0 ? text('Edit the menu', 'تعديل القائمة') : text('Add your dishes', 'أضف الأصناف')}
+            {(checklist?.priced_items ?? 0) > 0 ? text('Edit the menu', 'تعديل القائمة') : text('Add dishes yourself', 'أضف الأصناف بنفسك')}
           </Link>
         </li>
 

@@ -30,14 +30,14 @@ const copy = {
     noTiles: /map picture did not load/, blind: /map picture is not showing/, dragFirst: /Drag the map until the pin is on your restaurant first/, wallet: 'Mobile wallet', walletNo: 'Wallet number (+20…)', holder: 'Account holder name',
     submit: 'Submit application', later: 'Map pin still to add', set: 'Map pin set', addPin: 'Put your restaurant on the map', create: 'Create account', confirm: /Confirm your email using the link/, goSignIn: 'Continue to sign in',
     payLater: 'Add later', taxCard: 'Tax card', upload: 'Upload', badFile: /cannot be used/, reviewing: /under review/,
-    save: 'Save the location', saved: 'Location saved.', needed: /Add your address/, steps: 'Your next steps', dishes: 'Add your dishes', section: 'Add section', back: 'Back to your application' },
+    save: 'Save the location', saved: 'Location saved.', needed: /Add your address/, steps: 'Your next steps', dishes: 'Add dishes yourself', skip: 'Skip for now', choose: 'Choose photos or a PDF', got: n => `${n} received`, dropped: /No connection/, summary: n => `Menu files: ${n}`, haveMenu: 'We have your menu', section: 'Add section', back: 'Back to your application' },
   ar: { signIn: 'تسجيل الدخول', notListed: 'مطعمي غير موجود', name: 'اسم المطعم', phone: 'رقم التواصل (‎+20…)',
     next: 'متابعة', area: 'المنطقة', address: 'العنوان', here: /استخدم موقعي/, find: 'عرض', box: /الصق رابط خرائط جوجل/,
     pinHere: 'ضع الدبوس هنا', pinSet: /تم وضع الدبوس\. اسحب/, blocked: /يمنع هذه الصفحة/, outside: /خارج شرم الشيخ/, close: /هذا المكان قريب/, notLink: /ليس رابط خرائط جوجل/,
     noTiles: /لم تظهر صورة الخريطة/, blind: /صورة الخريطة لا تظهر/, dragFirst: /اسحب الخريطة أولًا/, wallet: 'محفظة موبايل', walletNo: 'رقم المحفظة (‎+20…)', holder: 'اسم صاحب الحساب',
     submit: 'إرسال الطلب', later: 'الدبوس على الخريطة لم يُضف بعد', set: 'تم وضع الدبوس على الخريطة', addPin: 'ضع مطعمك على الخريطة', create: 'إنشاء حساب', confirm: /افتح رابط تأكيد البريد/, goSignIn: 'متابعة لتسجيل الدخول',
     payLater: 'أضفها لاحقًا', taxCard: 'البطاقة الضريبية', upload: 'رفع', badFile: /لا يمكن استخدام هذا الملف/, reviewing: /قيد المراجعة/,
-    save: 'حفظ الموقع', saved: 'تم حفظ الموقع.', needed: /اكتب عنوان المطعم/, steps: 'خطواتك التالية', dishes: 'أضف الأصناف', section: 'إضافة قسم', back: 'الرجوع إلى طلبك' },
+    save: 'حفظ الموقع', saved: 'تم حفظ الموقع.', needed: /اكتب عنوان المطعم/, steps: 'خطواتك التالية', dishes: 'أضف الأصناف بنفسك', skip: 'تخطَّ الآن', choose: 'اختر صورًا أو ملف PDF', got: n => `تم استلام ${n}`, dropped: /لا يوجد اتصال/, summary: n => `ملفات القائمة: ${n}`, haveMenu: 'وصلتنا قائمتك', section: 'إضافة قسم', back: 'الرجوع إلى طلبك' },
 };
 
 function zoneRow(id, name_en, name_ar, lat, lng) {
@@ -56,7 +56,8 @@ async function stubApi(context, state) {
   const expires = Math.floor(Date.now() / 1000) + 3600;
   const session = { access_token: `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ sub: user.id, exp: expires, role: 'authenticated' })}.x`,
     refresh_token: 'fixture', token_type: 'bearer', expires_in: 3600, expires_at: expires, user };
-  const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+  const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization,apikey,content-type,x-client-info,x-upsert,tus-resumable,upload-length,upload-metadata,upload-offset,accept-profile,content-profile,prefer,x-supabase-api-version,x-retry-count',
+    'access-control-allow-methods': 'GET,POST,PATCH,HEAD,DELETE,OPTIONS', 'access-control-expose-headers': 'location,upload-offset' };
   await context.route(url => url.hostname === 'placeholder.supabase.co', async route => {
     const request = route.request(), url = new URL(request.url());
     const reply = (body, status = 200) => route.fulfill({ status, headers, contentType: 'application/json', body: JSON.stringify(body) });
@@ -80,6 +81,19 @@ async function stubApi(context, state) {
       case '/rest/v1/rpc/apply_as_restaurant': state.applied = body(); return reply('00000000-0000-4000-8000-0000000000aa');
       case '/rest/v1/rpc/partner_onboarding_checklist': return reply({ terms_accepted: true, payout_ready: !pinLaterFixture(state), priced_items: 0, location_set: state.pinned });
       case '/rest/v1/rpc/set_restaurant_location': state.saved = body(); state.pinned = true; return reply(null);
+      case '/rest/v1/rpc/my_menu_files': return reply(state.menuFiles);
+      case '/functions/v1/menu-files': {
+        const { path, name } = body();
+        state.menuFiles.push({ id: `m${state.menuFiles.length + 1}`, file_name: name, kind: path.endsWith('.pdf') ? 'pdf' : 'photo', storage_path: path, created_at: new Date().toISOString(), used: false });
+        return reply({ id: 'm' });
+      }
+      case '/storage/v1/object/list/menu-files': return reply([]);
+      case '/storage/v1/object/sign/menu-files': return reply(body().paths.map(path => ({ path, signedURL: `/object/sign/menu-files/${path}?token=x`, error: null })));
+      case '/storage/v1/upload/resumable': {
+        const meta = Object.fromEntries(request.headers()['upload-metadata'].split(',').map(pair => pair.split(' ')).map(([key, value]) => [key, Buffer.from(value, 'base64').toString()]));
+        state.menuUploads.push({ ...meta, size: Number(request.headers()['upload-length']), have: 0 });
+        return route.fulfill({ status: 201, headers: { ...headers, location: `${url.origin}/storage/v1/upload/resumable/${state.menuUploads.length - 1}` } });
+      }
       case '/rest/v1/menu_sections': case '/rest/v1/menu_items': return reply([]);
       case '/rest/v1/restaurants': return reply({ onboarding_status: 'submitted' });
       case '/rest/v1/merchant_staff': {
@@ -89,6 +103,16 @@ async function stubApi(context, state) {
         return reply(request.headers().accept?.includes('vnd.pgrst.object') ? row : [row]);
       }
       default:
+        if (url.pathname.startsWith('/storage/v1/upload/resumable/')) {
+          const upload = state.menuUploads[Number(url.pathname.split('/').pop())];
+          if (request.method() === 'PATCH') {
+            // The line drops once, halfway through the first file.
+            if (state.menuDrops-- > 0) return route.abort('connectionreset');
+            assert.equal(Number(request.headers()['upload-offset']), upload.have);
+            upload.have = upload.size; // Every test file fits in one step.
+          }
+          return route.fulfill({ status: request.method() === 'HEAD' ? 200 : 204, headers: { ...headers, 'upload-offset': String(upload.have) } });
+        }
         if (url.pathname.startsWith('/storage/v1/object/kyc/')) {
           state.uploaded = { path: url.pathname };
           return reply({ Key: url.pathname, Id: 'o1' });
@@ -127,7 +151,7 @@ async function checkLayout(page, where) {
 async function journey(engine, device, name, locale, pinLater) {
   const t = copy[locale];
   const browser = await engine.launch();
-  const state = { applied: null, saved: null, pinned: !pinLater, asked: [], unknown: [], documents: [], uploaded: null, signedUp: null, tiles: !pinLater };
+  const state = { applied: null, saved: null, pinned: !pinLater, asked: [], unknown: [], documents: [], uploaded: null, signedUp: null, tiles: !pinLater, menuFiles: [], menuUploads: [], menuDrops: 1 };
   const problems = [];
   try {
     const context = await browser.newContext({ ...devices[device], locale: locale === 'ar' ? 'ar-EG' : 'en-GB' });
@@ -246,6 +270,32 @@ async function journey(engine, device, name, locale, pinLater) {
       await page.getByLabel(t.holder, { exact: true }).fill('Fixture Owner');
     }
     await press(t.next);
+
+    // The menu step: skipped, or two big photos and a PDF in one go over a line that drops.
+    await page.getByRole('button', { name: t.skip, exact: true }).waitFor();
+    await checkLayout(page, 'menu step');
+    if (pinLater) await press(t.skip);
+    else {
+      const page1 = await largePhoto(page), page2 = await largePhoto(page);
+      await page.getByLabel(t.choose, { exact: true }).setInputFiles([
+        { name: 'IMG_1.png', mimeType: 'image/png', buffer: page1 }, { name: 'IMG_2.png', mimeType: 'image/png', buffer: page2 },
+        { name: 'menu.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 fixture') },
+      ]);
+      await page.getByText(t.dropped).waitFor();
+      await shot('3b-menu-dropped');
+      await page.getByText(t.got(3), { exact: true }).waitFor();
+      await checkLayout(page, 'menu step with files');
+      await shot('3c-menu');
+      // The same photo once more is still one file.
+      await page.getByLabel(t.choose, { exact: true }).setInputFiles([{ name: 'again.png', mimeType: 'image/png', buffer: page1 }]);
+      await page.getByText('again.png').waitFor({ state: 'detached' });
+      assert.equal(state.menuUploads.length, 3);
+      assert.deepEqual(state.menuUploads.map(upload => [upload.bucketName, upload.contentType, upload.objectName.split('.').pop()]),
+        [['menu-files', 'image/jpeg', 'jpg'], ['menu-files', 'image/jpeg', 'jpg'], ['menu-files', 'application/pdf', 'pdf']]);
+      assert.ok(state.menuUploads.slice(0, 2).every(upload => upload.size > 100_000 && upload.size < 3 * 1024 * 1024 && /\/new\//.test(upload.objectName)));
+      await press(t.next);
+      await page.getByText(t.summary(3)).waitFor();
+    }
     await page.getByText(pinLater ? t.later : t.set, { exact: true }).waitFor();
     await checkLayout(page, 'review step');
     await shot('4-review');
@@ -273,6 +323,7 @@ async function journey(engine, device, name, locale, pinLater) {
     assert.deepEqual([sent.type, sent.width, sent.height], ['image/jpeg', 1600, 1600]);
     await shot('6-status');
 
+    if (!pinLater) await page.getByText(t.haveMenu, { exact: true }).waitFor();
     // The menu is needed for approval, so the owner can write it before approval.
     await page.getByText(t.steps, { exact: true }).waitFor();
     await page.getByRole('link', { name: t.dishes, exact: true }).click();
