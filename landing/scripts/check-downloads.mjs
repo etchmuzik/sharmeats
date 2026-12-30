@@ -29,10 +29,10 @@ const testedWhatsAppMessages = new Set();
 for (const lang of ['en', 'ar', 'ru', 'it', 'de']) {
   const root = lang === 'en' ? '/' : '/' + lang + '/';
   const { order } = JSON.parse(await local(`src/components/search/copy/${lang}.json`));
-  const [home, menu, guide] = await Promise.all(
-    [root, root + 'restaurants/', root + 'order/'].map(page),
+  const [home, menu, guide, cook] = await Promise.all(
+    [root, root + 'restaurants/', root + 'order/', root + 'cook/'].map(page),
   );
-  for (const html of [home, menu, guide]) {
+  for (const html of [home, menu, guide, cook]) {
     assert.ok(html.includes(`href="/go/ios/?lang=${lang}&amp;from=`), lang + ' iPhone link');
     assert.doesNotMatch(html, /href="[^"]*play\.google\.com/i);
   }
@@ -42,6 +42,13 @@ for (const lang of ['en', 'ar', 'ru', 'it', 'de']) {
   const partnersPanel = home.match(/<dialog\b[^>]*\bid="partners"[^>]*>[\s\S]*?<\/dialog>/)?.[0] ?? '';
   const infoPanel = home.match(/<dialog\b[^>]*\bid="info"[^>]*>[\s\S]*?<\/dialog>/)?.[0] ?? '';
   assert.ok(partnersPanel.includes(`href="/drive/?lang=${lang === 'ar' ? 'ar' : 'en'}"`), lang + ' rider application link');
+  assert.ok(partnersPanel.includes(`href="${root}cook/"`), lang + ' cook application guide');
+  assert.ok(cook.includes('href="#apply"') && cook.includes('id="apply"'), lang + ' cook steps');
+  assert.equal(cook.includes(`href="${root}order/#android"`), !!release, lang + ' cook Android link');
+  const customer = JSON.parse(await local(`../apps/customer/src/i18n/locales/${lang}.json`));
+  for (const key of ['kitchens.meals', 'kitchens.chef', 'kitchens.customer.provider', 'kitchens.provider.apply']) {
+    assert.ok(customer[key] && cook.includes(customer[key]), lang + ' cook guide needs current app label ' + key);
+  }
   assert.match(partnersPanel, /data-whatsapp-intent="rider"/, lang + ' rider help link in partners dialog');
   assert.match(infoPanel, /data-whatsapp-intent="order"/, lang + ' order link in info dialog');
   assert.match(infoPanel, /data-whatsapp-intent="signin"/, lang + ' sign-in link in info dialog');

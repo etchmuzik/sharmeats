@@ -267,7 +267,7 @@
   "otp.title": "أدخل الرمز",
   "otp.subtitle": "بعتنا رمز من ٦ أرقام على واتساب إلى",
   "otp.edit": "تعديل",
-  "otp.resendCountdown": "إعادة الإرسال خلال ٠:{seconds}",
+  "otp.resendCountdown": "إعادة الإرسال خلال {time}",
   "otp.resendNow": "إعادة الإرسال",
   "otp.cta": "تحقق ومتابعة",
   "home.greetingMorning": "صباح الخير،",

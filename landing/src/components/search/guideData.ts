@@ -53,6 +53,7 @@ export function guideMeta(lang: Lang, path: string) {
     'how-it-works': c.how,
     restaurants: c.restaurants,
     order: { ...c.order, summary: orderSummary(lang) },
+    cook: c.cook,
     'areas/naama-bay': c.naama,
     'areas/nabq-bay': c.nabq,
     'areas/hadaba': c.hadaba,

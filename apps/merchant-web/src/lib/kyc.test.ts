@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { UnusablePhotoError, fitKycPhoto, resolveKycImage } from './kyc';
+import { UnusablePhotoError, fitKycPhoto, refusalReason, resolveKycImage } from './kyc';
 
 const FRIENDLY_ERROR = /JPG, PNG or WebP/i;
 const file = (name: string, type: string, size = 1024) => ({ name, type, size });
@@ -115,4 +115,11 @@ describe('KYC storage path shape', () => {
       }
     }
   });
+});
+
+it('shows a refusal in the reader’s language, and a typed one as it was written', () => {
+  expect(refusalReason('الصورة مش واضحة\nThe photo is not clear', true)).toBe('الصورة مش واضحة');
+  expect(refusalReason('الصورة مش واضحة\nThe photo is not clear', false)).toBe('The photo is not clear');
+  expect(refusalReason('Call us first', true)).toBe('Call us first');
+  expect(refusalReason(' ', true)).toBeNull();
 });

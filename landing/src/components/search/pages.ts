@@ -11,7 +11,7 @@ export const searchPaths = [
   ...Object.keys(pilots).map((slug) => 'areas/' + slug),
   ...restaurantSlugs.map((slug) => 'restaurants/' + slug),
 ];
-export const publicPaths = [...searchPaths, 'order'];
+export const publicPaths = [...searchPaths, 'order', 'cook'];
 
 export function pageInfo(lang: Lang, path: string) {
   if (path === 'restaurants' || path.startsWith('restaurants/')) {

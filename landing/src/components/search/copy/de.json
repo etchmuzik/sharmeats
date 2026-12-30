@@ -50,6 +50,18 @@
     "tracking": "Wie verfolge ich meine Bestellung?",
     "trackingAnswer": "Öffne die Bestellung in der App, um Status und voraussichtliche Ankunft zu sehen. Bei einem neuen Treffpunkt nutze den Chat oder kontaktiere den Support."
   },
+  "cook": {
+    "link": "Als Koch oder Privatkoch bewerben",
+    "title": "Koche mit Sharm Eats",
+    "summary": "Biete hausgemachte Gerichte an, arbeite als Privatkoch oder wähle beides. Bewirb dich in der Sharm Eats App für Kunden.",
+    "how": "So bewirbst du dich",
+    "steps": [
+      "Tippe auf der Startseite auf „Hausgemachtes“ oder „Privatköche“.",
+      "Scrolle nach unten und tippe auf „Gerichte oder Kochservice anbieten“. Melde dich bei Bedarf mit deiner Telefonnummer an.",
+      "Gib deinen Namen und deinen Stadtteil ein, wähle deine Angebote und tippe auf „Als Koch bewerben“."
+    ],
+    "review": "Das Team prüft deine Bewerbung. Den Status findest du auf derselben Seite. Falls die Optionen fehlen, aktualisiere die App oder wende dich an den Support."
+  },
   "order": {
     "title": "Bei Sharm Eats bestellen",
     "summary": "Öffne auf dem iPhone die Sharm Eats App, um Restaurants für deine Adresse zu finden und zu bestellen. Auf Android kannst du die Speisekarten im Browser ansehen.",
