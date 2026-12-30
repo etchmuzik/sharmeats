@@ -902,15 +902,17 @@ end $$;
 create trigger courier_redact_point before update on private.delivery_job_endpoints
   for each row execute function private.courier_redact_point();
 
-create function private.courier_redact()
+-- p_user: that sender's closed parcels now, because they deleted their account.
+create function private.courier_redact(p_user uuid default null)
 returns void language plpgsql security definer set search_path = '' as $$
 begin
-  delete from private.delivery_quotes where created_at < now() - interval '2 days';
+  delete from private.delivery_quotes where created_at < now() - interval '2 days' or created_by_user_id = p_user;
   update private.delivery_job_endpoints e
      set address_ciphertext = null, contact_name_ciphertext = null, phone_e164_ciphertext = null,
          phone_last4 = null, notes_ciphertext = null, redacted_at = now()
     from public.delivery_jobs j
-   where j.id = e.delivery_job_id and e.redacted_at is null and j.updated_at < now() - interval '90 days'
+   where j.id = e.delivery_job_id and e.redacted_at is null
+     and case when p_user is null then j.updated_at < now() - interval '90 days' else j.requester_user_id = p_user end
      and j.status in ('delivered','returned','cancelled','completed','lost','damaged','disposed','handed_to_ops');
   update private.delivery_job_parcel_details p set description_ciphertext = null, redacted_at = now()
     from private.delivery_job_endpoints e
@@ -951,6 +953,7 @@ select pg_temp.patch('public.anonymize_my_account()', '  perform private.anonymi
       and j.status not in (''delivered'',''returned'',''cancelled'',''completed'',''lost'',''damaged'',''disposed'',''handed_to_ops'')) then
     raise exception ''ACTIVE_ORDER'' using errcode = ''check_violation'';
   end if;
+  perform private.courier_redact(v_uid);
 
   perform private.anonymize_customer_account_impl();');
 select pg_temp.patch('private.feed_event()', ', ''update''), ''_'', '' ''), ''/delivery-operations/'');',

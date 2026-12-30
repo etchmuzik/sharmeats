@@ -233,6 +233,11 @@ select pg_temp.ok((select status from public.drivers where id = :'rider') = 'onl
   and exists(select from public.push_messages where event = 'courier_cancelled_driver' and route = '/courier/' || :'j'), 'the rider is freed and told');
 select pg_temp.team(:'j', 'cancel', 'cancelled');
 select pg_temp.ok(exists(select from public.push_messages where event = 'courier_cancelled' and route = '/courier/' || :'j'), 'the sender is told');
+select pg_temp.running(:'sender', :'admin', :'rider', :'rider_profile', false) as j \gset
+select pg_temp.sign_in(:'sender');
+select public.cancel_delivery_job(:'j', (pg_temp.mine(:'j') ->> 'version')::int, 'changed_mind', 'c1');
+select pg_temp.ok((select status from public.drivers where id = :'rider') = 'online'
+  and exists(select from public.push_messages where event = 'courier_cancelled_driver' and route = '/courier/' || :'j'), 'a sender can cancel before the rider arrives, and the rider is told');
 select pg_temp.running(:'sender', :'admin', :'rider', :'rider_profile', true) as j \gset
 select pg_temp.fails(format('select pg_temp.team(%L, ''cancel'', ''x'')', :'j'), 'STEP_NOT_AVAILABLE');
 select pg_temp.team(:'j', 'confirm_delivered', 'delivered');
@@ -284,10 +289,14 @@ select pg_temp.sign_in(:'sender');
 select public.anonymize_my_account();
 delete from auth.users where id = :'sender';
 select pg_temp.ok((select count(*) > 0 and bool_and(requester_user_id is null) from public.delivery_jobs where requester_scope_key = :'sender'), 'the account can be deleted and the money record stays');
-update public.delivery_jobs set updated_at = now() - interval '91 days' where requester_scope_key = :'sender';
-select private.courier_redact();
 select pg_temp.ok((select bool_and(e.point is null and e.address_ciphertext is null and e.phone_last4 is null and e.redacted_at is not null)
-  from private.delivery_job_endpoints e join public.delivery_jobs j on j.id = e.delivery_job_id where j.requester_scope_key = :'sender'), 'contacts go after 90 days');
+  from private.delivery_job_endpoints e join public.delivery_jobs j on j.id = e.delivery_job_id where j.requester_scope_key = :'sender'), 'contacts go with the account');
+insert into public.delivery_jobs select (jsonb_populate_record(j, jsonb_build_object('id', gen_random_uuid(), 'public_reference', 'DJ-OLD001', 'quote_id', gen_random_uuid(),
+  'requester_kind', 'internal', 'internal_reason', 'journey', 'requester_user_id', null, 'idempotency_key', gen_random_uuid(), 'updated_at', now() - interval '91 days'))).*
+  from public.delivery_jobs j where j.status = 'delivered' limit 1 returning id as old \gset
+insert into private.delivery_job_endpoints (delivery_job_id, contact_kind, point, address_ciphertext) values (:'old', 'pickup', st_point(34.33, 27.91, 4326), 'x');
+select private.courier_redact();
+select pg_temp.ok((select point is null and address_ciphertext is null from private.delivery_job_endpoints where delivery_job_id = :'old'), 'contacts go after 90 days');
 select pg_temp.ok(not exists(select from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where (p.proname like '%courier%' and p.proname <> 'courier_options' and has_function_privilege('anon', p.oid, 'execute'))
      or (n.nspname = 'private' and p.proname like '%courier%' and has_function_privilege('authenticated', p.oid, 'execute'))), 'no courier call is open to visitors');
