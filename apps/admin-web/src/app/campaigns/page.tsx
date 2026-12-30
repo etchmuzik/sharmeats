@@ -241,10 +241,22 @@ export default function CampaignsPage() {
       if (preview || !reach?.dry_run) {
         setPending('preview');
         setAudience(null);
-        const { data, error } = await supabase.rpc('send_push_campaign', {
+        // Bound the read-only preview, including the initial check on Send.
+        // A late preview must never reach confirmation or replace a retry.
+        const check = supabase.rpc('send_push_campaign', {
           ...params, p_dry_run: true, p_idempotency_key: null,
         });
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const deadline = new Promise<null>(resolve => {
+          timer = setTimeout(() => resolve(null), 15_000);
+        });
+        const response = await Promise.race([check, deadline]).finally(() => clearTimeout(timer));
         if (version !== draftVersion.current) return;
+        if (response === null) {
+          toast('Audience preview timed out. No push was queued. Try previewing again.', 'error');
+          return;
+        }
+        const { data, error } = response;
         if (error) throw error;
         reach = campaignResult(data, true);
         setAudience(reach);

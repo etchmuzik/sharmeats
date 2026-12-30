@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import CampaignsPage from './page';
 import { campaignResult, destinationName, emptyAudienceReason } from './targeting';
@@ -232,6 +232,44 @@ it('automatically previews direct sends and stops without confirmation when nobo
   expect(window.confirm).toHaveBeenCalledTimes(1);
   expect(mocks.send.mock.calls.map(([params]) => [params.p_dry_run, params.p_locale]))
     .toEqual([[true, null], [true, 'it'], [false, 'it']]);
+});
+
+it.each(['Preview', 'Send'])('unlocks a stalled preview from %s and ignores its late eligible result', async action => {
+  await compose();
+  edit('Customer language', 'ar');
+  edit('Open on tap', route);
+  let finish!: (value: unknown) => void;
+  mocks.send.mockImplementationOnce(() => new Promise(done => { finish = done; }));
+  vi.useFakeTimers();
+  try {
+    if (action === 'Send') fireEvent.click(sendButton());
+    else preview();
+    await act(async () => { await vi.advanceTimersByTimeAsync(14_999); });
+    expect(sendButton().disabled).toBe(true);
+    expect(mocks.toast).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('Audience preview timed out'), 'error');
+    expect(sendButton().disabled).toBe(false);
+    expect((screen.getByLabelText('Message') as HTMLTextAreaElement).value).toBe('Browse the menu.');
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(mocks.send).toHaveBeenCalledTimes(1);
+
+    mocks.send.mockResolvedValueOnce({ data: [empty] });
+    await act(async () => { preview(); });
+    expect(screen.getByText('No customers match this audience.')).toBeTruthy();
+    await act(async () => { finish({ data: [result] }); });
+    expect(screen.getByText('No customers match this audience.')).toBeTruthy();
+    expect(sendButton().disabled).toBe(true);
+    expect(window.confirm).not.toHaveBeenCalled();
+    expect(mocks.send).toHaveBeenCalledTimes(2);
+    for (const [args] of mocks.send.mock.calls) {
+      expect(args).toMatchObject({ p_locale: 'ar', p_destination: route, p_dry_run: true, p_idempotency_key: null });
+    }
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+    expect(mocks.toast).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('ignores a late preview for an edited draft without ever sending', async () => {
