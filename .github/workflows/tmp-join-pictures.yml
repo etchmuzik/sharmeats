@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
-      SHA: 8ac6af5be2fefd2966eeb41245d85b6c68dc7d91
+      SHA: e7e2283117a79b05304b8127bd20dd409aa39cc1
     steps:
       - uses: actions/checkout@v5
         with: { ref: "${{ env.SHA }}", persist-credentials: false }
