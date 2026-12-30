@@ -115,6 +115,24 @@ Set `release` to the verified `version`, numeric `build`, minimum OS version
 deploying, run `node scripts/check-downloads.mjs --live` to check all five
 languages, then stream and hash the published APK without following redirects.
 
+### Android driver app
+
+`src/data/driver-android-release.json` controls the Android step at `/drive/`,
+in the same shape. With `"release": null` the page falls back to WhatsApp help.
+
+1. Upload the APK to `/app/sharm-eats-driver-<version>-<build>.apk`. Never link
+   an Expo address: those expire. Use a new filename for each build.
+2. Fill in the manifest and open a pull request. The `driver-download` workflow
+   runs `scripts/verify-driver-apk.mjs` on the hosted copy: hash, package,
+   version, signer, release build, live service, no privileged key.
+3. The deploy repeats that check before it uploads the page, and afterwards
+   downloads both apps from the live site and compares their hashes.
+
+The driver APK gets no over-the-air updates. A new one installs over it only
+with the same signing certificate (`5b7dc7c2…`). Google Play signs its copy with
+another one (`26c91711…`), so this install cannot update from Play. Plan that
+move before telling riders to switch.
+
 ## What's NOT here yet
 
 - No 360dialog WhatsApp confirm-message integration (Phase 0 day 4 — see `../docs/whatsapp-business-setup.md`).
