@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { sha: rule, surface: admin }
+          - { sha: f27a925824830b07a329e1bba600d35dfa2cd9a1, surface: admin }
     steps:
       - uses: actions/checkout@v5
         with: { path: ask }
