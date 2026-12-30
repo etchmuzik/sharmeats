@@ -5,7 +5,7 @@ import { operationalErrorKey } from './operationalErrors';
 describe('restaurant operational error copy', () => {
   it('maps every core failure to typed client-owned copy', () => {
     expect(operationalErrorKey('orderUpdate')).toBe('home.updateOrderError');
-    expect(operationalErrorKey('brandToggle')).toBe('home.updateFailed');
+    expect(operationalErrorKey('brandToggle')).toBe('home.toggleUnconfirmed');
     expect(operationalErrorKey('menuLoad')).toBe('menu.loadError');
     expect(operationalErrorKey('menuUpdate')).toBe('menu.updateError');
     expect(operationalErrorKey('orderLoad')).toBe('detail.loadError');
