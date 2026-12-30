@@ -1,0 +1,8 @@
+PASS android ar pin now
+PASS iphone ar pin now
+PASS android ar address now, pin later
+PASS iphone ar address now, pin later
+PASS android en pin now
+PASS iphone en pin now
+PASS android en address now, pin later
+PASS iphone en address now, pin later
