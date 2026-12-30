@@ -88,6 +88,22 @@ it('offers a localized retry after a stalled area lookup and ignores late result
   }
 });
 
+it('lets the owner reload a successful but empty active area list before continuing', async () => {
+  zones.mockResolvedValueOnce({ data: [], error: null })
+    .mockResolvedValueOnce({ data: [{ id: 'hadaba', name_en: 'Hadaba', name_ar: 'الهضبة' }], error: null });
+  render(<MerchantLanguageProvider><Wizard onSubmitted={vi.fn()} /></MerchantLanguageProvider>);
+  fireEvent.change(screen.getByLabelText('Restaurant name'), { target: { value: 'Fixture' } });
+  fireEvent.change(screen.getByLabelText('Contact phone (+20…)'), { target: { value: '01000000000' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  const reload = await screen.findByRole('button', { name: 'Reload areas' });
+  expect(screen.getByLabelText('Area')).toBeDisabled();
+  fireEvent.click(reload);
+  expect(await screen.findByRole('option', { name: 'Hadaba' })).toBeVisible();
+  expect(screen.getByLabelText('Area')).toBeEnabled();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(apply).not.toHaveBeenCalled();
+});
+
 it('aborts a pending area lookup on unmount', () => {
   zones.mockImplementation(() => new Promise(() => {}));
   const { unmount } = render(<MerchantLanguageProvider><Wizard onSubmitted={vi.fn()} /></MerchantLanguageProvider>);
