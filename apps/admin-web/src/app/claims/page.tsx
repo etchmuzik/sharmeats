@@ -8,6 +8,7 @@ import {
   type ReviewStatus, claimReady, type ClaimStatus, type RestaurantClaimRow,
   decideErrorCopy, googleMapsLink, loadRestaurantClaims, samePhone,
 } from '@/lib/restaurantClaims';
+import { MenuFilesLink } from '@/components/MenuFilesLink';
 import { SignOutButton } from '../SignOutButton';
 import { type ReadyResult, ResultMessageBar } from '../ResultMessageBar';
 import { useToast } from '../Toast';
@@ -215,6 +216,7 @@ export default function RestaurantClaimsPage() {
                     {row.note && (<><dt className="text-ink3">Note</dt><dd>{row.note}</dd></>)}
                     {row.decision_reason && (<><dt className="text-ink3">Reason</dt><dd>{row.decision_reason}</dd></>)}
                   </dl>
+                  {row.status === 'pending' && <MenuFilesLink restaurantId={row.restaurant_id} />}
                   {row.status === 'pending' && (
                     <div className="mt-3 flex flex-wrap gap-2">
                       <p className="w-full text-ink2">

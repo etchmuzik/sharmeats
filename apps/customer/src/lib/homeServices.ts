@@ -1,7 +1,25 @@
-import type { Vertical, VerticalId } from '../data/types';
+import type { Restaurant, Vertical, VerticalId } from '../data/types';
 import type { Locale } from '../store/session';
+import { effectiveIsOpen } from './openHours';
+import { readWithDeadline } from './readWithDeadline';
 
 export type HomeService = VerticalId | 'meals' | 'chef';
+
+/** An unknown lookup must not imply that shops are closed or hide another service. */
+export async function storeAvailability(
+  id: 'grocery' | 'pharmacy',
+  visible: readonly Vertical[],
+  list: () => Promise<Restaurant[]>,
+): Promise<boolean | undefined> {
+  if (!visible.some(v => v.id === id)) return false;
+  try {
+    const shops = (await readWithDeadline(list)).filter(r => r.verticalId === id && r.acceptsCash !== false);
+    if (shops.some(effectiveIsOpen)) return true;
+    return shops.some(r => r.availability === null) ? undefined : false;
+  } catch {
+    return undefined;
+  }
+}
 
 // Restaurants and the two kitchen flows have public entry points. The server
 // still controls store access and the pharmacy pilot.

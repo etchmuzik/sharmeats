@@ -24,7 +24,8 @@ export const fxRepoSupabase: FxRepository = {
       rate: Number(r.rate),
       source: String(r.source ?? ''),
       effectiveAt: String(r.effective_at ?? ''),
-      stale: r.stale === true,
+      staleAfter: String(r.stale_after ?? ''),
+      stale: r.stale !== false,
     }));
   },
 };

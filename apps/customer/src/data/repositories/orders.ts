@@ -143,6 +143,10 @@ export const ordersRepo = {
   async findCheckoutReceipt(checkoutKey: string): Promise<string | null> {
     return checkoutReceipts.get(checkoutKey) ?? null;
   },
+  async submitCheckout(input: CreateOrderInput): Promise<Pick<Order, 'id' | 'totalEgp'>> {
+    const { id, totalEgp } = await this.create(input);
+    return { id, totalEgp };
+  },
   async create(input: CreateOrderInput): Promise<Order> {
     // Keep mock mode subject to the same launch policy as the live adapter.
     // Otherwise a stale local wallet could look safe in development and only

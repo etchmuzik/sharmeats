@@ -1,3 +1,4 @@
+import { readWithDeadline } from '../../src/lib/readWithDeadline';
 import { useTabsClearance, useTabsScroll } from '../../src/navigation/TabsScroll';
 import { restaurantCuisineLabel, restaurantPromotionLabel } from '../../src/lib/catalogLanguage';
 import { IconLabel } from '../../src/components/IconLabel';
@@ -100,10 +101,10 @@ function HomeContents() {
   const refresh = () => { refreshAddress(); setRefreshing(true); setReloadKey(k => k + 1); };
   useEffect(() => {
     let current = true;
-    db.restaurants.listFeatured().then(rows => {
+    readWithDeadline(() => db.restaurants.listFeatured()).then(rows => {
       if (current) setFeatured(rows.filter(effectiveIsOpen));
     }).catch(() => {});
-    db.restaurants.list().then(rows => {
+    readWithDeadline(() => db.restaurants.list()).then(rows => {
       if (current) { setRestaurants(rows); setNearbyError(false); }
     }).catch(() => { if (current) setNearbyError(true); })
       .finally(() => { if (current) { setNearbyLoading(false); setRefreshing(false); } });

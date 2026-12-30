@@ -1,6 +1,7 @@
 import type { Cuisine, Restaurant, Vertical } from '../data/types';
 import { ALL_LOCALES, translateForLocale } from '../i18n';
 import type { Locale } from '../store/session';
+import { catalogSearchText } from './catalogSearch';
 
 type RestaurantTaxonomy = Pick<Restaurant, 'cuisines' | 'cuisineLabel' | 'verticalId'>;
 type VerticalNames = Pick<Vertical, 'nameAr' | 'nameEn'> & { id: string };
@@ -59,10 +60,18 @@ export function restaurantMatchesQuery(
   restaurant: Pick<Restaurant, 'name' | 'cuisineLabel'> & { cuisines?: Cuisine[] },
   query: string, locale: Locale,
 ): boolean {
-  const fields = [restaurant.name, restaurant.cuisineLabel,
-    ...(restaurant.cuisines ?? []).flatMap(cuisine => [...new Set([locale, 'ar', 'en'] as const)].map(language => translateForLocale(language, 'cuisine.' + cuisine)))];
-  const needle = normalize(query);
-  return fields.some(value => value && normalize(value).includes(needle));
+  const needle = catalogSearchText(normalize(query));
+  if (!needle) return false;
+  const matches = (value: string) => !!value && catalogSearchText(normalize(value)).includes(needle);
+  if (matches(restaurant.name) || matches(restaurant.cuisineLabel)) return true;
+  return (restaurant.cuisines ?? []).some(cuisine => {
+    const key = 'cuisine.' + cuisine;
+    const translatedMatch = (language: Locale) => {
+      const label = translateForLocale(language, key);
+      return label !== key && matches(label);
+    };
+    return translatedMatch(locale) || ALL_LOCALES.some(language => language !== locale && translatedMatch(language));
+  });
 }
 
 /** Only the complete offer shipped with the catalog has a known localized equivalent. */

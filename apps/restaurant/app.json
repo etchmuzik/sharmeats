@@ -2,7 +2,7 @@
   "expo": {
     "name": "Sharm Eats Restaurant",
     "slug": "sharmeats-restaurant",
-    "version": "1.1.1",
+    "version": "1.1.2",
     "orientation": "portrait",
     "scheme": "sharmeatsrestaurant",
     "userInterfaceStyle": "automatic",
