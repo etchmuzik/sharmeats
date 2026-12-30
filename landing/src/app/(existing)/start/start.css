@@ -11,7 +11,7 @@
 .start-other { margin-top:6px; font-size:14px; }
 .start-other summary { min-height:44px; display:flex; align-items:center; cursor:pointer; text-decoration:underline; font-weight:750; color:var(--forest); }
 .start-field label { display:block; }
-.start-field > div { display:flex; gap:8px; }
-.drive-card .start-field input:not([type=checkbox]) { flex:1; min-width:0; font:600 16px/1.4 ui-monospace,Menlo,Consolas,monospace; text-align:left; }
+.start-field > div { display:flex; align-items:center; gap:8px; }
+.start-field textarea { flex:1; min-width:0; box-sizing:border-box; padding:12px; border:1px solid #cbd6cd; border-radius:11px; background:#fff; color:var(--ink); resize:none; overflow:hidden; overflow-wrap:anywhere; font:600 16px/1.4 ui-monospace,Menlo,Consolas,monospace; text-align:left; }
 .start-field button { flex:0 0 auto; min-width:78px; min-height:49px; border-radius:11px; background:var(--lime); color:var(--ink); font-weight:800; }
 .start-again { text-decoration:underline; font-weight:800; min-height:44px; }

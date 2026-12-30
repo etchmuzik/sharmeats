@@ -56,6 +56,7 @@ async function useLink(browser, link, lang, device, name) {
   await page.getByText(words.again).waitFor();
   await show.click();
   const email = await page.getByLabel(words.email).inputValue(), first = await page.getByLabel(words.password).inputValue();
+  for (const label of [words.email, words.password]) assert.ok(await page.getByLabel(label).evaluate(e => e.scrollHeight <= e.clientHeight && e.scrollWidth <= e.clientWidth), 'the whole login shows');
   if (device === 'Pixel 7') {
     await page.locator('.start-field button').nth(1).click();
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), first);
@@ -111,7 +112,7 @@ try {
     const email = await useLink(browser, link, lang, device, `driver-${lang}`);
     assert.equal(email, `0${phone.slice(3)}@sharmeats.com`);
     await page.getByRole('button', { name: 'Refresh', exact: true }).last().click();
-    await page.getByText('Before their first delivery they still send: national id, driving licence, vehicle registration.').first().waitFor();
+    await page.getByText('Before their first delivery they still send: National ID, Driving licence, Vehicle registration.').first().waitFor();
   }
   await picture(page, 'admin-3-status');
   // A new link, then the login on the spot, for someone already signed in.

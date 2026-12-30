@@ -66,7 +66,7 @@ export default function StartPage({ android }: { android: DriverAndroidRelease }
     if (!login) return;
     try { await navigator.clipboard.writeText(login[field]); setCopied(field); }
     catch {
-      const input = document.getElementById(`start-${field}`) as HTMLInputElement | null;
+      const input = document.getElementById(`start-${field}`) as HTMLTextAreaElement | null;
       input?.focus(); input?.select();
     }
   }
@@ -79,7 +79,8 @@ export default function StartPage({ android }: { android: DriverAndroidRelease }
   const field = (id: 'login' | 'password', label: string) => <div className="start-field">
     <label htmlFor={`start-${id}`}>{label}</label>
     <div>
-      <input id={`start-${id}`} readOnly dir="ltr" value={login![id]} onFocus={e => e.target.select()} />
+      {/* A text area shows the whole email on a small phone, also in a screenshot. */}
+      <textarea id={`start-${id}`} readOnly dir="ltr" rows={Math.ceil(login![id].length / 18)} value={login![id]} onFocus={e => e.target.select()} />
       <button type="button" onClick={() => void copy(id)}>{copied === id ? t('Copied', 'اتنسخ') : t('Copy', 'انسخ')}</button>
     </div>
   </div>;
