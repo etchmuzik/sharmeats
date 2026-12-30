@@ -68,15 +68,16 @@ export default function DocumentReviewPage() {
       const ids = (type: Applicant['type']) => applicants.filter(a => a.type === type).map(a => a.id);
       const [riderIds, venueIds] = [ids('driver'), ids('restaurant')];
 
-      const [riders, readiness, venues, claims, deleted] = await Promise.all([
+      const [riders, readiness, venues, claims, deleted, closed] = await Promise.all([
         riderIds.length ? supabase.from('drivers').select('id, name, phone, vehicle, plate, is_verified, is_active, last_ping_at').in('id', riderIds) : { data: [], error: null },
         riderIds.length ? supabase.rpc('admin_rider_readiness') : { data: [], error: null },
         venueIds.length ? supabase.from('restaurants').select('id, name, zone, address, phone, onboarding_status, is_active').in('id', venueIds) : { data: [], error: null },
         venueIds.length ? loadRestaurantClaims(supabase, 'pending') : [] as RestaurantClaimRow[],
         riderIds.length ? supabase.rpc('admin_removed_partners', { p_kind: 'driver' }) : { data: [], error: null },
+        venueIds.length ? supabase.rpc('admin_removed_partners', { p_kind: 'restaurant' }) : { data: [], error: null },
       ]);
-      if (riders.error || readiness.error || venues.error || deleted.error) throw riders.error ?? readiness.error ?? venues.error ?? deleted.error;
-      const hidden = new Set((deleted.data ?? []) as string[]);
+      if (riders.error || readiness.error || venues.error || deleted.error || closed.error) throw riders.error ?? readiness.error ?? venues.error ?? deleted.error ?? closed.error;
+      const hidden = new Set([...(deleted.data ?? []), ...(closed.data ?? [])] as string[]);
       const riderById = new Map((riders.data as RiderRow[]).map(row => [row.id, row]));
       const readyById = new Map((readiness.data as RiderReadiness[]).map(row => [row.driver_id, row]));
       const venueById = new Map((venues.data as VenueRow[]).map(row => [row.id, row]));
@@ -104,7 +105,7 @@ export default function DocumentReviewPage() {
           };
         }
         const venue = venueById.get(applicant.id);
-        if (!venue) return null;
+        if (!venue || hidden.has(venue.id)) return null;
         const claim = claimByVenue.get(venue.id);
         const applied = venue.onboarding_status === 'submitted' || venue.onboarding_status === 'rejected';
         let last: LastStep;

@@ -13,6 +13,7 @@ import {
 import { Icon } from '../Icon';
 import { useToast } from '../Toast';
 import { Field, NumberField, Toggle, TextArea } from './fields';
+import { RESTAURANT_REFUSED, RestaurantAccess } from './RestaurantAccess';
 import { MenuManager } from './MenuManager';
 import { buildAdminRestaurantDetailsPayload } from './restaurantUpdatePayload';
 
@@ -114,19 +115,22 @@ export function RestaurantEditor({
 
   const remove = async () => {
     if (deleting) return;
-    if (!confirm(`Delete "${form.name}" and its entire menu? This cannot be undone.`)) return;
     setDeleting(true);
     const supabase = createSupabaseBrowserClient();
-    // Delete routes through an admin-gated definer RPC (mig 098): there is no
-    // DELETE policy on public.restaurants, so a direct .delete() is RLS-filtered
-    // to 0 rows and returns no error — the UI would report a false success.
-    const { error } = await supabase.rpc('admin_delete_restaurant', { p_id: form.id });
-    setDeleting(false);
-    if (error) {
-      toast(safeDisplayError(error, { fallback: 'Could not update this restaurant. Please try again.' }), 'error');
-      return;
-    }
-    toast('Restaurant deleted', 'success');
+    const refused = (error: unknown) => toast(safeDisplayError(error, { fallback: 'Could not confirm the change. Refresh and check before trying again.', known: RESTAURANT_REFUSED }), 'error');
+    try {
+      const { data: now, error: checkError } = await supabase.rpc('admin_restaurant_delete_preview', { p_id: form.id });
+      if (checkError || !now) { refused(checkError); return; }
+      const facts = now as { live_orders: number; claim_waiting: boolean; keeps_records: boolean };
+      if (facts.live_orders > 0) { toast(RESTAURANT_REFUSED.RESTAURANT_HAS_ORDERS, 'error'); return; }
+      if (facts.claim_waiting) { toast(RESTAURANT_REFUSED.CLAIM_PENDING, 'error'); return; }
+      if (!confirm(facts.keeps_records
+        ? `Delete ${form.name}? It has a menu, logins, documents or orders, so it is closed and hidden instead of erased. You can restore it later.`
+        : `Delete ${form.name}? It is an empty listing, so it is erased for good.`)) return;
+      const { data: result, error } = await supabase.rpc('admin_remove_restaurant', { p_id: form.id });
+      if (error) { refused(error); return; }
+      toast(result === 'deleted' ? `${form.name} was erased.` : `${form.name} was closed and hidden. Its records are kept.`, 'success');
+    } finally { setDeleting(false); }
     onDeleted();
   };
 
@@ -264,6 +268,8 @@ export function RestaurantEditor({
           placeholder="e.g. -20% today (optional)"
         />
       </section>
+
+      <RestaurantAccess key={form.id} restaurantId={form.id} name={form.name} />
 
       {/* Menu */}
       <MenuManager restaurantId={form.id} />

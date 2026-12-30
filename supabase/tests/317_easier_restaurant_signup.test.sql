@@ -148,4 +148,8 @@ begin
   if (select count(*) from public.list_claimable_restaurants('grill'))<>2 then raise exception 'name search changed'; end if;
   raise notice 'PASS 317 easier restaurant sign-up';
 end $$;
+-- 324 goes on from this fixture.
+\if :{?keep_signup_fixture}
+\else
 rollback;
+\endif
