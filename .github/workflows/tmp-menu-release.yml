@@ -1,0 +1,63 @@
+name: tmp menu release
+on:
+  push:
+    branches: [deploy/menu-release]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { sha: d017a6efd74c9bcae2e8e34ad12835fe6e5a1ac6, surface: merchant }
+    steps:
+      - uses: actions/checkout@v5
+        with: { path: ask }
+      - uses: actions/checkout@v5
+        with: { ref: "${{ matrix.sha }}", path: src, fetch-depth: 0 }
+      - uses: actions/setup-node@v5
+        with: { node-version-file: src/.nvmrc, cache: npm, cache-dependency-path: "src/apps/${{ matrix.surface }}-web/package-lock.json" }
+      - name: Build
+        working-directory: src/apps/${{ matrix.surface }}-web
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://ilqpsebcfbaoaogimhud.supabase.co
+        run: |
+          [ "${{ matrix.surface }}" = merchant ] || git merge-base --is-ancestor HEAD origin/main
+          export NEXT_PUBLIC_SUPABASE_ANON_KEY="$(cat ../../../ask/anon.txt)"
+          npm ci --no-audit --no-fund
+          npm run typecheck && npm test && npm run lint
+          bash scripts/build-hostinger.sh
+          test "$(node -p "require('./out/version.json').commit")" = "${{ matrix.sha }}"
+          test "$(node -p "require('./out/version.json').dirty")" = false
+          grep -rqF "$NEXT_PUBLIC_SUPABASE_URL" out/_next
+          mkdir /tmp/o && cd out && zip -qr "/tmp/o/${{ matrix.surface }}.zip" .
+      - name: Hand over
+        run: |
+          name="${{ matrix.surface }}-$(echo ${{ matrix.sha }} | cut -c1-7)"
+          cd /tmp/o && git init -q -b tmp && git add -A
+          git -c user.name=ci -c user.email=ci@example.invalid commit -qm "Temporary build $name"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "tmp:deploy/$name"
+  phone:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: "d017a6efd74c9bcae2e8e34ad12835fe6e5a1ac6" }
+      - uses: actions/setup-node@v5
+        with: { node-version-file: .nvmrc, cache: npm, cache-dependency-path: apps/merchant-web/package-lock.json }
+      - working-directory: apps/merchant-web
+        env: { NEXT_PUBLIC_SUPABASE_URL: "https://placeholder.supabase.co", NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key, NEXT_PUBLIC_SENTRY_DSN: "" }
+        run: npm ci --no-audit --no-fund && ./scripts/build-hostinger.sh
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/b" --no-audit --no-fund playwright@1.58.2
+          "$RUNNER_TEMP/b/node_modules/.bin/playwright" install --with-deps chromium webkit
+      - env: { PLAYWRIGHT_MODULE: "${{ runner.temp }}/b/node_modules/playwright", SIGNUP_SCREENS: "${{ runner.temp }}/screens" }
+        run: node scripts/qa/merchant-signup-browser.mjs
+      - if: always()
+        run: |
+          cd "$RUNNER_TEMP/screens" && git init -q -b tmp && git add -A
+          git -c user.name=ci -c user.email=ci@example.invalid commit -qm "Temporary pictures"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" tmp:deploy/menu-pictures
