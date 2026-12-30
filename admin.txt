@@ -1,0 +1,8 @@
+android asks: Ask restaurants for the commercial register, tax card and food licence again?
+
+From now on a restaurant without all three approved can’t be approved. One that customers already see stays open for orders, and stays on your list below until you approve its papers.
+PASS android admin {"calls":[true],"errors":[],"unknown":["/rest/v1/rpc/admin_founding_recorded","/rest/v1/rpc/admin_removed_partners","/rest/v1/rpc/admin_menu_files"]}
+iphone asks: Ask restaurants for the commercial register, tax card and food licence again?
+
+From now on a restaurant without all three approved can’t be approved. One that customers already see stays open for orders, and stays on your list below until you approve its papers.
+PASS iphone admin {"calls":[true],"errors":[],"unknown":["/rest/v1/rpc/admin_founding_recorded","/rest/v1/rpc/admin_removed_partners","/rest/v1/rpc/admin_menu_files"]}
