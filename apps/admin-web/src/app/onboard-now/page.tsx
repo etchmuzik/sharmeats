@@ -16,9 +16,10 @@ import { useToast } from '../Toast';
  * Standing in the restaurant: pick its listing (or type a new one), check the
  * owner in person, and one tap makes the owner's login and links it. The
  * restaurant stays hidden and closed. The owner then signs in on their own
- * phone, accepts the partner terms themselves and photographs the three
- * documents; publication still waits for the Onboarding page's approval, which
- * the database refuses until documents, terms, payout and a priced menu exist.
+ * phone and accepts the partner terms themselves; publication still waits for
+ * the Onboarding page's approval, which the database refuses until the terms,
+ * payout, map pin and a priced menu exist (and the three business papers, while
+ * that setting is on).
  */
 
 interface Listing { restaurant_id: string; name: string; zone_name: string | null; address: string | null }
@@ -244,7 +245,7 @@ export default function OnboardNowPage() {
                 ))}
               </div>
               <label className={label} htmlFor="o-proof">How you checked them</label>
-              <input id="o-proof" className={field} placeholder="e.g. Met at counter, saw commercial register 12345" value={proof} onChange={(e) => setProof(e.target.value)} />
+              <input id="o-proof" className={field} placeholder="e.g. Met at the counter, staff confirmed the owner" value={proof} onChange={(e) => setProof(e.target.value)} />
             </section>
 
             <section className="flex flex-col gap-3">
@@ -292,8 +293,8 @@ export default function OnboardNowPage() {
               <ol className="mt-3 list-decimal ps-5 text-sm text-ink2">
                 <li>Owner signs in on their phone with these details.</li>
                 <li>Owner accepts the partner terms there.</li>
-                <li>Owner photographs the commercial register, tax card and food licence.</li>
-                <li>You approve the documents on KYC, then publish from Onboarding.</li>
+                <li>Owner adds anything their page still asks for.</li>
+                <li>You publish from Onboarding.</li>
               </ol>
             </section>
 

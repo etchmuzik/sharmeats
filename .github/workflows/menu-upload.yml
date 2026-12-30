@@ -10,6 +10,7 @@ on:
       - 'apps/merchant-web/src/app/onboarding/**'
       - 'apps/admin-web/src/app/menu-files/**'
       - 'scripts/qa/menu-upload-stack.mjs'
+      - 'scripts/qa/restaurant-papers-stack.mjs'
       - 'scripts/staging-local-up.sh'
       - '.github/workflows/menu-upload.yml'
   workflow_dispatch:
@@ -43,6 +44,7 @@ jobs:
         with:
           node-version-file: .nvmrc
       - name: Install both dashboards and a browser
+        id: dashboards
         run: |
           for app in merchant-web admin-web; do (cd "apps/$app" && npm ci --no-audit --no-fund); done
           npm install --prefix "$RUNNER_TEMP/menu-browser" --no-audit --no-fund playwright@1.58.2
@@ -67,6 +69,11 @@ jobs:
           # The function never logs a name, a path or a key.
           docker logs --tail 40 "$(docker ps -aq --filter 'name=supabase_edge_runtime_' | head -1)" 2>&1
           exit 1
+      - name: Turn the business papers off and on around a restaurant with orders
+        if: ${{ !cancelled() && steps.dashboards.outcome == 'success' }}
+        env:
+          STACK_DIR: ${{ runner.temp }}/menu
+        run: node scripts/qa/restaurant-papers-stack.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

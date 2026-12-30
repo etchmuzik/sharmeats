@@ -19,6 +19,7 @@ import { TodayStrip } from './TodayStrip';
 import { LegalLinks } from './LegalLinks';
 import { Join } from './onboarding/Join';
 import { ApplicationStatus } from './onboarding/ApplicationStatus';
+import { PapersCard } from './onboarding/BusinessPapers';
 import { loadBrands } from '@/lib/brands';
 import { resolveOnboardingPhase, type StaffOnboardingRow } from '@/lib/onboarding';
 import {
@@ -180,6 +181,7 @@ export default function DashboardPage() {
           <ScorecardCard restaurantId={ctx.restaurantId} />
           <TierStatusCard restaurantId={ctx.restaurantId} />
           {ctx.staffRole === 'owner' && <StatementsCard restaurantId={ctx.restaurantId} />}
+          {mayToggleOpen && <PapersCard restaurantId={ctx.restaurantId} />}
         </div>
       </section>
 

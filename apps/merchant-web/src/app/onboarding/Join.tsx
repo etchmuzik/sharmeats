@@ -90,7 +90,7 @@ export function Join({ onLinked }: { onLinked: () => void }) {
     <MerchantApplication signOut>
       <h1 className="text-2xl font-extrabold text-ink">{text("Is your restaurant already on Sharm Eats?", "هل مطعمك مسجّل بالفعل في شرم إيتس؟")}</h1>
       <p className="text-sm text-ink2">
-        {text('Search first to avoid a duplicate. We verify your authority, documents and payout details before granting access.', 'ابحث أولًا لتجنّب تكرار المطعم. نتحقق من صلاحيتك والمستندات وبيانات الاستلام قبل منحك حق الإدارة.')}
+        {text('Search first to avoid a duplicate. We check that you run the restaurant, and your payout details, before giving you access.', 'ابحث أولًا لتجنّب تكرار المطعم. نتأكد من أنك تدير المطعم ونراجع بيانات الاستلام قبل منحك حق الإدارة.')}
       </p>
       {rejected && (
         <div className="rounded-xl border border-red bg-redsoft p-4 text-sm" role="alert">
@@ -195,7 +195,7 @@ function ClaimDetails({ restaurant, onBack, onSent }: {
         {[text(restaurant.zone_name ?? restaurant.zone, restaurant.zone_name_ar ?? restaurant.zone_name ?? restaurant.zone), restaurant.address].filter(Boolean).join(' · ')}
       </p>
       <p className="text-sm text-ink2">
-        {text('We check your authority with the restaurant. You can submit documents after verification. Do not include private documents or banking details in the note.', 'سنتحقق من صلاحيتك مع المطعم ثم يمكنك رفع المستندات. لا تكتب معلومات بنكية أو بيانات مستندات خاصة في الملاحظات.')}
+        {text('We check with the restaurant that you run it. Then you continue here. Do not put private documents or banking details in the note.', 'نتأكد مع المطعم من أنك تديره، ثم تكمل من هنا. لا تكتب معلومات بنكية أو بيانات مستندات خاصة في الملاحظات.')}
       </p>
       <form className="merchant-fields flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (!busy) void submit(); }}>
         <label htmlFor="claim-name" className="text-sm font-medium text-ink2">{text("Your full name", "الاسم بالكامل")}</label>

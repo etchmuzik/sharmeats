@@ -17,8 +17,8 @@ export const metadata: Metadata = {
 // Keep in step with MERCHANT_TERMS_VERSION in apps/merchant-web/src/lib/onboarding.ts:
 // the wizard stamps that version string onto restaurants.terms_version at apply time,
 // so a material change here should get a NEW version string there.
-const LAST_UPDATED = 'July 25, 2026';
-const TERMS_VERSION = '2026-07-24-merchant-v1';
+const LAST_UPDATED = 'December 30, 2026';
+const TERMS_VERSION = '2026-12-30-merchant-v2';
 
 /**
  * Partner (restaurant) terms — the page linked from the merchant onboarding
@@ -81,10 +81,14 @@ export default function PartnerTermsPage() {
               </li>
               <li>
                 Before you can go live we need{' '}
-                <strong>three approved business documents</strong> — commercial
-                registration, tax card, and food licence — and a menu with
-                prices. Our team reviews these; approval is at our discretion and
-                we may ask for clearer copies.
+                <strong>our team&rsquo;s approval</strong>, your acceptance of
+                these terms, your payout details, and a menu with prices.
+                Approval is at our discretion.
+              </li>
+              <li>
+                Your three business documents — commercial registration, tax card,
+                and food licence — <strong>can follow later</strong>. Our team
+                reviews them, and we may ask for clearer copies.
               </li>
               <li>
                 When we approve you, your restaurant becomes visible to customers
