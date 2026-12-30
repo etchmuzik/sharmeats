@@ -147,7 +147,7 @@ function ClaimSearch({ onPick, onNotListed }: {
                 className="w-full rounded-xl border border-line p-4 text-start hover:border-accent">
                 <span className="block font-bold text-ink">{r.name}</span>
                 <span className="block text-sm text-ink2">
-                  {[r.zone_name ?? r.zone, r.address, r.cuisine_label].filter(Boolean).join(' · ')}
+                  {[text(r.zone_name ?? r.zone, r.zone_name_ar ?? r.zone_name ?? r.zone), r.address, r.cuisine_label].filter(Boolean).join(' · ')}
                 </span>
               </button>
             </li>
@@ -191,7 +191,7 @@ function ClaimDetails({ restaurant, onBack, onSent }: {
     <MerchantApplication signOut>
       <h1 className="text-2xl font-extrabold text-ink">{text(`Claim ${restaurant.name}`, `طلب إدارة ${restaurant.name}`)}</h1>
       <p className="text-sm text-ink2">
-        {[restaurant.zone_name ?? restaurant.zone, restaurant.address].filter(Boolean).join(' · ')}
+        {[text(restaurant.zone_name ?? restaurant.zone, restaurant.zone_name_ar ?? restaurant.zone_name ?? restaurant.zone), restaurant.address].filter(Boolean).join(' · ')}
       </p>
       <p className="text-sm text-ink2">
         {text('We check your authority with the restaurant. You can submit documents after verification. Do not include private documents or banking details in the note.', 'سنتحقق من صلاحيتك مع المطعم ثم يمكنك رفع المستندات. لا تكتب معلومات بنكية أو بيانات مستندات خاصة في الملاحظات.')}

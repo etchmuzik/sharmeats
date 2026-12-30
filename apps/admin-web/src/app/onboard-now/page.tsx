@@ -92,11 +92,11 @@ export default function OnboardNowPage() {
   }, [allowed, query, picked, isNew, supabase]);
 
   function locate() {
-    if (!navigator.geolocation) { setError('This phone cannot share its location. Try another browser.'); return; }
+    if (!navigator.geolocation) { setError('This phone cannot share its location. Write the street or landmark instead.'); return; }
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       (p) => { setLocating(false); setGeo({ lat: Number(p.coords.latitude.toFixed(6)), lng: Number(p.coords.longitude.toFixed(6)) }); },
-      () => { setLocating(false); setError('Could not read the location. Allow location for this site and try again.'); },
+      () => { setLocating(false); setError('Could not read the location. Write the street or landmark instead; the owner can set the map pin on their own phone.'); },
       { enableHighAccuracy: true, timeout: 15000 },
     );
   }
@@ -164,7 +164,7 @@ export default function OnboardNowPage() {
   }
 
   const canSubmit = !busy && ownerName.trim().length >= 2 && ownerPhone.trim() && proof.trim().length >= 6
-    && (picked || (isNew && name.trim().length >= 2 && zone && geo));
+    && (picked || (isNew && name.trim().length >= 2 && zone && (geo || address.trim().length >= 5)));
 
   return (
     <main className="min-h-screen bg-bg pb-16">
@@ -197,7 +197,7 @@ export default function OnboardNowPage() {
                     className="rounded-xl border border-line bg-white px-4 py-3 font-semibold disabled:opacity-50">
                     {locating ? 'Reading location…' : geo ? `Location saved (${geo.lat}, ${geo.lng}). Tap to redo` : 'Use my location (stand inside)'}
                   </button>
-                  <label className={label} htmlFor="r-address">Street or landmark (optional)</label>
+                  <label className={label} htmlFor="r-address">Street or landmark (needed if there is no location)</label>
                   <input id="r-address" className={field} value={address} onChange={(e) => setAddress(e.target.value)} />
                   <button type="button" className="text-sm font-semibold text-ink2" onClick={() => setIsNew(false)}>Search listings instead</button>
                 </>

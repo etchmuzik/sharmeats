@@ -28,7 +28,7 @@ function isDraftShaped(v: unknown): v is Partial<WizardDraft> {
       if (!val.every((item) => typeof item === 'string')) return false;
     }
     if ((key === 'lat' || key === 'lng') && val !== null && (typeof val !== 'number' || !Number.isFinite(val))) return false;
-    if (key === 'payoutMethod' && val !== 'bank' && val !== 'wallet') return false;
+    if (key === 'payoutMethod' && val !== 'bank' && val !== 'wallet' && val !== 'later') return false;
   }
 
   return true;
@@ -46,7 +46,8 @@ export interface WizardDraft {
   zone: string;
   lat: number | null;
   lng: number | null;
-  payoutMethod: 'bank' | 'wallet';
+  /** 'later' sends the application without payout details; the owner adds them before approval. */
+  payoutMethod: 'bank' | 'wallet' | 'later';
   payoutBankName: string;
   payoutIban: string;
   payoutWallet: string;
@@ -59,7 +60,7 @@ export function emptyDraft(): WizardDraft {
     name: '', description: '', cuisines: [], phone: '', address: '',
     isOpen24h: false, prepLow: 15, prepHigh: 30,
     zone: '', lat: null, lng: null,
-    payoutMethod: 'bank', payoutBankName: '', payoutIban: '', payoutWallet: '',
+    payoutMethod: 'wallet', payoutBankName: '', payoutIban: '', payoutWallet: '',
     payoutHolder: '', termsAccepted: false,
   };
 }
@@ -116,6 +117,7 @@ export function validateStep(step: 1 | 2 | 3 | 4, d: WizardDraft): string | null
       return null;
     }
     case 3: {
+      if (d.payoutMethod === 'later') return null;
       if (d.payoutHolder.trim() === '') {
         return d.payoutMethod === 'bank'
           ? 'Enter the bank account holder, bank name and IBAN.'
@@ -145,10 +147,10 @@ export function draftToApplication(d: WizardDraft): RestaurantApplication {
     isOpen24h: d.isOpen24h,
     prepLow: d.prepLow,
     prepHigh: d.prepHigh,
-    payoutMethod: d.payoutMethod,
+    payoutMethod: d.payoutMethod === 'later' ? '' : d.payoutMethod,
     payoutBankName: d.payoutMethod === 'bank' ? d.payoutBankName.trim() : '',
     payoutIban: d.payoutMethod === 'bank' ? d.payoutIban.replace(/\s/g, '').toUpperCase() : '',
     payoutWallet: d.payoutMethod === 'wallet' ? normalizeMobile(d.payoutWallet) : '',
-    payoutHolder: d.payoutHolder.trim(),
+    payoutHolder: d.payoutMethod === 'later' ? '' : d.payoutHolder.trim(),
   };
 }
