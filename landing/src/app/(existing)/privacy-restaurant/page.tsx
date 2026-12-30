@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 };
 
 // Static "last updated" — bump by hand when the policy materially changes.
-const LAST_UPDATED = 'December 13, 2026';
+const LAST_UPDATED = 'December 30, 2026';
 
 /**
  * Privacy Policy for the Sharm Eats Restaurant app (eg.sharmeats.restaurant).
