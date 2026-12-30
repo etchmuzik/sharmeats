@@ -123,9 +123,19 @@ async function codeOf(page, label) {
 
 async function deliver(customer, driver, job, locale) {
   const say = words[locale], does = say.rider;
-  sql(`update public.drivers set status = 'online', last_ping_at = now(), current_geo = st_point(34.3300, 27.9100, 4326) where id = '${rider}'`);
-  sql(`select private.courier_offer('${job}', '${rider}', null, 'browser-check')`);
+  // Going online needs a real position, so the rider does it as usual.
+  sql(`update public.drivers set status = 'offline' where id = '${rider}'`);
+  await driver.context().grantPermissions(['geolocation'], { origin: new URL(driver.url()).origin });
+  await driver.context().setGeolocation({ latitude: 27.9100, longitude: 34.3300, accuracy: 8 });
   await driver.reload({ waitUntil: 'domcontentloaded' });
+  const toggle = driver.getByLabel(locale === 'ar' ? 'استقبال عروض التوصيل' : 'Receive delivery offers', { exact: true });
+  await toggle.waitFor();
+  await Promise.all([driver.waitForEvent('dialog').then(dialog => dialog.accept()), toggle.click()]);
+  for (let tries = 0; sql(`select status = 'online' and last_ping_at > now() - interval '1 minute' from public.drivers where id = '${rider}'`) !== 't'; tries++) {
+    assert.ok(tries < 60, 'The rider did not come online');
+    await driver.waitForTimeout(500);
+  }
+  sql(`select private.courier_offer('${job}', '${rider}', null, 'browser-check')`);
   const offer = driver.getByTestId('courier-offer');
   await offer.waitFor();
   await shot(driver, locale + '-5-rider-offer');
@@ -141,6 +151,7 @@ async function deliver(customer, driver, job, locale) {
   await task.getByRole('textbox', { name: does.dropoffCode, exact: true }).fill(await codeOf(customer, say.deliveryCode));
   await press(does.deliver);
   await task.waitFor({ state: 'detached' });
+  assert.equal(sql(`select status from public.drivers where id = '${rider}'`), 'online', 'The rider is free for the next job');
   await customer.getByRole('heading', { name: say.delivered, exact: true }).waitFor();
   assert.equal(sql(`select status || ' ' || (select sum(delta_egp) from public.driver_cash_ledger l where l.driver_id = '${rider}' and l.note like '%' || j.public_reference || '%')
     from public.delivery_jobs j where id = '${job}' and cash_collected_at is not null`).split(' ')[0], 'delivered');
@@ -175,6 +186,7 @@ try {
     try {
       const job = await book(customer.page, customer.ctx, customerMetro, locale);
       await deliver(customer.page, driver.page, job, locale);
+      await driver.ctx.close(); // the next language signs in as the same rider
       console.log('PASS courier parcel booked, collected and delivered', locale);
     } catch (error) { errors.push(error); await fail(seats[locale], locale, 'on', error); }
   }
@@ -201,6 +213,7 @@ async function fail(seat, locale, stage, error) {
   console.error('FAIL courier', stage, locale, String(error.message).split('\n').slice(0, 18).join('\n'));
   for (const role of ['customer', 'driver']) {
     const { page, errors: seen } = seat[role];
+    if (page.isClosed()) continue;
     if (seen.length) console.error(role, seen.join(', '));
     await shot(page, ['failure', stage, locale, role].join('-')).catch(() => {});
   }
