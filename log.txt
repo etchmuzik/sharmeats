@@ -1,0 +1,28 @@
+  android ar applied after 8 fields and 9 taps
+  row after applying: submitted active=false address=12 King Street pin=none
+  checklist without a pin: {"visible": false, "login_ready": true, "location_set": false, "payout_ready": true, "priced_items": 1, "docs_approved": 3, "terms_accepted": true}
+  approve without a pin: LOCATION_REQUIRED; customers see 0; submitted active=false address=12 King Street pin=none
+  checklist with a pin: {"visible": false, "login_ready": true, "location_set": true, "payout_ready": true, "priced_items": 1, "docs_approved": 3, "terms_accepted": true}
+  approved with a pin; customers see 1; approved active=true address=12 King Street pin=POINT(34.3267 27.9133)
+PASS android ar new
+  android en applied after 8 fields and 9 taps
+  row after applying: submitted active=false address=12 King Street pin=none
+  checklist without a pin: {"visible": false, "login_ready": true, "location_set": false, "payout_ready": true, "priced_items": 1, "docs_approved": 3, "terms_accepted": true}
+  approve without a pin: LOCATION_REQUIRED; customers see 0; submitted active=false address=12 King Street pin=none
+  checklist with a pin: {"visible": false, "login_ready": true, "location_set": true, "payout_ready": true, "priced_items": 1, "docs_approved": 3, "terms_accepted": true}
+  approved with a pin; customers see 1; approved active=true address=12 King Street pin=POINT(34.3267 27.9133)
+PASS android en new
+  iphone ar applied after 8 fields and 9 taps
+  row after applying: submitted active=false address=12 King Street pin=none
+  checklist without a pin: {"visible": false, "login_ready": true, "location_set": false, "payout_ready": true, "priced_items": 1, "docs_approved": 3, "terms_accepted": true}
+  approve without a pin: LOCATION_REQUIRED; customers see 0; submitted active=false address=12 King Street pin=none
+  checklist with a pin: {"visible": false, "login_ready": true, "location_set": true, "payout_ready": true, "priced_items": 1, "docs_approved": 3, "terms_accepted": true}
+  approved with a pin; customers see 1; approved active=true address=12 King Street pin=POINT(34.3267 27.9133)
+PASS iphone ar new
+  iphone en applied after 8 fields and 9 taps
+  row after applying: submitted active=false address=12 King Street pin=none
+  checklist without a pin: {"visible": false, "login_ready": true, "location_set": false, "payout_ready": true, "priced_items": 1, "docs_approved": 3, "terms_accepted": true}
+  approve without a pin: LOCATION_REQUIRED; customers see 0; submitted active=false address=12 King Street pin=none
+  checklist with a pin: {"visible": false, "login_ready": true, "location_set": true, "payout_ready": true, "priced_items": 1, "docs_approved": 3, "terms_accepted": true}
+  approved with a pin; customers see 1; approved active=true address=12 King Street pin=POINT(34.3267 27.9133)
+PASS iphone en new
