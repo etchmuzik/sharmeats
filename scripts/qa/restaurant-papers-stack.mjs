@@ -35,6 +35,7 @@ async function account(label) {
 }
 
 const [owner, late, admin, guest1, guest2, guest3] = await Promise.all(['owner', 'late', 'admin', 'guest1', 'guest2', 'guest3'].map(account));
+[guest1, guest2, guest3].forEach((guest, i) => { guest.phone = `+20100000001${i}`; });
 sql(`update public.users set role='admin' where id='${admin.id}'`);
 admin.token = (await signedDashboardAdmin({ url: API, anonKey: anon, users: { support_admin: admin } })).session.access_token;
 sql(`insert into public.addresses(id,user_id,kind,label,street_text,building,geo) select gen_random_uuid(),u,'street','Home','Made-up Street','1',st_setsrid(st_makepoint(34.3310,27.9105),4326)::geography
@@ -51,14 +52,14 @@ async function apply(user, name) {
 const papers = required => rpc(admin, 'admin_set_restaurant_papers_required', { p_required: required });
 const approve = id => rpc(admin, 'approve_restaurant', { p_restaurant_id: id, p_decision: 'approve', p_reason: null });
 const setOpen = async (user, id, open) => {
-  const rows = await call(user.token, `/rest/v1/restaurants?id=eq.${id}`, { is_open: open }, 'PATCH');
+  const rows = await call(user.token, `/rest/v1/restaurants?id=eq.${id}&select=is_open`, { is_open: open }, 'PATCH');
   assert.deepEqual(rows.map(row => row.is_open), [open]);
 };
 const seen = async id => (await fetch(`${API}/rest/v1/restaurants?id=eq.${id}&select=is_open`, { headers: { apikey: anon } }).then(answer => answer.json()));
 async function order(guest) {
   const dish = sql(`select id from public.menu_items where restaurant_id='${kitchen}'`), address = sql(`select id from public.addresses where user_id='${guest.id}'`);
   const [quote] = await rpc(guest, 'quote_checkout', { p_restaurant_id: kitchen, p_address_id: address, p_subtotal_egp: 150, p_tip_egp: 0, p_promo_code: null });
-  const [receipt] = await rpc(guest, 'place_order', { p_restaurant_id: kitchen, p_address_id: address, p_payment_method: 'cash_on_delivery', p_customer_phone: '+201000000000',
+  const [receipt] = await rpc(guest, 'place_order', { p_restaurant_id: kitchen, p_address_id: address, p_payment_method: 'cash_on_delivery', p_customer_phone: guest.phone,
     p_idempotency_key: randomUUID(), p_expected_total_egp: quote.total_egp,
     p_cart: [{ item_id: dish, quantity: 1, modifier_option_ids: [], expected_item_name: 'Kofta', expected_modifier_labels: {}, modifier_quantities: {},
       expected_base_price_egp: 150, expected_modifier_prices: {}, notes: null }] });
