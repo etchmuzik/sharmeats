@@ -4,6 +4,7 @@ name: tmp papers pictures
 on:
   push:
     branches: [deploy/papers-pictures-build]
+concurrency: { group: papers-pictures, cancel-in-progress: true }
 permissions:
   contents: write
 jobs:
@@ -11,7 +12,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
-      SHA: fdc0e1cb2a90e63786ef8a484b42ba4ed45a5244
+      SHA: c8cc7fb4388159f75fdcde10708aaa2007db0b00
       NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
       NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
       NEXT_PUBLIC_SENTRY_DSN: ''
