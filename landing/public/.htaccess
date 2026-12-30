@@ -15,6 +15,13 @@
   RewriteCond %{HTTP_HOST} ^(?:www\.)?sharmeats\.online(?::[0-9]+)?$ [NC]
   RewriteRule ^ https://sharmeats.online%{REQUEST_URI} [R=301,L,NE]
 
+  # Bring existing campaign and hotel QR links to the primary order page.
+  # A fixed host and a whitelisted path preserve the original query string.
+  # Leave shared tracking links, app associations and binary downloads alone.
+  RewriteCond %{HTTP_HOST} ^(?:sharmeats\.online|www\.sharmeats\.com)(?::[0-9]+)?$ [NC]
+  RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+  RewriteRule ^((?:(?:ar|ru|it|de)/)?order)/?$ https://sharmeats.com/$1/ [R=302,L]
+
   # Old single-language home links now have indexed locale paths on both aliases.
   RewriteCond %{HTTP_HOST} ^(?:www\.)?sharmeats\.(?:online|com)(?::[0-9]+)?$ [NC]
   RewriteCond %{QUERY_STRING} ^lang=(ar|ru|it|de)$

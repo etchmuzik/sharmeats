@@ -24,6 +24,14 @@ for host in sharmeats.online sharmeats.com www.sharmeats.com; do
   assert_redirect "https://$host/go/ios/?lang=ar&from=order" 302 \
     'https://apps.apple.com/eg/app/sharm-eats/id6776864451'
 done
+# Old first-order links retain their attribution and localized route.
+for prefix in '' ar/ ru/ it/ de/; do
+  for host in sharmeats.online www.sharmeats.com; do
+    query="utm_source=qr&utm_campaign=first_orders&utm_content=smoke"
+    assert_redirect "https://$host/${prefix}order/?$query" 302 \
+      "https://sharmeats.com/${prefix}order/?$query"
+  done
+done
 # The .online www canonicalization remains the existing first hop.
 assert_redirect 'https://www.sharmeats.online/?lang=ar' 301 \
   'https://sharmeats.online/?lang=ar'

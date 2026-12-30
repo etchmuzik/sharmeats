@@ -3,7 +3,7 @@ import Link from 'next/link';
 import DocumentHeader from '../DocumentHeader';
 
 export const metadata: Metadata = {
-  alternates: { canonical: 'https://sharmeats.online/privacy-restaurant/' },
+  alternates: { canonical: '/privacy-restaurant/' },
   title: 'Restaurant Privacy Policy — Sharm Eats',
   description:
     'How the Sharm Eats Restaurant app collects, uses, and protects restaurant staff information and the customer order details shown to your kitchen.',
