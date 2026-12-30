@@ -5,7 +5,7 @@ import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { hasErrorMarker } from '@/lib/displayError';
 import { label, queueKey, resolutions, type SupportCase } from './caseLabels';
 
-type Message = { id: string; body: string; from_support: boolean; read_at: string | null; created_at: string };
+type Message = { id: string; body: string; from_support: boolean; automatic: boolean; read_at: string | null; created_at: string };
 const button = 'min-h-10 rounded-lg border border-line px-3 py-2 text-sm font-semibold disabled:opacity-50';
 const primary = 'min-h-10 rounded-lg bg-ink px-4 py-2 text-sm font-bold text-white disabled:opacity-50';
 const field = 'w-full rounded-lg border border-line bg-white px-3 py-2 text-sm';
@@ -33,7 +33,7 @@ export function CaseConversation({ row, ar, actor, revision, refresh, onResolved
     let active = true;
     async function load() {
       try {
-        const q = sb.from('support_messages').select('id,body,from_support,read_at,created_at').eq('user_id',customerId);
+        const q = sb.from('support_messages').select('id,body,from_support,automatic,read_at,created_at').eq('user_id',customerId);
         const scoped = caseId ? q.eq('case_id',caseId) : q.is('case_id',null);
         const result = await scoped.order('created_at',{ ascending: false }).order('id',{ ascending: false }).range(historyPage*100,historyPage*100+100);
         if (result.error) throw result.error;
@@ -75,12 +75,20 @@ export function CaseConversation({ row, ar, actor, revision, refresh, onResolved
     await rpc('reply_to_support_inbox', { p_customer_id: customerId, p_case_id: caseId, p_message: body, p_request_id: request });
     setDraft(''); setHistoryPage(0); sessionStorage.removeItem(storageKey);
   });
+  // The newest customer message on screen; the server refuses if a newer one has arrived.
+  const seenThrough = historyPage === 0 ? messages?.findLast(m => !m.from_support)?.created_at : undefined;
+  const canDismiss = !!row.waiting_since && !!seenThrough && (!caseId || !!row.first_responded_at);
+  const noReplyNeeded = () => run(async () => {
+    const cleared = await rpc('support_no_reply_needed', { p_customer_id: customerId, p_case_id: caseId, p_seen_through: seenThrough });
+    if (!cleared) throw new Error('NEW_MESSAGE');
+  });
   const date = (v: string) => new Intl.DateTimeFormat(ar ? 'ar-EG' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Cairo' }).format(new Date(v));
   function deadline(value: string | null, done: boolean) {
     if (!value) return '—';
     return <><time dateTime={value}>{date(value)}</time>{!done && Date.parse(value)<Date.now() && <strong className="ms-1 text-red">{ar ? 'متأخر' : 'Overdue'}</strong>}</>;
   }
-  const actionError = hasErrorMarker(error,'CASE_OWNED') ? (ar ? 'تغيّر المسؤول عن البلاغ. راجع المسؤول قبل إعادة المحاولة.' : 'Case ownership changed. Check the current owner before retrying.') :
+  const actionError = hasErrorMarker(error,'NEW_MESSAGE') ? (ar ? 'وصلت رسالة جديدة من العميل. اقرأها أولًا.' : 'The customer has just written again. Read the new message first.') :
+    hasErrorMarker(error,'CASE_OWNED') ? (ar ? 'تغيّر المسؤول عن البلاغ. راجع المسؤول قبل إعادة المحاولة.' : 'Case ownership changed. Check the current owner before retrying.') :
     hasErrorMarker(error,'CASE_UNAVAILABLE') ? (ar ? 'لم يعد هذا البلاغ متاحًا لهذا الإجراء.' : 'This case is no longer available for this action.') :
     (ar ? 'تعذّر تأكيد الإجراء. تحقّق من اتصالك وحاول مرة أخرى.' : 'The action could not be confirmed. Check your connection and try again.');
   return <div className="space-y-4">
@@ -119,7 +127,7 @@ export function CaseConversation({ row, ar, actor, revision, refresh, onResolved
         }
       }}>
         {messages?.map(m => <li key={m.id} className={'max-w-[88%] rounded-xl px-3 py-2 text-sm ' + (m.from_support ? 'ms-auto bg-sand' : 'bg-bg')}>
-          <span className="block text-xs font-semibold text-ink2">{m.from_support ? (ar ? 'الدعم' : 'Support') : row.customer_name || (ar ? 'العميل' : 'Customer')}</span>
+          <span className="block text-xs font-semibold text-ink2">{m.from_support ? (m.automatic ? (ar ? 'رد تلقائي' : 'Automatic reply') : (ar ? 'الدعم' : 'Support')) : row.customer_name || (ar ? 'العميل' : 'Customer')}</span>
           <span className="whitespace-pre-wrap break-words" dir="auto">{m.body}</span>
         </li>)}
       </ol>
@@ -130,7 +138,10 @@ export function CaseConversation({ row, ar, actor, revision, refresh, onResolved
     {canReply && <form className="space-y-2" onSubmit={e => { e.preventDefault(); void reply(); }}>
       <label className="block text-sm font-semibold">{ar ? 'رد على العميل' : 'Reply to customer'}
         <textarea dir="auto" className={field} value={draft} onChange={e => setDraft(e.target.value)} rows={2} maxLength={1800} disabled={busy} /></label>
-      <button className={primary} disabled={busy || !draft.trim()}>{ar ? 'إرسال الرد' : 'Send reply'}</button>
+      <div className="flex flex-wrap gap-2">
+        <button className={primary} disabled={busy || !draft.trim()}>{ar ? 'إرسال الرد' : 'Send reply'}</button>
+        {canDismiss && <button type="button" className={button} disabled={busy || !!draft.trim()} onClick={() => void noReplyNeeded()}>{ar ? 'لا تحتاج إلى رد' : 'No reply needed'}</button>}
+      </div>
     </form>}
     {caseId && mine && !closed && <details className="rounded-lg border border-line p-3">
       <summary className="cursor-pointer font-semibold">{ar ? 'تسجيل الحل' : 'Record resolution'}</summary>

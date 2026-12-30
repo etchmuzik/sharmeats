@@ -138,6 +138,7 @@ test_files=(
   "supabase/tests/306_prescription_checkout.test.sql"
   "supabase/tests/310_rider_application_portal.test.sql"
   "supabase/tests/311_team_alerts.test.sql"
+  "supabase/tests/313_support_waiting_inbox.test.sql"
 )
 
 # Guard against silent orphaning.
