@@ -5,6 +5,7 @@ import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { RESTAURANT_DOC_TYPES, uploadKycDocument } from '@/lib/kyc';
 import type { MyClaim } from '@/lib/claims';
 import { useMerchantLanguage } from '../MerchantLanguage';
+import { type PayoutArgs, PayoutForm } from './PayoutForm';
 
 interface Status {
   verified: boolean;
@@ -17,11 +18,6 @@ export function ClaimEvidence({ claim }: { claim: MyClaim }) {
   const { text } = useMerchantLanguage();
   const client = useMemo(() => createSupabaseBrowserClient(), []);
   const [status, setStatus] = useState<Status | null>(null);
-  const [holder, setHolder] = useState('');
-  const [wallet, setWallet] = useState('');
-  const [bank, setBank] = useState(false);
-  const [bankName, setBankName] = useState('');
-  const [iban, setIban] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
 
@@ -37,27 +33,24 @@ export function ClaimEvidence({ claim }: { claim: MyClaim }) {
     return () => clearInterval(timer);
   }, [refresh]);
 
-  async function submit(doc?: string, file?: File) {
-    if (busy || (doc && !file)) return;
+  async function submit(work: () => Promise<void>): Promise<boolean> {
+    if (busy) return false;
     setBusy(true);
     setError(false);
     try {
-      if (doc && file) {
-        await uploadKycDocument(client, claim.restaurant_id, doc, file, claim.claim_id);
-      } else {
-        const { error } = await client.rpc('submit_claim_evidence', {
-          p_claim_id: claim.claim_id, p_holder: holder.trim(),
-          ...(bank ? { p_bank_name: bankName.trim(), p_iban: iban.trim() } : { p_wallet: wallet.trim() }),
-        });
-        if (error) throw error;
-        setHolder('');
-        setBankName('');
-        setIban('');
-        setWallet('');
-      }
-    } catch { setError(true); }
+      await work();
+      return true;
+    } catch { setError(true); return false; }
     finally { await refresh(); setBusy(false); }
   }
+
+  const upload = (doc: string, file: File | undefined) => {
+    if (file) void submit(async () => { await uploadKycDocument(client, claim.restaurant_id, doc, file, claim.claim_id); });
+  };
+  const sendPayout = (payout: PayoutArgs) => submit(async () => {
+    const { error } = await client.rpc('submit_claim_evidence', { p_claim_id: claim.claim_id, ...payout });
+    if (error) throw error;
+  });
 
   const failure = error && <p role="alert" className="text-red">{text(
     'Could not verify the submission. Check your details and refresh before retrying.',
@@ -79,34 +72,11 @@ export function ClaimEvidence({ claim }: { claim: MyClaim }) {
               : state === 'rejected' ? text('Please upload again', 'أعد الرفع') : text('Required', 'مطلوب')}
           {(!state || state === 'rejected') && <input type="file" accept="image/jpeg,image/png,image/webp"
             className="mt-1 block w-full" disabled={busy}
-            onChange={e => { void submit(doc.key, e.target.files?.[0]); e.target.value = ''; }} />}
+            onChange={e => { upload(doc.key, e.target.files?.[0]); e.target.value = ''; }} />}
         </label>;
       })}
       {status.payout_ready ? <p>{text('Payout details submitted for review.', 'أُرسلت بيانات الدفع للمراجعة.')}</p> :
-        <form className="merchant-fields" onSubmit={e => { e.preventDefault(); void submit(); }}>
-          <label htmlFor="method">{text('Payout method', 'طريقة استلام المستحقات')}</label>
-          <select id="method" value={bank ? 'bank' : 'wallet'} onChange={e => setBank(e.target.value === 'bank')}>
-            <option value="wallet">{text('Mobile wallet', 'محفظة موبايل')}</option>
-            <option value="bank">{text('Bank transfer', 'تحويل بنكي')}</option>
-          </select>
-          <label htmlFor="holder">{text('Registered account holder', 'اسم صاحب الحساب المسجّل')}</label>
-          <input id="holder" required minLength={2} maxLength={120} value={holder} autoComplete="off"
-            className="rounded-lg border border-line p-2" onChange={e => setHolder(e.target.value)} />
-          {bank ? <>
-            <label htmlFor="bank">{text('Bank name', 'اسم البنك')}</label>
-            <input id="bank" required minLength={2} maxLength={120} value={bankName} autoComplete="off"
-              className="rounded-lg border border-line p-2" onChange={e => setBankName(e.target.value)} />
-            <label htmlFor="iban">{text('Egyptian IBAN (EG + 27 digits)', 'رقم الحساب الدولي (EG ثم ٢٧ رقمًا)')}</label>
-            <input id="iban" dir="ltr" required maxLength={50} value={iban} autoComplete="off"
-              className="rounded-lg border border-line p-2" onChange={e => setIban(e.target.value)} />
-          </> : <>
-          <label htmlFor="wallet">{text('Egyptian mobile wallet for payouts', 'رقم محفظة الموبايل المصرية لاستلام المستحقات')}</label>
-          <input id="wallet" type="tel" required maxLength={20} value={wallet} autoComplete="off"
-            className="rounded-lg border border-line p-2" onChange={e => setWallet(e.target.value)} />
-          </>}
-          <p>{text('Verify carefully. Changes require a new review.', 'راجع الرقم جيدًا. أي تغيير يحتاج إلى مراجعة جديدة.')}</p>
-          <button type="submit" disabled={busy}>{text('Submit payout details', 'إرسال بيانات الاستلام')}</button>
-        </form>}
+        <PayoutForm busy={busy} onSubmit={sendPayout} />}
       {failure}
     </section>
   );

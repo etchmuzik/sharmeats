@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { loadOnboardingQueue } from './onboardingQueue';
+import { loadOnboardingQueue, missingForApproval } from './onboardingQueue';
 
 const submittedRow = {
   id: 'restaurant-1',
@@ -34,5 +34,24 @@ describe('loadOnboardingQueue', () => {
       error: failure,
     });
     expect(rpc).toHaveBeenCalledWith('admin_onboarding_queue', { p_status: 'rejected' });
+  });
+});
+
+describe('missingForApproval', () => {
+  const complete = {
+    terms_accepted: true, payout_ready: true, login_ready: true, docs_approved: 3, priced_items: 5, visible: false,
+  };
+
+  it('is empty only when every approval requirement is met', () => {
+    expect(missingForApproval(complete)).toEqual([]);
+  });
+
+  it('lists every missing step at once', () => {
+    expect(missingForApproval({
+      terms_accepted: false, payout_ready: false, login_ready: false, docs_approved: 1, priced_items: 0, visible: false,
+    })).toEqual([
+      'an owner or manager login with a confirmed email', 'accepted partner terms', 'payout details from the owner',
+      'approved documents (1 of 3)', 'at least one available dish with a price',
+    ]);
   });
 });

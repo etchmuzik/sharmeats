@@ -1,0 +1,81 @@
+/**
+ * Ready-to-send results. Admin decisions only reach the Driver app as a push,
+ * and the restaurant site has none, so the admin gets a WhatsApp chat with the
+ * message already written. Nothing is sent until a person presses Send there.
+ */
+export type ResultKind =
+  | 'restaurant_live' | 'restaurant_rejected' | 'claim_approved' | 'claim_rejected'
+  | 'rider_approved' | 'rider_login' | 'document_rejected';
+
+export interface ResultMessage {
+  kind: ResultKind;
+  /** The admin's own words, already shown to the applicant on their page. */
+  reason?: string | null;
+  /** Document type key, for a rejected document. */
+  document?: string;
+  subject?: 'driver' | 'restaurant';
+}
+
+const MERCHANT = 'https://merchant.sharmeats.online';
+const DRIVER_IPHONE = 'https://apps.apple.com/eg/app/id6777379638';
+
+const DOCUMENTS: Record<string, [string, string]> = {
+  commercial_reg: ['commercial registration', 'السجل التجاري'],
+  tax_card: ['tax card', 'البطاقة الضريبية'],
+  food_license: ['food licence', 'رخصة المنشأة الغذائية'],
+  national_id: ['national ID', 'بطاقة الرقم القومي'],
+  driving_license: ['driving licence', 'رخصة القيادة'],
+  vehicle_reg: ['vehicle registration', 'رخصة المركبة'],
+};
+
+/** Egyptian mobile as WhatsApp digits, or null when the number cannot be one. */
+export function whatsAppDigits(phone: string | null | undefined): string | null {
+  const digits = (phone ?? '').replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/\D/g, '');
+  const local = /^(?:0020|20|0)?(1[0125]\d{8})$/.exec(digits);
+  return local ? '20' + local[1] : null;
+}
+
+export function resultText(message: ResultMessage, ar: boolean): string {
+  const reason = message.reason?.trim();
+  const why = reason ? (ar ? ` السبب: ${reason}.` : ` Reason: ${reason}.`) : '';
+  const doc = DOCUMENTS[message.document ?? '']?.[ar ? 1 : 0] ?? (ar ? 'المستند' : 'document');
+  const text: Record<ResultKind, [string, string]> = {
+    restaurant_live: [
+      `Hello, this is Sharm Eats. Your restaurant is approved and now shows as closed. Set your hours, then choose Open for orders when you are ready: ${MERCHANT}`,
+      `أهلاً، معاك شرم إيتس. تمت الموافقة على مطعمك وظاهر دلوقتي كمغلق. اضبط المواعيد وبعدها اختار «افتح لاستقبال الطلبات» لما تكون جاهز: ${MERCHANT}`,
+    ],
+    restaurant_rejected: [
+      `Hello, this is Sharm Eats. We could not approve your restaurant yet.${why} You can fix it and send it again here: ${MERCHANT}`,
+      `أهلاً، معاك شرم إيتس. لسه ما قدرناش نوافق على مطعمك.${why} تقدر تعدّل وتبعت تاني من هنا: ${MERCHANT}`,
+    ],
+    claim_approved: [
+      `Hello, this is Sharm Eats. Your request to manage your restaurant is approved. Sign in here to continue: ${MERCHANT}`,
+      `أهلاً، معاك شرم إيتس. تمت الموافقة على طلبك لإدارة المطعم. سجّل الدخول من هنا للمتابعة: ${MERCHANT}`,
+    ],
+    claim_rejected: [
+      `Hello, this is Sharm Eats. We could not approve your request to manage the restaurant.${why} Reply here if you have a question.`,
+      `أهلاً، معاك شرم إيتس. ما قدرناش نوافق على طلبك لإدارة المطعم.${why} لو عندك سؤال رد علينا هنا.`,
+    ],
+    rider_approved: [
+      'Hello, this is Sharm Eats. Your rider account is approved. Open the Sharm Eats Driver app and send yourself a test alert before your first shift. We will agree your first shift with you.',
+      'أهلاً، معاك شرم إيتس. تمت الموافقة على حسابك كمندوب. افتح تطبيق Sharm Eats Driver وجرّب تنبيه الاختبار قبل أول وردية. هنتفق معاك على ميعاد أول وردية.',
+    ],
+    rider_login: [
+      `Hello, this is Sharm Eats. Your rider login is ready and we will give it to you privately. On iPhone, install the Driver app here: ${DRIVER_IPHONE} On Android, reply here and we will help you install it. Then sign in and add photos of your national ID, driving licence and vehicle registration.`,
+      `أهلاً، معاك شرم إيتس. حساب المندوب جاهز وهنسلمك بيانات الدخول بشكل خاص. لو موبايلك آيفون نزّل تطبيق المندوب من هنا: ${DRIVER_IPHONE} لو أندرويد رد علينا هنا ونساعدك في التثبيت. بعدها سجّل الدخول وارفع صور البطاقة ورخصة القيادة ورخصة المركبة.`,
+    ],
+    document_rejected: message.subject === 'driver' ? [
+      `Hello, this is Sharm Eats. Please upload a new photo of your ${doc} in the Driver app.${why}`,
+      `أهلاً، معاك شرم إيتس. من فضلك ارفع صورة جديدة (${doc}) من تطبيق المندوب.${why}`,
+    ] : [
+      `Hello, this is Sharm Eats. Please upload your ${doc} again.${why} You can do it here: ${MERCHANT}`,
+      `أهلاً، معاك شرم إيتس. من فضلك ارفع ${doc} مرة تانية.${why} من هنا: ${MERCHANT}`,
+    ],
+  };
+  return text[message.kind][ar ? 1 : 0];
+}
+
+/** With no usable mobile, WhatsApp opens its own contact picker instead. */
+export function whatsAppLink(phone: string | null | undefined, text: string): string {
+  return `https://wa.me/${whatsAppDigits(phone) ?? ''}?text=${encodeURIComponent(text)}`;
+}

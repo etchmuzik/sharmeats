@@ -259,4 +259,69 @@ begin
     raise exception 'other restaurant read checklist';
   exception when check_violation then if sqlerrm<>'NOT_AUTHORIZED' then raise; end if; end;
 end $$;
+
+-- 312: an owner who skipped payout at the counter can finish it alone.
+\ir ../migrations/312_owner_payout_step.sql
+do $$
+declare
+  admin uuid; own uuid:=gen_random_uuid(); mgr uuid:=gen_random_uuid(); stranger uuid:=gen_random_uuid();
+  r uuid; cl jsonb; d text;
+begin
+  assert not has_function_privilege('anon','public.submit_partner_payout(uuid,text,text,text,text)','execute');
+  assert not has_function_privilege('anon','public.partner_onboarding_checklist(uuid)','execute');
+  select id into admin from public.users where role='admin';
+  insert into auth.users(id,email) values (own,'own@example.invalid'),(mgr,'mgr@example.invalid'),(stranger,'s@example.invalid');
+  insert into public.users(id,email,role) values (own,'own@example.invalid','customer'),(mgr,'mgr@example.invalid','merchant_staff'),
+    (stranger,'s@example.invalid','merchant_staff');
+  perform set_config('test.actor',admin::text,true);
+  r:=public.admin_onboard_restaurant_on_the_spot(own,'owner','seen in person',null,'Payout Later Cafe','0693600002','naama',27.91,34.33);
+  insert into public.merchant_staff(profile_id,restaurant_id,staff_role) values (mgr,r,'manager');
+  cl:=public.partner_onboarding_checklist(r);
+  assert cl->>'payout_ready'='false' and cl->>'login_ready'='true' and cl->>'terms_accepted'='false';
+
+  -- The contact comes from the login or an approved claim, for admins only.
+  assert public.admin_partner_contact(r) is null;
+  update auth.users set email='owner-201000000077@owners.sharmeats.online' where id=own;
+  assert public.admin_partner_contact(r)='+201000000077';
+  perform set_config('test.actor',own::text,true);
+  begin perform public.admin_partner_contact(r); raise exception 'owner read contact';
+  exception when check_violation then assert sqlerrm='NOT_AUTHORIZED'; end;
+
+  -- Only the owner of this restaurant, with valid details, before it is complete.
+  foreach d in array array[mgr::text,stranger::text] loop
+    perform set_config('test.actor',d,true);
+    begin perform public.submit_partner_payout(r,'Some Name','01000000001'); raise exception 'non-owner set payout';
+    exception when check_violation then assert sqlerrm='NOT_ELIGIBLE'; end;
+  end loop;
+  perform set_config('test.actor',own::text,true);
+  begin perform public.submit_partner_payout(r,'Owner Name','12345'); raise exception 'bad wallet';
+  exception when check_violation then assert sqlerrm='PAYOUT_REQUIRED'; end;
+  begin perform public.submit_partner_payout(r,'Owner Name',null,'Bank','EG12'); raise exception 'bad iban';
+  exception when check_violation then assert sqlerrm='PAYOUT_REQUIRED'; end;
+  begin perform public.submit_partner_payout(r,'Owner Name','01000000001','Bank','EG'||repeat('1',27)); raise exception 'both kinds';
+  exception when check_violation then assert sqlerrm='PAYOUT_REQUIRED'; end;
+  perform public.submit_partner_payout(r,' Owner Name ','010 0000 0001');
+  assert exists(select from public.restaurants where id=r and payout_method='wallet' and payout_wallet='+201000000001'
+    and payout_holder='Owner Name' and payout_iban is null and not is_active);
+  assert public.partner_onboarding_checklist(r)->>'payout_ready'='true';
+  begin perform public.submit_partner_payout(r,'Other Name','01000000002'); raise exception 'payout overwritten';
+  exception when check_violation then assert sqlerrm='PAYOUT_LOCKED'; end;
+
+  -- With terms, menu and documents the restaurant now passes the approval gate.
+  perform public.accept_partner_terms(r,'2026-07-24-merchant-v1');
+  insert into public.menu_items(restaurant_id,price_egp) values (r,50);
+  insert into public.kyc_documents(subject_type,subject_id,doc_type,status,storage_path,reviewed_by,reviewed_at)
+    select 'restaurant',r,t,'approved','x/'||t,admin,now() from unnest(array['commercial_reg','tax_card','food_license']) t;
+  insert into storage.objects(bucket_id,name) select 'kyc','x/'||t from unnest(array['commercial_reg','tax_card','food_license']) t;
+  assert public.partner_onboarding_checklist(r)->>'docs_approved'='3' and public.partner_onboarding_checklist(r)->>'priced_items'='1';
+  perform private.assert_partner_ready(x) from public.restaurants x where x.id=r;
+
+  -- Bank details also work, on a restaurant that was turned down.
+  perform set_config('test.actor',null,true);
+  update public.restaurants set payout_method=null,payout_holder=null,payout_wallet=null,onboarding_status='rejected' where id=r;
+  perform set_config('test.actor',own::text,true);
+  perform public.submit_partner_payout(r,'Owner Name',null,'National Bank','eg'||repeat('1',27));
+  assert exists(select from public.restaurants where id=r and payout_method='bank' and payout_iban='EG'||repeat('1',27) and payout_wallet is null);
+end $$;
+\echo Owner payout step: owner only, valid only, never overwritten.
 rollback;

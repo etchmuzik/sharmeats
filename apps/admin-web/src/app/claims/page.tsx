@@ -9,6 +9,7 @@ import {
   decideErrorCopy, googleMapsLink, loadRestaurantClaims, samePhone,
 } from '@/lib/restaurantClaims';
 import { SignOutButton } from '../SignOutButton';
+import { type ReadyResult, ResultMessageBar } from '../ResultMessageBar';
 import { useToast } from '../Toast';
 import { Skeleton } from '../Skeleton';
 
@@ -40,6 +41,7 @@ export default function RestaurantClaimsPage() {
   const [rows, setRows] = useState<RestaurantClaimRow[] | null>(null);
   const [reviews, setReviews] = useState<Record<string, ReviewStatus>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [result, setResult] = useState<ReadyResult | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -108,6 +110,7 @@ export default function RestaurantClaimsPage() {
       if (!reason?.trim()) return;
     }
     setBusyId(row.claim_id);
+    setResult(null);
     const { error } = await createSupabaseBrowserClient().rpc('admin_decide_restaurant_claim', {
       p_claim_id: row.claim_id,
       p_approve: approve,
@@ -116,6 +119,10 @@ export default function RestaurantClaimsPage() {
     setBusyId(null);
     if (error) { toast(decideErrorCopy(error.message), 'error'); return; }
     toast(approve ? `${row.contact_name} can now manage ${row.restaurant_name}` : 'Claim turned down', 'success');
+    setResult({
+      who: row.contact_name, phone: row.contact_phone,
+      message: approve ? { kind: 'claim_approved' } : { kind: 'claim_rejected', reason },
+    });
     void load();
   }
 
@@ -160,6 +167,8 @@ export default function RestaurantClaimsPage() {
           Approval grants dashboard access only. Publish the listing closed in Menu when ready. The kitchen then opens for orders.
           <button className="ms-2 underline" onClick={() => void load()}>Refresh checks</button>
         </p>
+
+        {result && <ResultMessageBar result={result} onClose={() => setResult(null)} />}
 
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Claim status">
           {FILTERS.map((f) => (
