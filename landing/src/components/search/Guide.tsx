@@ -241,6 +241,23 @@ export function Guide({ lang, path }: { lang: Lang; path: string }) {
         </Answer>
       </>
     );
+  if (path === 'cook')
+    return (
+      <>
+        <GuideHero title={c.cook.title} intro={c.cook.summary} art="chef">
+          <a className="sg-button" href="#apply">{c.cook.how}<Arrow down/></a>
+          <a href={'/go/ios/?lang=' + lang + '&from=cook'}>{c.nav.app}<Arrow/></a>
+          {androidRelease && <a href={localized(lang, 'order') + '#android'}>{c.order.android.app}<Arrow/></a>}
+        </GuideHero>
+        <Answer id="apply" title={c.cook.how}>
+          <ol className="sg-install">
+            {c.cook.steps.map(step => <li key={step}>{step}</li>)}
+          </ol>
+          <p>{c.cook.review}</p>
+          <a href="mailto:support@sharmeats.online">{c.nav.support}</a>
+        </Answer>
+      </>
+    );
   if (path === 'order')
     return (
       <>

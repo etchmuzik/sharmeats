@@ -165,6 +165,7 @@ function Panels({ lang, t, path, appLinks, nav }: Content) {
     </>)}
     {panel('partners', t.join, <>
       <a href={'https://merchant.sharmeats.online/signup/?lang=' + (lang === 'ar' ? 'ar' : 'en')}>{t.add} <Icon name="diagonal"/></a>
+      <Link href={path('cook')}>{copy[lang].cook.link} <Icon name="diagonal"/></Link>
       <Link href={`/drive/?lang=${lang === 'ar' ? 'ar' : 'en'}`}>{t.driver} <Icon name="diagonal"/></Link>
       <a href={whatsappLink(wa.rider.text)} data-whatsapp-intent="rider">{wa.rider.label} <Icon name="diagonal"/></a>
       <Link href="/partner-terms/">{t.partnerTerms} <Icon name="diagonal"/></Link>

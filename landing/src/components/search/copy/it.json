@@ -50,6 +50,18 @@
     "tracking": "Come seguo il mio ordine?",
     "trackingAnswer": "Apri l’ordine nell’app per vedere lo stato e l’arrivo previsto. Se il punto di incontro cambia, contatta il corriere in chat o l’assistenza."
   },
+  "cook": {
+    "link": "Candidati come cuoco o chef",
+    "title": "Cucina con Sharm Eats",
+    "summary": "Offri piatti fatti in casa, lavora come chef privato o scegli entrambe le opzioni. Candidati dall’app Sharm Eats per i clienti.",
+    "how": "Come candidarsi",
+    "steps": [
+      "In Home, tocca «Cucina di casa» o «Chef privati».",
+      "Scorri fino in fondo e tocca «Offri piatti o servizi da chef». Se richiesto, accedi con il tuo numero di telefono.",
+      "Inserisci il tuo nome e la zona, scegli i servizi e tocca «Candidati come cuoco»."
+    ],
+    "review": "Il team esaminerà la candidatura. Torna alla stessa schermata per verificarne lo stato. Se non vedi queste opzioni, aggiorna l’app o contatta l’assistenza."
+  },
   "order": {
     "title": "Ordina con Sharm Eats",
     "summary": "Su iPhone, apri Sharm Eats per trovare le cucine disponibili al tuo indirizzo e ordinare. Su Android puoi consultare i menu dei ristoranti dal browser.",
