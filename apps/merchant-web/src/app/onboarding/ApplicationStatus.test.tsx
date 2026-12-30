@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { MerchantLanguageProvider } from '../MerchantLanguage';
 import { ApplicationStatus } from './ApplicationStatus';
 
+const upload = vi.hoisted(() => vi.fn());
 const rpc = vi.hoisted(() => vi.fn());
 const role = vi.hoisted(() => ({ value: 'owner' }));
 const papers = vi.hoisted(() => ({ list: [] as unknown[] }));
@@ -21,7 +22,8 @@ vi.mock('@/lib/supabase/client', () => ({
 }));
 vi.mock('@/lib/kyc', () => ({
   RESTAURANT_DOC_TYPES: [{ key: 'tax_card', label: 'Tax card', hint: 'البطاقة الضريبية' }],
-  listMyKycDocuments: async () => papers.list, uploadKycDocument: vi.fn(),
+  listMyKycDocuments: async () => papers.list, uploadKycDocument: upload,
+  UnusablePhotoError: class extends Error {},
   refusalReason: (note: string | null, ar: boolean) => note?.split('\n')[ar ? 0 : 1] ?? null,
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }));
@@ -40,6 +42,7 @@ beforeEach(() => {
   papers.list = [];
   locationSet = undefined;
   role.value = 'owner';
+  upload.mockReset();
   rpc.mockReset();
   rpc.mockImplementation(async (name: string) => {
     if (name === 'partner_onboarding_checklist') {
@@ -105,4 +108,25 @@ it('gives the reason for a refused document in the reader’s language', async (
   view();
   expect(await screen.findByText(/The photo is not clear/)).toBeVisible();
   expect(screen.queryByText(/الصورة مش واضحة/)).toBeNull();
+});
+
+it('lets the owner select the same photo again after an upload fails', async () => {
+  upload.mockRejectedValueOnce(new Error('offline')).mockImplementationOnce(async () => {
+    papers.list = [{ id: 'd1', doc_type: 'tax_card', status: 'pending', review_note: null, created_at: '2026-12-30T10:00:00Z' }];
+  });
+  view();
+  const input = await screen.findByLabelText('Upload') as HTMLInputElement;
+  const photo = new File(['fixture'], 'tax-card.png', { type: 'image/png' });
+  // jsdom does not populate the file input value when fireEvent supplies files.
+  Object.defineProperty(input, 'value', { configurable: true, writable: true, value: photo.name });
+  fireEvent.change(input, { target: { files: [photo] } });
+  expect(await screen.findByText(/The photo did not upload/)).toBeVisible();
+  expect(input).toBeEnabled();
+  expect(input.value).toBe('');
+
+  fireEvent.change(input, { target: { files: [photo] } });
+  expect(await screen.findByText(/Tax card · under review/)).toBeVisible();
+  expect(screen.queryByText(/The photo did not upload/)).toBeNull();
+  expect(upload).toHaveBeenCalledTimes(2);
+  expect(upload).toHaveBeenNthCalledWith(2, expect.anything(), 'r1', 'tax_card', photo);
 });
