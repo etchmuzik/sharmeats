@@ -56,7 +56,9 @@ Deno.serve(async (req: Request) => {
     }
 
     const file = await fetch(`${url}/storage/v1/object/${BUCKET}/${request.path}`, {
-      headers: { Authorization: `Bearer ${serviceKey}`, apikey: serviceKey, Range: 'bytes=0-1023' },
+      // 16 bytes name every type we take. Asking for more than a file holds can leave storage waiting.
+      headers: { Authorization: `Bearer ${serviceKey}`, apikey: serviceKey, Range: 'bytes=0-15' },
+      signal: AbortSignal.timeout(20_000),
     });
     if (!file.ok || !file.body) {
       await file.body?.cancel();
@@ -94,8 +96,9 @@ Deno.serve(async (req: Request) => {
     // The same photo was already there under another path: keep the first one only.
     if (saved.path !== request.path) await service.storage.from(BUCKET).remove([request.path]);
     return json({ id: saved.id });
-  } catch {
-    console.error('[menu-files] unexpected');
+  } catch (error) {
+    // Its kind only: a message could hold a path.
+    console.error('[menu-files] unexpected', error instanceof Error ? error.name : 'unknown');
     return json({ error: 'internal_error' }, 500);
   }
 });

@@ -50,7 +50,7 @@ export function parseMenuRequest(body: unknown, userId: string): MenuRequest | n
   return null;
 }
 
-/** "bytes 0-1023/48213" gives 48213; a whole answer gives its own length. */
+/** "bytes 0-15/48213" gives 48213; a whole answer gives its own length. */
 export function fullSize(contentRange: string | null, contentLength: string | null): number | null {
   const size = Number(contentRange?.split("/")[1] ?? contentLength);
   return Number.isSafeInteger(size) && size > 0 ? size : null;
