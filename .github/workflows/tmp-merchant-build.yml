@@ -1,0 +1,27 @@
+name: tmp merchant build
+on:
+  push:
+    branches: [deploy/merchant-preview]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version-file: .nvmrc, cache: npm, cache-dependency-path: apps/merchant-web/package-lock.json }
+      - name: Phone screens
+        run: |
+          mkdir -p /tmp/out
+          npm install --prefix /tmp/pw --no-audit --no-fund playwright@1.58.2
+          /tmp/pw/node_modules/.bin/playwright install --with-deps chromium webkit
+          cd apps/merchant-web && npm ci --no-audit --no-fund
+          NEXT_PUBLIC_SUPABASE_URL=https://placeholder.supabase.co NEXT_PUBLIC_SUPABASE_ANON_KEY=x NEXT_PUBLIC_SENTRY_DSN= ./scripts/build-hostinger.sh
+          cd ../.. && (REAL_TILES=1 PLAYWRIGHT_MODULE=/tmp/pw/node_modules/playwright SIGNUP_SCREENS=/tmp/out/screens node scripts/qa/merchant-signup-browser.mjs 2>&1 | tee /tmp/out/log.txt) || true
+      - name: Keep the screens on a throwaway branch
+        run: |
+          cd /tmp/out && git init -q -b tmp && git add -A
+          git -c user.name=ci -c user.email=ci@example.invalid commit -qm "Temporary sign-up screens"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" tmp:deploy/merchant-preview-out
