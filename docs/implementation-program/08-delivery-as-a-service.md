@@ -51,10 +51,10 @@ verticals.
 > after the first food delivery works. These replace the order of launch and the
 > card-only rule in [EXPANSION-OWNER-DECISIONS](EXPANSION-OWNER-DECISIONS.md).
 > The parcel terms (five languages, `delivery_parcel_policy_versions.terms`) are
-> `delivery-terms-v2-provisional` until the owner approves the wording.
+> `delivery-terms-v2`, wording approved by the owner on 2026-12-30.
 >
-> To open it: licence and insurance for carrying parcels are confirmed; the owner
-> approves the terms (a public stage refuses `provisional` terms); mig 318, the
+> To open it: the owner confirms the licence and insurance for carrying parcels
+> and says yes to opening; mig 318, the
 > `expo-push` function, the admin dashboard and new customer and rider builds are
 > released; one admin with two-step sign-in gets `delivery_dispatch`,
 > `delivery_config` and `delivery_access`; riders are allowed one by one on

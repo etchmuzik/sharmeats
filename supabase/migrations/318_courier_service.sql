@@ -29,8 +29,8 @@ comment on column public.delivery_service_configs.request_ttl_minutes is
 -- mig 192 set them, the team picks the rider (auto_offer off), a parcel is worth
 -- at most EGP 1,000, and a lost or damaged one is paid back at its declared value.
 -- Quotes and jobs keep the version they were made under, so this is a new
--- version, not an edit. "provisional" keeps it from the public until the owner
--- approves the wording; the words live here so a change needs no app release.
+-- version, not an edit. The owner approved this wording on Dec 30. A later
+-- change is a new version again; the words live here so it needs no app release.
 alter table public.delivery_parcel_policy_versions
   add column terms jsonb not null default '{}' check (jsonb_typeof(terms) = 'object');
 do $mig$
@@ -40,7 +40,7 @@ begin
     from public.delivery_service_configs c join public.service_areas a on a.id = c.service_area_id where a.slug = 'sharm-core';
   if v_old is null then return; end if;
   insert into public.delivery_parcel_policy_versions (prohibited_goods_version, terms_version, status, approved_at, terms)
-  values ('prohibited-v1-provisional', 'delivery-terms-v2-provisional', 'approved', now(), $terms${
+  values ('prohibited-v1', 'delivery-terms-v2', 'approved', now(), $terms${
   "en": [
     "One parcel per booking: up to 10 kg, worth up to 1,000 EGP.",
     "We don't carry cash, medicine, weapons, flammable items or anything illegal. The rider may ask what is inside and can refuse a parcel.",

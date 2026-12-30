@@ -68,7 +68,7 @@ select pg_temp.ok(not exists(select from public.delivery_jobs) and not exists(se
   and not exists(select from private.activity_feed where line ~* '(new parcel|DJ-)'), 'nothing is created, sent or posted while off');
 
 -- ---------- THE OWNER'S RULES ----------
-select pg_temp.ok((select b.n = 2 and b.cap = 1000 and v.status = 'approved' and v.terms_version = 'delivery-terms-v2-provisional'
+select pg_temp.ok((select b.n = 2 and b.cap = 1000 and v.status = 'approved' and v.terms_version = 'delivery-terms-v2'
     and (select array_agg(k order by k) from jsonb_object_keys(v.terms) k) = array['ar','de','en','it','ru']
     and (select count(distinct jsonb_array_length(value)) = 1 from jsonb_each(v.terms)) and v.terms -> 'en' ->> 7 like '%pay you back the value you entered, up to 1,000 EGP%'
     and p.base_fee_egp = 30 and p.included_distance_m = 2000 and p.per_started_km_egp = 8 and p.max_fee_egp = 300
@@ -91,7 +91,10 @@ select public.set_delivery_service_config(:'area', 'customer_private', 'open', '
 select pg_temp.sign_in(:'sender');
 select pg_temp.fails('select pg_temp.quote()', 'DELIVERY_NOT_AVAILABLE');
 update public.delivery_service_configs set launch_stage = 'public' where service_area_id = :'area';
-select pg_temp.ok(public.courier_options() ->> 'available' = 'false', 'provisional terms cannot open to the public');
+savepoint unapproved_terms;
+update public.delivery_parcel_policy_versions set terms_version = 'delivery-terms-v3-provisional' where status = 'approved';
+select pg_temp.ok(public.courier_options() ->> 'available' = 'false', 'terms still marked provisional cannot open to the public');
+rollback to unapproved_terms;
 update public.delivery_service_configs set launch_stage = 'customer_private' where service_area_id = :'area';
 select pg_temp.sign_in(:'admin', 'aal2');
 select public.grant_delivery_pilot_access('customer', :'sender', :'area', 'Courier journey', now() + interval '1 day');
