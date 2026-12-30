@@ -180,7 +180,7 @@ export default function JoinPage() {
           <button className="drive-link" type="button" disabled={busy} onClick={() => { if (window.confirm(t('Have you saved the private link? This removes it from this browser.', 'حفظت الرابط الخاص؟ ده هيمسحه من المتصفح ده.'))) forget(); }}>{t('Leave details for something else', 'سيب بيانات لحاجة تانية')}</button>
         </> : kind ? <>
           <h2 id="join-card">{INQUIRY[kind].name[lang]}</h2>
-          <p className="drive-card-lead">{starting(kind) ? papers[lang] : t('No documents or passwords here. We only need a way to call you.', 'مش محتاجين مستندات أو كلمات مرور هنا. محتاجين بس نعرف نكلمك.')}</p>
+          <p className="drive-card-lead">{starting(kind) ? papers[lang] : `${INQUIRY[kind].note[lang]} ${t('No documents or passwords here.', 'مش محتاجين مستندات أو كلمات مرور هنا.')}`}</p>
           <form noValidate onSubmit={e => { e.preventDefault(); void submit(); }}>
             {field('name', starting(kind) ? t('Your name', 'اسمك') : t('Your name or business name', 'اسمك أو اسم النشاط'), { autoComplete: 'name', maxLength: 80 })}
             {field('phone', t('Egyptian mobile / WhatsApp number', 'رقم الموبايل المصري / واتساب'), { type: 'tel', inputMode: 'tel', autoComplete: 'tel', maxLength: 40, placeholder: '01XXXXXXXXX', dir: 'ltr' })}
