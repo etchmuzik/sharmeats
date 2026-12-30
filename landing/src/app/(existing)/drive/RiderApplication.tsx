@@ -81,7 +81,7 @@ export default function RiderApplication() {
     const key = fromLink ? sharedKey : validReceipt(stored) ? stored : null;
     // Fragments never leave the browser, and remove the receipt from history's
     // current URL after opening it. No analytics or third-party scripts here.
-    if (url.hash) { url.hash = ''; window.history.replaceState(null, '', url); }
+    if (sharedKey !== null) { url.hash = ''; window.history.replaceState(null, '', url); }
     setReady(true);
     // An invalid shared link must not overwrite a different saved receipt.
     // Stored keys may represent an unconfirmed submission; preserve those for retry.
@@ -204,7 +204,7 @@ export default function RiderApplication() {
       </section>
       <section id="driver-downloads" className="drive-card drive-downloads" aria-labelledby="driver-downloads-title">
         <h2 id="driver-downloads-title">{t('Download Sharm Eats Driver', 'نزّل تطبيق مناديب شرم إيتس')}</h2>
-        <p className="drive-card-lead">{t('You can install the Driver app before approval. The team will provide your login privately after accepting your application. You must complete document verification and coordinate your first shift before taking orders.', 'تقدر تثبّت تطبيق المندوب قبل الموافقة. الفريق هيدّيك بيانات الدخول بشكل خاص بعد قبول طلبك. لازم تكمل التحقق من المستندات وتنسّق أول وردية مع فريق التشغيل قبل استقبال الطلبات.')}</p>
+        <p className="drive-card-lead">{t('Installing the Driver app does not give you delivery access. The team will provide your login privately after accepting your application. You must complete document verification and coordinate your first shift before taking orders.', 'تثبيت التطبيق لوحده مش معناه إنك تقدر توصل طلبات. الفريق هيدّيك بيانات الدخول بشكل خاص بعد قبول طلبك. لازم تكمل التحقق من المستندات وتنسّق أول وردية مع فريق التشغيل قبل استقبال الطلبات.')}</p>
         <div className="drive-download-options">
           <article className="drive-download-option">
             <h3>{t('iPhone', 'آيفون')}</h3>
