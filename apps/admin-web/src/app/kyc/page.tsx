@@ -51,6 +51,7 @@ export default function DocumentReviewPage() {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [photoAttempt, setPhotoAttempt] = useState(0);
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [result, setResult] = useState<ReadyResult | null>(null);
   const links = useRef(new Map<string, { url: string; at: number }>());
@@ -140,6 +141,8 @@ export default function DocumentReviewPage() {
         for (const row of signed.data ?? []) if (row.path && row.signedUrl) links.current.set(row.path, { url: row.signedUrl, at: now });
       }
       if (sequence.current !== request) return;
+      // A refresh can return the same signed URL. Retry the image even then.
+      if (freshLinks) setPhotoAttempt(request);
       setUrls(Object.fromEntries(wanted.flatMap(path => { const link = links.current.get(path); return link ? [[path, link.url]] : []; })));
       setEntries(found);
       setFailed(false);
@@ -285,7 +288,7 @@ export default function DocumentReviewPage() {
             {filter === 'waiting' ? 'Nothing is waiting for you.' : 'No documents yet.'}
           </div>
         ) : shown.map(entry => (
-          <ApplicantCard key={entry.applicant.key} view={entry} urls={urls} busy={busy}
+          <ApplicantCard key={entry.applicant.key} view={entry} urls={urls} photoAttempt={photoAttempt} busy={busy}
             onReview={(doc, approve, reason) => void review(entry, doc, approve, reason)}
             onFinish={() => void finish(entry)} onReload={() => void load(true)} />
         ))}

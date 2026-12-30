@@ -63,17 +63,29 @@ function RejectForm({ busy, onReject, onCancel }: { busy: boolean; onReject: (re
  * documents side by side, and the last step. Each photo still has to open and be
  * approved on its own, and the last step is a separate, confirmed press.
  */
-export function ApplicantCard({ view, urls, busy, onReview, onFinish, onReload }: {
+export function ApplicantCard({ view, urls, photoAttempt, busy, onReview, onFinish, onReload }: {
   view: ApplicantView;
   urls: Record<string, string>;
+  photoAttempt: number;
   busy: boolean;
   onReview: (doc: DocumentRow, approve: boolean, reason: string | null) => void;
   onFinish: () => void;
   onReload: () => void;
 }) {
   const { applicant, last } = view;
-  const [loaded, setLoaded] = useState<Record<string, boolean>>({});
+  const [loaded, setLoaded] = useState<Record<string, { url: string; attempt: number; ok: boolean }>>({});
   const [rejecting, setRejecting] = useState<string | null>(null);
+
+  // Only a successful preview of this version of the current document counts.
+  const opened = (doc: DocumentRow) => {
+    const result = loaded[doc.id];
+    return result?.attempt === photoAttempt && result.url === urls[doc.storage_path] ? result.ok : undefined;
+  };
+  const failed = applicant.documents.some(doc => !urls[doc.storage_path] || opened(doc) === false);
+  const photosReady = applicant.allApproved && applicant.documents.every(doc => opened(doc) === true);
+  const photoHelp = failed || !applicant.allApproved
+    ? 'Refresh to check all three current photos before approving.'
+    : 'Waiting for all three photos to open. Select Refresh if a photo is stuck.';
 
   return (
     <article aria-label={view.name} className="rounded-2xl border border-line bg-white p-4">
@@ -86,6 +98,9 @@ export function ApplicantCard({ view, urls, busy, onReview, onFinish, onReload }
       <div className="mt-3 grid gap-3 md:grid-cols-3">
         {applicant.documents.map(doc => {
           const url = urls[doc.storage_path];
+          const record = (ok: boolean) => setLoaded(current => ({
+            ...current, [doc.id]: { url, attempt: photoAttempt, ok },
+          }));
           return (
             <section key={doc.id} aria-label={DOC_LABEL[doc.doc_type] ?? doc.doc_type} className="rounded-xl border border-line p-3">
               <div className="flex items-start justify-between gap-2">
@@ -96,18 +111,18 @@ export function ApplicantCard({ view, urls, busy, onReview, onFinish, onReload }
               {url && (
                 <a href={url} target="_blank" rel="noreferrer" className="mt-2 block" title="Open full size">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={url} alt={DOC_LABEL[doc.doc_type] ?? doc.doc_type}
-                    onLoad={() => setLoaded(current => ({ ...current, [doc.id]: true }))}
-                    onError={() => setLoaded(current => ({ ...current, [doc.id]: false }))}
+                  <img key={photoAttempt} src={url} alt={DOC_LABEL[doc.doc_type] ?? doc.doc_type}
+                    onLoad={() => record(true)}
+                    onError={() => record(false)}
                     className="h-48 w-full rounded-lg border border-line object-contain" />
                 </a>
               )}
-              {(!url || loaded[doc.id] === false) && (
+              {(!url || opened(doc) === false) && (
                 <button type="button" onClick={onReload} className="mt-2 text-sm underline">Photo did not open. Load it again</button>
               )}
               {doc.status === 'pending' && rejecting !== doc.id && (
                 <div className="mt-3 flex gap-2">
-                  <button type="button" disabled={busy || !url || !loaded[doc.id]} onClick={() => onReview(doc, true, null)}
+                  <button type="button" disabled={busy || !url || !opened(doc)} onClick={() => onReview(doc, true, null)}
                     className="rounded-lg bg-green-600 px-3 py-1.5 text-sm font-bold text-white disabled:opacity-40">Approve</button>
                   <button type="button" disabled={busy} onClick={() => setRejecting(doc.id)}
                     className="rounded-lg border border-red-300 px-3 py-1.5 text-sm font-bold text-red-600 disabled:opacity-40">Reject</button>
@@ -136,15 +151,15 @@ export function ApplicantCard({ view, urls, busy, onReview, onFinish, onReload }
         {last.kind === 'decide' && (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className={last.missing.length ? 'text-amber-800' : 'text-green-700'}>
-                {last.missing.length ? `Still missing: ${last.missing.join(', ')}.` : 'Everything is in. Ready for the last step.'}
+              <p className={last.missing.length || !photosReady ? 'text-amber-800' : 'text-green-700'}>
+                {last.missing.length ? `Still missing: ${last.missing.join(', ')}.` : photosReady ? 'Everything is in. Ready for the last step.' : photoHelp}
               </p>
               {last.warning && <p className="text-amber-800">{last.warning}</p>}
               {applicant.type === 'restaurant' && (
                 <p className="text-ink3">Commission starts at the standard 15%. Record a signed rate on <Link className="underline" href="/onboarding">Onboarding</Link> before this step.</p>
               )}
             </div>
-            <button type="button" disabled={busy || last.missing.length > 0} onClick={onFinish}
+            <button type="button" disabled={busy || last.missing.length > 0 || !photosReady} onClick={onFinish}
               className="rounded-lg bg-ink px-4 py-2 text-sm font-bold text-white disabled:opacity-40">{last.label}</button>
           </div>
         )}
