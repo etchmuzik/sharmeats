@@ -26,13 +26,13 @@ const tile = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQV
 const copy = {
   en: { signIn: 'Sign in', notListed: "My restaurant isn't listed", name: 'Restaurant name', phone: 'Contact phone (+20…)',
     next: 'Continue', area: 'Area', address: 'Address', here: /use my location/, find: 'Find', box: /paste a Google Maps link/,
-    pinHere: 'Put the pin here', pinSet: /Pin set/, blocked: /Location is blocked/, outside: /outside Sharm/, close: /This is close/,
+    pinHere: 'Put the pin here', pinSet: /Pin set/, blocked: /not sharing its location/, outside: /outside Sharm/, close: /This is close/,
     noTiles: /map picture did not load/, wallet: 'Mobile wallet', walletNo: 'Wallet number (+20…)', holder: 'Account holder name',
     submit: 'Submit application', later: 'Map pin still to add', set: 'Map pin set', addPin: 'Put your restaurant on the map',
     save: 'Save the location', saved: 'Location saved.', needed: /Add your address/ },
   ar: { signIn: 'تسجيل الدخول', notListed: 'مطعمي غير موجود', name: 'اسم المطعم', phone: 'رقم التواصل (‎+20…)',
     next: 'متابعة', area: 'المنطقة', address: 'العنوان', here: /استخدم موقعي/, find: 'بحث', box: /الصق رابط خرائط جوجل/,
-    pinHere: 'ضع الدبوس هنا', pinSet: /تم وضع الدبوس\. اسحب/, blocked: /الموقع محظور/, outside: /خارج شرم الشيخ/, close: /هذا المكان قريب/,
+    pinHere: 'ضع الدبوس هنا', pinSet: /تم وضع الدبوس\. اسحب/, blocked: /يمنع هذه الصفحة/, outside: /خارج شرم الشيخ/, close: /هذا المكان قريب/,
     noTiles: /لم تظهر صورة الخريطة/, wallet: 'محفظة موبايل', walletNo: 'رقم المحفظة (‎+20…)', holder: 'اسم صاحب الحساب',
     submit: 'إرسال الطلب', later: 'الدبوس على الخريطة لم يُضف بعد', set: 'تم وضع الدبوس على الخريطة', addPin: 'ضع مطعمك على الخريطة',
     save: 'حفظ الموقع', saved: 'تم حفظ الموقع.', needed: /اكتب عنوان المطعم/ },
@@ -96,7 +96,7 @@ async function checkLayout(page, where) {
 async function journey(engine, device, name, locale, pinLater) {
   const t = copy[locale];
   const browser = await engine.launch();
-  const state = { applied: null, saved: null, pinned: !pinLater, asked: [], unknown: [], tiles: true };
+  const state = { applied: null, saved: null, pinned: !pinLater, asked: [], unknown: [], tiles: !pinLater };
   const problems = [];
   try {
     const context = await browser.newContext({ ...devices[device], locale: locale === 'ar' ? 'ar-EG' : 'en-GB' });
@@ -135,7 +135,7 @@ async function journey(engine, device, name, locale, pinLater) {
     assert.equal(await page.getByText(t.pinSet).count(), 0, 'a faraway point was accepted');
 
     if (pinLater) {
-      state.tiles = false;
+      if (!process.env.REAL_TILES) await page.getByText(t.noTiles).waitFor();
       await page.getByLabel(t.address, { exact: true }).fill('12 King Street');
     } else {
       await find('Fixture Grill https://maps.app.goo.gl/Fixture1');
@@ -163,6 +163,7 @@ async function journey(engine, device, name, locale, pinLater) {
         assert.ok(size.width >= 44 && size.height >= 44, 'map buttons are too small for a thumb');
       }
     }
+    assert.equal(await page.getByText(t.needed).count(), 0, 'the warning stayed after the owner fixed it');
     await press(t.next);
 
     await press(t.wallet);
@@ -177,9 +178,7 @@ async function journey(engine, device, name, locale, pinLater) {
 
     if (pinLater) {
       await page.getByText(t.addPin, { exact: true }).waitFor();
-      await page.getByText(t.noTiles).waitFor();
       await shot('5-pin-later');
-      state.tiles = true;
       await find(`${door.lat}, ${door.lng}`);
       await press(t.save);
     }
@@ -213,8 +212,10 @@ try {
   for (let i = 0; i < 50 && !(await fetch(`${origin}/login/`).then(r => r.ok, () => false)); i++) await delay(200);
   for (const locale of ['ar', 'en']) {
     for (const pinLater of [false, true]) {
-      await journey(chromium, 'Pixel 7', 'android', locale, pinLater);
-      await journey(webkit, 'iPhone 13', 'iphone', locale, pinLater);
+      await Promise.all([
+        journey(chromium, 'Pixel 7', 'android', locale, pinLater),
+        journey(webkit, 'iPhone 13', 'iphone', locale, pinLater),
+      ]);
     }
   }
 } finally {

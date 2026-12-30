@@ -81,7 +81,10 @@ export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
 
   const pin = useMemo(() => (draft.lat !== null && draft.lng !== null ? { lat: draft.lat, lng: draft.lng } : null), [draft.lat, draft.lng]);
 
-  const set = (patch: Partial<WizardDraft>) => setDraft((d) => ({ ...d, ...patch }));
+  const set = (patch: Partial<WizardDraft>) => {
+    setError(null); // The owner is fixing it; a stale warning reads as a new one.
+    setDraft((d) => ({ ...d, ...patch }));
+  };
 
   function next() {
     if (step === 2 && !zoneAvailable) {
@@ -133,7 +136,7 @@ export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
   return (
     <MerchantApplication signOut>
       <h1 className="text-2xl font-extrabold text-ink">{text('Tell us about your restaurant', 'عرّفنا بمطعمك')}</h1>
-      <p className="text-sm text-ink2">{text(`Step ${step} of 4`, `الخطوة ${step} من ٤`)}</p>
+      <p className="text-sm text-ink2">{text(`Step ${step} of 4`, `الخطوة ${'١٢٣٤'[step - 1]} من ٤`)}</p>
       <progress aria-label={text('Application progress','تقدم الطلب')} max={4} value={step} />
 
       {step === 1 && (
