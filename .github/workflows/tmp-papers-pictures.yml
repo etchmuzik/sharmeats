@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
-      SHA: d0c8531088c27a703150472c1ba15ddee3a2b666
+      SHA: acd5eadbcb3037ae487dcfb0a5f400434c266bbc
       NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
       NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
       NEXT_PUBLIC_SENTRY_DSN: ''
