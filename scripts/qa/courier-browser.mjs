@@ -210,11 +210,16 @@ try {
 if (errors.length) process.exitCode = 1;
 
 async function fail(seat, locale, stage, error) {
+  console.error(sql(`select coalesce(string_agg(event_type || ' ' || coalesce(to_status, ''), ', ' order by occurred_at), 'no parcel yet') from public.delivery_job_events`));
   console.error('FAIL courier', stage, locale, String(error.message).split('\n').slice(0, 18).join('\n'));
   for (const role of ['customer', 'driver']) {
     const { page, errors: seen } = seat[role];
     if (page.isClosed()) continue;
     if (seen.length) console.error(role, seen.join(', '));
     await shot(page, ['failure', stage, locale, role].join('-')).catch(() => {});
+    // Synthetic people and places only, so what the screen says can go in the log.
+    const seenText = await page.evaluate(() => location.pathname + ' ' + document.visibilityState + ' | ' + document.body.innerText.replace(/\s*\n\s*/g, ' / ').slice(0, 1200)
+      + ' | ' + Array.from(document.querySelectorAll('[aria-label]'), node => node.getAttribute('aria-label')).join(' ; ').slice(0, 800)).catch(() => '');
+    console.error(role, 'saw', seenText);
   }
 }
