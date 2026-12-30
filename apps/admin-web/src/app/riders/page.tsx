@@ -431,6 +431,7 @@ export default function RidersPage() {
           <p className="mt-1 text-sm text-ink2">
             Owners register and confirm their own email at <a className="underline" href="https://merchant.sharmeats.online/signup/">merchant signup</a>.
             Review <Link className="underline" href="/claims">existing restaurant claims</Link> or <Link className="underline" href="/onboarding">new applications</Link> after checking authority, documents, menu and payout details.
+            To edit or delete a restaurant or one of its logins, open it in <Link className="underline" href="/menu">Menu</Link>.
           </p>
         </section>
       </div>
