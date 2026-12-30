@@ -271,8 +271,8 @@ export function RestaurantEditor({
 
       <RestaurantAccess key={form.id} restaurantId={form.id} name={form.name} />
 
-      {/* Menu */}
-      <MenuManager restaurantId={form.id} />
+      {/* Use saved visibility. Editing the toggle alone does not publish or hide a menu. */}
+      <MenuManager key={restaurant.id} restaurantId={restaurant.id} listed={restaurant.is_active} />
 
       {/* Sticky save bar */}
       <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-white/95 px-6 py-3 backdrop-blur">
