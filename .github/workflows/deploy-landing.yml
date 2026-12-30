@@ -214,3 +214,7 @@ jobs:
             exit 1
           fi
           echo "✓ sharmeats.online is serving $GITHUB_SHA"
+
+      - name: Verify live redirect parity across public hosts
+        if: steps.creds.outputs.configured == 'true'
+        run: bash landing/scripts/check-live-route-parity.sh
