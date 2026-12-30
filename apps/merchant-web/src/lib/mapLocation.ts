@@ -99,6 +99,12 @@ export function unproject({ x, y }: { x: number; y: number }, zoom: number): Map
   };
 }
 
+/** The map tile a point sits on, as named by tilesFor. */
+export function tileAt(point: MapPoint, zoom: number): string {
+  const at = project(point, zoom);
+  return `${zoom}/${Math.floor(at.x / TILE)}/${Math.floor(at.y / TILE)}`;
+}
+
 export function tilesFor(centre: MapPoint, zoom: number, width: number, height: number) {
   const c = project(centre, zoom);
   const left = c.x - width / 2, top = c.y - height / 2;

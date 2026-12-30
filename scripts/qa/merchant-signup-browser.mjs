@@ -27,14 +27,14 @@ const copy = {
   en: { signIn: 'Sign in', notListed: "My restaurant isn't listed", name: 'Restaurant name', phone: 'Contact phone (+20…)',
     next: 'Continue', area: 'Area', address: 'Address', here: /use my location/, find: 'Show', box: /paste a Google Maps link/,
     pinHere: 'Put the pin here', pinSet: /Pin set/, blocked: /not sharing its location/, outside: /outside Sharm/, close: /This is close/, notLink: /not a Google Maps link/,
-    noTiles: /map picture did not load/, wallet: 'Mobile wallet', walletNo: 'Wallet number (+20…)', holder: 'Account holder name',
+    noTiles: /map picture did not load/, blind: /map picture is not showing/, dragFirst: /Drag the map until the pin is on your restaurant first/, wallet: 'Mobile wallet', walletNo: 'Wallet number (+20…)', holder: 'Account holder name',
     submit: 'Submit application', later: 'Map pin still to add', set: 'Map pin set', addPin: 'Put your restaurant on the map', create: 'Create account', confirm: /Confirm your email/, goSignIn: 'Continue to sign in',
     payLater: 'Add later', taxCard: 'Tax card', upload: 'Upload', badFile: /cannot be used/, reviewing: /under review/,
     save: 'Save the location', saved: 'Location saved.', needed: /Add your address/ },
   ar: { signIn: 'تسجيل الدخول', notListed: 'مطعمي غير موجود', name: 'اسم المطعم', phone: 'رقم التواصل (‎+20…)',
     next: 'متابعة', area: 'المنطقة', address: 'العنوان', here: /استخدم موقعي/, find: 'عرض', box: /الصق رابط خرائط جوجل/,
     pinHere: 'ضع الدبوس هنا', pinSet: /تم وضع الدبوس\. اسحب/, blocked: /يمنع هذه الصفحة/, outside: /خارج شرم الشيخ/, close: /هذا المكان قريب/, notLink: /ليس رابط خرائط جوجل/,
-    noTiles: /لم تظهر صورة الخريطة/, wallet: 'محفظة موبايل', walletNo: 'رقم المحفظة (‎+20…)', holder: 'اسم صاحب الحساب',
+    noTiles: /لم تظهر صورة الخريطة/, blind: /صورة الخريطة لا تظهر/, dragFirst: /اسحب الخريطة أولًا/, wallet: 'محفظة موبايل', walletNo: 'رقم المحفظة (‎+20…)', holder: 'اسم صاحب الحساب',
     submit: 'إرسال الطلب', later: 'الدبوس على الخريطة لم يُضف بعد', set: 'تم وضع الدبوس على الخريطة', addPin: 'ضع مطعمك على الخريطة', create: 'إنشاء حساب', confirm: /افتح رابط تأكيد البريد/, goSignIn: 'متابعة لتسجيل الدخول',
     payLater: 'أضفها لاحقًا', taxCard: 'البطاقة الضريبية', upload: 'رفع', badFile: /لا يمكن استخدام هذا الملف/, reviewing: /قيد المراجعة/,
     save: 'حفظ الموقع', saved: 'تم حفظ الموقع.', needed: /اكتب عنوان المطعم/ },
@@ -135,6 +135,7 @@ async function journey(engine, device, name, locale, pinLater) {
     page.on('pageerror', error => problems.push(error.message));
     const shot = async label => { if (screens) await page.screenshot({ path: join(screens, `${name}-${locale}-${label}.png`), fullPage: true }); };
     const press = label => page.getByRole('button', { name: label, exact: typeof label === 'string' }).click();
+    const mapDrawn = () => page.waitForFunction(() => [...document.querySelectorAll('[data-testid=pin-map] img')].every(tile => tile.complete && tile.naturalWidth));
     const find = async value => { await page.getByLabel(t.box).fill(value); await press(t.find); };
 
     await page.goto(`${origin}/signup/`);
@@ -178,9 +179,18 @@ async function journey(engine, device, name, locale, pinLater) {
     assert.equal(await page.getByText(t.pinSet).count(), 0, 'a faraway point was accepted');
 
     if (pinLater) {
-      if (!process.env.REAL_TILES) await page.getByText(t.noTiles).waitFor();
+      if (!process.env.REAL_TILES) {
+        await page.getByText(t.noTiles).waitFor();
+        await press(t.pinHere);
+        await page.getByText(t.blind).waitFor();
+        assert.equal(await page.getByText(t.pinSet).count(), 0, 'a pin went on a map that never loaded');
+        await shot('3-no-map');
+      }
       await page.getByLabel(t.address, { exact: true }).fill('12 King Street');
     } else {
+      await mapDrawn();
+      await press(t.pinHere);
+      await page.getByText(t.dragFirst).waitFor();
       await find('Fixture Grill https://maps.app.goo.gl/Fixture1');
       await page.getByText(t.pinSet).waitFor();
       await shot('3-pin-set');
@@ -189,6 +199,7 @@ async function journey(engine, device, name, locale, pinLater) {
       // A link that only shows a view is a hint: the owner still has to confirm it.
       await find('https://www.google.com/maps/@27.859,34.303,17z');
       await page.getByText(t.close).waitFor();
+      await mapDrawn();
       await press(t.pinHere);
       await page.getByText(t.pinSet).waitFor();
       await find(`${door.lat}, ${door.lng}`);
@@ -197,6 +208,7 @@ async function journey(engine, device, name, locale, pinLater) {
       // A thumb drag moves the map under the pin: right and down means west and north.
       const map = page.getByTestId('pin-map');
       await map.scrollIntoViewIfNeeded();
+      await mapDrawn();
       const box = await map.boundingBox();
       const x = box.x + box.width / 2, y = box.y + box.height / 2;
       await page.mouse.move(x, y);

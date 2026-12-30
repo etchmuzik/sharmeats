@@ -132,6 +132,7 @@ begin
   perform set_config('test.actor',admin::text,true);
   perform public.approve_restaurant(r,'approve');
   if not exists(select from public.restaurants where id=r and is_active and not is_open) then raise exception 'not published closed'; end if;
+  perform pg_temp.refused(format('update public.restaurants set geo=null where id=%L',r),'LOCATION_REQUIRED');
 
   -- The counter: no map fix needs an address, and half a point is refused.
   perform pg_temp.refused(format('select public.admin_onboard_restaurant_on_the_spot(%L,''owner'',''seen in person'',null,''Counter Cafe'',''01000000001'',''naama'')',counter),'LOCATION_REQUIRED');

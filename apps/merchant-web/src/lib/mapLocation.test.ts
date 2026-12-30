@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inSharm, project, readMapInput, readZoneCentre, tilesFor, unproject } from './mapLocation';
+import { inSharm, project, tileAt, readMapInput, readZoneCentre, tilesFor, unproject } from './mapLocation';
 
 const door = { lat: 27.915817, lng: 34.32995 };
 
@@ -62,4 +62,9 @@ it('projects there and back, and covers the whole map with tiles', () => {
   expect(Math.max(...tiles.map(t => t.top + 256))).toBeGreaterThanOrEqual(280);
   expect(inSharm(door)).toBe(true);
   expect(inSharm({ lat: 30.04, lng: 31.23 })).toBe(false);
+});
+
+it('names the tile under the pin the same way as the tiles it draws', () => {
+  const point = { lat: 27.9133, lng: 34.3267 };
+  expect(tilesFor(point, 15, 340, 280).map(tile => tile.key)).toContain(tileAt(point, 15));
 });

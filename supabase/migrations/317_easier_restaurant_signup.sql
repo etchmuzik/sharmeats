@@ -3,7 +3,8 @@
 -- listing by the Arabic name of its area.
 --
 -- Nothing here makes a restaurant visible. Publication still needs documents,
--- a priced menu, a login, terms, payout (295) and a map pin (316).
+-- a priced menu, a login, terms, payout (295) and a map pin (316). A visible
+-- restaurant can't lose that pin either, whoever makes the edit.
 set local lock_timeout = '3s';
 
 -- The 316 body without the payout check on a new application. Half-filled
@@ -221,3 +222,19 @@ begin
 end $$;
 
 notify pgrst, 'reload schema';
+
+-- 316 checks the pin when a restaurant is published. No screen or function can
+-- clear it afterwards; this stops a direct database edit from doing so.
+create or replace function private.guard_partner_pin() returns trigger
+language plpgsql set search_path to '' as $function$
+begin
+  if new.geo is null and old.geo is not null and new.is_active
+     and new.vertical_id='food' and new.merchant_type='third_party' then
+    raise exception 'LOCATION_REQUIRED' using errcode='23514';
+  end if;
+  return new;
+end $function$;
+revoke all on function private.guard_partner_pin() from public, anon, authenticated;
+drop trigger if exists partner_pin_guard on public.restaurants;
+create trigger partner_pin_guard before update of geo on public.restaurants
+  for each row execute function private.guard_partner_pin();
