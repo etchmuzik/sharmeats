@@ -1,7 +1,7 @@
-name: tmp dashboard release
+name: tmp papers release
 on:
   push:
-    branches: [deploy/dashboard-release]
+    branches: [deploy/papers-release]
 permissions:
   contents: write
 jobs:
