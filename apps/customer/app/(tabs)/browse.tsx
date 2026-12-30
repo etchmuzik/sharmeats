@@ -607,9 +607,10 @@ export default function BrowseTab() {
                 <>
                   <Text accessibilityLiveRegion="polite" style={styles.emptyTitle}>{t('home.emptyBody')}</Text>
                   <Pressable testID="browse-refresh-empty" accessibilityRole="button"
+                    accessibilityLabel={t('common.retry')}
                     disabled={refreshing} accessibilityState={{ busy: refreshing, disabled: refreshing }}
                     onPress={onRefresh} style={styles.retryButton}>
-                    <IconLabel icon="refresh" style={styles.retryText}>{t('common.retry')}</IconLabel>
+                    <IconLabel icon="refresh" style={styles.retryText}>{t(refreshing ? 'common.loading' : 'common.retry')}</IconLabel>
                   </Pressable>
                 </>
               ) : dietaryFilterFailed ? (
