@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import CampaignsPage from './page';
-import { campaignResult, destinationName } from './targeting';
+import { campaignResult, destinationName, emptyAudienceReason } from './targeting';
 
 const mocks = vi.hoisted(() => ({
   router: { replace: vi.fn() },
@@ -31,6 +31,10 @@ const result = {
   suppressed_cap: 1, suppressed_holdout: 1, suppressed_no_token: 1,
 };
 const sent = { ...result, dry_run: false, campaign_id: 'campaign-1' };
+const empty = {
+  ...result, segment_size: 0, recipients: 0, suppressed_no_consent: 0, suppressed_quiet_hours: 0,
+  suppressed_active_order: 0, suppressed_cap: 0, suppressed_holdout: 0, suppressed_no_token: 0,
+};
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -125,6 +129,63 @@ it('preserves a failed draft and distinguishes unavailable transport from no eli
   await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('configuration'), 'error'));
   expect(screen.queryByRole('status')).toBeNull();
   expect((screen.getByLabelText('Message') as HTMLTextAreaElement).value).toBe('Browse the menu.');
+});
+
+it('explains zero overlap without reading tokens, confirming or sending', async () => {
+  await compose();
+  mocks.send.mockResolvedValueOnce({ data: [{
+    ...empty, segment_size: 12, suppressed_no_consent: 9, suppressed_no_token: 3,
+  }] });
+  fireEvent.click(sendButton());
+  await screen.findByText('0 of 12 customers eligible');
+  expect(screen.getByText('3 customers opted in to offers. No account in this audience has both consent and an eligible device for this destination.')).toBeTruthy();
+  expect(screen.getByText('Preview only. No push was queued.')).toBeTruthy();
+  fireEvent.click(screen.getByText('Which devices qualify?'));
+  expect(screen.getByText(/must also be able to view the restaurant/)).toBeTruthy();
+  expect(screen.getByText(/Older registrations without an app label can still qualify/)).toBeTruthy();
+  expect(sendButton().disabled).toBe(true);
+  expect(window.confirm).not.toHaveBeenCalled();
+  expect(mocks.send).toHaveBeenCalledTimes(1);
+  expect(mocks.send).toHaveBeenCalledWith(expect.objectContaining({ p_dry_run: true }));
+  edit('Customer language', 'en');
+  expect(screen.queryByText('Which devices qualify?')).toBeNull();
+});
+
+it('does not infer that opted-in customers lack devices when other checks ran first', () => {
+  const mixed = { ...empty, segment_size: 5, suppressed_no_consent: 2, suppressed_no_token: 1, suppressed_quiet_hours: 2 };
+  expect(emptyAudienceReason(mixed)).toMatch(/^3 customers opted in to offers\. Each customer/);
+  expect(emptyAudienceReason(result)).toBeNull();
+  expect(emptyAudienceReason({ ...sent, recipients: 0 })).toBeNull();
+});
+
+it.each([
+  ['suppressed_no_consent', 'Nobody in this audience opted in'],
+  ['suppressed_no_token', '1 customer opted in to offers. No account'],
+  ['suppressed_active_order', 'active orders'],
+  ['suppressed_quiet_hours', 'quiet hours'],
+  ['suppressed_cap', 'weekly limit'],
+  ['suppressed_holdout', 'control group'],
+])('explains %s for an otherwise empty audience', (key, message) => {
+  expect(emptyAudienceReason({ ...empty, segment_size: 1, [key]: 1 })).toContain(message);
+});
+
+it('suggests checking filters when nobody matched the segment', () => {
+  expect(emptyAudienceReason(empty)).toContain('audience and language filters');
+});
+
+it('allows a fresh preview after consent excludes everyone without confirming or sending', async () => {
+  await compose();
+  mocks.send.mockResolvedValueOnce({ data: [{ ...empty, segment_size: 1, suppressed_no_consent: 1 }] });
+  preview();
+  await screen.findByText('0 of 1 customer eligible');
+  expect(screen.getByText(/Nobody in this audience opted in/)).toBeTruthy();
+  expect(screen.queryByText('Which devices qualify?')).toBeNull();
+  expect(sendButton().disabled).toBe(true);
+  await checkReach();
+  expect(screen.queryByText(/Nobody in this audience opted in/)).toBeNull();
+  expect(sendButton().disabled).toBe(false);
+  expect(window.confirm).not.toHaveBeenCalled();
+  expect(mocks.send.mock.calls.map(([params]) => params.p_dry_run)).toEqual([true, true]);
 });
 
 it('checks ambiguous writes in history, reusing the same key for an explicit retry only', async () => {
