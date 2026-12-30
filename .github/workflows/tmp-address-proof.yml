@@ -1,0 +1,40 @@
+name: tmp address proof
+on:
+  push:
+    branches: [deploy/address-proof]
+permissions:
+  contents: write
+jobs:
+  real:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version-file: .nvmrc, cache: npm, cache-dependency-path: apps/merchant-web/package-lock.json }
+      - uses: supabase/setup-cli@v1
+        with: { version: 2.99.0 }
+      - name: Database, pages and browsers
+        run: |
+          mkdir -p /tmp/out /tmp/stack/supabase
+          sed -i 's/^\[local_smtp\]$/[inbucket]/' supabase/config.toml
+          cp supabase/config.toml /tmp/stack/supabase/
+          sed -i '/^\[auth\]$/,/^\[/s#^site_url = .*#site_url = "http://localhost:3911"#; /^\[auth\]$/,/^\[/s#^additional_redirect_urls = .*#additional_redirect_urls = ["http://localhost:3911/**"]#; /^\[auth.email\]$/,/^\[auth.sms\]/s/^enable_confirmations = false/enable_confirmations = true/; s/^email_sent = 2/email_sent = 100/; s/^max_frequency = .*/max_frequency = "1s"/' /tmp/stack/supabase/config.toml
+          (supabase start --workdir /tmp/stack --exclude studio,imgproxy,edge-runtime,logflare,vector,supavisor > /tmp/out/start.log 2>&1 || { tail -30 /tmp/out/start.log; exit 1; }) &
+          stack=$!
+          (npm install --prefix /tmp/pw --no-audit --no-fund playwright@1.58.2 && /tmp/pw/node_modules/.bin/playwright install --with-deps chromium webkit) > /tmp/pw.log 2>&1 &
+          pw=$!
+          (cd apps/merchant-web && npm ci --no-audit --no-fund) > /tmp/ci.log 2>&1
+          wait $stack; wait $pw
+          bash scripts/staging-local-up.sh > /tmp/out/migrate.log 2>&1 || { tail -30 /tmp/out/migrate.log; exit 1; }
+          key=$(supabase status --workdir /tmp/stack -o env | sed -n 's/^ANON_KEY="\(.*\)"$/\1/p')
+          cd apps/merchant-web && NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321 NEXT_PUBLIC_SUPABASE_ANON_KEY="$key" NEXT_PUBLIC_SENTRY_DSN= STATIC_EXPORT=1 npx next build > /tmp/build.log 2>&1 || { tail -30 /tmp/build.log; exit 1; }
+      - name: Sign up
+        run: PLAYWRIGHT_MODULE=/tmp/pw/node_modules/playwright SIGNUP_SCREENS=/tmp/out/screens node scripts/qa/tmp-address-proof.mjs || true
+      - name: Keep the result on a throwaway branch
+        if: always()
+        run: |
+          rm -f /tmp/out/start.log; tail -5 /tmp/out/migrate.log > /tmp/out/migrate-tail.txt 2>/dev/null; rm -f /tmp/out/migrate.log
+          cd /tmp/out && git init -q -b tmp && git add -A
+          git -c user.name=ci -c user.email=ci@example.invalid commit -qm "Temporary sign-up result"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" tmp:deploy/address-proof-out
