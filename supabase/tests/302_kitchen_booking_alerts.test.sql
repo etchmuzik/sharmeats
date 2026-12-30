@@ -42,6 +42,12 @@ begin
 
   set local role authenticated;
   perform pg_temp.booking_actor(cook);
+  -- The isolated 302 fixture predates schedules. The full ledger requires
+  -- an explicit open window before the buyer can request a visit.
+  if to_regprocedure('public.kitchen_save_chef_hours(jsonb,jsonb,integer)') is not null then
+    perform public.kitchen_save_chef_hours(
+      to_jsonb(array_fill('[{"start":0,"end":1440}]'::jsonb,array[7])), '[]', 0);
+  end if;
   perform public.kitchen_publish_batch(jsonb_build_object('request_id',batch,'title','PRIVATE menu','description','test',
     'max_per_customer',4,'allergens','Eggs','price_egp',50,'portions',8,'cutoff_at',now()+interval '1 day','ready_at',now()+interval '2 days'));
   perform pg_temp.booking_actor(buyer);
