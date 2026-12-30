@@ -10,19 +10,33 @@ export async function verifyMerchantItemReview({ browser, origin, openBoard, api
     const test = await prepareDecisionTicket(fixture, locale);
     const { ctx, page } = await openBoard(browser, origin, 'cook', locale, phoneViewport);
     const report = { locale, orderId:test.id, stage:'open accepted ticket', proposalRequests:0 };
+    const ticket = page.locator('#order-' + test.id);
+    const card = ticket.getByTestId('merchant-item-request');
+    const select = card.getByRole('combobox', {name: ar ? 'البديل المقترح' : 'Suggested replacement', exact:true});
+    const expensive = 'e2e10000-0000-4000-8000-000000000023';
+    const candidate = select.locator(`option[value="${expensive}"]`);
+    const reads = { request: [], menu: [] };
     try {
       const rpc = api.origin + '/rest/v1/rpc/';
       page.on('request', request => {
         if (request.url() === rpc+'propose_reviewed_order_item_recovery' && request.method()==='POST') report.proposalRequests++;
       });
+      page.on('response', response => {
+        const url = new URL(response.url());
+        if (url.origin !== api.origin) return;
+        const method = response.request().method();
+        if (method === 'POST' && url.pathname === '/rest/v1/rpc/get_order_item_recovery' && reads.request.length < 8) {
+          reads.request.push(response.status());
+        }
+        if (method === 'GET' && url.pathname === '/rest/v1/menu_items' && reads.menu.length < 8) {
+          reads.menu.push(response.status());
+        }
+      });
       await page.goto(origin + '/#order-' + test.id);
-      const ticket = page.locator('#order-' + test.id);
       // The first render precedes the subscription's fresh order snapshot.
       // Open the editor on the synced kitchen ticket, then follow it across lanes.
       await page.locator('.merchant-queue .queue-live').waitFor();
       const unavailable = {name:ar ? 'صنف غير متوفر' : 'Item unavailable',exact:true};
-      const card = ticket.getByTestId('merchant-item-request');
-      const select = card.getByRole('combobox', {name: ar ? 'البديل المقترح' : 'Suggested replacement', exact:true});
       const send = card.getByRole('button',{name:ar ? 'إرسال للعميل' : 'Send to customer'});
       // A live update can move the ticket to another lane, which draws the card afresh
       // with what the cook had chosen. Find it again before taking the picture.
@@ -44,9 +58,10 @@ export async function verifyMerchantItemReview({ browser, origin, openBoard, api
         assert.equal(checked.reason,reason);
         assert.deepEqual(checked.original_line,test.line);
       };
-      const expensive = 'e2e10000-0000-4000-8000-000000000023';
+      report.stage = 'open item request';
       await page.locator('#queue-kitchen #order-' + test.id).getByRole('button',unavailable).click();
-      await select.locator(`option[value="${expensive}"]`).waitFor({state:'attached'});
+      report.stage = 'load replacement choices';
+      await candidate.waitFor({state:'attached'});
       assert.equal(await select.inputValue(),'');
       assert.ok(await send.isDisabled());
       report.stage='more expensive candidate cannot send';
@@ -81,6 +96,17 @@ export async function verifyMerchantItemReview({ browser, origin, openBoard, api
       assert.equal(report.proposalRequests,1);
       if (!ar) await card.getByText(/Customer approved the replacement/).waitFor();
       Object.assign(report,{stage:'passed',mode:proposal.mode,total:test.total,decision:ar ? 'cancel_order' : 'approve'});
+    } catch (error) {
+      // A missing option can mean a lost click, a remount or an unavailable menu.
+      // Keep only structural counts, draft presence and bounded HTTP statuses.
+      const count = locator => locator.count().catch(() => null);
+      report.diagnostics = {
+        ticket: await count(ticket), editor: await count(card), picker: await count(select),
+        menuOptions: await count(select.locator('option')), candidate: await count(candidate),
+        draft: await page.evaluate(id => sessionStorage.getItem('sharmeats.item-request-draft.' + id) !== null, test.id).catch(() => null),
+        reads,
+      };
+      throw error;
     } finally { writeFileSync(join(output,'merchant-item-review-'+locale+'.json'),JSON.stringify(report,null,2)); await ctx.close(); }
   }
 }
