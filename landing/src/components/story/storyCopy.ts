@@ -22,7 +22,6 @@ export const languageNames: Record<Lang, string> = {
 
 const en = {
   title: ['Taste', 'Sharm'], seal: 'FRESH & LOCAL',
-  intro: 'Set your address in Sharm to see who delivers to you now.',
   order: 'Get the app', dishes: 'Featured dishes', prev: 'Previous dish', next: 'Next dish',
   meals: ['Smash burger', 'Chicken shawarma', 'Pepperoni pizza'],
   packing: ['Made', 'nearby.'], cook: 'Choose a local restaurant. They’ll cook your meal and pack it for the ride.',
@@ -53,7 +52,6 @@ export const storyCopy: Record<Lang, typeof en> = {
   en,
   ar: {
     title: ['دوق', 'شرم'], seal: 'طازة من شرم',
-    intro: 'حدّد عنوانك في شرم وشوف مين بيوصّل لك دلوقتي.',
     order: 'نزّل التطبيق', dishes: 'أطباق مختارة', prev: 'الطبق السابق', next: 'الطبق التالي',
     meals: ['سماش برجر', 'شاورما فراخ', 'بيتزا بيبروني'],
     packing: ['طازة', 'وقريب.'], cook: 'اختار مطعم قريب منك. هيحضّر أكلك ويغلّفه عشان يوصلك.',
@@ -81,7 +79,6 @@ export const storyCopy: Record<Lang, typeof en> = {
   },
   ru: {
     title: ['Вкус', 'Шарма'], seal: 'СВЕЖЕЕ И МЕСТНОЕ',
-    intro: 'Укажите адрес в Шарме и узнайте, кто сейчас доставляет к вам.',
     order: 'Скачать приложение', dishes: 'Популярные блюда', prev: 'Предыдущее блюдо', next: 'Следующее блюдо',
     meals: ['Смэш-бургер', 'Шаурма с курицей', 'Пицца пепперони'],
     packing: ['Готовим', 'рядом.'], cook: 'Выберите ресторан поблизости. Там приготовят и упакуют ваш заказ.',
@@ -109,7 +106,6 @@ export const storyCopy: Record<Lang, typeof en> = {
   },
   it: {
     title: ['Gusta', 'Sharm'], seal: 'FRESCO E LOCALE',
-    intro: 'Inserisci il tuo indirizzo a Sharm e scopri chi consegna ora.',
     order: 'Scarica l’app', dishes: 'Piatti in primo piano', prev: 'Piatto precedente', next: 'Piatto successivo',
     meals: ['Smash burger', 'Shawarma di pollo', 'Pizza al salame'],
     packing: ['Fatto', 'qui.'], cook: 'Scegli un ristorante di zona. Preparerà il tuo piatto e lo confezionerà per la consegna.',
@@ -137,7 +133,6 @@ export const storyCopy: Record<Lang, typeof en> = {
   },
   de: {
     title: ['So schmeckt', 'Sharm'], seal: 'FRISCH AUS SHARM',
-    intro: 'Gib deine Adresse in Sharm ein und sieh, wer jetzt liefert.',
     order: 'App herunterladen', dishes: 'Unsere Auswahl', prev: 'Vorheriges Gericht', next: 'Nächstes Gericht',
     meals: ['Smashburger', 'Hähnchen-Schawarma', 'Pizza mit Salami'],
     packing: ['Frisch', 'gekocht.'], cook: 'Wähle ein Restaurant in deiner Nähe. Dort wird dein Essen zubereitet und verpackt.',

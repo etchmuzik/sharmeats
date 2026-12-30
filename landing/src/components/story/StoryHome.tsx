@@ -7,6 +7,7 @@ import { languages, localized, type Lang } from '@/components/search/routes';
 import { copy } from '@/components/search/guideData';
 import { languageNames, placeName, storyCopy } from './storyCopy';
 import Motion from './Motion';
+import { RestaurantStatus, RestaurantStatusProvider } from '../RestaurantStatus';
 import OrderLink from './OrderLink';
 import './story.css';
 
@@ -167,6 +168,7 @@ function Panels({ lang, t, path, appLinks, nav }: Content) {
     </>)}
     {panel('download', t.download, <>
       <img src="/app-store/qr.svg" width="158" height="158" alt={t.qr}/>
+      <p><RestaurantStatus lang={lang} /></p>
       <p>{t.scan}</p>
       <a href={appLinks.iphone}>iPhone <Icon name="diagonal"/></a>
       {androidRelease && <Link href={appLinks.order + '#android'}>Android <Icon name="diagonal"/></Link>}
@@ -231,14 +233,14 @@ function Artwork({ t, lang }: Content) {
 export default function StoryHome({ lang = 'en' }: { lang?: Lang }) {
   const strings = content(lang);
   const { t, path, appLinks, nav } = strings;
-  return <main id="story" data-step="0" lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'} key={lang}>
+  return <RestaurantStatusProvider><main id="story" data-step="0" lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'} key={lang}>
     <div className="stage">
       <Header {...strings}/>
       <div className="daylight" aria-hidden="true"><div /></div>
       <div className="scene intro" data-beat="0">
         <h1><span>{t.title[0]}</span> <span>{t.title[1]}</span></h1>
         <div className="lead">
-          <p>{t.intro}</p>
+          <p><RestaurantStatus lang={lang} announce /></p>
           <OrderLink {...appLinks}><Icon name="diagonal"/></OrderLink>
         </div>
         <div className="pick" role="group" aria-label={t.dishes}>
@@ -321,5 +323,5 @@ export default function StoryHome({ lang = 'en' }: { lang?: Lang }) {
       <Panels {...strings}/>
     </div>
     <Motion/>
-  </main>;
+  </main></RestaurantStatusProvider>;
 }

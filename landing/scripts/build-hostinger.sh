@@ -88,6 +88,7 @@ for locale in "" "ar/" "ru/" "it/" "de/"; do
   fi
 done
 
+node --experimental-strip-types --test scripts/download-status.test.mjs
 node scripts/check-downloads.mjs
 node scripts/check-tracking.mjs
 node scripts/check-social-metadata.mjs
