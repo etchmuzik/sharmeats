@@ -127,7 +127,7 @@ function AndroidDownload({ lang }: { lang: Lang }) {
   return (
     <Answer id="android" title={t.title}>
       <p>{t.source}</p>
-      <a className="sg-button" download href={release.path}>
+      <a className="sg-button" download href={release.path} data-customer-download="android">
         {t.download} · <bdi>{size}</bdi>
       </a>
       <p className="sg-version" dir="ltr">
@@ -262,6 +262,8 @@ export function Guide({ lang, path }: { lang: Lang; path: string }) {
     return (
       <>
         <GuideHero title={c.order.title} intro={orderSummary(lang)} art="bag">
+            <a href={localized(lang, 'restaurants')}>{c.nav.menus}<Arrow/></a>
+            <a href={localized(lang, 'delivery-areas')}>{c.nav.areas}<Arrow/></a>
           <a id="devices" className="sg-button" href={appLink}>
             {c.nav.app}<Arrow/>
           </a>

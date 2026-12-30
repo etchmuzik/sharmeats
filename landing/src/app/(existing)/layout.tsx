@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
+import { origin as SITE_URL } from '@/components/search/routes';
 import '../globals.css';
 import '@/components/search/home-fonts.css';
 import './documents.css';
 import { socialMetadata } from './socialMetadata';
 
-const SITE_URL = 'https://sharmeats.online';
 const title = 'Sharm Eats — food delivery in Sharm El Sheikh';
 const description = 'Explore local food in Sharm El Sheikh. Check delivery availability at your address in the Sharm Eats app.';
 // Mirrors APP_STORE_URL and the footer Instagram link in page.tsx (a client
