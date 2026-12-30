@@ -14,6 +14,7 @@ alter table public.driver_applications add constraint driver_applications_status
 create unique index driver_application_receipt_idx on public.driver_applications(receipt_digest)
   where receipt_digest is not null;
 create index driver_application_mobile_recent_idx on public.driver_applications(phone,created_at desc);
+create index driver_application_recent_idx on public.driver_applications(created_at desc) where receipt_digest is not null;
 
 -- No client (including an admin client) accesses the raw table. The review RPCs
 -- require the same confirmed partner admin gate as rider provisioning and KYC.
@@ -67,6 +68,13 @@ begin
       and a.created_at>=now()-interval '24 hours')>=3 then
     raise exception 'APPLICATION_UNAVAILABLE' using errcode='23514';
   end if;
+  -- Bound anonymous admission volume without relying on a spoofable client IP.
+  -- The WhatsApp help route remains available if the public intake is saturated.
+  perform pg_advisory_xact_lock(hashtextextended('rider-application-admission',0));
+  if (select count(*) from public.driver_applications a where a.receipt_digest is not null
+      and a.created_at>=now()-interval '1 hour')>=120 then
+    raise exception 'APPLICATION_UNAVAILABLE' using errcode='23514';
+  end if;
   insert into public.driver_applications(full_name,phone,city,vehicle,receipt_digest,consent_at)
     values(btrim(p_name),mobile,p_area,p_vehicle,receipt,clock_timestamp());
   return 'new';
@@ -86,18 +94,23 @@ end $$;
 
 -- All application updates are operator-authorized. No raw receipt digest,
 -- credential, private documents or unrelated applicant data is returned.
-create function public.admin_rider_applications()
+create function public.admin_rider_applications(p_include_closed boolean default false,p_offset integer default 0)
 returns table(application_id uuid,full_name text,phone text,area text,vehicle text,
   status text,created_at timestamptz,reviewed_at timestamptz,provisioned_driver_id uuid,
-  matching_driver_id uuid,public_state text)
+  matching_driver_id uuid,public_state text,total_count bigint)
 language plpgsql stable security definer set search_path = '' as $$
 begin
   perform public.require_partner_admin();
-  return query select a.id,a.full_name,a.phone,a.city,a.vehicle::text,a.status,a.created_at,
-    a.reviewed_at,a.provisioned_driver_id,
+  return query with candidates as (
+    select a.*,private.rider_application_public_state(a) as state from public.driver_applications a
+  ), page as (
+    select a.*,count(*) over() as page_total from candidates a
+    where coalesce(p_include_closed,false) or a.state not in ('rejected','verified')
+    order by a.created_at desc,a.id limit 100 offset greatest(coalesce(p_offset,0),0)
+  ) select a.id,a.full_name,a.phone,a.city,a.vehicle::text,a.status,a.created_at,a.reviewed_at,a.provisioned_driver_id,
     (select case when count(*)=1 then (array_agg(d.id))[1] else null end from public.drivers d
-      where private.partner_mobile(d.phone)=private.partner_mobile(a.phone)),private.rider_application_public_state(a)
-    from public.driver_applications a order by a.created_at desc,a.id;
+      where private.partner_mobile(d.phone)=private.partner_mobile(a.phone)),a.state,a.page_total
+    from page a order by a.created_at desc,a.id;
 end $$;
 
 create function public.admin_review_rider_application(p_application_id uuid,p_status text,p_reference text default null)
@@ -144,11 +157,11 @@ end $$;
 
 revoke all on function private.rider_application_public_state(public.driver_applications) from public,anon,authenticated;
 revoke all on function public.submit_rider_application(text,text,text,text,public.vehicle_type,boolean),
-  public.get_rider_application_status(text),public.admin_rider_applications(),
+  public.get_rider_application_status(text),public.admin_rider_applications(boolean,integer),
   public.admin_review_rider_application(uuid,text,text),public.admin_link_rider_application(uuid,uuid)
   from public,anon,authenticated;
 grant execute on function public.submit_rider_application(text,text,text,text,public.vehicle_type,boolean),
   public.get_rider_application_status(text) to anon,authenticated;
-grant execute on function public.admin_rider_applications(),public.admin_review_rider_application(uuid,text,text),
+grant execute on function public.admin_rider_applications(boolean,integer),public.admin_review_rider_application(uuid,text,text),
   public.admin_link_rider_application(uuid,uuid) to authenticated;
 notify pgrst,'reload schema';

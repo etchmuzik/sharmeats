@@ -8,7 +8,7 @@ export interface RiderApplication {
   application_id: string; full_name: string; phone: string; area: string | null; vehicle: string;
   status: 'new' | 'contacted' | 'needs_info' | 'approved' | 'rejected'; created_at: string; reviewed_at: string | null;
   provisioned_driver_id: string | null; matching_driver_id: string | null;
-  public_state: string;
+  public_state: string; total_count: number;
 }
 const LABEL: Record<string, string> = {
   new: 'Submitted', contacted: 'Under review', needs_info: 'Needs information', approved: 'Accepted for onboarding',
@@ -27,22 +27,26 @@ export default function RiderApplicationQueue({ refreshToken, onProvision, disab
   const [busy, setBusy] = useState(false);
   const [references, setReferences] = useState<Record<string,string>>({});
   const [showClosed, setShowClosed] = useState(false);
+  const [offset, setOffset] = useState(0);
+  const [total, setTotal] = useState(0);
   const sequence = useRef(0);
 
   const load = useCallback(async () => {
     const request = ++sequence.current;
     setLoading(true); setFailed(false);
     try {
-      const { data, error } = await createSupabaseBrowserClient().rpc('admin_rider_applications');
+      const { data, error } = await createSupabaseBrowserClient().rpc('admin_rider_applications', { p_include_closed:showClosed, p_offset:offset });
       if (sequence.current !== request) return;
       if (error || !Array.isArray(data)) throw error ?? new Error('Missing application list');
       setRows(data as RiderApplication[]);
+      setTotal(Number(data[0]?.total_count ?? 0));
     } catch {
       if (sequence.current !== request) return;
-      setRows([]); setFailed(true);
+      setRows([]); setTotal(0); setFailed(true);
     } finally { if (sequence.current === request) setLoading(false); }
-  }, []);
-  useEffect(() => { void load(); return () => { sequence.current++; }; }, [load, refreshToken]);
+  }, [showClosed, offset]);
+  const invalidate = useCallback(() => { sequence.current++; }, []);
+  useEffect(() => { void load(); return invalidate; }, [load, refreshToken, invalidate]);
 
   async function review(app: RiderApplication, status: RiderApplication['status']) {
     if (busy || disabled || loading) return;
@@ -75,16 +79,15 @@ export default function RiderApplicationQueue({ refreshToken, onProvision, disab
     finally { await load(); setBusy(false); }
   }
 
-  const pending = rows.filter(row => !['rejected', 'verified'].includes(row.public_state));
-  const visible = showClosed ? rows : pending;
+  const visible = rows;
   const blocked = busy || disabled || loading || failed;
   return <section className="rounded-2xl border border-line bg-white p-4 space-y-4" aria-busy={loading || busy}>
     <div className="flex flex-wrap items-start justify-between gap-2">
-      <div><h2 className="font-bold">Rider applications ({pending.length})</h2><p className="mt-1 text-xs text-ink3">Review the applicant’s identity, mobile and vehicle before accepting for onboarding. The private link reflects each status automatically; this is not driver approval. No invitations or messages are sent automatically.</p></div>
+      <div><h2 className="font-bold">Rider applications ({loading || failed ? '…' : total})</h2><p className="mt-1 text-xs text-ink3">Review the applicant’s identity, mobile and vehicle before accepting for onboarding. The private link reflects each status automatically; this is not driver approval. No invitations or messages are sent automatically.</p></div>
       <div className="flex flex-wrap gap-2"><a className={btn} href="https://sharmeats.com/drive/?lang=ar" target="_blank" rel="noopener noreferrer">Application link</a><button type="button" className={btn} onClick={() => void load()} disabled={busy || loading}>Refresh</button></div>
     </div>
     {failed ? <p role="alert" className="text-sm text-red-700">Could not load applications. Verify access and refresh.</p> : loading ? <p role="status" className="text-sm text-ink3">Loading applications…</p> : <>
-      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showClosed} onChange={e => setShowClosed(e.target.checked)} /> Include closed and verified applications</label>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showClosed} onChange={e => { setOffset(0); setShowClosed(e.target.checked); }} /> Include closed and verified applications</label>
       {!visible.length && <p className="rounded-xl border border-dashed border-line p-4 text-center text-sm text-ink3">No {showClosed ? '' : 'open '}applications.</p>}
       {visible.map(app => <article key={app.application_id} className="rounded-xl border border-line p-3 space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
@@ -106,6 +109,11 @@ export default function RiderApplicationQueue({ refreshToken, onProvision, disab
           </div>}
         </>}
       </article>)}
+      {(offset > 0 || offset + visible.length < total) && <div className="flex flex-wrap justify-between gap-2">
+        <button type="button" className={btn} disabled={blocked || offset===0} onClick={() => setOffset(Math.max(0,offset-100))}>Previous page</button>
+        <span className="text-xs text-ink3 self-center">{offset+1}–{offset+visible.length} of {total}</span>
+        <button type="button" className={btn} disabled={blocked || offset+visible.length>=total} onClick={() => setOffset(offset+100)}>Next page</button>
+      </div>}
     </>}
   </section>;
 }

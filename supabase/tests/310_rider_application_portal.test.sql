@@ -90,7 +90,7 @@ insert into public.users(id,role) values('00000000-0000-0000-0000-000000000001',
 do $$ begin
   assert not has_table_privilege('anon','public.driver_applications','select,insert,update,delete');
   assert not has_table_privilege('authenticated','public.driver_applications','select,insert,update,delete');
-  assert not has_function_privilege('anon','public.admin_rider_applications()','execute');
+  assert not has_function_privilege('anon','public.admin_rider_applications(boolean,integer)','execute');
   assert not has_function_privilege('anon','public.admin_review_rider_application(uuid,text,text)','execute');
   assert not has_function_privilege('anon','public.admin_link_rider_application(uuid,uuid)','execute');
   assert not has_function_privilege('authenticated','private.rider_application_public_state(public.driver_applications)','execute');
@@ -134,7 +134,8 @@ do $$ begin
 end $$;
 select set_config('test.actor','00000000-0000-0000-0000-000000000001',true);
 do $$ declare app uuid:=current_setting('test.app')::uuid; rider uuid; wrong uuid; begin
-  assert (select count(*)=4 from public.admin_rider_applications());
+  assert (select count(*)=4 and min(total_count)=4 from public.admin_rider_applications());
+  assert (select count(*)=3 and min(total_count)=4 from public.admin_rider_applications(false,1));
   perform public.admin_review_rider_application(app,'contacted');
   assert public.get_rider_application_status(repeat('a',64))='contacted';
   perform public.admin_review_rider_application(app,'needs_info');
@@ -163,6 +164,8 @@ do $$ declare rider uuid:=current_setting('test.rider')::uuid; doc text; evidenc
   end loop;
   perform public.admin_set_driver_state(rider,true,true);
   assert public.get_rider_application_status(repeat('a',64))='verified';
+  assert not exists(select from public.admin_rider_applications() where application_id=current_setting('test.app')::uuid);
+  assert exists(select from public.admin_rider_applications(true,0) where application_id=current_setting('test.app')::uuid);
   assert (select status='offline' from public.drivers where id=rider);
   perform public.admin_set_driver_state(rider,false,false);
   assert public.get_rider_application_status(repeat('a',64))='onboarding';

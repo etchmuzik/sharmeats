@@ -47,7 +47,7 @@ export default function PrivacyDriverPage() {
           <section>
             <p>
               Sharm Eats (&ldquo;we&rdquo;, &ldquo;us&rdquo;) operates a food and
-              shop delivery service in Sharm el-Sheikh, Egypt. This policy covers
+              shop delivery service in Sharm el-Sheikh, Egypt. This policy covers our online rider application and
               the <strong>Sharm Eats Driver</strong> app, which our delivery
               drivers use to receive jobs, navigate to restaurants and customers,
               and complete deliveries. It explains what the driver app collects,
