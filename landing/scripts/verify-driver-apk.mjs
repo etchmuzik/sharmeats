@@ -66,7 +66,8 @@ async function main(localFile) {
     let file = localFile && resolve(localFile);
     if (!file) {
       const url = `https://sharmeats.online/app/sharm-eats-driver-${release.version}-${release.build}.apk`;
-      const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(300_000) });
+      const get = () => fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(300_000) });
+      const response = await get().catch(() => get()); // shared hosting drops a connection now and then
       if (response.status !== 200) fail(`${url} answered ${response.status}`);
       file = join(work, 'driver.apk');
       await writeFile(file, response.body);
@@ -105,5 +106,5 @@ async function main(localFile) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  main(process.argv[2]).catch(error => { console.error('Driver APK rejected:', error.message); process.exitCode = 1; });
+  main(process.argv[2]).catch(error => { console.error('Driver APK rejected:', error.message, error.cause?.code ?? error.cause?.message ?? ''); process.exitCode = 1; });
 }
