@@ -10,7 +10,7 @@ end $$;
 create table public.test_alerts(kind text, body text);
 create function private.team_alert(p_kind text, p_text text) returns void language sql security definer set search_path = '' as
   $$insert into public.test_alerts values(p_kind,p_text)$$;
-\ir ../migrations/327_partner_inquiries.sql
+\ir ../migrations/326_partner_inquiries.sql
 
 -- 310's fixture leaves its transaction open.
 savepoint made_up;
@@ -25,8 +25,8 @@ begin
 end $$;
 create function pg_temp.key(p_n int) returns text language sql as $$select encode(sha256(convert_to('made up '||p_n,'UTF8')),'hex')$$;
 create function pg_temp.ask(p_n int, p_kind text default 'grocery', p_phone text default '01000000001', p_name text default 'Test Person',
-  p_business text default 'Test Shop', p_area text default 'other', p_consent boolean default true) returns text language sql as $$
-  select format('select public.submit_partner_inquiry(%L,%L,%L,%L,%L,%L,%L)',pg_temp.key(p_n),p_kind,p_name,p_business,p_phone,p_area,p_consent)
+  p_area text default 'other', p_consent boolean default true) returns text language sql as $$
+  select format('select public.submit_partner_inquiry(%L,%L,%L,%L,%L,%L)',pg_temp.key(p_n),p_kind,p_name,p_phone,p_area,p_consent)
 $$;
 grant execute on all functions in schema pg_temp to anon, authenticated;
 
@@ -43,23 +43,22 @@ do $$ declare answer jsonb; saved jsonb:='{"kind":"grocery","status":"new"}'; li
   perform pg_temp.fails(pg_temp.ask(1,p_phone=>'01000000002'),'INQUIRY_MISMATCH');
   perform pg_temp.fails(pg_temp.ask(1,p_phone=>'x'),'INQUIRY_MISMATCH');
   perform pg_temp.fails(pg_temp.ask(1,p_name=>'Somebody Else'),'INQUIRY_MISMATCH');
-  perform pg_temp.fails(pg_temp.ask(1,p_business=>'Another Shop'),'INQUIRY_MISMATCH');
   perform pg_temp.fails(pg_temp.ask(1,p_area=>null),'INQUIRY_MISMATCH');
   assert public.get_partner_inquiry_status(pg_temp.key(1))=saved;
   -- With its own receipt the second request is saved as what it is.
   execute pg_temp.ask(7,'meal_plan','01000000007') into answer; assert answer='{"kind":"meal_plan","status":"new"}';
   assert public.get_partner_inquiry_status(pg_temp.key(99)) is null and public.get_partner_inquiry_status('x') is null and public.get_partner_inquiry_status(null) is null;
-  foreach k in array array['restaurant','home_cook','private_chef','driver','admin',''] loop perform pg_temp.fails(pg_temp.ask(2,k),'INQUIRY_INVALID'); end loop;
+  foreach k in array array['restaurant','driver','staff','admin',''] loop perform pg_temp.fails(pg_temp.ask(2,k),'INQUIRY_INVALID'); end loop;
   perform pg_temp.fails(pg_temp.ask(2,null),'INQUIRY_INVALID');
   perform pg_temp.fails(pg_temp.ask(2,p_phone=>'+971500000000'),'INQUIRY_INVALID');
   perform pg_temp.fails(pg_temp.ask(2,p_name=>' x '),'INQUIRY_INVALID');
-  perform pg_temp.fails(pg_temp.ask(2,p_business=>E'Shop\nTwo'),'INQUIRY_INVALID');
+  perform pg_temp.fails(pg_temp.ask(2,p_name=>E'Test\nTwo'),'INQUIRY_INVALID');
   perform pg_temp.fails(pg_temp.ask(2,p_area=>'mars'),'INQUIRY_INVALID');
   perform pg_temp.fails(pg_temp.ask(2,p_consent=>false),'INQUIRY_INVALID');
   perform pg_temp.fails(pg_temp.ask(2,p_consent=>null),'INQUIRY_INVALID');
-  perform pg_temp.fails('select public.submit_partner_inquiry(''short'',''grocery'',''Test Person'',''Test Shop'',''01000000001'',''other'',true)','INQUIRY_INVALID');
+  perform pg_temp.fails('select public.submit_partner_inquiry(''short'',''grocery'',''Test Person'',''01000000001'',''other'',true)','INQUIRY_INVALID');
   -- Three a day from one number, however it is written.
-  execute pg_temp.ask(3,'shop','+20 100 000 0001'); execute pg_temp.ask(4,'pharmacy','٠١٠٠٠٠٠٠٠٠١');
+  execute pg_temp.ask(3,'home_cook','+20 100 000 0001'); execute pg_temp.ask(4,'pharmacy','٠١٠٠٠٠٠٠٠٠١');
   perform pg_temp.fails(pg_temp.ask(5),'INQUIRY_UNAVAILABLE');
   reset role;
   assert (select count(*)=4 and bool_and(body not like '%Test%' and body not like '%0100%') from public.test_alerts);
@@ -80,15 +79,15 @@ do $$ declare answer jsonb; saved jsonb:='{"kind":"grocery","status":"new"}'; li
   assert jsonb_array_length(public.admin_partner_inquiries())=3 and jsonb_array_length(public.admin_partner_inquiries(true))=4;
   reset role;
   -- Everyone together: 60 an hour.
-  insert into private.partner_inquiries(receipt_digest,kind,contact_name,business_name,phone,area,consent_at)
-    select sha256(convert_to('fill '||n,'UTF8')),'shop','Test Person','Test Shop','+2010000001'||lpad(n::text,2,'0'),'other',now() from generate_series(1,56) n;
+  insert into private.partner_inquiries(receipt_digest,kind,contact_name,phone,area,consent_at)
+    select sha256(convert_to('fill '||n,'UTF8')),'shop','Test Person','+2010000001'||lpad(n::text,2,'0'),'other',now() from generate_series(1,56) n;
   set local role anon;
   perform pg_temp.fails(pg_temp.ask(6,p_phone=>'01000000009'),'INQUIRY_UNAVAILABLE');
   reset role;
 end $$;
 
 -- The undo stops new requests. The saved ones, their private links and the admin list stay.
-\ir ../../scripts/rollback-327-partner-inquiries.sql
+\ir ../../scripts/rollback-326-partner-inquiries.sql
 do $$ declare item uuid; begin
   perform set_config('test.boss','yes',true);
   set local role anon;
@@ -102,4 +101,4 @@ do $$ declare item uuid; begin
   reset role;
 end $$;
 rollback;
-\echo 'PASS 327 partner inquiries'
+\echo 'PASS 326 partner inquiries'

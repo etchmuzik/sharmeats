@@ -8,16 +8,17 @@ import { mfaGate, mfaRouteRedirect } from '@/lib/mfa';
 import { whatsAppLink } from '@/lib/resultMessages';
 
 interface Inquiry {
-  id: string; kind: string; contact_name: string; business_name: string; phone: string; area: string;
+  id: string; kind: string; contact_name: string; phone: string; area: string;
   status: 'new' | 'contacted' | 'closed'; created_at: string; same_number: number;
 }
 const KIND: Record<string, string> = {
+  home_cook: 'Home cook', private_chef: 'Private chef',
   hotel_group: 'Hotel with several outlets', grocery: 'Supermarket or grocery', shop: 'Shop', pharmacy: 'Pharmacy', meal_plan: 'Meals for staff',
 };
 const STATUS = { new: 'Waiting for a call', contacted: 'Contacted', closed: 'Closed' } as const;
 const btn = 'inline-flex min-h-[44px] items-center rounded-lg border border-line px-3 py-2 text-sm font-semibold disabled:opacity-50';
 const when = (at: string) => new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Cairo' }).format(new Date(at));
-const hello = (row: Inquiry) => `أهلاً ${row.contact_name}، معاك شرم إيتس بخصوص ${row.business_name}. تحب نكلمك إمتى؟\n\nHello ${row.contact_name}, this is Sharm Eats about ${row.business_name}. When can we call you?`;
+const hello = (row: Inquiry) => `أهلاً ${row.contact_name}، معاك شرم إيتس بخصوص طلبك للانضمام. تحب نكلمك إمتى؟\n\nHello ${row.contact_name}, this is Sharm Eats about your request to join. When can we call you?`;
 
 /** People who left a number for a service that isn't open. Nothing here lists or approves anyone. */
 export default function PartnerInquiries() {
@@ -58,7 +59,7 @@ export default function PartnerInquiries() {
     try {
       const { error } = await createSupabaseBrowserClient().rpc('admin_set_partner_inquiry', { p_id: row.id, p_status: status });
       if (error) throw error;
-      setFeedback(`${row.business_name}: ${STATUS[status].toLowerCase()}.`);
+      setFeedback(`${row.contact_name}: ${STATUS[status].toLowerCase()}.`);
     } catch { setFeedback('The change could not be confirmed. Check the refreshed list before trying again.'); } finally {
       await refresh(); inFlight.current = false; setBusy(false);
     }
@@ -67,7 +68,7 @@ export default function PartnerInquiries() {
   return (
     <main className="mx-auto max-w-3xl space-y-5 px-5 py-8 text-ink">
       <h1 className="text-3xl font-semibold">Partner inquiries</h1>
-      <p className="text-sm text-ink2">Hotels, shops, pharmacies and offices that asked for a call. None of these services is open, and nothing here shows to customers.</p>
+      <p className="text-sm text-ink2">Everyone who left a number on the Join page. Nothing here approves anyone or shows to customers. A cook or chef then applies in the app, and you check their papers on Cooks and chefs. Groceries, shops, pharmacies, hotel groups and staff meals aren’t open.</p>
       {feedback && <p role="status">{feedback}</p>}
       {phase === 'checking' && <p role="status">Loading inquiries…</p>}
       {phase === 'denied' && <p>These inquiries require an admin account.</p>}
@@ -79,10 +80,10 @@ export default function PartnerInquiries() {
         </div>
         {rows.length === 0 && <p>Nobody is waiting for a call.</p>}
         {rows.map(row => (
-          <article key={row.id} aria-label={row.business_name} className="space-y-2 rounded-xl border border-line bg-surface p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-semibold">{row.business_name}</h2><span className="text-sm font-semibold">{STATUS[row.status]}</span></div>
+          <article key={row.id} aria-label={row.contact_name} className="space-y-2 rounded-xl border border-line bg-surface p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-semibold">{row.contact_name}</h2><span className="text-sm font-semibold">{STATUS[row.status]}</span></div>
             <p>{KIND[row.kind] ?? row.kind} · {row.area.replace(/_/g, ' ')}</p>
-            <p>{row.contact_name} · <bdi dir="ltr">{row.phone}</bdi></p>
+            <p><bdi dir="ltr">{row.phone}</bdi></p>
             <p className="text-sm text-ink2">{when(row.created_at)}{row.same_number > 0 && ` · ${row.same_number} more from this number`}</p>
             {row.status !== 'closed' && <div className="flex flex-wrap gap-2 pt-1">
               <a className={btn} href={`tel:${row.phone}`}>Call</a>

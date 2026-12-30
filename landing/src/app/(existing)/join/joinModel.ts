@@ -1,8 +1,11 @@
 import type { RiderLanguage } from '../drive/riderApplicationModel';
 
 export const INQUIRY_STORAGE = 'sharmeats.partner-inquiry.receipt.v1';
-/** Services that aren't open. A person calls back; nothing else happens. */
-export const INQUIRY_KINDS = ['hotel_group', 'grocery', 'shop', 'pharmacy', 'meal_plan'] as const;
+/** They leave a name, a number and an area. A person calls back; nothing else happens. */
+export const START_KINDS = ['home_cook', 'private_chef'] as const;
+/** These services aren't open. */
+export const LATER_KINDS = ['grocery', 'shop', 'pharmacy', 'hotel_group', 'meal_plan'] as const;
+export const INQUIRY_KINDS = [...START_KINDS, ...LATER_KINDS] as const;
 export type InquiryKind = typeof INQUIRY_KINDS[number];
 export type InquiryStatus = 'new' | 'contacted' | 'closed';
 export type Inquiry = { kind: InquiryKind; status: InquiryStatus };
@@ -15,6 +18,10 @@ export function validInquiry(value: unknown): value is Inquiry {
 }
 
 export const INQUIRY: Record<InquiryKind, { link: string; name: Words; note: Words }> = {
+  home_cook: { link: 'home-cook', name: { en: 'Home cook', ar: 'طباخ أكل بيتي' },
+    note: { en: 'Leave your number and we will call you. We check your papers before customers can order.', ar: 'سيب رقمك وهنكلمك. بنراجع أوراقك قبل ما العملاء يقدروا يطلبوا.' } },
+  private_chef: { link: 'chef', name: { en: 'Private chef', ar: 'شيف خاص' },
+    note: { en: 'Leave your number and we will call you. We check your papers before customers can book.', ar: 'سيب رقمك وهنكلمك. بنراجع أوراقك قبل ما العملاء يقدروا يحجزوا.' } },
   hotel_group: { link: 'hotel-group', name: { en: 'Hotel with several outlets', ar: 'فندق فيه أكتر من مطعم' },
     note: { en: 'Each outlet can sign up on its own today. Leave your number if you want one login for all of them.', ar: 'كل مطعم أو كافيه يقدر يسجّل لوحده دلوقتي. سيب رقمك لو عايز حساب واحد ليهم كلهم.' } },
   grocery: { link: 'grocery', name: { en: 'Supermarket or grocery', ar: 'سوبر ماركت أو بقالة' },
@@ -27,12 +34,12 @@ export const INQUIRY: Record<InquiryKind, { link: string; name: Words; note: Wor
     note: { en: 'We don’t offer meal plans yet.', ar: 'لسه ما عندناش اشتراكات وجبات.' } },
 };
 
-/** `?for=grocery` opens that choice, so each category has a link to share. */
+/** `?for=grocery` opens that choice. The short links in public/.htaccess (/join/grocery, /ar/join/grocery) lead here. */
 export const kindFrom = (value: string | null): InquiryKind | null => INQUIRY_KINDS.find(kind => INQUIRY[kind].link === value) ?? null;
 
 export const inquiryStatus: Record<InquiryStatus, Record<RiderLanguage, [string, string]>> = {
-  new: { en: ['We have your details', 'Someone from our team will call or message you. This is not a sign-up, and nothing is listed for customers.'],
-    ar: ['بياناتك وصلتنا', 'حد من فريقنا هيكلمك أو يبعتلك. ده مش تسجيل، ومفيش حاجة هتظهر للعملاء.'] },
+  new: { en: ['We have your details', 'Someone from our team will call or message you. Nothing is shown to customers yet.'],
+    ar: ['بياناتك وصلتنا', 'حد من فريقنا هيكلمك أو يبعتلك. لسه مفيش حاجة هتظهر للعملاء.'] },
   contacted: { en: ['We are in touch', 'Our team has contacted you, or tried to. Message us on WhatsApp if you missed it.'],
     ar: ['بنتواصل معاك', 'فريقنا كلمك أو حاول يكلمك. ابعتلنا على واتساب لو ما وصلكش.'] },
   closed: { en: ['This request is closed', 'You can leave your details again if something changed.'],

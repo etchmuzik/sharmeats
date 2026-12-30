@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => {
 });
 vi.mock('next/navigation', () => ({ useRouter: () => mocks.router }));
 vi.mock('@/lib/supabase/client', () => ({ createSupabaseBrowserClient: () => mocks.client }));
-const row = { id: 'i1', kind: 'grocery', contact_name: 'Test Person', business_name: 'Test Market', phone: '+201000000000', area: 'old_market', status: 'new', created_at: '2026-12-30T12:00:00Z', same_number: 1 };
+const row = { id: 'i1', kind: 'grocery', contact_name: 'Test Person', phone: '+201000000000', area: 'old_market', status: 'new', created_at: '2026-12-30T12:00:00Z', same_number: 1 };
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.level.mockResolvedValue({ data: { currentLevel: 'aal2', nextLevel: 'aal2' }, error: null });
@@ -27,7 +27,7 @@ it('shows who to call and marks them contacted', async () => {
   expect(screen.getByRole('link', { name: 'WhatsApp' }).getAttribute('href')).toContain('wa.me/201000000000');
   fireEvent.click(screen.getByRole('button', { name: 'Mark contacted' }));
   await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith('admin_set_partner_inquiry', { p_id: 'i1', p_status: 'contacted' }));
-  expect(await screen.findByText('Test Market: contacted.')).toBeTruthy();
+  expect(await screen.findByText('Test Person: contacted.')).toBeTruthy();
   fireEvent.click(screen.getByRole('checkbox', { name: 'Show closed ones' }));
   await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith('admin_partner_inquiries', { p_include_closed: true }));
 });

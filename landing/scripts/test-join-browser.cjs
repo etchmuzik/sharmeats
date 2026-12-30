@@ -26,8 +26,8 @@ const STORAGE = 'sharmeats.partner-inquiry.receipt.v1';
         if (mode === 'slow') await new Promise(done => setTimeout(done, 1500));
         // The request never arrived.
         if (mode === 'gone') { mode = 'ok'; return route.abort('connectionreset'); }
-        const details = JSON.stringify([body.p_kind, body.p_name, body.p_business, body.p_phone, body.p_area]);
-        // As in 327: a receipt answers only for the request it was made for.
+        const details = JSON.stringify([body.p_kind, body.p_name, body.p_phone, body.p_area]);
+        // As in 326: a receipt answers only for the request it was made for.
         if (records.has(body.p_receipt) && records.get(body.p_receipt).details !== details)
           return route.fulfill({ status: 400, headers: CORS, body: '{"code":"23514","message":"INQUIRY_MISMATCH"}' });
         if (!records.has(body.p_receipt)) records.set(body.p_receipt, { status: 'new', kind: body.p_kind, details });
@@ -45,7 +45,7 @@ const STORAGE = 'sharmeats.partner-inquiry.receipt.v1';
   const fits = page => page.evaluate(() => innerWidth === document.documentElement.scrollWidth);
   const shot = async (page, name) => { if (process.env.JOIN_SCREENS) await page.screenshot({ path: `${process.env.JOIN_SCREENS}/${name}.png`, fullPage: true }); };
   const fill = async page => {
-    await page.locator('#join-name').fill('Test Person'); await page.locator('#join-business').fill('Test Market');
+    await page.locator('#join-name').fill('Test Person');
     await page.locator('#join-phone').fill('٠١٠٠٠٠٠٠٠٠٠'); await page.locator('#join-area').selectOption('naama'); await page.locator('.drive-consent input').check();
   };
   try {
@@ -53,20 +53,31 @@ const STORAGE = 'sharmeats.partner-inquiry.receipt.v1';
       const page = await phone({ viewport: { width, height: 844 } });
       await open(page, `/join/?lang=${lang}`);
       assert.equal(await page.locator('main').getAttribute('dir'), lang === 'ar' ? 'rtl' : 'ltr');
-      const home = lang === 'ar' ? '/ar/' : '/';
       const wanted = { restaurant: `https://merchant.sharmeats.online/signup/?lang=${lang}`, hotel: `https://merchant.sharmeats.online/signup/?lang=${lang}`,
-        driver: `/drive/?lang=${lang}`, 'home-cook': `${home}cook/`, 'private-chef': `${home}cook/` };
+        driver: `/drive/?lang=${lang}` };
       for (const [id, href] of Object.entries(wanted)) {
         assert.equal(await page.locator(`a[data-join=${id}]`).getAttribute('href'), href);
         // Every page we point to on this site has to be in the same build.
         if (href.startsWith('/')) assert.equal((await page.request.get(host + href)).status(), 200, href);
       }
       assert.equal(await page.locator('a[href*="admin."]').count(), 0);
+      for (const id of ['home-cook', 'chef', 'grocery', 'pharmacy']) assert.ok(await page.locator(`button[data-join=${id}]`).isVisible(), id);
       for (const box of await page.locator('.join-list > li > *').evaluateAll(all => all.map(el => el.getBoundingClientRect().height))) assert.ok(box >= 44);
       assert.ok(await fits(page), `${lang} ${width}px overflow`);
       await shot(page, `${lang}-${width}`);
       await page.context().close();
     }
+
+    // A home cook: three details, one tick, done. The app is only another way in.
+    const cook = await phone({ locale: 'ar-EG' }); records.clear();
+    await open(cook, '/join/?lang=ar&for=home-cook'); await cook.getByRole('heading', { name: 'طباخ أكل بيتي' }).waitFor();
+    assert.equal(await cook.locator('.drive-card :is(input,select)').count(), 4);
+    assert.equal(await cook.locator('.drive-card a[href="/ar/cook/"]').count(), 1);
+    assert.equal((await cook.request.get(host + '/ar/cook/')).status(), 200);
+    await shot(cook, 'ar-home-cook');
+    await fill(cook); await cook.locator('button[type=submit]').click(); await cook.getByText('بياناتك وصلتنا').waitFor();
+    assert.deepEqual([...records.values()].map(record => record.kind), ['home_cook']);
+    await cook.context().close(); records.clear(); sends = 0;
 
     // A shared category link opens that form. Missing details are explained and nothing is sent.
     const page = await phone({ locale: 'ar-EG' });
@@ -135,7 +146,7 @@ const STORAGE = 'sharmeats.partner-inquiry.receipt.v1';
     // The same request sent again is one request. A corrected one is not passed off as sent.
     const again = await phone(); records.clear(); await open(again, '/join/?lang=en&for=grocery'); await fill(again);
     mode = 'lost'; await again.locator('button[type=submit]').click(); await again.locator('.drive-error').waitFor();
-    await again.locator('#join-business').fill('Another Market'); await again.locator('button[type=submit]').click();
+    await again.locator('#join-name').fill('Somebody Else'); await again.locator('button[type=submit]').click();
     await again.locator('.join-left-out').waitFor(); assert.equal(records.size, 1);
     await again.context().close();
     const same = await phone(); records.clear(); await open(same, '/join/?lang=en&for=grocery'); await fill(same);

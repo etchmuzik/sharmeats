@@ -60,7 +60,7 @@ export default function PrivacyRestaurantPage() {
               </li>
               <li>
                 <strong>Requests from our Join page.</strong> If you ask us to
-                call you, we save your name, business name, mobile number, area
+                call you, we save your name, what you do, mobile number, area
                 and the time you asked. We use them to talk to you about working
                 together. This does not create an account.
               </li>
