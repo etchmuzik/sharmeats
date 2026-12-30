@@ -59,6 +59,12 @@ export default function PrivacyRestaurantPage() {
                 the restaurant partnership — the app has no self-serve sign-up.
               </li>
               <li>
+                <strong>Requests from our Join page.</strong> If you ask us to
+                call you, we save your name, what you do, mobile number, area
+                and the time you asked. We use them to talk to you about working
+                together. This does not create an account.
+              </li>
+              <li>
                 <strong>Kitchen alerts.</strong> If you allow notifications,
                 we register a device token for this app to send order alerts.
                 We can record which notification your app received or you opened,
