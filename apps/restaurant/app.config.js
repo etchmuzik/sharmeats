@@ -23,6 +23,8 @@ const appJson = require('./app.json');
 
 module.exports = () => {
   const expo = { ...appJson.expo };
+  const commit = process.env.EAS_BUILD_GIT_COMMIT_HASH || process.env.EXPO_PUBLIC_GIT_SHA;
+  if (commit && /^[0-9a-f]{40}$/i.test(commit)) expo.extra = { ...expo.extra, releaseCommit: commit };
   const googleServicesFile = process.env.GOOGLE_SERVICES_JSON;
 
   if (
