@@ -111,7 +111,7 @@ try {
     const email = await useLink(browser, link, lang, device, `driver-${lang}`);
     assert.equal(email, `0${phone.slice(3)}@sharmeats.com`);
     await page.getByRole('button', { name: 'Refresh', exact: true }).last().click();
-    await page.getByText('Waiting for them: national id, driving licence, vehicle registration in the app.').first().waitFor();
+    await page.getByText('Before their first delivery they still send: national id, driving licence, vehicle registration.').first().waitFor();
   }
   await picture(page, 'admin-3-status');
   // A new link, then the login on the spot, for someone already signed in.

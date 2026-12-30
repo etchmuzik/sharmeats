@@ -123,7 +123,7 @@ export default function StartPage({ android }: { android: DriverAndroidRelease }
         : <>
           <div className="drive-intro">
             <h1>{login?.name ? t(`Welcome, ${login.name}`, `أهلاً ${login.name}`) : t('Welcome to Sharm Eats', 'أهلاً بيك في شرم إيتس')}</h1>
-            <p>{t('Three steps and you are ready.', 'تلات خطوات وتبقى جاهز.')}</p>
+            <p>{t('Three steps to get started.', 'تلات خطوات عشان تبدأ.')}</p>
           </div>
           <ol className="start-steps">
             {driver ? <>
@@ -139,9 +139,9 @@ export default function StartPage({ android }: { android: DriverAndroidRelease }
                   <a className="drive-primary start-link" href="sharmeatsdriver://signin">{t('Open the driver app', 'افتح تطبيق المندوب')}</a>
                 </>}
               </li>
-              <li className="drive-card"><h2>{t('Send three photos in the app', 'ابعت تلات صور من التطبيق')}</h2>
+              <li className="drive-card"><h2>{t('Add your papers before your first delivery', 'ضيف أوراقك قبل أول توصيلة')}</h2>
                 <ul><li>{t('National ID', 'بطاقة الرقم القومي')}</li><li>{t('Driving licence', 'رخصة القيادة')}</li><li>{t('Vehicle registration', 'رخصة المركبة')}</li></ul>
-                <p>{t('In the app, press Verification documents. We check them and message you before your first shift.', 'من التطبيق اضغط «مستندات التحقق». هنراجعها ونبعتلك قبل أول وردية.')}</p>
+                <p>{t('In the app, press Verification documents and send a photo of each. You can sign in now and add them later, but we need them before you can deliver.', 'من التطبيق اضغط «مستندات التحقق» وابعت صورة لكل واحدة. تقدر تسجّل الدخول دلوقتي وتضيفها بعدين، بس لازم تكون عندنا قبل ما تبدأ توصيل.')}</p>
               </li>
             </> : <>
               <li className="drive-card"><h2>{t('Get your login', 'استلم بيانات الدخول')}</h2>{showLogin}</li>

@@ -21,8 +21,8 @@ export function startLink(kind: PartnerKind, token: string, ar: boolean): string
 export function loginMessage(kind: PartnerKind, token: string, ar: boolean): string {
   const link = startLink(kind, token, ar);
   if (kind === 'driver') return ar
-    ? `أهلاً، معاك شرم إيتس. حسابك كمندوب جاهز.\n\nافتح الرابط ده من موبايلك:\n${link}\n\n1. نزّل تطبيق المندوب.\n2. اضغط «اعرض بيانات الدخول» وسجّل الدخول في التطبيق.\n3. ابعت صور البطاقة ورخصة القيادة ورخصة المركبة من التطبيق.\n\nالرابط ليك لوحدك، ما تبعتوش لحد. شغّال ٣ أيام.`
-    : `Hello, this is Sharm Eats. Your driver account is ready.\n\nOpen this link on your phone:\n${link}\n\n1. Install the driver app.\n2. Press "Show my login" and sign in to the app.\n3. In the app, send photos of your national ID, driving licence and vehicle registration.\n\nThe link is only for you, please don't share it. It works for 3 days.`;
+    ? `أهلاً، معاك شرم إيتس. حسابك كمندوب جاهز.\n\nافتح الرابط ده من موبايلك:\n${link}\n\n1. نزّل تطبيق المندوب.\n2. اضغط «اعرض بيانات الدخول» وسجّل الدخول في التطبيق.\n3. قبل أول توصيلة، ابعت صور البطاقة ورخصة القيادة ورخصة المركبة من التطبيق.\n\nالرابط ليك لوحدك، ما تبعتوش لحد. شغّال ٣ أيام.`
+    : `Hello, this is Sharm Eats. Your driver account is ready.\n\nOpen this link on your phone:\n${link}\n\n1. Install the driver app.\n2. Press "Show my login" and sign in to the app.\n3. Before your first delivery, send photos of your national ID, driving licence and vehicle registration in the app.\n\nThe link is only for you, please don't share it. It works for 3 days.`;
   return ar
     ? `أهلاً، معاك شرم إيتس. حساب مطعمك جاهز.\n\nافتح الرابط ده من موبايلك:\n${link}\n\n1. اضغط «اعرض بيانات الدخول».\n2. سجّل الدخول في لوحة المطعم.\n3. وافق على الشروط وكمّل المنيو وبيانات استلام الفلوس.\n\nالرابط ليك لوحدك، ما تبعتوش لحد. شغّال ٣ أيام.`
     : `Hello, this is Sharm Eats. Your restaurant account is ready.\n\nOpen this link on your phone:\n${link}\n\n1. Press "Show my login".\n2. Sign in to the restaurant dashboard.\n3. Accept the terms, then add your menu and where we pay you.\n\nThe link is only for you, please don't share it. It works for 3 days.`;
