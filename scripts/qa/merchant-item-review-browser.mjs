@@ -20,14 +20,15 @@ export async function verifyMerchantItemReview({ browser, origin, openBoard, api
       // The first render precedes the subscription's fresh order snapshot.
       // Open the editor on the synced kitchen ticket, then follow it across lanes.
       await page.locator('.merchant-queue .queue-live').waitFor();
-      await page.locator('#queue-kitchen #order-' + test.id)
-        .getByRole('button',{name:ar ? 'صنف غير متوفر' : 'Item unavailable',exact:true}).click();
+      const unavailable = {name:ar ? 'صنف غير متوفر' : 'Item unavailable',exact:true};
+      await page.locator('#queue-kitchen #order-' + test.id).getByRole('button',unavailable).waitFor();
       const card = ticket.getByTestId('merchant-item-request');
       const select = card.getByRole('combobox', {name: ar ? 'البديل المقترح' : 'Suggested replacement', exact:true});
       const send = card.getByRole('button',{name:ar ? 'إرسال للعميل' : 'Send to customer'});
+      const timeout = 15_000;
       const choose = async (id, reason) => {
         const [res] = await Promise.all([page.waitForResponse(r => r.url()===rpc+'preview_order_item_recovery' &&
-          r.request().method()==='POST' && r.request().postDataJSON()?.p_replacement_id===(id==='cancel' ? null : id)),select.selectOption(id)]);
+          r.request().method()==='POST' && r.request().postDataJSON()?.p_replacement_id===(id==='cancel' ? null : id), {timeout}),select.selectOption(id, {timeout})]);
         assert.ok(res.ok());
         const checked=await res.json();
         assert.equal(checked.order_id,test.id);
@@ -35,19 +36,33 @@ export async function verifyMerchantItemReview({ browser, origin, openBoard, api
         assert.deepEqual(checked.original_line,test.line);
       };
       const expensive = 'e2e10000-0000-4000-8000-000000000023';
-      await select.locator(`option[value="${expensive}"]`).waitFor({state:'attached'});
-      assert.equal(await select.inputValue(),'');
-      assert.ok(await send.isDisabled());
-      report.stage='more expensive candidate cannot send';
-      await choose(expensive,'different_price');
-      await card.getByText(ar ? /يغيّر السعر/ : /changes the price/).waitFor();
-      assert.ok(await send.isDisabled());
-      assert.equal((await test.buyer(test.orderPath))[0].item_recovery_id,null);
-      assert.equal(report.proposalRequests,0);
-      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
-      await card.screenshot({path:join(output,'merchant-candidate-blocked-'+locale+'.png')});
-      report.stage='submit reviewed boundary';
-      await choose(ar ? 'cancel' : 'e2e10000-0000-4000-8000-000000000022', ar ? 'cancel_requested' : 'can_replace');
+      // The ticket is drawn afresh when a live update moves it to another lane, and a
+      // request that hasn't been sent closes with it. A cook opens it again; so does this.
+      for (let attempt = 1; ; attempt++) {
+        try {
+          await ticket.getByRole('button',unavailable).click({timeout});
+          await select.locator(`option[value="${expensive}"]`).waitFor({state:'attached',timeout});
+          assert.equal(await select.inputValue(),'');
+          assert.ok(await send.isDisabled());
+          report.stage='more expensive candidate cannot send';
+          await choose(expensive,'different_price');
+          await card.getByText(ar ? /يغيّر السعر/ : /changes the price/).waitFor({timeout});
+          assert.ok(await send.isDisabled());
+          assert.equal((await test.buyer(test.orderPath))[0].item_recovery_id,null);
+          assert.equal(report.proposalRequests,0);
+          assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+          await card.screenshot({path:join(output,'merchant-candidate-blocked-'+locale+'.png'),timeout});
+          report.stage='submit reviewed boundary';
+          await choose(ar ? 'cancel' : 'e2e10000-0000-4000-8000-000000000022', ar ? 'cancel_requested' : 'can_replace');
+          break;
+        } catch (error) {
+          // Only when the card really closed: anything else is a failure.
+          const closed = await ticket.getByRole('button',unavailable).waitFor({timeout:5_000}).then(() => true, () => false);
+          if (attempt === 3 || !closed || error instanceof assert.AssertionError) throw error;
+          report.reopened = attempt;
+          console.log(`REOPENED merchant item request ${locale} (${attempt}) at "${report.stage}"`);
+        }
+      }
       const [sent]=await Promise.all([page.waitForResponse(r=>r.url()===rpc+'propose_reviewed_order_item_recovery' && r.request().method()==='POST'),send.click()]);
       assert.ok(sent.ok());
       const proposal=await sent.json();
