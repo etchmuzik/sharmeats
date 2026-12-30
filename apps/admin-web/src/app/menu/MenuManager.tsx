@@ -8,16 +8,17 @@ import { Icon } from '../Icon';
 import { useToast } from '../Toast';
 import { Field, NumberField, TextArea } from './fields';
 import { MenuLoadError } from './MenuLoadError';
-import { finishMenuLoad, initialMenuLoadState, startMenuLoad } from './menuLoadState';
+import { finishMenuLoad, initialMenuLoadState, menuStockAdvisory, startMenuLoad } from './menuLoadState';
 
 /**
  * Menu manager for one restaurant: sections, each holding items. Every change
  * writes to Supabase under admin RLS and is live in the customer app at once.
  */
-export function MenuManager({ restaurantId }: { restaurantId: string }) {
+export function MenuManager({ restaurantId, listed }: { restaurantId: string; listed: boolean }) {
   const { toast } = useToast();
   const [menu, setMenu] = useState(initialMenuLoadState);
   const { sections, items, loading, loadError } = menu;
+  const advisory = listed ? menuStockAdvisory(menu, restaurantId) : null;
 
   const load = useCallback(async () => {
     setMenu(startMenuLoad);
@@ -78,6 +79,11 @@ export function MenuManager({ restaurantId }: { restaurantId: string }) {
         </button>
       </div>
 
+      {advisory && (
+        <p role="status" className="rounded-xl border border-line bg-sand px-4 py-3 text-sm text-ink">
+          <strong>Check this menu.</strong> {advisory}
+        </p>
+      )}
       {loading && sections.length === 0 ? (
         <div className="py-6 text-center text-sm text-ink3">Loading menu…</div>
       ) : (
