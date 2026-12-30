@@ -1,4 +1,5 @@
 import type { RealtimeChannel } from '@supabase/supabase-js';
+import { whenSignedIn } from '@sharmeats/order-chat';
 import { getSupabase } from './supabase';
 
 /**
@@ -102,26 +103,26 @@ export function subscribeMessages(
 ): () => void {
   const sb = getSupabase();
   const name = `order:${orderId}:messages`;
-  for (const existing of sb.getChannels()) {
-    if (existing.topic === `realtime:${name}`) sb.removeChannel(existing);
-  }
-  const channel: RealtimeChannel = sb
-    .channel(name)
-    .on(
-      'postgres_changes',
-      { event: 'INSERT', schema: 'public', table: 'order_messages', filter: `order_id=eq.${orderId}` },
-      (payload) => {
-        const row = payload.new as OrderMessage;
-        if (row?.id) onMessage(row);
-      },
-    )
-    .on('system', {}, (event: { extension?: string; status?: string }) => {
-      if (event.extension === 'postgres_changes' && event.status === 'ok') onResync?.();
-    })
-    .subscribe((status) => {
-      if (status === 'SUBSCRIBED') onResync?.();
-    });
-  return () => {
-    sb.removeChannel(channel);
-  };
+  return whenSignedIn(sb.realtime, () => {
+    for (const existing of sb.getChannels()) {
+      if (existing.topic === `realtime:${name}`) sb.removeChannel(existing);
+    }
+    const channel: RealtimeChannel = sb
+      .channel(name)
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'order_messages', filter: `order_id=eq.${orderId}` },
+        (payload) => {
+          const row = payload.new as OrderMessage;
+          if (row?.id) onMessage(row);
+        },
+      )
+      .on('system', {}, (event: { extension?: string; status?: string }) => {
+        if (event.extension === 'postgres_changes' && event.status === 'ok') onResync?.();
+      })
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') onResync?.();
+      });
+    return () => { sb.removeChannel(channel); };
+  });
 }

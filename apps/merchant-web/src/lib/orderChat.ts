@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { whenSignedIn } from '@sharmeats/order-chat';
 import { uniqueRealtimeChannelName } from './webState';
 
 export interface ChatMessage {
@@ -68,12 +69,14 @@ export function newlyUnread(before: ChatThread[] | null, now: ChatThread[]): Cha
  * message sent in between is picked up by calling onChange there as well.
  */
 export function watchMessages(client: SupabaseClient, onChange: (orderId?: string) => void): () => void {
-  const channel = client.channel(uniqueRealtimeChannelName('merchant:chat'))
-    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'order_messages' },
-      payload => onChange((payload.new as ChatMessage).order_id))
-    .on('system', {}, (event: { extension?: string; status?: string }) => {
-      if (event.extension === 'postgres_changes' && event.status === 'ok') onChange();
-    })
-    .subscribe(status => { if (status === 'SUBSCRIBED') onChange(); });
-  return () => { void client.removeChannel(channel); };
+  return whenSignedIn(client.realtime, () => {
+    const channel = client.channel(uniqueRealtimeChannelName('merchant:chat'))
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'order_messages' },
+        payload => onChange((payload.new as ChatMessage).order_id))
+      .on('system', {}, (event: { extension?: string; status?: string }) => {
+        if (event.extension === 'postgres_changes' && event.status === 'ok') onChange();
+      })
+      .subscribe(status => { if (status === 'SUBSCRIBED') onChange(); });
+    return () => { void client.removeChannel(channel); };
+  });
 }

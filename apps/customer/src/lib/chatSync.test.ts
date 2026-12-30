@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CHAT_POLL_MS, chatSync, retryableSend } from '@sharmeats/order-chat';
+import { CHAT_POLL_MS, chatSync, retryableSend, whenSignedIn } from '@sharmeats/order-chat';
 
 interface Row { id: string; mine?: boolean }
 
@@ -88,5 +88,28 @@ describe('retryableSend', () => {
     const again = attempt.idFor('ok');
     attempt.sent();
     expect(attempt.idFor('ok')).not.toBe(again);
+  });
+});
+
+describe('whenSignedIn', () => {
+  it('opens live updates only after the saved sign-in is attached', async () => {
+    let attached!: () => void;
+    const close = vi.fn();
+    const open = vi.fn(() => close);
+    const stop = whenSignedIn({ setAuth: () => new Promise<void>(done => { attached = done; }) }, open);
+    expect(open).not.toHaveBeenCalled();
+    attached();
+    await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(1));
+    stop();
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens nothing when the screen closed first, and still opens when the sign-in check fails', async () => {
+    const closedEarly = vi.fn(() => () => {});
+    whenSignedIn({ setAuth: async () => {} }, closedEarly)();
+    const open = vi.fn(() => () => {});
+    whenSignedIn({ setAuth: () => Promise.reject(new Error('offline')) }, open);
+    await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(1));
+    expect(closedEarly).not.toHaveBeenCalled();
   });
 });

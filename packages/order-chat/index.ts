@@ -40,6 +40,23 @@ export function chatSync<T extends { id: string }>(io: {
   return { receive, refresh, stop: () => { active = false; clearInterval(timer); } };
 }
 
+/**
+ * Opens a live channel once the saved sign-in is attached to the connection.
+ * supabase-js sends a join made before that without the sign-in: the server
+ * then treats the person as signed out and never delivers a message. That
+ * happens when an app or page opens straight into a chat, as from an alert.
+ */
+export function whenSignedIn(
+  realtime: { setAuth: () => Promise<void> },
+  open: () => () => void,
+): () => void {
+  let close: (() => void) | null = null;
+  let ended = false;
+  const start = () => { if (!ended) close = open(); };
+  realtime.setAuth().then(start, start);
+  return () => { ended = true; close?.(); };
+}
+
 function messageId(): string {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
     const r = Math.floor(Math.random() * 16);

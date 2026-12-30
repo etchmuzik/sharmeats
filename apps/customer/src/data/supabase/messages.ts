@@ -1,3 +1,4 @@
+import { whenSignedIn } from '@sharmeats/order-chat';
 import { getSupabase } from './client';
 import type { MessageSenderRole, OrderMessage } from '../types';
 
@@ -70,9 +71,6 @@ export const messagesRepoSupabase = {
   subscribe(orderId: string, cb: (m: OrderMessage) => void): () => void {
     const sb = getSupabase();
     const name = `order:${orderId}:messages`;
-    for (const existing of sb.getChannels()) {
-      if (existing.topic === `realtime:${name}`) sb.removeChannel(existing);
-    }
     const refetch = () => {
       sb.from('order_messages')
         .select('*')
@@ -82,23 +80,26 @@ export const messagesRepoSupabase = {
           for (const r of data ?? []) cb(rowToMessage(r as MessageRow));
         });
     };
-    const channel = sb
-      .channel(name)
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'order_messages', filter: `order_id=eq.${orderId}` },
-        (payload) => {
-          cb(rowToMessage(payload.new as MessageRow));
-        },
-      )
-      .on('system', {}, (event: { extension?: string; status?: string }) => {
-        if (event.extension === 'postgres_changes' && event.status === 'ok') refetch();
-      })
-      .subscribe((status) => {
-        if (status === 'SUBSCRIBED') refetch();
-      });
-    return () => {
-      sb.removeChannel(channel);
-    };
+    return whenSignedIn(sb.realtime, () => {
+      for (const existing of sb.getChannels()) {
+        if (existing.topic === `realtime:${name}`) sb.removeChannel(existing);
+      }
+      const channel = sb
+        .channel(name)
+        .on(
+          'postgres_changes',
+          { event: 'INSERT', schema: 'public', table: 'order_messages', filter: `order_id=eq.${orderId}` },
+          (payload) => {
+            cb(rowToMessage(payload.new as MessageRow));
+          },
+        )
+        .on('system', {}, (event: { extension?: string; status?: string }) => {
+          if (event.extension === 'postgres_changes' && event.status === 'ok') refetch();
+        })
+        .subscribe((status) => {
+          if (status === 'SUBSCRIBED') refetch();
+        });
+      return () => { sb.removeChannel(channel); };
+    });
   },
 };

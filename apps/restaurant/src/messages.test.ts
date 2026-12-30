@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const client = vi.hoisted(() => ({
   rpc: vi.fn(), getChannels: vi.fn(() => []), removeChannel: vi.fn(), channel: vi.fn(),
+  realtime: { setAuth: vi.fn(async () => undefined) },
 }));
 vi.mock('./supabase', () => ({ getSupabase: () => client }));
 
@@ -22,7 +23,7 @@ it('merges each message once, oldest first', () => {
   expect(mergeMessages([b], [a, b]).map((m) => m.id)).toEqual(['a', 'b']);
 });
 
-it('reads the thread again when joined and when database changes really start', () => {
+it('reads the thread again when joined and when database changes really start', async () => {
   const handlers: Record<string, (event: unknown) => void> = {};
   let status!: (s: string) => void;
   const channel = {
@@ -32,6 +33,8 @@ it('reads the thread again when joined and when database changes really start', 
   client.channel.mockReturnValue(channel);
   const resync = vi.fn();
   subscribeMessages('o1', vi.fn(), resync);
+  expect(client.channel).not.toHaveBeenCalled(); // not before the saved sign-in is attached
+  await vi.waitFor(() => expect(client.channel).toHaveBeenCalledTimes(1));
   status('SUBSCRIBED');
   expect(resync).toHaveBeenCalledTimes(1);
   handlers.system({ extension: 'postgres_changes', status: 'ok' });

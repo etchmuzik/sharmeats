@@ -7,7 +7,8 @@ import { OrderChat } from './OrderChat';
 import { useOrderChats } from './useOrderChats';
 
 const server = vi.hoisted(() => ({ rows: [] as unknown[], readError: null as unknown }));
-const client = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn(), channel: vi.fn(), removeChannel: vi.fn() }));
+const client = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn(), channel: vi.fn(), removeChannel: vi.fn(),
+  realtime: { setAuth: vi.fn(async () => undefined) } }));
 vi.mock('@/lib/supabase/client', () => ({ createSupabaseBrowserClient: () => client }));
 
 const message = (id: string, sender_role: string, body: string, second: number): ChatMessage =>
@@ -98,6 +99,8 @@ it('checks again on a live message, once database changes start, and every 30 se
   client.channel.mockReturnValue(channel);
   const arrived = vi.fn();
   const { result, unmount } = renderHook(() => useOrderChats(client as unknown as SupabaseClient, arrived));
+  expect(client.channel).not.toHaveBeenCalled(); // not before the saved sign-in is attached
+  await act(async () => {});
   await act(async () => { status('SUBSCRIBED'); });
   expect(client.rpc).toHaveBeenCalledTimes(1);
   await act(async () => { handlers.system({ extension: 'postgres_changes', status: 'ok' }); });
