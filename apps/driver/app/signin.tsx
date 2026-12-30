@@ -21,6 +21,7 @@ import { makeStyles, useThemeColors } from '../src/themeProvider';
 import { LEGAL_URLS, openLegal } from '../src/legal';
 import { DriverBrand } from '../src/components/DriverBrand';
 import { LanguageToggle } from '../src/components/LanguageToggle';
+import { DriverApplicationLink } from '../src/components/DriverApplicationLink';
 import { useI18n } from '../src/i18n-context';
 import { captureError } from '../src/lib/crash';
 import { SUPPORT_WHATSAPP_DISPLAY, SUPPORT_WHATSAPP_URL } from '../src/support';
@@ -122,6 +123,8 @@ export default function SignIn() {
               <Text style={{ color: colors.redText, fontSize: font.sizes.sm }}>{error}</Text>
             </View>
           )}
+
+          <DriverApplicationLink />
 
           <Pressable
             testID="driver-whatsapp-help"
