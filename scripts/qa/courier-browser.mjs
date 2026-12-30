@@ -52,12 +52,23 @@ async function riderSeesNothing(page, locale) {
 const button = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' });
 const choice = (page, name) => page.getByRole('tab', { name, exact: typeof name === 'string' });
 const fill = (page, name, text) => page.getByRole('textbox', { name, exact: typeof name === 'string' }).fill(text);
-const shot = (page, name) => page.screenshot({ path: resolve(output, 'courier-' + name + '.png'), fullPage: true });
+const shot = async (page, name) => {
+  await page.screenshot({ path: resolve(output, 'courier-' + name + '.png'), fullPage: true });
+  await fitsPhone(page, name);
+};
+
+async function fitsPhone(page, name) {
+  const size = await page.evaluate(() => ({ page: document.documentElement.scrollWidth, screen: innerWidth }));
+  assert.ok(size.page <= size.screen + 1, name + ' is wider than the phone');
+}
 
 async function book(page, ctx, metro, locale) {
   const say = words[locale];
   await ctx.grantPermissions(['geolocation'], { origin: metro.url });
   await page.goto(metro.url + '/home', { waitUntil: 'domcontentloaded' });
+  // Each disposable customer starts without a recorded version of the app's own terms.
+  await button(page, locale === 'ar' ? 'أوافق' : 'I agree').click();
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
   await page.getByTestId('courier-open').scrollIntoViewIfNeeded();
   await shot(page, locale + '-1-home');
   await page.getByTestId('courier-open').click();
@@ -187,7 +198,7 @@ try {
 if (errors.length) process.exitCode = 1;
 
 async function fail(seat, locale, stage, error) {
-  console.error('FAIL courier', stage, locale, String(error.message).split('\n').slice(0, 10).join('\n'));
+  console.error('FAIL courier', stage, locale, String(error.message).split('\n').slice(0, 18).join('\n'));
   for (const role of ['customer', 'driver']) {
     const { page, errors: seen } = seat[role];
     if (seen.length) console.error(role, seen.join(', '));
