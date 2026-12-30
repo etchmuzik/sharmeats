@@ -164,8 +164,8 @@ it('says the one next step for each driver', () => {
   const papers = (status: 'approved' | 'pending' | 'rejected', ok = false) => ({ driver_id: 'd1', login_ok: true, documents_ok: ok, documents: { national_id: status, driving_license: 'approved' as const, vehicle_reg: 'approved' as const } });
   expect(nextForRider({ ...base, is_active: false })).toBe('Switched off.');
   expect(nextForRider({ ...base, login: { ...login, link_state: 'opened' } })).toMatch(/^Not signed in/);
-  expect(nextForRider(base)).toBe('Before their first delivery they still send: national id, driving licence, vehicle registration.');
-  expect(nextForRider({ ...base, readiness: papers('rejected') })).toBe('Before their first delivery they still send: national id.');
+  expect(nextForRider(base)).toBe('Before their first delivery they still send: National ID, Driving licence, Vehicle registration.');
+  expect(nextForRider({ ...base, readiness: papers('rejected') })).toBe('Before their first delivery they still send: National ID.');
   expect(nextForRider({ ...base, readiness: papers('pending') })).toBe('Waiting for you: check their documents.');
   expect(nextForRider({ ...base, readiness: papers('approved', true) })).toBe('Waiting for you: press Approve.');
   expect(nextForRider({ ...base, is_verified: true, readiness: papers('approved', true) })).toBe('Approved. They have not gone online yet.');

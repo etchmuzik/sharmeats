@@ -50,7 +50,7 @@ export function nextForRider(r: Pick<Rider, 'is_active' | 'is_verified' | 'last_
   if (problem) return problem;
   const documents = r.readiness?.documents ?? {};
   const theirs = (Object.keys(RIDER_DOCUMENTS) as Array<keyof typeof RIDER_DOCUMENTS>).filter(key => !documents[key] || documents[key] === 'rejected');
-  if (theirs.length) return `Before their first delivery they still send: ${theirs.map(key => RIDER_DOCUMENTS[key].toLowerCase()).join(', ')}.`;
+  if (theirs.length) return `Before their first delivery they still send: ${theirs.map(key => RIDER_DOCUMENTS[key]).join(', ')}.`;
   if (!readyForApproval(r.readiness)) return 'Waiting for you: check their documents.';
   if (!r.is_verified) return 'Waiting for you: press Approve.';
   return r.last_ping_at ? 'Ready to work.' : 'Approved. They have not gone online yet.';
