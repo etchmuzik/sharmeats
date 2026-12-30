@@ -1,5 +1,5 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
-import { classifyOnboardError, classifyRpcError, egyptianMobile, ownerLoginEmail, parseOnboard, parseRider, riderLoginEmail, temporaryPassword } from './logic.ts';
+import { classifyOnboardError, classifyRpcError, egyptianMobile, ownerLoginEmail, parseLoginTarget, parseOnboard, parseRider, riderLoginEmail, temporaryPassword } from './logic.ts';
 
 Deno.test('parseRider accepts a rider without email and builds a login from the phone', () => {
   const r = parseRider({ name: ' Omar ', phone: '+20 100 123 4567', vehicle: 'motorbike', plate: 'ABC 123' });
@@ -7,7 +7,7 @@ Deno.test('parseRider accepts a rider without email and builds a login from the 
   if (!r.ok) return;
   assertEquals(r.value.name, 'Omar');
   assertEquals(r.value.email, null);
-  assertEquals(riderLoginEmail(r.value), 'rider-201001234567@riders.sharmeats.online');
+  assertEquals(riderLoginEmail(r.value), '01001234567@sharmeats.com');
 });
 
 Deno.test('parseRider keeps a given email, lower-cased', () => {
@@ -28,12 +28,15 @@ Deno.test('one Egyptian mobile has one login, including Arabic and international
     const r = parseRider({ name: 'Omar', phone });
     assert(r.ok);
     assertEquals(r.value.phone, '+201001234567');
-    assertEquals(riderLoginEmail(r.value), 'rider-201001234567@riders.sharmeats.online');
+    assertEquals(riderLoginEmail(r.value), '01001234567@sharmeats.com');
   }
   for (const phone of ['02001234567', '+441001234567', '01001234567xx', '01301234567', '010012345678', '++201001234567']) {
     assertEquals(egyptianMobile(phone), null);
   }
-  assertEquals(parseRider({ name: 'Omar', phone: '01001234567', email: 'rider-2@riders.sharmeats.online' }), { ok: false, error: 'invalid_email' });
+  // A user name we make up is never accepted as somebody's own email.
+  for (const email of ['rider-2@riders.sharmeats.online', '01000000000@sharmeats.com']) {
+    assertEquals(parseRider({ name: 'Omar', phone: '01001234567', email }), { ok: false, error: 'invalid_email' });
+  }
 });
 
 Deno.test('temporaryPassword is 12 unambiguous characters', () => {
@@ -41,6 +44,15 @@ Deno.test('temporaryPassword is 12 unambiguous characters', () => {
     const p = temporaryPassword();
     assertEquals(p.length, 12);
     assert(!/[01OIl]/.test(p), p);
+  }
+});
+
+Deno.test('parseLoginTarget needs a record, and a person for a restaurant', () => {
+  const id = '0b6f1c1e-2a3b-4c5d-8e9f-001122334455';
+  assertEquals(parseLoginTarget({ kind: 'driver', record_id: id }), { kind: 'driver', recordId: id, profileId: null });
+  assertEquals(parseLoginTarget({ kind: 'restaurant', record_id: id, profile_id: id }), { kind: 'restaurant', recordId: id, profileId: id });
+  for (const body of [{ kind: 'restaurant', record_id: id }, { kind: 'admin', record_id: id }, { kind: 'driver', record_id: 'x' }, { kind: 'driver', record_id: id, profile_id: 'x' }, {}]) {
+    assertEquals(parseLoginTarget(body), null);
   }
 });
 

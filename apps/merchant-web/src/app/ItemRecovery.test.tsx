@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { LanguageSwitch, MerchantLanguageProvider } from './MerchantLanguage';
@@ -154,4 +155,80 @@ it('suspends physical preparation during send and rechecks the same request afte
   await screen.findByText(/Waiting for the customer/);
   expect(client.rpc.mock.calls.filter(([name])=>name==='propose_reviewed_order_item_recovery')).toHaveLength(1);
   expect(sessionStorage.getItem('sharmeats.pending-kitchen-request.ticket')).toBe('1');
+});
+
+it('keeps an unsent request open, with its choice, when the ticket moves to another lane', async () => {
+  client.rpc.mockImplementation(name => Promise.resolve({data: name==='get_order_item_recovery' ? null :
+    name==='preview_order_item_recovery' ? preview : proposal,error:null}));
+  const first=render(<OrderCard order={order}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Item unavailable'}));
+  await screen.findByRole('option', {name: /Orange/});
+  fireEvent.change(screen.getByLabelText('Suggested replacement'),{target:{value:'orange'}});
+  await waitFor(() => expect(send()).toBeEnabled());
+
+  first.unmount(); const second=render(<OrderCard order={order}/>);
+  await screen.findByRole('option', {name: /Orange/});
+  expect(screen.getByLabelText('Suggested replacement')).toHaveValue('orange');
+  await waitFor(() => expect(send()).toBeEnabled());
+  expect(client.rpc.mock.calls.filter(([name])=>name==='propose_reviewed_order_item_recovery')).toHaveLength(0);
+
+  fireEvent.click(send());
+  await screen.findByText(/Waiting for the customer/);
+  expect(sessionStorage.getItem('sharmeats.item-request-draft.ticket')).toBeNull();
+  second.unmount();
+});
+
+it('stays closed on a moved ticket once the cook closes it', async () => {
+  client.rpc.mockResolvedValue({data:null,error:null});
+  const first=render(<OrderCard order={order}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Item unavailable'}));
+  fireEvent.click(await screen.findByRole('button',{name:'Close'}));
+  first.unmount(); render(<OrderCard order={order}/>);
+  expect(screen.getByRole('button',{name:'Item unavailable'})).toBeInTheDocument();
+});
+
+// The existing unmount tests wait for the editor to render. Moving this key
+// during the same React event can unmount the old editor before its effects run.
+function MovingTicket({ moveOn }: { moveOn: 'open' | 'line' | 'choice' | 'close' }) {
+  const [lane, setLane] = useState(0);
+  const move = () => setLane(value => value + 1);
+  const second = { ...line, itemId: 'lemon', name: 'Lemon' };
+  return <div
+    data-testid="ticket-lane"
+    data-lane={lane}
+    onClick={event => {
+      const label = (event.target as HTMLElement).textContent;
+      if ((moveOn === 'open' && label === 'Item unavailable') || (moveOn === 'close' && label === 'Close')) move();
+    }}
+    onChange={() => { if (moveOn === 'line' || moveOn === 'choice') move(); }}
+  >
+    <OrderCard key={lane} order={{ ...order, items: [line, second] }} />
+  </div>;
+}
+
+it.each(['open', 'line', 'choice', 'close'] as const)('keeps the latest draft when a lane moves during %s', async moveOn => {
+  client.rpc.mockImplementation((name, args) => Promise.resolve({
+    data: name === 'preview_order_item_recovery'
+      ? { ...preview, line_index: args.p_line_index, replacement_id: args.p_replacement_id }
+      : null,
+    error: null,
+  }));
+  render(<MovingTicket moveOn={moveOn} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Item unavailable' }));
+  await screen.findByRole('option', { name: /Orange/ });
+  if (moveOn === 'line') fireEvent.change(screen.getByLabelText('Unavailable line'), { target: { value: '1' } });
+  if (moveOn === 'choice') fireEvent.change(screen.getByLabelText('Suggested replacement'), { target: { value: 'orange' } });
+  if (moveOn === 'close') fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  expect(screen.getByTestId('ticket-lane')).toHaveAttribute('data-lane', '1');
+  if (moveOn === 'close') {
+    expect(screen.getByRole('button', { name: 'Item unavailable' })).toBeInTheDocument();
+    expect(sessionStorage.getItem('sharmeats.item-request-draft.ticket')).toBeNull();
+  } else {
+    await screen.findByRole('option', { name: /Orange/ });
+    expect(screen.getByLabelText('Unavailable line')).toHaveValue(moveOn === 'line' ? '1' : '0');
+    expect(screen.getByLabelText('Suggested replacement')).toHaveValue(moveOn === 'choice' ? 'orange' : '');
+    if (moveOn === 'choice') await waitFor(() => expect(send()).toBeEnabled());
+    else expect(send()).toBeDisabled();
+  }
+  expect(client.rpc.mock.calls.map(([name]) => name)).not.toContain('propose_reviewed_order_item_recovery');
 });

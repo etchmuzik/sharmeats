@@ -22,6 +22,16 @@ export const RESTAURANT_DOC_TYPES: { key: string; label: string; hint: string }[
   { key: 'food_license', label: 'Food licence', hint: 'رخصة تشغيل / سلامة الغذاء' },
 ];
 
+/**
+ * Why a document was refused, in the reader's language. A ready-made reason is
+ * saved as an Arabic line and an English line; a typed one is shown as it is.
+ */
+export function refusalReason(note: string | null | undefined, ar: boolean): string | null {
+  const lines = (note ?? '').split('\n').map(line => line.trim()).filter(Boolean);
+  if (!lines.length) return null;
+  return lines.length === 2 ? lines[ar ? 0 : 1] : lines.join(' ');
+}
+
 const MAX_KYC_FILE_BYTES = 5 * 1024 * 1024;
 const KYC_IMAGE_TYPES: Record<string, string> = {
   'image/jpeg': 'jpg',

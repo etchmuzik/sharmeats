@@ -4,8 +4,11 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
-import { onboardRestaurant, type OnboardRequest } from '@/lib/adminAccounts';
+import { newLogin, onboardRestaurant, type OnboardRequest } from '@/lib/adminAccounts';
+import { InviteLinks } from '@/components/InviteLinks';
+import { LoginCard, type Issued as IssuedLogin } from '@/components/LoginCard';
 import { dishCount, parseQuickMenu } from '@/lib/quickMenu';
+import { MenuUploadBox } from '@/components/MenuUploadBox';
 import { SignOutButton } from '../SignOutButton';
 import { useToast } from '../Toast';
 
@@ -15,16 +18,16 @@ import { useToast } from '../Toast';
  * Standing in the restaurant: pick its listing (or type a new one), check the
  * owner in person, and one tap makes the owner's login and links it. The
  * restaurant stays hidden and closed. The owner then signs in on their own
- * phone, accepts the partner terms themselves and photographs the three
- * documents; publication still waits for the Onboarding page's approval, which
- * the database refuses until documents, terms, payout and a priced menu exist.
+ * phone and accepts the partner terms themselves; publication still waits for
+ * the Onboarding page's approval, which the database refuses until the terms,
+ * payout, map pin and a priced menu exist (and the three business papers, while
+ * that setting is on).
  */
 
 interface Listing { restaurant_id: string; name: string; zone_name: string | null; address: string | null }
 interface Zone { id: string; name_en: string }
-interface Issued { email: string; password: string; restaurantId: string; name: string }
+interface Issued { restaurantId: string; name: string }
 
-const MERCHANT_URL = 'https://merchant.sharmeats.online/login';
 const field = 'w-full rounded-xl border border-line bg-white px-4 py-3 text-base outline-none focus:border-accent';
 const label = 'text-sm font-semibold text-ink2';
 
@@ -63,6 +66,7 @@ export default function OnboardNowPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [issued, setIssued] = useState<Issued | null>(null);
+  const [login, setLogin] = useState<IssuedLogin | null>(null);
 
   // Quick menu
   const [menuText, setMenuText] = useState('');
@@ -116,8 +120,20 @@ export default function OnboardNowPage() {
     const result = await onboardRestaurant(supabase, request);
     setBusy(false);
     if (!result.ok) { setError(result.message); return; }
-    setIssued({ email: result.email, password: result.password, restaurantId: result.restaurantId, name: picked?.name ?? name });
+    setIssued({ restaurantId: result.restaurantId, name: picked?.name ?? name });
+    setLogin({ kind: 'restaurant', who: ownerName.trim(), phone: ownerPhone, recordId: result.restaurantId, profileId: result.profileId,
+      email: result.email, linkToken: result.linkToken, password: result.password });
     toast('Owner login made and linked. The restaurant stays hidden.', 'success');
+  }
+
+  async function showHere() {
+    if (!login || busy) return;
+    setBusy(true);
+    setError(null);
+    const result = await newLogin(supabase, { kind: 'restaurant', recordId: login.recordId, profileId: login.profileId }, 'show');
+    setBusy(false);
+    if (!result.ok) { setError(result.message); return; }
+    setLogin({ ...login, email: result.email, linkToken: result.linkToken, password: result.password });
   }
 
   async function addMenu() {
@@ -177,6 +193,7 @@ export default function OnboardNowPage() {
       <div className="mx-auto flex max-w-lg flex-col gap-6 p-4">
         {!issued && (
           <>
+            <InviteLinks kind="restaurant" />
             <section className="flex flex-col gap-3">
               <h2 className="text-base font-bold">1. Which restaurant?</h2>
               {picked ? (
@@ -243,7 +260,7 @@ export default function OnboardNowPage() {
                 ))}
               </div>
               <label className={label} htmlFor="o-proof">How you checked them</label>
-              <input id="o-proof" className={field} placeholder="e.g. Met at counter, saw commercial register 12345" value={proof} onChange={(e) => setProof(e.target.value)} />
+              <input id="o-proof" className={field} placeholder="e.g. Met at the counter, staff confirmed the owner" value={proof} onChange={(e) => setProof(e.target.value)} />
             </section>
 
             <section className="flex flex-col gap-3">
@@ -272,32 +289,31 @@ export default function OnboardNowPage() {
             {error && <p role="alert" className="rounded-lg bg-redsoft px-3 py-2 text-sm text-red">{error}</p>}
             <button type="button" disabled={!canSubmit} onClick={() => void submit()}
               className="rounded-xl bg-accent px-4 py-4 text-lg font-bold text-white disabled:opacity-40">
-              {busy ? 'Signing up…' : 'Make login and link restaurant'}
+              {busy ? 'Making the login…' : 'Generate login'}
             </button>
-            <p className="text-xs text-ink2">The restaurant stays hidden and closed. The owner accepts the partner terms on their own phone.</p>
+            <p className="text-xs text-ink2">This links the login to the restaurant, which stays hidden and closed. The owner accepts the partner terms on their own phone.</p>
           </>
         )}
 
         {issued && (
           <>
+            {login && <LoginCard key={login.linkToken ?? login.password} issued={login} busy={busy} onShowHere={() => void showHere()} onClose={() => setLogin(null)} />}
             <section className="rounded-2xl border border-accent bg-white p-4">
               <h2 className="text-base font-bold">{issued.name} is linked</h2>
-              <p className="mt-1 text-sm text-ink2">Show this to the owner once. It is not shown again.</p>
-              <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 text-sm">
-                <dt className="font-semibold">Site</dt><dd className="break-all">{MERCHANT_URL}</dd>
-                <dt className="font-semibold">Email</dt><dd className="break-all font-mono">{issued.email}</dd>
-                <dt className="font-semibold">Password</dt><dd className="font-mono text-lg">{issued.password}</dd>
-              </dl>
+              <p className="mt-1 text-sm text-ink2">It stays hidden and closed until you publish it.</p>
               <ol className="mt-3 list-decimal ps-5 text-sm text-ink2">
-                <li>Owner signs in on their phone with these details.</li>
+                <li>The owner opens the link you send, or you show them the login here.</li>
                 <li>Owner accepts the partner terms there.</li>
-                <li>Owner photographs the commercial register, tax card and food licence.</li>
-                <li>You approve the documents on KYC, then publish from Onboarding.</li>
+                <li>Owner adds anything their page still asks for.</li>
+                <li>You publish from Onboarding.</li>
               </ol>
             </section>
 
             <section className="flex flex-col gap-3">
-              <h2 className="text-base font-bold">4. Menu, quick</h2>
+              <h2 className="text-base font-bold">4. Menu</h2>
+              <p className="text-sm text-ink2">Photograph every page or pick the PDF, and make the dishes later. Or skip it: the owner can send it too.</p>
+              <MenuUploadBox restaurantId={issued.restaurantId} />
+              <h3 className="mt-2 text-sm font-bold">Or type it now</h3>
               <p className="text-sm text-ink2">One dish per line with its price. A line ending in “:” starts a section. Arabic is fine.</p>
               <textarea className={`${field} min-h-48 font-mono`} value={menuText} onChange={(e) => setMenuText(e.target.value)}
                 placeholder={'Sandwiches:\nFoul - 15\nطعمية ٢٠\nDrinks:\nTea 10'} aria-label="Quick menu" />
@@ -315,7 +331,7 @@ export default function OnboardNowPage() {
             </section>
 
             <button type="button" className="rounded-xl border border-line bg-white px-4 py-3 font-semibold"
-              onClick={() => { setIssued(null); setPicked(null); setIsNew(false); setQuery(''); setName(''); setPhone(''); setZone(''); setAddress(''); setGeo(null);
+              onClick={() => { setIssued(null); setLogin(null); setPicked(null); setIsNew(false); setQuery(''); setName(''); setPhone(''); setZone(''); setAddress(''); setGeo(null);
                 setOwnerName(''); setOwnerPhone(''); setProof(''); setPayoutMethod(''); setHolder(''); setWallet(''); setBankName(''); setIban(''); setMenuAdded(0); setError(null); }}>
               Sign up another restaurant
             </button>

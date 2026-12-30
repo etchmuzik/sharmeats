@@ -1,0 +1,11 @@
+{
+  "release": {
+    "version": "1.1.1",
+    "build": 24,
+    "minAndroid": "7.0",
+    "packageId": "eg.sharmeats.driver",
+    "bytes": 109350463,
+    "sha256": "3157cb1059f47d1bee855a49f867fd80e2cf13c49bdae17d4c2a322f31ee6074",
+    "signerSha256": "5b7dc7c266c60994920b600a5c558211e858ddfa2caecfef2887179ebe09a8c2"
+  }
+}

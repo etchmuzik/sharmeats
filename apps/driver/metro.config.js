@@ -12,6 +12,7 @@ const config = getSentryExpoConfig(__dirname);
 // Each app installs its own dependencies. The file dependency lives outside its Metro root.
 const mobileIcons = path.resolve(__dirname, '../../packages/mobile-icons');
 const sharedTaps = path.resolve(__dirname, '../../packages/notification-taps');
-config.watchFolders = [...new Set([...config.watchFolders, mobileIcons, sharedTaps])];
+const sharedChat = path.resolve(__dirname, '../../packages/order-chat');
+config.watchFolders = [...new Set([...config.watchFolders, mobileIcons, sharedTaps, sharedChat])];
 
 module.exports = config;

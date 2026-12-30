@@ -5,11 +5,12 @@ import { readFile } from 'node:fs/promises';
 
 const local = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
 const { release } = JSON.parse(await local('src/data/android-release.json'));
+const { release: driverRelease } = JSON.parse(await local('src/data/driver-android-release.json'));
 const live = process.argv.includes('--live');
 const apk = release && `/app/sharm-eats-${release.version}-${release.build}.apk`;
 
 async function get(path) {
-  const response = await fetch('https://sharmeats.online' + path, {
+  const response = await fetch('https://sharmeats.com' + path, {
     redirect: 'error', signal: AbortSignal.timeout(180_000),
   });
   assert.equal(response.status, 200, path);
@@ -22,16 +23,16 @@ async function page(path) {
   return html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
 }
 
-const whatsappIntents = ['order', 'rider', 'signin'];
+const whatsappIntents = ['availability', 'order', 'partner', 'rider', 'signin'];
 const testedWhatsAppMessages = new Set();
 
 for (const lang of ['en', 'ar', 'ru', 'it', 'de']) {
   const root = lang === 'en' ? '/' : '/' + lang + '/';
   const { order } = JSON.parse(await local(`src/components/search/copy/${lang}.json`));
-  const [home, menu, guide] = await Promise.all(
-    [root, root + 'restaurants/', root + 'order/'].map(page),
+  const [home, menu, guide, cook] = await Promise.all(
+    [root, root + 'restaurants/', root + 'order/', root + 'cook/'].map(page),
   );
-  for (const html of [home, menu, guide]) {
+  for (const html of [home, menu, guide, cook]) {
     assert.ok(html.includes(`href="/go/ios/?lang=${lang}&amp;from=`), lang + ' iPhone link');
     assert.doesNotMatch(html, /href="[^"]*play\.google\.com/i);
   }
@@ -41,6 +42,15 @@ for (const lang of ['en', 'ar', 'ru', 'it', 'de']) {
   const partnersPanel = home.match(/<dialog\b[^>]*\bid="partners"[^>]*>[\s\S]*?<\/dialog>/)?.[0] ?? '';
   const infoPanel = home.match(/<dialog\b[^>]*\bid="info"[^>]*>[\s\S]*?<\/dialog>/)?.[0] ?? '';
   assert.ok(partnersPanel.includes(`href="/drive/?lang=${lang === 'ar' ? 'ar' : 'en'}"`), lang + ' rider application link');
+  assert.ok(partnersPanel.includes(`href="${root}cook/"`), lang + ' cook application guide');
+  assert.ok(cook.includes('href="#apply"') && cook.includes('id="apply"'), lang + ' cook steps');
+  assert.equal(cook.includes(`href="${root}order/#android"`), !!release, lang + ' cook Android link');
+  const customer = JSON.parse(await local(`../apps/customer/src/i18n/locales/${lang}.json`));
+  for (const key of ['kitchens.meals', 'kitchens.chef', 'kitchens.customer.provider', 'kitchens.provider.apply']) {
+    assert.ok(customer[key] && cook.includes(customer[key]), lang + ' cook guide needs current app label ' + key);
+  }
+  assert.match(partnersPanel, /data-whatsapp-intent="partner"/, lang + ' merchant help in partners dialog');
+  assert.match(home, /<dialog\b[^>]*\bid="areas"[^>]*>(?:(?!<\/dialog>)[\s\S])*data-whatsapp-intent="availability"/, lang + ' area availability help');
   assert.match(partnersPanel, /data-whatsapp-intent="rider"/, lang + ' rider help link in partners dialog');
   assert.match(infoPanel, /data-whatsapp-intent="order"/, lang + ' order link in info dialog');
   assert.match(infoPanel, /data-whatsapp-intent="signin"/, lang + ' sign-in link in info dialog');
@@ -59,7 +69,13 @@ for (const lang of ['en', 'ar', 'ru', 'it', 'de']) {
     assert.ok(!testedWhatsAppMessages.has(message), lang + ' ' + intent + ' duplicate prefill');
     testedWhatsAppMessages.add(message);
   }
+  // The app links and localised fallback must be usable before the live check.
+  for (const html of [home, guide]) {
+    assert.equal((html.match(/data-restaurant-status=/g) ?? []).length, 2, lang + ' download notices');
+    assert.match(html, /role="status" data-restaurant-status=""[^>]*>[^<]+</, lang + ' static guidance');
+  }
   assert.match(guide, /id="android"/);
+  if (release) assert.match(guide, /id="android"[\s\S]*?data-restaurant-status=[\s\S]*?data-customer-download="android"/);
   const links = Array.from(guide.matchAll(/href="([^"]+\.apk)"/g), match => match[1]);
   assert.deepEqual(links, apk ? [apk] : [], lang + ' APK');
   assert.equal(guide.includes(order.androidHelp), !release, lang + ' menu fallback');
@@ -79,13 +95,20 @@ assert.match(drive, /id="driver-downloads"/);
 assert.match(drive, /href="#driver-downloads"/);
 const driverIos = drive.match(/<a\b[^>]*data-driver-download="ios"[^>]*>/)?.[0] ?? '';
 assert.match(driverIos, /href="https:\/\/apps\.apple\.com\/eg\/app\/sharm-eats-driver\/id6777379638"/);
-const androidHelp = drive.match(/<a\b[^>]*data-driver-download="android-help"[^>]*>/)?.[0] ?? '';
-assert.match(androidHelp, /href="https:\/\/wa\.me\/201116331112\?text=/);
-assert.doesNotMatch(drive, /href="[^"]*(?:\.apk|play\.google\.com|testflight\.apple\.com|6776864451)/i);
-console.log('Driver app download: exact iOS listing, Android assistance, no customer or test artifact links OK');
+const driverApk = driverRelease && `/app/sharm-eats-driver-${driverRelease.version}-${driverRelease.build}.apk`;
+const driverApks = Array.from(drive.matchAll(/href="([^"]+\.apk[^"]*)"/g), match => match[1]);
+assert.deepEqual(driverApks, driverApk ? [driverApk] : [], 'driver APK');
+assert.equal(/data-driver-download="android-help"/.test(drive), !driverRelease, 'WhatsApp only while no driver APK is offered');
+if (driverRelease) for (const text of [driverRelease.sha256, driverRelease.signerSha256, driverRelease.packageId]) {
+  assert.ok(drive.includes(text), 'driver page missing ' + text);
+}
+assert.match(drive, /Installing the Driver app does not give you delivery access/);
+assert.doesNotMatch(drive, /href="[^"]*(?:expo\.dev|play\.google\.com|testflight\.apple\.com|6776864451)/i);
+console.log(`Driver app download: exact iOS listing, ${driverApk ?? 'Android assistance'}, no customer or test artifact links OK`);
 
-if (live && apk) {
-  const response = await get(apk);
+for (const [path, expected] of live ? [[apk, release], [driverApk, driverRelease]] : []) {
+  if (!path) continue;
+  const response = await get(path);
   assert.match(response.headers.get('content-type') ?? '', /^application\/vnd\.android\.package-archive\b/i);
   assert.match(response.headers.get('content-disposition') ?? '', /^attachment\b/i);
   const digest = createHash('sha256');
@@ -94,7 +117,7 @@ if (live && apk) {
     bytes += chunk.length;
     digest.update(chunk);
   }
-  assert.equal(bytes, release.bytes);
-  assert.equal(digest.digest('hex'), release.sha256);
-  console.log(`${apk} · MIME type, attachment, ${bytes} bytes and SHA-256 verified`);
+  assert.equal(bytes, expected.bytes);
+  assert.equal(digest.digest('hex'), expected.sha256);
+  console.log(`${path} · MIME type, attachment, ${bytes} bytes and SHA-256 verified`);
 }

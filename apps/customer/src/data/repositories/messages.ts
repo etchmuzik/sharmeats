@@ -11,7 +11,7 @@ export const messagesRepo = {
   async list(orderId: string): Promise<OrderMessage[]> {
     return delay(threads[orderId] ?? []);
   },
-  async send(orderId: string, body: string): Promise<OrderMessage> {
+  async send(orderId: string, body: string, _clientId?: string): Promise<OrderMessage> {
     const msg: OrderMessage = {
       id: `m${++seq}`,
       orderId,

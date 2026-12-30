@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import Image from 'next/image';
 
-type Art = 'burger' | 'pizza' | 'bag' | 'shawarma' | 'rider' | 'coast';
+type Art = 'burger' | 'pizza' | 'bag' | 'shawarma' | 'rider' | 'coast' | 'chef';
 
 function Artwork({ art }: { art: Art }) {
   const bySea = art === 'rider' || art === 'coast';
@@ -35,7 +35,7 @@ function Artwork({ art }: { art: Art }) {
 
 export function GuideHero({ title, intro, art, children }: {
   title: ReactNode;
-  intro?: string;
+  intro?: ReactNode;
   art: Art;
   children?: ReactNode;
 }) {

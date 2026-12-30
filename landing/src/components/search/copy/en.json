@@ -50,6 +50,18 @@
     "tracking": "How do I follow my order?",
     "trackingAnswer": "Open your order in the app for its status and estimated arrival. Use the in-app chat or contact support if the handoff point changes."
   },
+  "cook": {
+    "link": "Apply as a cook or chef",
+    "title": "Cook with Sharm Eats",
+    "summary": "Offer homemade meals, work as a private chef or do both. Apply in the Sharm Eats customer app.",
+    "how": "How to apply",
+    "steps": [
+      "On the Home screen, tap “Homemade meals” or “Private chefs”.",
+      "Scroll down and tap “Cook or offer chef services”. Sign in with your phone if prompted.",
+      "Enter your name and area, then choose your services. If you want to offer both, select both on your first application. Tap “Apply as a cook”."
+    ],
+    "review": "Our team reviews each service separately. Check your application status on this screen. If the options are missing, update the app. To change your choices after submitting, contact support."
+  },
   "order": {
     "title": "Order food with Sharm Eats",
     "summary": "On iPhone, open the Sharm Eats app to check kitchens for your location and place an order. On Android, browse restaurant menus on the web.",

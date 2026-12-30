@@ -7,7 +7,7 @@ import { MerchantApplication } from '../MerchantShell';
 import { safeDisplayError } from '@/lib/displayError';
 
 /**
- * 4-step onboarding wizard. Draft lives in localStorage (survives refresh);
+ * 5-step onboarding wizard. Draft lives in localStorage (survives refresh);
  * the DB is touched exactly once, at final submit (apply_as_restaurant).
  */
 import { useEffect, useMemo, useState } from 'react';
@@ -15,6 +15,7 @@ import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { applyAsRestaurant } from '@/lib/onboarding';
 import { readZoneCentre } from '@/lib/mapLocation';
 import { LocationPicker } from './LocationPicker';
+import { MenuFiles, MenuSummary } from './MenuFiles';
 import {
   type WizardDraft, emptyDraft, loadDraft, saveDraft, clearDraft, validateStep, draftToApplication,
 } from '@/lib/wizardDraft';
@@ -30,11 +31,12 @@ const cuisineAr: Record<string, string> = {
 };
 
 interface Zone { id: string; name_en: string; name_ar: string | null; centroid?: unknown }
+const AREA_LOAD_TIMEOUT_MS = 12_000;
 
 export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
   const { text } = useMerchantLanguage();
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
-  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
   // Start empty and hydrate from localStorage on mount — `window` is not
   // available during Next.js static-export prerendering, so it must never be
   // touched in a useState initializer.
@@ -45,6 +47,7 @@ export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
   const [zoneAttempt, setZoneAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [menuSent, setMenuSent] = useState(false);
 
   useEffect(() => {
     try { setDraft(loadDraft(window.localStorage)); } catch { /* Session only. */ }
@@ -58,21 +61,33 @@ export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
   }, [draft, hydrated]);
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
     setZones(null);
     setZonesFailed(false);
+    // Some mobile connections leave the request pending. Show the existing
+    // retry action even if the transport never settles after cancellation.
+    const deadline = setTimeout(() => {
+      controller.abort();
+      setZonesFailed(true);
+    }, AREA_LOAD_TIMEOUT_MS);
     async function loadZones() {
       try {
-        const { data, error } = await supabase.from('zones').select('id,name_en,name_ar,centroid').eq('is_active', true);
-        if (cancelled) return;
+        const { data, error } = await supabase.from('zones').select('id,name_en,name_ar,centroid')
+          .eq('is_active', true).abortSignal(controller.signal);
+        if (controller.signal.aborted) return;
         if (error || !Array.isArray(data)) { setZonesFailed(true); return; }
         setZones((data as Zone[]).sort((a, b) => a.name_en.localeCompare(b.name_en)));
       } catch {
-        if (!cancelled) setZonesFailed(true);
+        if (!controller.signal.aborted) setZonesFailed(true);
+      } finally {
+        clearTimeout(deadline);
       }
     }
     void loadZones();
-    return () => { cancelled = true; };
+    return () => {
+      clearTimeout(deadline);
+      controller.abort();
+    };
   }, [supabase, zoneAttempt]);
 
   const zone = zones?.find(z => z.id === draft.zone);
@@ -94,14 +109,14 @@ export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
     const problem = validateStep(step, draft);
     if (problem) return setError(text(problem, [
       '', 'أدخل اسم المطعم ورقم الهاتف.', 'اختر المنطقة، ثم اكتب عنوان المطعم أو ضع الدبوس على الخريطة.',
-      'راجع اسم صاحب الحساب وبيانات التحويل البنكي أو المحفظة.', 'وافق على شروط الشركاء لإرسال الطلب.',
+      'راجع اسم صاحب الحساب وبيانات التحويل البنكي أو المحفظة.', '', 'وافق على شروط الشركاء لإرسال الطلب.',
     ][step]));
     setError(null);
-    setStep((s) => (s < 4 ? ((s + 1) as 2 | 3 | 4) : s));
+    setStep((s) => (s < 5 ? ((s + 1) as 2 | 3 | 4 | 5) : s));
   }
 
   async function submit() {
-    const invalidStep = ([1, 2, 3, 4] as const).find(s => validateStep(s, draft));
+    const invalidStep = ([1, 2, 3, 4, 5] as const).find(s => validateStep(s, draft));
     if (invalidStep !== undefined) {
       setStep(invalidStep);
       return setError(text('Check the required details before submitting.', 'راجع البيانات المطلوبة قبل إرسال الطلب.'));
@@ -136,8 +151,8 @@ export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
   return (
     <MerchantApplication signOut>
       <h1 className="text-2xl font-extrabold text-ink">{text('Tell us about your restaurant', 'عرّفنا بمطعمك')}</h1>
-      <p className="text-sm text-ink2">{text(`Step ${step} of 4`, `الخطوة ${'١٢٣٤'[step - 1]} من ٤`)}</p>
-      <progress aria-label={text('Application progress','تقدم الطلب')} max={4} value={step} />
+      <p className="text-sm text-ink2">{text(`Step ${step} of 5`, `الخطوة ${'١٢٣٤٥'[step - 1]} من ٥`)}</p>
+      <progress aria-label={text('Application progress','تقدم الطلب')} max={5} value={step} />
 
       {step === 1 && (
         <section className="flex flex-col gap-3">
@@ -230,11 +245,21 @@ export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
 
       {step === 4 && (
         <section className="flex flex-col gap-3">
+          <h2 className="text-lg font-bold text-ink">{text('Send us your menu', 'أرسل لنا قائمة الطعام')}</h2>
+          <p className="text-sm text-ink2">{text('Photos or a PDF, as you have it. We make the dishes from it and check every price before customers see them. You can also do this later.',
+            'صور أو ملف PDF كما هو عندك. نضيف الأصناف منه ونراجع كل سعر قبل أن يراها العملاء. يمكنك أيضًا إرسالها لاحقًا.')}</p>
+          <MenuFiles restaurantId={null} onWaiting={(received, onTheWay) => setMenuSent(received + onTheWay > 0)} />
+        </section>
+      )}
+
+      {step === 5 && (
+        <section className="flex flex-col gap-3">
           <div className="rounded-xl border border-line p-4 text-sm">
             <p className="font-bold text-ink">{draft.name}</p>
             <p className="text-ink2">{zone && text(zone.name_en, zone.name_ar || zone.name_en)}{zone && draft.address && ' · '}<bdi>{draft.address}</bdi></p>
             <p className="text-ink2"><bdi dir="ltr">{draft.phone}</bdi></p>
             <p className="text-ink2">{pin ? text('Map pin set', 'تم وضع الدبوس على الخريطة') : text('Map pin still to add', 'الدبوس على الخريطة لم يُضف بعد')}</p>
+            <p className="text-ink2"><MenuSummary /></p>
             <PartnerOverview />
           </div>
           <label className="flex items-start gap-2 text-sm text-ink2">
@@ -251,12 +276,12 @@ export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
 
       <div className="flex justify-between">
         <button type="button" className="rounded-xl border border-line px-4 py-3 text-ink2 disabled:opacity-40"
-          disabled={step === 1 || busy} onClick={() => setStep((s) => (s > 1 ? ((s - 1) as 1 | 2 | 3) : s))}>
+          disabled={step === 1 || busy} onClick={() => setStep((s) => (s > 1 ? ((s - 1) as 1 | 2 | 3 | 4) : s))}>
           {text('Back', 'رجوع')}
         </button>
-        {step < 4 ? (
+        {step < 5 ? (
           <button type="button" className="rounded-xl bg-accent px-6 py-3 font-semibold text-white" onClick={next}>
-            {text('Continue', 'متابعة')}
+            {step === 4 && !menuSent ? text('Skip for now', 'تخطَّ الآن') : text('Continue', 'متابعة')}
           </button>
         ) : (
           <button type="button" className="rounded-xl bg-accent px-6 py-3 font-semibold text-white disabled:opacity-50"

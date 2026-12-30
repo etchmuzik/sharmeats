@@ -3,7 +3,7 @@ import Link from 'next/link';
 import DocumentHeader from '../DocumentHeader';
 
 export const metadata: Metadata = {
-  alternates: { canonical: 'https://sharmeats.online/delete-account/' },
+  alternates: { canonical: '/delete-account/' },
   title: 'Delete Your Account — Sharm Eats',
   description:
     'How to request deletion of your Sharm Eats account and associated personal data (name, phone, email, delivery addresses, and order history).',

@@ -19,6 +19,7 @@ const ENGLISH = {
   'chat.restaurant': 'Restaurant',
   'chat.support': 'Support',
   'chat.sendError': 'Could not confirm your message was sent. Check the conversation before retrying.',
+  'chat.loadError': 'Could not load the conversation.',
   'chat.empty': 'No messages yet.',
   'chat.emptyHint': 'Send an update to the customer or restaurant.',
   'chat.inputPlaceholder': 'Type a message…',
@@ -212,6 +213,10 @@ const ENGLISH = {
   'offer.acceptA11y': 'Accept offer from {restaurant} for {amount} EGP',
   'offer.expiredA11y': 'Offer expired',
   'offer.noLongerAvailable': 'This offer is no longer available. Refreshing offers.',
+  'offer.checkShift': 'Check your shift status, current delivery and GPS. Contact dispatch if still blocked.',
+  'offer.notDue': 'Too early to accept. Check this offer later or decline it.',
+  'offer.responseUnknown': 'Response unconfirmed. Reconnect and check your deliveries before retrying.',
+  'presence.freshFix': 'Location out of date. Check that GPS is on and try again with a better signal.',
   'job.locationError': 'Live location could not start. Check location permissions.',
   'job.updateError': 'Could not update. Try again.',
   'job.generalError': 'Something went wrong. Try again.',
@@ -355,6 +360,7 @@ const ARABIC: Record<TranslationKey, string> = {
   'chat.restaurant': 'المطعم',
   'chat.support': 'الدعم',
   'chat.sendError': 'تعذّر تأكيد إرسال رسالتك. راجع المحادثة قبل إعادة المحاولة.',
+  'chat.loadError': 'تعذّر تحميل المحادثة.',
   'chat.empty': 'لا توجد رسائل بعد.',
   'chat.emptyHint': 'أرسل تحديثًا للعميل أو المطعم بخصوص الطلب.',
   'chat.inputPlaceholder': 'اكتب رسالة…',
@@ -547,6 +553,10 @@ const ARABIC: Record<TranslationKey, string> = {
   'offer.acceptA11y': 'قبول العرض من {restaurant} مقابل {amount} ج.م',
   'offer.expiredA11y': 'انتهى العرض',
   'offer.noLongerAvailable': 'لم يعد هذا العرض متاحًا. جارٍ تحديث العروض.',
+  'offer.checkShift': 'راجع حالة الشيفت والطلب الحالي والموقع. لو المشكلة مستمرة كلم فريق التشغيل.',
+  'offer.notDue': 'لسّه بدري على قبول الطلب ده. راجع العرض بعد شوية أو ارفضه.',
+  'offer.responseUnknown': 'ماقدرناش نأكد ردك. لما الاتصال يرجع، راجع طلباتك قبل ما تحاول تاني.',
+  'presence.freshFix': 'موقعك مش محدّث. اتأكد إن خدمة الموقع شغالة وجرّب في مكان الإشارة فيه أقوى.',
   'job.locationError': 'تعذر بدء الموقع المباشر. تحقق من أذونات الموقع.',
   'job.updateError': 'تعذر التحديث. حاول مرة أخرى.',
   'job.generalError': 'حدث خطأ. حاول مرة أخرى.',
@@ -780,14 +790,32 @@ export function operationalErrorKey(
   }
 
   if (session) return 'common.sessionExpired';
+  if (network && (failure === 'offerAccept' || failure === 'offerDecline')) {
+    // The server may have committed the response before the connection dropped.
+    return 'offer.responseUnknown';
+  }
   if (network) return 'common.connectionRetry';
+
+  if ((failure === 'online' || failure === 'offerAccept') && diagnostic.includes('driver_not_eligible')) {
+    // The shift guard covers verification, location freshness and work already in progress.
+    return 'offer.checkShift';
+  }
+  if (failure === 'online') {
+    if (diagnostic.includes('fresh location')) return 'presence.freshFix';
+    if (containsAny(diagnostic, ['location services', 'location unavailable'])) return 'job.locationServices';
+  }
 
   if (diagnostic.includes('customer_item_decision_pending')) {
     return failure === 'offerAccept' ? 'offer.pickupHeld' : 'job.pickupHoldHint';
   }
   if (failure === 'offerAccept' || failure === 'offerDecline') {
+    if (diagnostic.includes('scheduled_dispatch_not_due')) return 'offer.notDue';
+    // driver_respond returns identifiers such as ALREADY_RESPONDED or
+    // ORDER_NO_LONGER_AVAILABLE as well as plain-language errors.
     if (
-      containsAny(diagnostic, [
+      containsAny(diagnostic.replace(/_/g, ' '), [
+        'not your assignment',
+        'offer changed',
         'expired',
         'no longer',
         'already responded',

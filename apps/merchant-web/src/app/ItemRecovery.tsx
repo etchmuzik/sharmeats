@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
-import { needsItemRequestReadback, setItemRequestReadback } from '@/lib/itemRequestReadback';
+import { needsItemRequestReadback, readItemRequestDraft, saveItemRequestDraft, setItemRequestReadback } from '@/lib/itemRequestReadback';
 import { useMerchantLanguage } from './MerchantLanguage';
 import type { MerchantOrder, OrderItemSnapshot } from '@/lib/types';
 
@@ -18,12 +18,13 @@ const button = 'min-h-11 rounded-lg border border-line px-3 py-2 text-sm font-se
 
 export function ItemRecovery({ order, onHold }: { order: MerchantOrder; onHold: (active: boolean) => void }) {
   const { language, text } = useMerchantLanguage();
-  const [open, setOpen] = useState(() => needsItemRequestReadback(order.id));
+  const [draft] = useState(() => readItemRequestDraft(order.id));
+  const [open, setOpen] = useState(() => !!draft || needsItemRequestReadback(order.id));
   const [previous, setPrevious] = useState<Recovery | null>(null);
   const [options, setOptions] = useState<Candidate[] | null>(null);
   const [menuFailed, setMenuFailed] = useState(false);
-  const [line, setLine] = useState(0);
-  const [choice, setChoice] = useState('');
+  const [line, setLine] = useState(draft?.line ?? 0);
+  const [choice, setChoice] = useState(draft?.choice ?? '');
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [refresh, setRefresh] = useState(0);
@@ -40,6 +41,28 @@ export function ItemRecovery({ order, onHold }: { order: MerchantOrder; onHold: 
   const replacement = choice === 'cancel' ? null : choice;
   const previousId = previous?.id ?? null;
   const retry = () => setRefresh(value => value + 1);
+
+  // A lane change can replace this component in the very same React batch.
+  // Save the cook's edit before the replacement reads its initial state.
+  function editDraft(nextLine: number, nextChoice: string) {
+    if (!held) saveItemRequestDraft(order.id, { line: nextLine, choice: nextChoice });
+    setLine(nextLine);
+    setChoice(nextChoice);
+    setChanged(false);
+    setPreview(null);
+    setOpen(true);
+  }
+
+  function closeDraft() {
+    saveItemRequestDraft(order.id, null);
+    setOpen(false);
+  }
+
+  // Reconcile later server and catalogue changes, including a confirmed send.
+  const unsent = open && !held && (choice !== '' || !previous);
+  useEffect(() => {
+    saveItemRequestDraft(order.id, unsent ? { line, choice } : null);
+  }, [order.id, unsent, line, choice]);
 
   useEffect(() => {
     if (!visible) return;
@@ -126,7 +149,7 @@ export function ItemRecovery({ order, onHold }: { order: MerchantOrder; onHold: 
     } finally { lock.current = false; setSaving(false); }
   }
 
-  if (!visible) return <button type="button" className={button} onClick={() => setOpen(true)}>{text('Item unavailable', 'صنف غير متوفر')}</button>;
+  if (!visible) return <button type="button" className={button} onClick={() => editDraft(0, '')}>{text('Item unavailable', 'صنف غير متوفر')}</button>;
   const deadline = previous && Date.parse(previous.expires_at);
   return <section className="my-2 space-y-2 rounded-xl border border-line p-3" data-testid="merchant-item-request">
     <h4 className="text-sm font-bold">{text('Unavailable item', 'صنف غير متوفر')}</h4>
@@ -142,11 +165,11 @@ export function ItemRecovery({ order, onHold }: { order: MerchantOrder; onHold: 
         {previous?.status === 'approved' && <p role="status">{text('Customer approved the replacement', 'وافق العميل على البديل')} · <bdi>{previous.replacement_line?.name}</bdi></p>}
         {previous?.status === 'cancelled' && <p role="status">{text('The customer cancelled the order.', 'ألغى العميل الطلب.')}</p>}
         {previous?.status !== 'cancelled' && editable && <>
-          <label className="block">{text('Unavailable line', 'الصنف غير المتوفر')}<select className="mt-1 block w-full p-2" disabled={held || saving} value={line} onChange={e => { setLine(Number(e.target.value)); setChoice(''); setChanged(false); }}>
+          <label className="block">{text('Unavailable line', 'الصنف غير المتوفر')}<select className="mt-1 block w-full p-2" disabled={held || saving} value={line} onChange={e => editDraft(Number(e.target.value), '')}>
             {order.items.map((row, i) => <option key={i} value={i}>{i + 1}. {row.quantity}× {row.name} {[...(row.modifierChoices ?? []).map(c => [c.modifierName, c.optionName].filter(Boolean).join(' · ')), row.notes].filter(Boolean).join(' · ')}</option>)}</select></label>
           {options === null && <p role="status">{text('Loading replacement dishes…', 'جارٍ تحميل الأطباق البديلة…')}</p>}
           {menuFailed && <p role="status">{text('The replacement menu is unavailable. You can still ask the customer to cancel.', 'قائمة البدائل غير متاحة. لا يزال بإمكانك طلب الإلغاء من العميل.')} <button className={button} disabled={saving} onClick={retry}>{text('Retry menu', 'أعد تحميل القائمة')}</button></p>}
-          <label className="block">{text('Suggested replacement', 'البديل المقترح')}<select className="mt-1 block w-full p-2" disabled={saving} value={choice} onChange={e => { setChoice(e.target.value); setPreview(null); setChanged(false); }}>
+          <label className="block">{text('Suggested replacement', 'البديل المقترح')}<select className="mt-1 block w-full p-2" disabled={saving} value={choice} onChange={e => editDraft(line, e.target.value)}>
             <option value="">{text('Choose a dish or request cancellation', 'اختر طبقًا أو اطلب الإلغاء')}</option>
             {options?.filter(o => o.id !== item?.itemId).map(o => <option key={o.id} value={o.id}>{o.name} · {o.price_egp} {text('EGP', 'ج.م.')}</option>)}
             <option value="cancel">{text('Ask the customer to cancel the whole order', 'اطلب من العميل إلغاء الطلب بالكامل')}</option>
@@ -163,6 +186,6 @@ export function ItemRecovery({ order, onHold }: { order: MerchantOrder; onHold: 
           <button className={button} disabled={saving || !canSend} onClick={submit}>{text('Send to customer', 'إرسال للعميل')}</button>
         </>}
       </>}
-    {!failed && !held && !order.item_recovery_id && <button className={button} disabled={saving} onClick={() => setOpen(false)}>{text('Close', 'إغلاق')}</button>}
+    {!failed && !held && !order.item_recovery_id && <button className={button} disabled={saving} onClick={closeDraft}>{text('Close', 'إغلاق')}</button>}
   </section>;
 }

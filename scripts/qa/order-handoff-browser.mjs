@@ -17,6 +17,7 @@ import { verifyChangedDeliveryWindow } from './customer-scheduled-recovery.mjs';
 import { verifyPortionReceipt, verifyPortionRequest, verifyPortionRows } from './order-portion-distribution.mjs';
 import { createOrderRoleBrowser } from './order-role-browser.mjs';
 import { verifyOrderSupport } from './order-support-browser.mjs';
+import { verifyPhoneChat } from './order-chat-browser.mjs';
 
 const loader = createRequire(import.meta.url);
 const { chromium } = loader(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
@@ -233,11 +234,11 @@ async function verifyBrowseCatalogRecovery(page, metro, locale) {
   await page.route(catalogGet, stub);
   try {
     await page.goto(metro.url + '/browse', { waitUntil: 'domcontentloaded' });
-    await empty.getByText(labels['browse.empty'], { exact: true }).waitFor();
+    await empty.getByText(labels['home.emptyBody'], { exact: true }).waitFor();
     assert.equal(await error.count(), 0, 'A successful empty catalog is not a network error');
 
     response = 'error';
-    await page.reload({ waitUntil: 'domcontentloaded' });
+    await empty.getByRole('button', { name: labels['common.retry'], exact: true }).click();
     await error.waitFor();
     assert.ok(failedRequests > 0 && await empty.count() === 0, 'A catalog network error is not an empty search');
     const search = page.getByPlaceholder(labels['home.searchHint'], { exact: true });
@@ -330,7 +331,10 @@ async function verifyCustomer(browser, metro, user, result) {
     const caseLinkMs = await verifyOrderSupport({ page, api, orderId, locale });
     responseTimes.push({ role: 'customer', locale, metric: 'case_link_to_visible_conversation_ms', ms: caseLinkMs });
   });
-  await check('order-chat', page => verifyChatLink(page, metro, 'customer', result));
+  await check('order-chat', async page => {
+    await verifyChatLink(page, metro, 'customer', result);
+    await verifyPhoneChat({ page, api, fixture, role: 'customer', result, output, responseTimes });
+  });
   await check('kitchen-decision', page => verifyKitchenDecision({ page, metro, api, fixture, locale, output }));
   await check('saved-recovery', page => verifySavedRecovery({ page, metro, fixture, locale, output }));
   await check('menu-stock', page => verifyCustomerMenuStock({ page, metro, fixture, locale, output }));
@@ -474,6 +478,7 @@ try {
             await verifyPhoneWidth(page, role);
             await page.screenshot({ path: resolve(output, role + '-' + result.locale + '.png') });
             await verifyChatLink(page, metro, role, result);
+            await verifyPhoneChat({ page, api, fixture, role, result, output, responseTimes });
             if (role === 'restaurant') await verifyRestaurantStock({ page, metro, api, locale: result.locale, output });
           }
           completed.push({ role, customerLocale: result.locale, deliveredOrderId: result.orderId,

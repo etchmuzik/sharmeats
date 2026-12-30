@@ -3,6 +3,7 @@
 import Image from 'next/image';
 import { useEffect, useRef, useState } from 'react';
 import { getSupabase } from '@/lib/supabase';
+import type { DriverAndroidRelease } from '@/data/driverAndroidRelease';
 import { ZONES } from '@/data/zones';
 import { freshReceipt, mobileNumber, receiptFrom, RECEIPT_STORAGE, statusText, validReceipt, validStatus, type RiderLanguage, type RiderStatus } from './riderApplicationModel';
 import './drive.css';
@@ -18,7 +19,20 @@ const androidHelp = (lang: RiderLanguage) => 'https://wa.me/201116331112?text=' 
 const help = (lang: RiderLanguage) => 'https://wa.me/201116331112?text=' + encodeURIComponent(lang === 'ar'
   ? 'أهلاً شرم إيتس، محتاج مساعدة في التقديم كمندوب توصيل.' : 'Hello Sharm Eats, I need help with my rider application.');
 
-export default function RiderApplication() {
+const INSTALL_STEPS: Record<RiderLanguage, string[]> = {
+  en: [
+    'Tap the button on your Android phone, then open the downloaded file.',
+    'If Android asks, allow installs from this browser, then tap Install. Keep Play Protect on.',
+    'Turn that permission off again. Open Sharm Eats Driver and sign in with the login our team gives you.',
+  ],
+  ar: [
+    'اضغط على الزرار من موبايلك الأندرويد، وبعدين افتح الملف اللي نزل.',
+    'لو أندرويد طلب إذن، اسمح بالتثبيت من المتصفح ده واضغط على «تثبيت». سيب Play Protect شغّال.',
+    'بعد التثبيت، اقفل الإذن ده تاني. افتح Sharm Eats Driver وسجّل دخولك بالبيانات اللي الفريق هيدّيهالك.',
+  ],
+};
+
+export default function RiderApplication({ android }: { android: DriverAndroidRelease }) {
   const [lang, setLang] = useState<RiderLanguage>('en');
   const [ready, setReady] = useState(false);
   const [view, setView] = useState<'form' | 'lookup' | 'status'>('form');
@@ -144,7 +158,7 @@ export default function RiderApplication() {
       <div className="drive-intro">
         <span className="drive-tag">{t('SHARM EL SHEIKH · RIDERS', 'شرم الشيخ · مناديب التوصيل')}</span>
         <h1>{t('Drive with Sharm Eats.', 'انضم لمناديب شرم إيتس.')}</h1>
-        <p>{t('Apply in a minute. Our team reviews your details before arranging your driver login and eligibility checks.', 'قدّم في دقيقة. فريقنا هيراجع بياناتك قبل تجهيز حسابك والتحقق من أوراقك.')}</p>
+        <p>{t('Apply in a minute, with no papers. You upload your ID, driving licence and vehicle registration in the Driver app before your first delivery.', 'قدّم في دقيقة ومن غير أوراق. ترفع البطاقة ورخصة القيادة ورخصة المركبة من تطبيق المندوب قبل أول توصيلة.')}</p>
         <a className="drive-download-jump" href="#driver-downloads">{t('Already applying or approved? Get the Driver app ↓', 'بتقدّم أو طلبك اتقبل؟ نزّل تطبيق المندوب ↓')}</a>
       </div>
       <ol className="drive-steps" aria-label={t('Onboarding process', 'خطوات التسجيل')}>
@@ -213,8 +227,26 @@ export default function RiderApplication() {
           </article>
           <article className="drive-download-option">
             <h3>{t('Android', 'أندرويد')}</h3>
-            <p>{t('A public Android driver download is not available here yet. Ask the team for the approved installation instructions.', 'رابط تحميل عام لتطبيق المندوب على أندرويد مش متاح هنا دلوقتي. تواصل مع الفريق عشان تعرف طريقة التثبيت المعتمدة.')}</p>
-            <a className="drive-download-action drive-download-secondary" href={androidHelp(lang)} target="_blank" rel="noopener noreferrer" data-driver-download="android-help">{t('Android installation help ↗', 'مساعدة في تثبيت تطبيق أندرويد ↗')}</a>
+            {android ? <>
+              <p>{t('Download the official driver app directly from Sharm Eats.', 'نزّل تطبيق المندوب الرسمي مباشرة من شرم إيتس.')}</p>
+              <a className="drive-download-action" href={android.path} download data-driver-download="android">
+                <span>{t('Download for Android', 'نزّل للأندرويد')} · <bdi>{new Intl.NumberFormat(lang, { style: 'unit', unit: 'megabyte', maximumFractionDigits: 0 }).format(android.bytes / 1_000_000)}</bdi></span>
+              </a>
+              <p className="drive-download-version" dir="ltr">{android.version} ({android.build}) · Android {android.minAndroid}+</p>
+              <ol className="drive-install">{INSTALL_STEPS[lang].map(step => <li key={step}>{step}</li>)}</ol>
+              <p>{t('For now, updates to this version come from this page, not from Google Play. Install each new version over the old one.', 'تحديثات النسخة دي دلوقتي بتنزل من الصفحة دي، مش من Google Play. ثبّت كل إصدار جديد فوق القديم.')}</p>
+              <details className="drive-integrity">
+                <summary>{t('Check the file', 'مراجعة الملف')}</summary>
+                <dl>
+                  <dt>{t('Package name', 'اسم الحزمة')}</dt><dd dir="ltr">{android.packageId}</dd>
+                  <dt>{t('File', 'الملف')} · SHA-256</dt><dd dir="ltr">{android.sha256}</dd>
+                  <dt>{t('Signing certificate', 'شهادة التوقيع')} · SHA-256</dt><dd dir="ltr">{android.signerSha256}</dd>
+                </dl>
+              </details>
+            </> : <>
+              <p>{t('A public Android driver download is not available here yet. Ask the team for the approved installation instructions.', 'رابط تحميل عام لتطبيق المندوب على أندرويد مش متاح هنا دلوقتي. تواصل مع الفريق عشان تعرف طريقة التثبيت المعتمدة.')}</p>
+              <a className="drive-download-action drive-download-secondary" href={androidHelp(lang)} target="_blank" rel="noopener noreferrer" data-driver-download="android-help">{t('Android installation help ↗', 'مساعدة في تثبيت تطبيق أندرويد ↗')}</a>
+            </>}
           </article>
         </div>
       </section>

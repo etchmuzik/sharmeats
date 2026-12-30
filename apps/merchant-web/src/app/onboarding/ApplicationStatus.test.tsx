@@ -3,8 +3,10 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { MerchantLanguageProvider } from '../MerchantLanguage';
 import { ApplicationStatus } from './ApplicationStatus';
 
+const upload = vi.hoisted(() => vi.fn());
 const rpc = vi.hoisted(() => vi.fn());
 const role = vi.hoisted(() => ({ value: 'owner' }));
+const papers = vi.hoisted(() => ({ list: [] as unknown[] }));
 vi.mock('@/lib/supabase/client', () => ({
   createSupabaseBrowserClient: () => {
     const rows = (table: string) => {
@@ -20,8 +22,18 @@ vi.mock('@/lib/supabase/client', () => ({
 }));
 vi.mock('@/lib/kyc', () => ({
   RESTAURANT_DOC_TYPES: [{ key: 'tax_card', label: 'Tax card', hint: 'البطاقة الضريبية' }],
-  listMyKycDocuments: async () => [], uploadKycDocument: vi.fn(),
+  listMyKycDocuments: async () => papers.list, uploadKycDocument: upload,
+  UnusablePhotoError: class extends Error {},
+  refusalReason: (note: string | null, ar: boolean) => note?.split('\n')[ar ? 0 : 1] ?? null,
 }));
+const menu = vi.hoisted(() => ({ received: 0 }));
+vi.mock('./MenuFiles', async () => {
+  const { useEffect } = await import('react');
+  return { MenuFiles: ({ onWaiting }: { onWaiting: (received: number, onTheWay: number) => void }) => {
+    useEffect(() => { onWaiting(menu.received, 0); }, [onWaiting]);
+    return <p>Menu files box</p>;
+  } };
+});
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }));
 
 const staff = {
@@ -29,16 +41,23 @@ const staff = {
   restaurants: { onboarding_status: 'submitted', onboarding_rejection_reason: null, name: 'Fixture' },
 };
 let payoutReady = false;
+let pricedItems = 0;
 let locationSet: boolean | undefined;
+let docsRequired: boolean | undefined;
 beforeEach(() => {
   localStorage.clear();
   payoutReady = false;
+  pricedItems = 0;
+  papers.list = [];
+  menu.received = 0;
   locationSet = undefined;
+  docsRequired = undefined;
   role.value = 'owner';
+  upload.mockReset();
   rpc.mockReset();
   rpc.mockImplementation(async (name: string) => {
     if (name === 'partner_onboarding_checklist') {
-      return { data: { terms_accepted: true, payout_ready: payoutReady, priced_items: 0, location_set: locationSet }, error: null };
+      return { data: { terms_accepted: true, payout_ready: payoutReady, priced_items: pricedItems, location_set: locationSet, docs_required: docsRequired }, error: null };
     }
     if (name === 'submit_partner_payout') { payoutReady = true; return { data: null, error: null }; }
     if (name === 'set_restaurant_location') { locationSet = true; return { data: null, error: null }; }
@@ -77,4 +96,71 @@ it('lets the owner add the pin they left for later', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Save the location' }));
   expect(await screen.findByText('Location saved.')).toBeVisible();
   expect(rpc).toHaveBeenCalledWith('set_restaurant_location', { p_restaurant_id: 'r1', p_lat: 27.861, p_lng: 34.301 });
+});
+
+it('lists what the owner still has to do, and links to the menu before approval', async () => {
+  view();
+  expect(await screen.findByText('Your next steps')).toBeVisible();
+  expect(screen.getByText('add your payout details, send 1 document photo, send your menu.')).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Add dishes yourself' })).toHaveAttribute('href', '/menu?brand=r1');
+});
+
+it('says it is our turn once the owner has sent everything', async () => {
+  payoutReady = true;
+  pricedItems = 12;
+  papers.list = [{ id: 'd1', doc_type: 'tax_card', status: 'pending', review_note: null, created_at: '2026-12-30T10:00:00Z' }];
+  view();
+  expect(await screen.findByText('Everything is in. It is our turn now.')).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Edit the menu' })).toBeVisible();
+});
+
+it('gives the reason for a refused document in the reader’s language', async () => {
+  papers.list = [{ id: 'd1', doc_type: 'tax_card', status: 'rejected', review_note: 'الصورة مش واضحة\nThe photo is not clear', created_at: '2026-12-30T10:00:00Z' }];
+  view();
+  expect(await screen.findByText(/The photo is not clear/)).toBeVisible();
+  expect(screen.queryByText(/الصورة مش واضحة/)).toBeNull();
+});
+
+it('leaves the dishes to the team once the menu file is here', async () => {
+  payoutReady = true;
+  menu.received = 2;
+  papers.list = [{ id: 'd1', doc_type: 'tax_card', status: 'pending', review_note: null, created_at: '2026-12-30T10:00:00Z' }];
+  view();
+  expect(await screen.findByText('Everything is in. It is our turn now.')).toBeVisible();
+  expect(screen.getByText('We have your menu')).toBeVisible();
+});
+
+it('lets the owner select the same photo again after an upload fails', async () => {
+  upload.mockRejectedValueOnce(new Error('offline')).mockImplementationOnce(async () => {
+    papers.list = [{ id: 'd1', doc_type: 'tax_card', status: 'pending', review_note: null, created_at: '2026-12-30T10:00:00Z' }];
+  });
+  view();
+  const input = await screen.findByLabelText('Upload') as HTMLInputElement;
+  const photo = new File(['fixture'], 'tax-card.png', { type: 'image/png' });
+  // jsdom does not populate the file input value when fireEvent supplies files.
+  Object.defineProperty(input, 'value', { configurable: true, writable: true, value: photo.name });
+  fireEvent.change(input, { target: { files: [photo] } });
+  expect(await screen.findByText(/The photo did not upload/)).toBeVisible();
+  expect(input).toBeEnabled();
+  expect(input.value).toBe('');
+
+  fireEvent.change(input, { target: { files: [photo] } });
+  expect(await screen.findByText(/Tax card · under review/)).toBeVisible();
+  expect(screen.queryByText(/The photo did not upload/)).toBeNull();
+  expect(upload).toHaveBeenCalledTimes(2);
+  expect(upload).toHaveBeenNthCalledWith(2, expect.anything(), 'r1', 'tax_card', photo);
+});
+
+it('asks for no papers once the database says so, and still takes one', async () => {
+  docsRequired = false;
+  payoutReady = true;
+  pricedItems = 12;
+  view();
+  expect(await screen.findByText('Everything is in. It is our turn now.')).toBeVisible();
+  expect(screen.getByText('Business papers can come later')).toBeVisible();
+  expect(screen.queryByText(/Business documents \(/)).toBeNull();
+  expect(screen.queryByText(/document photo/)).toBeNull();
+  upload.mockResolvedValueOnce(undefined);
+  fireEvent.change(screen.getByLabelText('Upload'), { target: { files: [new File(['x'], 'tax.png', { type: 'image/png' })] } });
+  await waitFor(() => expect(upload).toHaveBeenCalledWith(expect.anything(), 'r1', 'tax_card', expect.any(File)));
 });

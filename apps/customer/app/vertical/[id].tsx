@@ -1,3 +1,4 @@
+import { readWithDeadline } from '../../src/lib/readWithDeadline';
 import { verticalLabel } from '../../src/lib/catalogLanguage';
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
@@ -46,10 +47,10 @@ export default function VerticalLanding() {
     // vertical this account cannot see resolves null and renders the empty
     // state — indistinguishable from an empty shelf, matching the server's
     // denial behavior for hidden verticals.
-    Promise.all([
+    readWithDeadline(() => Promise.all([
       db.verticals.list().then((vs) => vs.find((v) => v.id === id) ?? null),
       db.restaurants.list({ verticalId: id as VerticalId }),
-    ])
+    ]))
       .then(([v, rs]) => {
         if (mounted) {
           setVertical(v);
@@ -105,7 +106,8 @@ export default function VerticalLanding() {
             cta={{ label: t('common.retry'), onPress: () => setRevision(n => n + 1) }} />
         ) : merchants.length === 0 ? (
           <EmptyState icon={vertical?.id === 'pharmacy' ? 'pill' : id === 'grocery' ? 'basket' : 'openStore'}
-            title={t('empty.generic.title')} body={id === 'grocery' ? t('grocery.empty') : undefined}
+            title={t('empty.generic.title')} body={id === 'grocery' ? t('grocery.empty') :
+              vertical?.id === 'pharmacy' ? t('pharmacy.empty') : undefined}
             cta={{ label: t('common.retry'), onPress: () => setRevision(n => n + 1) }} />
         ) : (
           merchants.map((r) => <RestaurantCard key={r.id} restaurant={r} />)

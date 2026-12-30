@@ -33,7 +33,7 @@
 
 .drive-download-jump { display:inline-flex; align-items:center; min-height:44px; color:var(--forest); text-decoration:underline; font-size:14px; font-weight:800; margin-top:8px; }
 .drive-downloads { margin-top:22px; scroll-margin-top:16px; }
-.drive-download-options { display:grid; gap:12px; margin-top:18px; }
+.drive-download-options { display:grid; gap:12px; margin-top:18px; align-items:start; }
 @media (min-width:560px) { .drive-download-options { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 .drive-download-option { min-width:0; border:1px solid var(--line); border-radius:13px; padding:13px; display:flex; flex-direction:column; gap:6px; }
 .drive-download-option h3 { font-size:18px; line-height:1.3; margin:0; font-weight:800; }
@@ -41,3 +41,12 @@
 .drive-download-action { display:flex; align-items:center; justify-content:center; min-height:48px; text-align:center; border-radius:10px; padding:9px 12px; background:var(--forest); color:#fff; font-size:14px; line-height:1.35; font-weight:800; }
 .drive-download-secondary { background:var(--paper); color:var(--forest); border:1px solid var(--line); }
 .drive-download-jump:focus-visible { outline:3px solid #ce941e; outline-offset:3px; }
+.drive-download-option .drive-download-version { flex:none; margin:2px 0; font-size:13px; }
+.drive-page[dir="rtl"] .drive-download-version { text-align:right; }
+.drive-install { list-style:decimal; padding-inline-start:20px; margin:4px 0 8px; font-size:14px; }
+.drive-install li + li { margin-top:6px; }
+.drive-integrity { font-size:13px; }
+.drive-integrity summary { min-height:44px; display:flex; align-items:center; cursor:pointer; text-decoration:underline; font-weight:750; color:var(--forest); }
+.drive-integrity summary:focus-visible { outline:3px solid #ce941e; outline-offset:3px; }
+.drive-integrity dt { font-weight:750; margin-top:6px; }
+.drive-integrity dd { margin:0; overflow-wrap:anywhere; text-align:start; }

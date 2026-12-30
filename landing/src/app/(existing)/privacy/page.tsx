@@ -7,7 +7,7 @@ const title = 'Privacy Policy — Sharm Eats';
 const description = 'How Sharm Eats collects, uses, and protects your information when you order food delivery in Sharm el-Sheikh.';
 
 export const metadata: Metadata = {
-  alternates: { canonical: 'https://sharmeats.online/privacy/' },
+  alternates: { canonical: '/privacy/' },
   title,
   description,
   ...socialMetadata(title, description, '/privacy/'),

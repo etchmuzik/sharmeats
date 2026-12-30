@@ -14,7 +14,7 @@ import { BackButton } from '../src/components/BackButton';
 import { StatusBarSpacer } from '../src/components/StatusBarSpacer';
 import { font, radius } from '../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../src/themeProvider';
-import { formatLocalizedNumber, useT } from '../src/i18n';
+import { useT } from '../src/i18n';
 import { useSession } from '../src/store/session';
 import { success } from '../src/haptics';
 import { registerForPush } from '../src/lib/push';
@@ -23,6 +23,7 @@ import { db } from '../src/data';
 import { captureError } from '../src/lib/analytics';
 import { customerErrorKey } from '../src/lib/customerError';
 import { phoneDigits } from '../src/lib/phoneInput';
+import { RESEND_WAIT_SECONDS, resendClock, resendSecondsLeft } from '../src/lib/resendWait';
 
 const LEN = 6;
 
@@ -43,7 +44,10 @@ export default function Otp() {
 
   const [code, setCode] = useState('');
   const input = useRef<TextInput>(null);
-  const [seconds, setSeconds] = useState(42);
+  // The sign-in screen opens this one right after a code went out.
+  const [sentAt, setSentAt] = useState(() => Date.now());
+  const [seconds, setSeconds] = useState(RESEND_WAIT_SECONDS);
+  const resending = useRef(false);
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // `verifying` state is read from the render that scheduled the auto-submit
@@ -56,18 +60,19 @@ export default function Otp() {
   }, [phoneDisplay, router, signInRoute]);
 
   useEffect(() => {
-    if (seconds <= 0) return;
-    const tt = setInterval(() => setSeconds((s) => Math.max(0, s - 1)), 1000);
+    const tt = setInterval(() => {
+      const left = resendSecondsLeft(sentAt, Date.now());
+      setSeconds(left);
+      if (left === 0) clearInterval(tt);
+    }, 1000);
     return () => clearInterval(tt);
-  }, [seconds]);
+  }, [sentAt]);
 
   const focusedIdx = code.length;
   const digits = Array.from({ length: LEN }, (_, i) => code[i] ?? '');
   const resendLabel =
     seconds > 0
-      ? t('otp.resendCountdown', {
-          seconds: formatLocalizedNumber(seconds, locale, { minimumIntegerDigits: 2 }),
-        })
+      ? t('otp.resendCountdown', { time: resendClock(seconds, locale) })
       : t('otp.resendNow');
 
   // `submitted` must be passed explicitly by the auto-submit path: the timeout
@@ -106,14 +111,19 @@ export default function Otp() {
   };
 
   const resend = async () => {
-    if (seconds > 0 || !phoneDisplay) return;
+    // A second tap while the first is on its way would be refused as too soon.
+    if (seconds > 0 || resending.current || !phoneDisplay) return;
+    resending.current = true;
     setError(null);
     try {
       await db.auth.sendOtp(phoneDisplay);
-      setSeconds(42);
+      setSentAt(Date.now());
+      setSeconds(RESEND_WAIT_SECONDS);
     } catch (e) {
       captureError(e, { where: 'otp.resend' });
       setError(t(customerErrorKey(e, 'resendOtp')));
+    } finally {
+      resending.current = false;
     }
   };
 

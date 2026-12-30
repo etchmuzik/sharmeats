@@ -43,7 +43,7 @@ import {
   type OrderStatus,
   type RestaurantOrder,
 } from '../src/orders';
-import { myUnreadMessageCount } from '../src/messages';
+import { myUnreadMessageCount, newestUnreadThread } from '../src/messages';
 import {
   canToggleOpenAll,
   permissionDeniedMessage,
@@ -207,6 +207,12 @@ export default function Home() {
   const refreshUnread = useCallback(() => {
     myUnreadMessageCount().then(setUnreadMsgs).catch(() => {});
   }, []);
+  // The badge covers every order, finished ones included, so it opens the chat itself.
+  const openUnread = useCallback(() => {
+    newestUnreadThread()
+      .then((orderId) => { if (orderId) router.push(`/order/${orderId}/chat`); else refreshUnread(); })
+      .catch(() => toast(t('chat.loadError'), 'error'));
+  }, [refreshUnread, router, toast, t]);
   useFocusEffect(
     useCallback(() => {
       refreshUnread();
@@ -552,6 +558,7 @@ export default function Home() {
       muted={muted}
       onToggleMuted={toggleMuted}
       unreadMsgs={unreadMsgs}
+      onOpenUnread={openUnread}
       orders={orders}
       brandFilter={brandFilter}
       onBrandFilter={setBrandFilter}

@@ -1,0 +1,64 @@
+# Does the Join page work on a phone in Arabic and English? The API is a stand-in,
+# so nothing real is sent. The pictures are kept for the person who approves it.
+name: join-page
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'landing/src/app/(existing)/join/**'
+      - 'landing/src/app/(existing)/drive/**'
+      - 'landing/scripts/test-join-browser.cjs'
+      - '.github/workflows/join-page.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: join-page-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  phone:
+    name: join page on a phone
+    # Pinned: this Playwright release has no browsers for newer Ubuntu images.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: landing/package-lock.json
+      - name: Build the site that ships
+        working-directory: landing
+        env:
+          SHARMEATS_TRACKING_CI_FIXTURE: '1'
+          NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
+        run: |
+          npm ci --no-audit --no-fund
+          ./scripts/build-hostinger.sh
+      - name: Install the phone browser
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund playwright@1.58.2
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Join in Arabic and English
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/browser/node_modules/playwright
+          JOIN_FIXTURE_ORIGIN: http://127.0.0.1:48931
+          JOIN_SCREENS: ${{ runner.temp }}/screens
+        run: |
+          mkdir -p "$JOIN_SCREENS"
+          python3 -m http.server 48931 --bind 127.0.0.1 --directory landing/out >/dev/null 2>&1 &
+          for _ in $(seq 20); do curl -sf -o /dev/null http://127.0.0.1:48931/join/ && break; sleep 0.5; done
+          node landing/scripts/test-join-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: join-page-screens
+          path: ${{ runner.temp }}/screens
+          if-no-files-found: ignore
+          retention-days: 7
