@@ -204,6 +204,8 @@ function RootNavigator() {
       <Stack.Screen name="order/[id]" />
       <Stack.Screen name="order/[id]/review" />
       <Stack.Screen name="order/[id]/chat" />
+      <Stack.Screen name="courier/index" />
+      <Stack.Screen name="courier/[id]" />
       <Stack.Screen name="settings" />
       <Stack.Screen name="settings/allergies" />
       <Stack.Screen name="help" />

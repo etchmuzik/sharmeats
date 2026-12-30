@@ -44,6 +44,7 @@ import { useToast } from '../src/components/Toast';
 import { LEGAL_URLS, openLegal } from '../src/legal';
 import { OfferCard } from '../src/components/OfferCard';
 import { OnlineToggle } from '../src/components/OnlineToggle';
+import { CourierPanel } from '../src/components/CourierPanel';
 import { ActiveJobCard } from '../src/components/ActiveJobCard';
 import { EarningsGrid } from '../src/components/EarningsGrid';
 import { DriverBrand } from '../src/components/DriverBrand';
@@ -79,6 +80,9 @@ function LiveHome() {
   const [driver, setDriver] = useState<Awaited<ReturnType<typeof getMyDriver>>>(null);
   const [online, setOnlineState] = useState(false);
   const [activeJob, setActiveJob] = useState<Job | null>(null);
+  // A parcel in hand holds the rider's one job, exactly like a food order.
+  const [hasParcel, setHasParcel] = useState(false);
+  const [courierRefresh, setCourierRefresh] = useState(0);
   const [offerAlerts, setOfferAlerts] = useState<OfferAlertStatus | null>(null);
   const [checkingAlerts, setCheckingAlerts] = useState(false);
   const [offers, setOffers] = useState<Assignment[]>([]);
@@ -237,7 +241,9 @@ function LiveHome() {
       if (state === 'active') void register(false);
     });
     const sub = Notifications.addNotificationResponseReceivedListener(response => {
-      if (response.notification.request.content.data?.event === 'new_offer') void load();
+      const event = response.notification.request.content.data?.event;
+      if (event === 'new_offer') void load();
+      if (event === 'courier_offer' || event === 'courier_cancelled_driver') setCourierRefresh(value => value + 1);
     });
     return () => { mounted = false; resume.remove(); sub.remove(); };
   }, [load, driver?.id, driver?.suspended]);
@@ -275,7 +281,7 @@ function LiveHome() {
   }
 
   async function toggleOnline(next: boolean) {
-    if (changingShift.current || !driver?.is_verified || activeJob || driver.hasLiveJob) return;
+    if (changingShift.current || !driver?.is_verified || activeJob || driver.hasLiveJob || hasParcel) return;
     changingShift.current = true;
     try {
       if (next) {
@@ -320,7 +326,7 @@ function LiveHome() {
     const result = await runDriverSignOut({
       stopPresence: async () => {
         await stopIdleHeartbeat();
-        if (driver && onlineRef.current && !activeJob && !driver.hasLiveJob) await setOnline(false);
+        if (driver && onlineRef.current && !activeJob && !driver.hasLiveJob && !hasParcel) await setOnline(false);
       },
       stopStreaming,
       unregisterPush,
@@ -469,6 +475,7 @@ function LiveHome() {
           tintColor={colors.accent}
           onRefresh={async () => {
             setRefreshing(true);
+            setCourierRefresh(value => value + 1);
             await load();
             setRefreshing(false);
           }}
@@ -512,7 +519,7 @@ function LiveHome() {
           </Text>
           {!driver.suspended && <QuickLink icon="document" label={t('home.verificationDocuments')} onPress={() => router.push('/kyc')} />}
         </View>
-      ) : !activeJob && !driver.hasLiveJob ? (
+      ) : !activeJob && !driver.hasLiveJob && !hasParcel ? (
         <OnlineToggle online={online} verified={driver.is_verified} onToggle={toggleOnline} />
       ) : null}
 
@@ -525,8 +532,10 @@ function LiveHome() {
         />
       )}
 
+      {!activeJob && <CourierPanel refreshKey={courierRefresh} onBusyChange={setHasParcel} />}
+
       {/* Offers */}
-      {driver.is_verified && !activeJob && <View style={{ paddingHorizontal: spacing.xl }}>
+      {driver.is_verified && !activeJob && !hasParcel && <View style={{ paddingHorizontal: spacing.xl }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: spacing.sm, marginBottom: spacing.md }}>
           <Text accessibilityRole="header" style={{ fontSize: font.sizes.xxl, fontWeight: '700', color: colors.ink, textAlign: direction.textAlign }}>
             {offers.length > 0 ? t('home.newOffers', { count: offers.length }) : t('home.deliveryOffers')}

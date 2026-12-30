@@ -9,6 +9,9 @@ it('routes accepted pickup updates to the job and new or cancelled assignments t
   }
   expect(driverAlertDestination({ event: 'order_cancelled_driver', orderId })).toBe('/home');
   expect(driverAlertDestination({ event: 'new_offer', orderId })).toBe('/home');
+  for (const event of ['courier_offer', 'courier_cancelled_driver']) {
+    expect(driverAlertDestination({ event, route: '/courier/' + orderId })).toBe('/home');
+  }
   expect(driverAlertDestination({ event: 'merchant_ticket_update', orderId })).toBeNull();
 });
 

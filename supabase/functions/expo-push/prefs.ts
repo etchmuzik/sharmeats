@@ -58,6 +58,12 @@ export const ESSENTIAL_EVENTS = new Set<string>([
   'kitchen_customer_cancelled',
   'kitchen_provider_cancelled',
   'kitchen_quote_accepted',
+  // Courier parcels: someone is waiting with cash and a parcel, or is not coming.
+  'courier_offer',
+  'courier_cancelled_driver',
+  'courier_accepted',
+  'courier_problem',
+  'courier_cancelled',
   'settlement_paid',
   'settlement_finalized',
   'kyc_approved',

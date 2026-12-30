@@ -37,6 +37,26 @@ verticals.
 > Slice D shared driver work claims, then internal manual-dispatch proof.
 > Gate 0 evidence register remains owner/compliance-gated.
 
+> **Status 2026-12-30 — customer, rider and team halves built, still off.** The
+> owner asked for courier in the customer app. Mig 318 adds booking, offers,
+> codes, cash at pickup, returns, team steps and automatic expiry on top of
+> migs 190-193, with one job per rider across food and parcels. Screens:
+> "Send a parcel" in the customer app, parcel work on the rider's home screen,
+> and Parcels in the admin dashboard. Sharm stays disabled and closed.
+>
+> Different from the decisions recorded in [EXPANSION-OWNER-DECISIONS](EXPANSION-OWNER-DECISIONS.md),
+> and waiting for the owner: customers come before restaurants; the sender pays
+> cash at pickup, because cards are off; the sender passes the delivery code to
+> the receiver, because no text messages are sent.
+>
+> To open it: the owner settles prices, liability and final terms (a public
+> stage refuses `provisional` terms); mig 318, the `expo-push` function, the admin
+> dashboard and new customer and rider builds are released; one admin with
+> two-step sign-in gets `delivery_dispatch`, `delivery_config` and
+> `delivery_access`; riders are allowed one by one on Parcels; then
+> `set_delivery_service_config` opens `customer_private` for invited testers.
+> Journey test: `supabase/tests/courier_service_journey.sql`.
+
 ## Current evidence
 
 Reusable primitives already exist:

@@ -74,6 +74,11 @@ const EVENT_LABELS: Record<string, string> = {
   cart_reminder: 'inbox.labelReminder',
   reorder_reminder: 'inbox.labelReminder',
   campaign: 'inbox.labelOffer',
+  courier_accepted: 'inbox.labelParcel',
+  courier_picked_up: 'inbox.labelParcel',
+  courier_delivered: 'inbox.labelParcel',
+  courier_problem: 'inbox.labelParcel',
+  courier_cancelled: 'inbox.labelParcel',
 };
 
 export function inboxCopyKeys(m: InboxMessage): InboxCopyKeys {

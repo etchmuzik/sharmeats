@@ -22,7 +22,9 @@ export function useStartLocatedAddress() {
   };
 }
 
-export function useDeliveryLocation(mode: 'suggest' | 'draft' | 'retain' | 'off') {
+/** `manual` is `draft` that never looks on its own: a parcel's two ends must not
+ * both start at the sender's own position. */
+export function useDeliveryLocation(mode: 'suggest' | 'draft' | 'manual' | 'retain' | 'off') {
   const owner = useSession(s => s.phone);
   const optedIn = useSession(s => s.nearbySuggestionsEnabled);
   const [pin, setPin] = useState<Pin | null>(null);
@@ -91,20 +93,20 @@ export function useDeliveryLocation(mode: 'suggest' | 'draft' | 'retain' | 'off'
   // Switching suggestions off in Settings drops any discovery fix at once.
   // The address editor keeps its pin: that read was an explicit tap.
   useEffect(() => {
-    if (!optedIn && mode !== 'draft') setPin(null);
+    if (!optedIn && mode !== 'draft' && mode !== 'manual') setPin(null);
   }, [optedIn, mode]);
 
   useFocusEffect(useCallback(() => {
     if (mode === 'off' || (mode === 'suggest' && !optedIn)) return;
     const start = () => {
-      if (mode === 'retain' || edited.current || request.current || AppState.currentState === 'background') return;
+      if (mode === 'retain' || mode === 'manual' || edited.current || request.current || AppState.currentState === 'background') return;
       const explicit = mode === 'draft' && requestUntil > Date.now();
       if (mode === 'draft') requestUntil = 0;
       void locate(explicit ? 'request' : 'silent');
     };
     const stop = () => {
       cancel();
-      if (mode !== 'draft') setPin(null);
+      if (mode !== 'draft' && mode !== 'manual') setPin(null);
     };
     start();
     const listener = AppState.addEventListener('change', state => {

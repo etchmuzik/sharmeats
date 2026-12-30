@@ -720,6 +720,7 @@
   "inbox.labelReminder": "Promemoria",
   "inbox.labelOffer": "Offerta",
   "inbox.labelGeneric": "Notifica",
+  "inbox.labelParcel": "Pacco",
   "inbox.unread": "Non letto",
   "inbox.loadMore": "Mostra meno recenti",
   "deleteAccount.title": "Elimina account",
