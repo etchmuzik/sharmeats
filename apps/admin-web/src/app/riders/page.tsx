@@ -7,6 +7,7 @@ import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { safeDisplayError } from '@/lib/displayError';
 import { createRider, resetRiderPassword, readyForApproval, RIDER_DOCUMENTS, type RiderReadiness, type AccountResult } from '@/lib/adminAccounts';
 import { SignOutButton } from '../SignOutButton';
+import { type ReadyResult, ResultMessageBar } from '../ResultMessageBar';
 import { useToast } from '../Toast';
 import { Skeleton } from '../Skeleton';
 import RiderApplicationQueue, { type RiderApplication } from './RiderApplicationQueue';
@@ -63,6 +64,7 @@ export default function RidersPage() {
   const [riders, setRiders] = useState<Rider[]>([]);
   const [loadFailed, setLoadFailed] = useState(false);
   const [issued, setIssued] = useState<Issued | null>(null);
+  const [result, setResult] = useState<ReadyResult | null>(null);
   const [busy, setBusy] = useState(false);
 
   const [rider, setRider] = useState({ name: '', phone: '', email: '', vehicle: 'motorbike', plate: '' });
@@ -125,6 +127,7 @@ export default function RidersPage() {
 
   const addRider = async () => {
     setIssued(null);
+    setResult(null);
     setBusy(true);
     const supabase = createSupabaseBrowserClient();
     const res = await createRider(supabase, rider);
@@ -135,7 +138,7 @@ export default function RidersPage() {
         if (error) throw error;
       } catch { toast('Rider login created, but application link not confirmed. Refresh and link the matching rider; do not create another login.', 'error'); }
     }
-    if (await settle(res, rider.name.trim())) { setRider({ name: '', phone: '', email: '', vehicle: 'motorbike', plate: '' }); setApplication(null); }
+    if (await settle(res, rider.name.trim())) { setResult({ who: rider.name.trim(), phone: rider.phone, message: { kind: 'rider_login' } }); setRider({ name: '', phone: '', email: '', vehicle: 'motorbike', plate: '' }); setApplication(null); }
     setApplicationRefresh(version => version + 1);
     setBusy(false);
   };
@@ -151,6 +154,7 @@ export default function RidersPage() {
   const setState = async (r: Rider, patch: { verified?: boolean; active?: boolean }) => {
     if (busy || ((patch.verified || (patch.active && r.is_verified)) && !readyForApproval(r.readiness))) return;
     setBusy(true);
+    setResult(null);
     const { error } = await createSupabaseBrowserClient().rpc('admin_set_driver_state', {
       p_driver_id: r.id,
       p_verified: patch.verified ?? null,
@@ -161,6 +165,7 @@ export default function RidersPage() {
         safeDisplayError(error, { fallback: 'Could not confirm the update. Check the rider’s current status.' }), 'error');
     } else {
       toast('Saved', 'success');
+      if (patch.verified) setResult({ who: r.name, phone: r.phone, message: { kind: 'rider_approved' } });
     }
     await load();
     setApplicationRefresh(version => version + 1);
@@ -228,6 +233,8 @@ export default function RidersPage() {
             </button>
           </div>
         )}
+
+        {result && <ResultMessageBar result={result} onClose={() => setResult(null)} />}
 
         <RiderApplicationQueue refreshToken={applicationRefresh} disabled={busy || loadFailed} onProvision={app => {
           setApplication(app); setRider({ name:app.full_name,phone:app.phone,vehicle:app.vehicle,email:'',plate:'' });

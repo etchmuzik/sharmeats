@@ -45,3 +45,24 @@ export async function loadOnboardingQueue(
   // use `error` to show an operator-visible failure instead of a false all-clear.
   return { data: data ?? [], error };
 }
+
+/** What partner_onboarding_checklist (migration 312) returns. */
+export interface PartnerChecklist {
+  terms_accepted: boolean;
+  payout_ready: boolean;
+  login_ready: boolean;
+  docs_approved: number;
+  priced_items: number;
+  visible: boolean;
+}
+
+/** Everything approve_restaurant would refuse for, all at once and in plain words. */
+export function missingForApproval(checklist: PartnerChecklist): string[] {
+  const missing: string[] = [];
+  if (!checklist.login_ready) missing.push('an owner or manager login with a confirmed email');
+  if (!checklist.terms_accepted) missing.push('accepted partner terms');
+  if (!checklist.payout_ready) missing.push('payout details from the owner');
+  if (checklist.docs_approved < 3) missing.push(`approved documents (${checklist.docs_approved} of 3)`);
+  if (checklist.priced_items < 1) missing.push('at least one available dish with a price');
+  return missing;
+}
