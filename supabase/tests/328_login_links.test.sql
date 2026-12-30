@@ -3,6 +3,7 @@
 \set keep_restaurant_fixture 1
 \ir 324_edit_delete_restaurants.test.sql
 alter table auth.users add column if not exists last_sign_in_at timestamptz;
+alter table public.drivers add column if not exists name text, add column if not exists phone text, add column if not exists vehicle public.vehicle_type;
 create table auth.sessions(user_id uuid);
 \ir ../migrations/328_login_links.sql
 
@@ -54,8 +55,9 @@ begin
   assert not exists(select from public.open_login_link(repeat('b',64)));
   select * into r from public.open_login_link(h);
   assert r.profile_id=login and r.kind='driver' and r.display_name='Fixture Driver' and r.login='01020000001@sharmeats.com';
-  select count(*) into n from generate_series(1,9) cross join lateral public.open_login_link(h);
-  assert n=4, 'five openings in all';
+  n:=1;
+  while exists(select from public.open_login_link(h)) loop n:=n+1; end loop;
+  assert n=5, 'five openings in all, not '||n;
   assert (select link_state='expired' from public.admin_login_status('driver') s where s.record_id=d);
 
   -- A newer link ends the older one. So does showing the password on the spot.
