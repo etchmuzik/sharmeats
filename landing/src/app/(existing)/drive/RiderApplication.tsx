@@ -46,7 +46,13 @@ export default function RiderApplication() {
       const { data, error: failure } = await getSupabase().rpc('get_rider_application_status', { p_receipt: key });
       if (failure) throw failure;
       if (!validStatus(data)) {
-        setStatus(null);
+        // An unknown second receipt must not discard an already confirmed
+        // application or allow the old receipt to be reused for a new form.
+        if (initial || key === receipt) setStatus(null);
+        if (status && key === receipt) {
+          setReceipt('');
+          try { window.localStorage.removeItem(RECEIPT_STORAGE); } catch { /* optional */ }
+        }
         setView(initial ? 'form' : 'lookup');
         setError('unknown');
         return;
@@ -67,12 +73,15 @@ export default function RiderApplication() {
     const sharedKey = new URLSearchParams(url.hash.slice(1)).get('receipt');
     let stored: string | null = null;
     try { stored = window.localStorage.getItem(RECEIPT_STORAGE); } catch { /* optional */ }
-    const key = validReceipt(sharedKey) ? sharedKey : validReceipt(stored) ? stored : null;
+    const fromLink = validReceipt(sharedKey);
+    const key = fromLink ? sharedKey : validReceipt(stored) ? stored : null;
     // Fragments never leave the browser, and remove the receipt from history's
     // current URL after opening it. No analytics or third-party scripts here.
     if (url.hash) { url.hash = ''; window.history.replaceState(null, '', url); }
     setReady(true);
-    if (key) { remember(key); setLookup(key); void check(key, true); }
+    // An invalid shared link must not overwrite a different saved receipt.
+    // Stored keys may represent an unconfirmed submission; preserve those for retry.
+    if (key) { if (!fromLink) setReceipt(key); setLookup(key); void check(key, !fromLink); }
   // The effect only reads this browser's initial URL/storage.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -86,6 +95,9 @@ export default function RiderApplication() {
 
   async function submit() {
     if (inFlight.current) return;
+    // Only an unresolved receipt can be used for a form retry. A confirmed
+    // application must first go through the explicit Start a different application action.
+    if (status) { setView('status'); return; }
     const mobile = mobileNumber(phone);
     if (!mobile || name.trim().length < 2 || name.trim().length > 80 || !area || !vehicle || !consent) {
       setError('invalid'); return;
@@ -169,7 +181,7 @@ export default function RiderApplication() {
               <input id="rider-receipt" value={lookup} onChange={e => setLookup(e.target.value)} autoComplete="off" maxLength={400} dir="ltr" required />
               <button type="submit" className="drive-primary" disabled={busy}>{busy ? t('Checking…', 'جارٍ التحقق…') : t('Check status', 'شوف حالة الطلب')}</button>
             </form>
-            <button type="button" className="drive-link" disabled={busy} onClick={() => { setView('form'); setError(null); }}>{t('Back to application', 'الرجوع للتقديم')}</button>
+            <button type="button" className="drive-link" disabled={busy} onClick={() => { setView(status ? 'status' : 'form'); setError(null); }}>{status ? t('Back to my saved status', 'الرجوع لحالة طلبي') : t('Back to application', 'الرجوع للتقديم')}</button>
           </>}
           {view === 'status' && displayedStatus && <>
             <div className="drive-receipt-badge" aria-hidden="true">{status === 'rejected' ? '!' : '✓'}</div>

@@ -170,5 +170,18 @@ do $$ declare rider uuid:=current_setting('test.rider')::uuid; doc text; evidenc
   perform public.admin_set_driver_state(rider,false,false);
   assert public.get_rider_application_status(repeat('a',64))='onboarding';
 end $$;
+-- Fill this disposable fixture's hourly admission allowance. A new random
+-- mobile is refused without creating an application, while a lost-response
+-- retry with its original key continues to resolve.
+insert into public.driver_applications(full_name,phone,city,vehicle,receipt_digest,consent_at)
+  select 'Load fixture', '+20150000'||lpad(i::text,4,'0'),'naama','motorbike',sha256(convert_to('load-fixture-'||i,'UTF8')),now()
+  from generate_series(1,117) i;
+set local role anon;
+do $$ begin
+  begin perform public.submit_rider_application(repeat('e',64),'Capacity fixture','01500000999','naama','motorbike',true); raise exception 'no global cap';
+  exception when check_violation then assert sqlerrm='APPLICATION_UNAVAILABLE'; end;
+  assert public.submit_rider_application(repeat('a',64),'Retry','01000000000','naama','motorbike',true)='onboarding';
+end $$;
+reset role;
 \echo Rider application privacy, idempotency, review and work-eligibility gates passed.
 rollback;
