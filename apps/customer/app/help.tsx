@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OrderSupportForm } from '../src/components/OrderSupportForm';
@@ -30,6 +31,7 @@ import { getSupportWhatsAppPhone } from '../src/lib/supportWhatsApp';
  * guarantee. Card copy must not change here until Package 04 Slice B's
  * enablement gate — the truth changes first, then the copy.
  */
+const SUPPORT_EMAIL = 'support@sharmeats.online';
 const FAQ_KEYS = [
   { q: 'help.q1', a: 'help.a1' },
   { q: 'help.q2', a: 'help.a2' },
@@ -46,7 +48,22 @@ export default function Help() {
   const router = useRouter();
   const dir = useDirection();
   const [linkFailed, setLinkFailed] = useState(false);
+  const [emailFeedback, setEmailFeedback] = useState<'copied' | 'copyFailed' | 'mailFailed' | null>(null);
   const supportWhatsAppPhone = getSupportWhatsAppPhone();
+
+  const contactByEmail = async (copy: boolean) => {
+    tap();
+    setEmailFeedback(null);
+    try {
+      if (copy) {
+        setEmailFeedback(await Clipboard.setStringAsync(SUPPORT_EMAIL) ? 'copied' : 'copyFailed');
+      } else {
+        await Linking.openURL('mailto:' + SUPPORT_EMAIL);
+      }
+    } catch {
+      setEmailFeedback(copy ? 'copyFailed' : 'mailFailed');
+    }
+  };
 
   const openWhatsApp = async () => {
     if (!supportWhatsAppPhone) return;
@@ -95,9 +112,23 @@ export default function Help() {
             </Pressable>
           )}
           <View style={[styles.contactLine, dir.row]}>
-            <Icon name="mail" size={18} color={colors.sea} />
-            <Text style={styles.contactRow}>support@sharmeats.online</Text>
+            <Pressable accessibilityRole="link" accessibilityLabel={SUPPORT_EMAIL}
+              onPress={() => contactByEmail(false)} style={[styles.emailLink, dir.row]}>
+              <Icon name="mail" size={18} color={colors.sea} />
+              <Text style={styles.email}>{SUPPORT_EMAIL}</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('help.copyEmail')}
+              onPress={() => contactByEmail(true)} style={styles.copy}>
+              <Icon name={emailFeedback === 'copied' ? 'check' : 'copy'} size={20} color={colors.sea} />
+            </Pressable>
           </View>
+          {emailFeedback && (
+            <Text selectable accessibilityLiveRegion="polite" style={[styles.contactRow, dir.text]}>
+              {emailFeedback === 'copied' ? t('order.copied')
+                : emailFeedback === 'mailFailed' ? t('help.emailUnavailable')
+                : t('help.emailCopyFailed', { email: SUPPORT_EMAIL })}
+            </Text>
+          )}
           <View style={[styles.contactLine, dir.row]}>
             <Icon name="history" size={18} color={colors.sea} />
             <Text style={styles.contactRow}>{t('help.hours')}</Text>
@@ -135,6 +166,9 @@ const useStyles = makeStyles((colors) => ({
   },
   cardTitle: { fontSize: font.sizes['2xl'], fontWeight: font.weights.bold, color: colors.ink, marginBottom: 8 },
   contactRow: { fontSize: font.sizes.lg, color: colors.ink, paddingVertical: 4 },
+  emailLink: { flex: 1, minHeight: 44, alignItems: 'center', gap: 8 },
+  email: { flexShrink: 1, writingDirection: 'ltr', color: colors.sea, fontSize: font.sizes.lg, textDecorationLine: 'underline' },
+  copy: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   waBtn: {
     backgroundColor: '#25D366',
     borderRadius: radius.lg,

@@ -1,8 +1,9 @@
 import type { Order } from '../data/types';
 import type { Locale } from '../store/session';
 import { cairoTime, confirmedDeliveryTime } from './openHours';
+import { trackingCopy } from './trackingCopy';
 
-type Delivery = Pick<Order, 'status' | 'etaAt' | 'scheduledFor'>;
+type Delivery = Pick<Order, 'status' | 'etaAt' | 'scheduledFor'> & Partial<Pick<Order, 'verticalId'>>;
 type Translate = (key: string, params?: Record<string, string | number>) => string;
 
 // Only these presentation fields cross into the lock screen. Never spread an
@@ -30,7 +31,7 @@ export function liveDelivery(order: Delivery, locale: Locale, t: Translate, now:
   if (!Number.isFinite(arrival) || !Number.isFinite(new Date(arrival).getTime())) return null;
   const late = arrival <= now;
   const props: LiveDeliveryProps = {
-    stage: t(`status.${order.status}`),
+    stage: trackingCopy(t, order.verticalId)(`status.${order.status}`),
     timing: late ? t('order.overdue') : t('journey.eta', {
       time: order.scheduledFor ? confirmedDeliveryTime(arrival, locale) : cairoTime(arrival, locale),
     }),

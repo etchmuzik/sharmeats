@@ -14,7 +14,7 @@
  * `updateId` is the only field that distinguishes them, and `isEmbedded` says
  * whether any OTA has been applied at all.
  *
- * `commit` is injected at build time via EXPO_PUBLIC_GIT_SHA (eas.json), never
+ * `commit` is injected at build time via EAS_BUILD_GIT_COMMIT_HASH or EXPO_PUBLIC_GIT_SHA, never
  * hand-maintained — a constant someone must remember to bump is a constant that
  * silently lies. When it is absent (local dev, or a build predating the wiring)
  * it reads `null` rather than guessing.
@@ -67,7 +67,7 @@ function str(v: unknown): string | null {
 export function getReleaseInfo(): ReleaseInfo {
   const expo = Constants.expoConfig ?? null;
 
-  const commit = str(process.env.EXPO_PUBLIC_GIT_SHA);
+  const commit = str(process.env.EXPO_PUBLIC_GIT_SHA) ?? str(expo?.extra?.releaseCommit);
 
   // runtimeVersion may be a string or a policy object ({policy: 'appVersion'})
   // in config; the RESOLVED value is what Updates reports at runtime, so prefer

@@ -12,6 +12,8 @@ vi.mock('./client', () => ({
       eq: () => builder,
       contains: () => builder,
       ilike: () => builder,
+      range: () => builder,
+      overrideTypes: () => builder,
       order: () => builder,
       then: (resolve: (v: { data: unknown; error: null }) => unknown) =>
         Promise.resolve({ data: rows, error: null }).then(resolve),

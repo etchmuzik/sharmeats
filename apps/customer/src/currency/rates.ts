@@ -15,10 +15,8 @@
  *     table only when no server rate has EVER been seen — flagged
  *     `source: 'static'` so the UI can refuse to present it as current.
  *
- * A stale server rate is deliberately still USED for conversion — a two-week-old
- * real rate converts better than a Phase-0 planning number — but `stale: true`
- * forces the "approximate, updated <date>" label instead of the plain
- * indicative line. Display only: nothing here can influence an EGP charge.
+ * Checkout only shows a conversion for a dated, fresh server rate. Display
+ * only: nothing here can influence an EGP charge.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { db } from '../data';
@@ -116,6 +114,14 @@ export function resolveRate(currency: Currency): ResolvedRate | null {
   // date and no freshness. It exists so a first launch in a dead zone still
   // shows an order of magnitude, clearly labeled approximate.
   return { rate: staticRate, source: 'static', stale: true, effectiveAt: null };
+}
+
+/** Keep static, expired and undated estimates out of the payment summary. */
+export function resolveCheckoutRate(currency: Currency): ResolvedRate | null {
+  const rate = resolveRate(currency);
+  if (!rate || rate.source !== 'server' || rate.stale !== false || typeof rate.effectiveAt !== 'string') return null;
+  const effectiveAt = Date.parse(rate.effectiveAt);
+  return Number.isFinite(effectiveAt) && effectiveAt <= Date.now() ? rate : null;
 }
 
 /** Test seam. */

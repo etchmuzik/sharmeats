@@ -16,6 +16,8 @@ import { Icon } from '../../../src/components/Icon';
 import { font, radius } from '../../../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../../../src/themeProvider';
 import { useT } from '../../../src/i18n';
+import { trackingCopy } from '../../../src/lib/trackingCopy';
+import type { VerticalId } from '../../../src/data/types';
 import { useDirection } from '../../../src/lib/direction';
 import { mergeMessages } from '../../../src/lib/orderExperience';
 import { tap } from '../../../src/haptics';
@@ -40,7 +42,8 @@ function Thread({ orderId }: { orderId: string }) {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const t = useT();
+  const [vertical, setVertical] = useState<VerticalId>();
+  const t = trackingCopy(useT(), vertical);
   const dir = useDirection();
   const listRef = useRef<FlatList<OrderMessage>>(null);
 
@@ -52,6 +55,15 @@ function Thread({ orderId }: { orderId: string }) {
   const [sendFailed, setSendFailed] = useState(false);
   const [revision, setRevision] = useState(0);
   const input = useRef<TextInput>(null);
+
+  useEffect(() => {
+    let active = true;
+    // Do not delay loading messages if the order lookup is unavailable.
+    db.orders.get(orderId).then(order => {
+      if (active) setVertical(order?.verticalId);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [orderId, revision]);
 
   const upsert = useCallback((incoming: OrderMessage) => {
     setMessages((prev) => {

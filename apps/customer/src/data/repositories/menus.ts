@@ -5,6 +5,8 @@ import { itemMatchesEveryFlag, matchesDish, type SearchFilter } from '../../lib/
 
 const delay = <T>(value: T, ms = 60): Promise<T> =>
   new Promise((resolve) => setTimeout(() => resolve(value), ms));
+// Browse searches dishes. Store and item links below must also work for groceries.
+const foodIds = new Set(PUBLIC_RESTAURANTS.filter(r => r.verticalId === 'food').map(r => r.id));
 const publicRestaurantIds = new Set(PUBLIC_RESTAURANTS.map((restaurant) => restaurant.id));
 
 export const menusRepo = {
@@ -16,7 +18,7 @@ export const menusRepo = {
         .flatMap((menu) => menu.items)
         .filter(
           (item) =>
-            publicRestaurantIds.has(item.restaurantId) &&
+            foodIds.has(item.restaurantId) &&
             itemMatchesEveryFlag(item, flags),
         )
         .map((item) => item.restaurantId),
@@ -26,7 +28,7 @@ export const menusRepo = {
 
   async searchPriced(term: string, amount: number, inclusive: boolean, filter?: SearchFilter, limit = 24): Promise<MenuItem[]> {
     const matches = Object.values(MENUS).flatMap(menu => menu.items).filter(item =>
-      publicRestaurantIds.has(item.restaurantId) && matchesDish(item, filter) &&
+      foodIds.has(item.restaurantId) && matchesDish(item, filter) &&
       item.name.toLowerCase().includes(term.toLowerCase()) &&
       (inclusive ? item.priceEgp <= amount : item.priceEgp < amount));
     return delay(matches.sort((a,b) => a.priceEgp - b.priceEgp || a.id.localeCompare(b.id)).slice(0, limit));
@@ -40,7 +42,7 @@ export const menusRepo = {
       .flatMap((menu) => menu.items)
       .filter(
         (item) =>
-          publicRestaurantIds.has(item.restaurantId) &&
+          foodIds.has(item.restaurantId) &&
           matchesDish(item, filter) &&
           item.name.toLowerCase().includes(normalized),
       )

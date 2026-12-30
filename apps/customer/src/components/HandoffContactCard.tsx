@@ -9,14 +9,16 @@ import {
 } from '../data/handoffContact';
 import type { Address } from '../data/types';
 import { useT } from '../i18n';
+import { trackingCopy } from '../lib/trackingCopy';
+import type { VerticalId } from '../data/types';
 import { useDirection } from '../lib/direction';
 import { useSession } from '../store/session';
 import { font, radius } from '../theme';
 import { IconLabel } from './IconLabel';
 import { makeStyles } from '../themeProvider';
 
-export function HandoffContactCard({ orderId, address }: { orderId: string; address: Address }) {
-  const t = useT();
+export function HandoffContactCard({ orderId, address, verticalId }: { orderId: string; address: Address; verticalId?: VerticalId }) {
+  const t = trackingCopy(useT(), verticalId);
   const dir = useDirection();
   const locale = useSession((s) => s.locale);
   const styles = useStyles();

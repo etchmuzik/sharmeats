@@ -62,6 +62,22 @@ export interface DriverLocation {
   at: number;
 }
 
+// RLS also lets drivers and staff read fulfillment jobs. Those are never
+// personal purchases, including in Home's recommendations and reorder list.
+async function customerOrders(scope: 'all' | 'active' | 'past'): Promise<Order[]> {
+  const sb = getSupabase();
+  const { data: auth, error: sessionError } = await sb.auth.getSession();
+  if (sessionError) throw sessionError;
+  if (!auth.session) return [];
+  let query = sb.from('orders').select('*').eq('user_id', auth.session.user.id);
+  const terminal = ['delivered', 'cancelled', 'rejected'];
+  if (scope === 'past') query = query.in('status', terminal);
+  if (scope === 'active') query = query.not('status', 'in', '(' + terminal.join(',') + ')');
+  const { data, error } = await query.order('placed_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map(rowToOrder);
+}
+
 export const ordersRepoSupabase = {
   checkoutDeliverySlots,
   async findCheckoutReceipt(checkoutKey: string): Promise<string | null> {
@@ -301,41 +317,9 @@ export const ordersRepoSupabase = {
     return data ? rowToOrder(data) : null;
   },
 
-  async list(): Promise<Order[]> {
-    const { data, error } = await getSupabase()
-      .from('orders')
-      .select('*')
-      .order('placed_at', { ascending: false });
-    if (error) throw error;
-    return (data ?? []).map(rowToOrder);
-  },
-
-  async listActive(): Promise<Order[]> {
-    // RLS can also grant a driver or restaurant staff member access to other
-    // customers' orders. Only track purchases belonging to this customer.
-    const sb = getSupabase();
-    const { data: auth, error: sessionError } = await sb.auth.getSession();
-    if (sessionError) throw sessionError;
-    if (!auth.session) return [];
-    const { data, error } = await sb
-      .from('orders')
-      .select('*')
-      .eq('user_id', auth.session.user.id)
-      .not('status', 'in', '(delivered,cancelled,rejected)')
-      .order('placed_at', { ascending: false });
-    if (error) throw error;
-    return (data ?? []).map(rowToOrder);
-  },
-
-  async listPast(): Promise<Order[]> {
-    const { data, error } = await getSupabase()
-      .from('orders')
-      .select('*')
-      .in('status', ['delivered', 'cancelled', 'rejected'])
-      .order('placed_at', { ascending: false });
-    if (error) throw error;
-    return (data ?? []).map(rowToOrder);
-  },
+  list: () => customerOrders('all'),
+  listActive: () => customerOrders('active'),
+  listPast: () => customerOrders('past'),
 
   /**
    * Subscribe to order status changes (Realtime postgres_changes).
