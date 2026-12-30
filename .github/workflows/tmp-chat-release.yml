@@ -1,7 +1,7 @@
-name: tmp menu release
+name: tmp chat release
 on:
   push:
-    branches: [deploy/menu-release]
+    branches: [deploy/chat-release]
 permissions:
   contents: write
 jobs:
@@ -12,8 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { sha: 316dcf21e6cb4dd7f583b34ef275aaaa1e3463f4, surface: admin }
-          - { sha: 316dcf21e6cb4dd7f583b34ef275aaaa1e3463f4, surface: merchant }
+          - { sha: 2c333ac0a9fbe56093c929eea5ae19cc0d75b971, surface: merchant }
     steps:
       - uses: actions/checkout@v5
         with: { path: ask }
