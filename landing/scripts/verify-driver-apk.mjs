@@ -36,7 +36,10 @@ export function checkSigner(output, release) {
 // Never prints a match: this runs in public logs.
 export function checkText(text) {
   if (/-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----\s*[A-Za-z0-9+/=]{20}/.test(text)) fail('Private key inside');
-  if (/sb_secret_[\w-]{16}|sk_live_\w{16}|\bsbp_[a-f\d]{40}/.test(text)) fail('Secret API key inside');
+  const secret = /sb_secret_[\w-]{16,40}|sk_live_\w{16,40}|\bsbp_[a-f\d]{40}/.exec(text)?.[0];
+  // Shape only: letters become a or A and digits 9, so a real key never reaches the log.
+  if (secret) fail('Secret API key inside, shaped ' + secret.replace(/^(sb_secret_|sk_live_|sbp_)(.*)$/, (_, prefix, rest) =>
+    prefix + rest.replace(/[a-z]/g, 'a').replace(/[A-Z]/g, 'A').replace(/\d/g, '9')));
   if (/"private_key_id"\s*:/.test(text)) fail('Service account inside');
   const refs = new Set([...text.matchAll(/https:\/\/([a-z\d]{20})\.supabase\.co/g)].map(m => m[1]));
   const jwts = [];
@@ -95,7 +98,9 @@ async function main(localFile) {
     for (const entry of await readdir(tree, { recursive: true, withFileTypes: true })) {
       if (!entry.isFile()) continue;
       const path = join(entry.parentPath, entry.name);
-      const found = checkText((await readFile(path)).toString('latin1'));
+      let found;
+      try { found = checkText((await readFile(path)).toString('latin1')); }
+      catch (error) { fail(`${error.message} (${path.slice(tree.length + 1)})`); }
       if (path === join(tree, 'assets', 'index.android.bundle')) app = found;
     }
     if (!app?.live) fail('The app code does not point at the live service');
