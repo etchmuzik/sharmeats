@@ -84,6 +84,14 @@ const STORAGE = 'sharmeats.partner-inquiry.receipt.v1';
     await cook.getByText('مش محتاج أوراق دلوقتي').waitFor(); await shot(cook, 'ar-cook-received');
     await cook.context().close(); records.clear(); sends = 0;
 
+    // A link to a service that isn't open says so on the form itself.
+    for (const [path, words] of [['grocery', 'We don’t deliver groceries yet.'], ['pharmacy', 'We don’t deliver from pharmacies.'], ['shop', 'We don’t deliver from shops yet.'], ['meal-plan', 'We don’t offer meal plans yet.']]) {
+      const closed = await phone(); await open(closed, `/join/?lang=en&for=${path}`);
+      await closed.locator('.drive-card-lead', { hasText: words }).waitFor();
+      if (path === 'pharmacy') await shot(closed, 'en-pharmacy');
+      await closed.context().close();
+    }
+
     // A shared category link opens that form. Missing details are explained and nothing is sent.
     const page = await phone({ locale: 'ar-EG' });
     await open(page, '/join/?lang=ar&for=grocery');
