@@ -14,6 +14,8 @@ export interface CourierOptions {
   refused?: string[];
   bands?: { code: string; max_weight_kg: number; max_value_egp: number }[];
   rider_free?: boolean;
+  /** The exact words the booking is recorded against, by language. */
+  terms?: Record<string, string[]>;
 }
 
 export interface CourierContact { name: string; phone: string; address: string; notes?: string | null }

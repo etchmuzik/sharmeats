@@ -39,6 +39,7 @@ export function BookingForm({ options, onBooked, onMapTouch }: {
   const [description, setDescription] = useState('');
   const [fragile, setFragile] = useState(false);
   const [accepted, setAccepted] = useState(false);
+  const [termsOpen, setTermsOpen] = useState(false);
   const [quote, setQuote] = useState<CourierQuote | null>(null);
   const [error, setError] = useState<CourierLabel | null>(null);
   const [busy, setBusy] = useState(false);
@@ -48,6 +49,7 @@ export function BookingForm({ options, onBooked, onMapTouch }: {
   const [requestId] = useState(newCourierRequestId);
 
   const name = (key: string) => isCourierLabel(key) ? label(key) : key;
+  const terms = options.terms?.[locale] ?? options.terms?.en ?? [];
   const chosenBand = options.bands?.find(b => b.code === band);
   const pounds = wholePounds(value);
   const back = () => { setError(null); setStep(steps[steps.indexOf(step) - 1]); };
@@ -140,6 +142,11 @@ export function BookingForm({ options, onBooked, onMapTouch }: {
         <KitchenText kind="muted">{label('price')}</KitchenText>
         <KitchenText kind="heading">{price}</KitchenText>
         <KitchenText>{label('payCash')}</KitchenText>
+        {chosenBand && <KitchenText>{label('payBack', { max: formatNumber(chosenBand.max_value_egp, locale) })}</KitchenText>}
+        {terms.length > 0 && <Action icon="doc" label={label('showTerms')} selected={termsOpen} secondary onPress={() => setTermsOpen(!termsOpen)} />}
+        {termsOpen && <View testID="courier-terms" style={s.card}>
+          {terms.map((line, i) => <KitchenText key={i}>{`${formatNumber(i + 1, locale)}. ${line}`}</KitchenText>)}
+        </View>}
         <Action icon={accepted ? 'check' : 'checkbox'} label={label('terms')} selected={accepted} secondary
           disabled={busy} onPress={() => setAccepted(!accepted)} />
         <Action icon="scooter" label={label('book', { price })} disabled={busy || !accepted}

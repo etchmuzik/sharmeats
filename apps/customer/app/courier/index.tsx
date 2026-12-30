@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
-import { useFocusEffect, useRouter, type Href } from 'expo-router';
+import { Redirect, useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackButton } from '../../src/components/BackButton';
 import { BookingForm } from '../../src/courier/BookingForm';
@@ -36,6 +36,10 @@ export default function CourierScreen() {
     return () => { active = false; };
   }, [signedIn, generation]));
 
+  // Off means there is no such screen, unless this customer still has parcels.
+  if (options && !options.available && !options.sign_in && Array.isArray(jobs) && jobs.length === 0) {
+    return <Redirect href={'/(tabs)/home' as Href} />;
+  }
   return <View style={s.page}>
     <ThemedStatusBar />
     <ScrollView keyboardShouldPersistTaps="handled" scrollEnabled={!mapActive}

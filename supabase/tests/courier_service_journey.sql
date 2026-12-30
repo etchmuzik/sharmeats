@@ -52,6 +52,31 @@ select pg_temp.ok(public.courier_options() = '{"sign_in": false, "available": fa
 create function pg_temp.quote(p_value int default 500, p_lat float default 27.93, p_cat text default 'documents') returns uuid language sql as $$
   select quote_id from public.quote_my_courier(27.91, 34.33, p_lat, 34.35, p_cat, 'small', p_value, false, gen_random_uuid()) $$;
 select pg_temp.fails('select pg_temp.quote()', 'DELIVERY_NOT_AVAILABLE');
+-- Off is off for everyone, even somebody already on the invited list.
+savepoint off_for_all;
+insert into public.delivery_customer_pilot_access (user_id, service_area_id, status, granted_by, reason) values (:'sender', :'area', 'active', :'admin', 'Off check');
+insert into public.delivery_driver_pilot_access (driver_id, service_area_id, status, granted_by, reason) values (:'rider', :'area', 'active', :'admin', 'Off check');
+select pg_temp.ok(public.courier_options() = '{"sign_in": false, "available": false}', 'an invited sender sees nothing while off');
+select pg_temp.fails('select pg_temp.quote()', 'DELIVERY_NOT_AVAILABLE');
+rollback to off_for_all;
+select set_config('request.jwt.claims', '{"role":"anon"}', true);
+select pg_temp.ok(public.courier_options() = '{"sign_in": false, "available": false}', 'a visitor sees nothing while off');
+select pg_temp.sign_in(p) from unnest(array[:'rider_profile', :'other_profile']::uuid[]) p;
+select pg_temp.ok(w -> 'offers' = '[]' and w -> 'job' = 'null' and not (w ->> 'allowed')::boolean and w -> 'week' ->> 'count' = '0', 'a rider sees nothing while off') from public.my_courier_work() w;
+select private.courier_sweep();
+select pg_temp.ok(not exists(select from public.delivery_jobs) and not exists(select from public.push_messages where event like 'courier%')
+  and not exists(select from private.activity_feed where line ~* '(new parcel|DJ-)'), 'nothing is created, sent or posted while off');
+
+-- ---------- THE OWNER'S RULES ----------
+select pg_temp.ok((select b.n = 2 and b.cap = 1000 and v.status = 'approved' and v.terms_version = 'delivery-terms-v2-provisional'
+    and (select array_agg(k order by k) from jsonb_object_keys(v.terms) k) = array['ar','de','en','it','ru']
+    and (select count(distinct jsonb_array_length(value)) = 1 from jsonb_each(v.terms)) and v.terms -> 'en' ->> 7 like '%pay you back the value you entered, up to 1,000 EGP%'
+    and p.base_fee_egp = 30 and p.included_distance_m = 2000 and p.per_started_km_egp = 8 and p.max_fee_egp = 300
+    and p.driver_base_earning_egp = 25 and p.driver_per_started_km_egp = 6
+  from public.delivery_service_configs c join public.delivery_parcel_policy_versions v on v.id = c.parcel_policy_version_id
+  join public.delivery_pricing_versions p on p.id = c.pricing_version_id,
+  lateral (select count(*) n, max(max_declared_value_egp) cap from public.delivery_parcel_bands where policy_version_id = v.id) b
+  where c.service_area_id = :'area'), 'prices, the 1,000 limit and the terms are the ones the owner chose');
 select pg_temp.sign_in(:'admin', 'aal2');
 select pg_temp.fails('select public.admin_courier_board()', 'COURIER_ACCESS_REQUIRED');
 insert into private.platform_operator_capabilities(user_id, capability, granted_by, reason)
@@ -72,7 +97,7 @@ select pg_temp.sign_in(:'admin', 'aal2');
 select public.grant_delivery_pilot_access('customer', :'sender', :'area', 'Courier journey', now() + interval '1 day');
 select public.grant_delivery_pilot_access('driver', :'rider', :'area', 'Courier journey', now() + interval '1 day');
 select pg_temp.sign_in(:'sender');
-select pg_temp.ok((o ->> 'available')::boolean and (o ->> 'rider_free')::boolean and o -> 'refused' ? 'cash' and not o -> 'categories' ? 'cash',
+select pg_temp.ok((o ->> 'available')::boolean and (o ->> 'rider_free')::boolean and o -> 'refused' ? 'cash' and not o -> 'categories' ? 'cash' and jsonb_array_length(o -> 'terms' -> 'ar') = 10,
   'an invited sender sees the form') from public.courier_options() o;
 select pg_temp.sign_in(:'stranger');
 select pg_temp.fails('select pg_temp.quote()', 'DELIVERY_NOT_AVAILABLE');
@@ -81,7 +106,8 @@ select pg_temp.fails('select pg_temp.quote()', 'DELIVERY_NOT_AVAILABLE');
 select pg_temp.sign_in(:'sender');
 select pg_temp.fails('select pg_temp.quote(500, 30.05)', 'OUT_OF_SERVICE_AREA');
 select pg_temp.fails('select pg_temp.quote(500, ''NaN'')', 'INVALID_COORDINATES');
-select pg_temp.fails('select pg_temp.quote(999999)', 'DECLARED_VALUE_OUT_OF_BAND');
+select pg_temp.fails('select pg_temp.quote(1001)', 'DECLARED_VALUE_OUT_OF_BAND');
+select pg_temp.ok(pg_temp.quote(1000) is not null, 'the limit itself is allowed');
 select pg_temp.fails('select pg_temp.quote(500, 27.93, ''medicine'')', 'PARCEL_CATEGORY_NOT_ALLOWED');
 select gen_random_uuid() as rq \gset
 select quote_id as q, price_egp as price from public.quote_my_courier(27.91, 34.33, 27.93, 34.35, 'documents', 'small', 500, true, :'rq') \gset
@@ -245,7 +271,12 @@ select pg_temp.running(:'sender', :'admin', :'rider', :'rider_profile', true) as
 select pg_temp.team(:'j', 'send_back', 'returning');
 select pg_temp.team(:'j', 'confirm_returned', 'returned');
 select pg_temp.running(:'sender', :'admin', :'rider', :'rider_profile', true) as j \gset
+select pg_temp.fails(format('select pg_temp.team(%L, ''paid_back'', ''x'')', :'j'), 'STEP_NOT_AVAILABLE');
 select pg_temp.team(:'j', 'lost', 'lost');
+select pg_temp.team(:'j', 'paid_back', 'lost'), pg_temp.team(:'j', 'paid_back', 'lost');
+select pg_temp.ok((select count(*) = 1 and min(e.metadata ->> 'amount_egp') = min(d.declared_value_egp::text) from public.delivery_job_events e
+  join public.delivery_jobs d on d.id = e.delivery_job_id where e.delivery_job_id = :'j' and e.event_type = 'paid_back')
+  and (select (x ->> 'paid_back')::boolean from jsonb_array_elements(public.admin_courier_board() -> 'jobs') x where x ->> 'id' = :'j'), 'a lost parcel is paid back once, at its declared value');
 select pg_temp.ok((select status from public.drivers where id = :'rider') = 'online' and not private.driver_has_live_job(:'rider'), 'a closed problem frees the rider');
 select pg_temp.running(:'sender', :'admin', :'rider', :'rider_profile', true) as j \gset
 select pg_temp.team(:'j', 'send_back', 'returning');
@@ -300,8 +331,8 @@ select pg_temp.ok((select point is null and address_ciphertext is null from priv
 select pg_temp.ok(not exists(select from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where (p.proname like '%courier%' and p.proname <> 'courier_options' and has_function_privilege('anon', p.oid, 'execute'))
      or (n.nspname = 'private' and p.proname like '%courier%' and has_function_privilege('authenticated', p.oid, 'execute'))), 'no courier call is open to visitors');
-insert into public.delivery_parcel_policy_versions select (jsonb_populate_record(v, jsonb_build_object('id', gen_random_uuid(), 'terms_version', 'delivery-terms-v2'))).*
-  from public.delivery_parcel_policy_versions v limit 1 returning id as policy \gset
+insert into public.delivery_parcel_policy_versions select (jsonb_populate_record(v, jsonb_build_object('id', gen_random_uuid(), 'terms_version', 'delivery-terms-v3'))).*
+  from public.delivery_parcel_policy_versions v where v.status = 'approved' limit 1 returning id as policy \gset
 update public.delivery_service_configs set launch_stage = 'public', parcel_policy_version_id = :'policy' where service_area_id = :'area';
 select set_config('request.jwt.claims', '{"role":"anon"}', true);
 select pg_temp.ok(public.courier_options() = '{"sign_in": true, "available": false}', 'a visitor is asked to sign in once it is public');

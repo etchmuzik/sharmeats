@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  courierErrors, courierStatus, courierSteps, serviceState, stepsFor, wholeAmount,
+  courierErrors, courierStatus, courierSteps, payBack, serviceState, stepsFor, wholeAmount,
   type CourierBoard, type CourierJob, type CourierPlace, type CourierRider, type CourierService, type CourierStep,
 } from '@/lib/courier';
 import { safeDisplayError } from '@/lib/displayError';
@@ -128,6 +128,7 @@ function ParcelCard({ job, riders, busy, act }: { job: CourierJob; riders: Couri
     </div>
     <p>{[job.category.replaceAll('_', ' '), job.band, job.fragile && 'fragile', `worth EGP ${job.value_egp}`].filter(Boolean).join(' · ')}</p>
     <p>Price EGP {job.fee_egp} ({job.cash_paid ? 'cash collected' : 'not paid yet'}) · rider earns EGP {job.earn_egp}{job.rider && ` · ${job.rider}`}</p>
+    {payBack(job) && <p className="font-semibold">{payBack(job)}</p>}
     <dl className="grid gap-3 sm:grid-cols-2"><Place title="From" place={job.pickup} /><Place title="To" place={job.dropoff} /></dl>
     {job.status === 'requested' && <div className="flex flex-wrap gap-2">
       <select aria-label={`Rider for ${job.reference}`} className={`${input} max-w-xs`} value={rider} onChange={e => setRider(e.target.value)}>
@@ -140,10 +141,10 @@ function ParcelCard({ job, riders, busy, act }: { job: CourierJob; riders: Couri
       </button>
     </div>}
     <div className="flex flex-wrap gap-2">
-      {stepsFor(job.status).map(name => <button type="button" key={name} className={button} disabled={busy} aria-pressed={step === name}
+      {stepsFor(job.status, job.paid_back).map(name => <button type="button" key={name} className={button} disabled={busy} aria-pressed={step === name}
         onClick={() => setStep(step === name ? null : name)}>{courierSteps[name]}</button>)}
     </div>
-    {step && stepsFor(job.status).includes(step) && <form className="flex flex-wrap gap-2" onSubmit={e => {
+    {step && stepsFor(job.status, job.paid_back).includes(step) && <form className="flex flex-wrap gap-2" onSubmit={e => {
       e.preventDefault();
       void act('admin_courier_step', { p_job_id: job.id, p_expected_version: job.version, p_step: step, p_reason: reason.trim() },
         `${job.reference}: ${courierSteps[step].toLowerCase()}.`).then(() => { setStep(null); setReason(''); });

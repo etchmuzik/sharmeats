@@ -2,7 +2,7 @@ export interface CourierPlace { name: string | null; phone: string | null; addre
 export interface CourierJob {
   id: string; reference: string; status: string; version: number; created_at: string; kind: string;
   category: string; band: string; fragile: boolean; value_egp: number; fee_egp: number; earn_egp: number;
-  cash_paid: boolean; rider: string | null; pickup: CourierPlace | null; dropoff: CourierPlace | null; closed: boolean;
+  cash_paid: boolean; paid_back: boolean; rider: string | null; pickup: CourierPlace | null; dropoff: CourierPlace | null; closed: boolean;
   events: { status: string; by: string; reason: string | null; at: string }[] | null;
 }
 export interface CourierRider { id: string; name: string; status: string; allowed: boolean; free: boolean }
@@ -32,11 +32,12 @@ export const courierSteps = {
   lost: 'Mark lost',
   damaged: 'Mark damaged',
   handed_to_ops: 'We have the parcel',
+  paid_back: 'Record that the sender was paid back',
 } as const;
 export type CourierStep = keyof typeof courierSteps;
 
 /** Mirrors admin_courier_step, which decides. A step missing here is only a missing button. */
-export function stepsFor(status: string): CourierStep[] {
+export function stepsFor(status: string, paidBack = false): CourierStep[] {
   switch (status) {
     case 'requested': return ['cancel'];
     case 'offered': return ['withdraw', 'cancel'];
@@ -45,8 +46,15 @@ export function stepsFor(status: string): CourierStep[] {
     case 'pickup_failed': return ['reopen', 'cancel'];
     case 'out_for_delivery': return ['reset_code', 'confirm_delivered', 'send_back', 'lost', 'damaged', 'handed_to_ops'];
     case 'returning': return ['reset_code', 'confirm_returned', 'lost', 'damaged', 'handed_to_ops'];
+    case 'lost': case 'damaged': case 'delivered': case 'returned': return paidBack ? [] : ['paid_back'];
     default: return [];
   }
+}
+
+/** What a lost or damaged parcel means in money, or null. */
+export function payBack(job: Pick<CourierJob, 'status' | 'value_egp' | 'paid_back'>): string | null {
+  if (job.paid_back) return `EGP ${job.value_egp} paid back to the sender.`;
+  return job.status === 'lost' || job.status === 'damaged' ? `Pay the sender back EGP ${job.value_egp}, the value they entered.` : null;
 }
 
 export function serviceState(service: CourierService | null): string {

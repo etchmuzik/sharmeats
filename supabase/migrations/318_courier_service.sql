@@ -24,6 +24,95 @@ comment on column public.delivery_service_configs.auto_offer is
 comment on column public.delivery_service_configs.request_ttl_minutes is
   'A request no rider has taken for this long is closed and the sender told. Nothing has been paid by then. Mig 318.';
 
+-- ================= PARCEL RULES AND TERMS =================
+-- The owner's rules of Dec 30: the sender pays in cash at pickup, prices stay as
+-- mig 192 set them, the team picks the rider (auto_offer off), a parcel is worth
+-- at most EGP 1,000, and a lost or damaged one is paid back at its declared value.
+-- Quotes and jobs keep the version they were made under, so this is a new
+-- version, not an edit. "provisional" keeps it from the public until the owner
+-- approves the wording; the words live here so a change needs no app release.
+alter table public.delivery_parcel_policy_versions
+  add column terms jsonb not null default '{}' check (jsonb_typeof(terms) = 'object');
+do $mig$
+declare v_old uuid; v_new uuid; v_area uuid;
+begin
+  select c.service_area_id, c.parcel_policy_version_id into v_area, v_old
+    from public.delivery_service_configs c join public.service_areas a on a.id = c.service_area_id where a.slug = 'sharm-core';
+  if v_old is null then return; end if;
+  insert into public.delivery_parcel_policy_versions (prohibited_goods_version, terms_version, status, approved_at, terms)
+  values ('prohibited-v1-provisional', 'delivery-terms-v2-provisional', 'approved', now(), $terms${
+  "en": [
+    "One parcel per booking: up to 10 kg, worth up to 1,000 EGP.",
+    "We don't carry cash, medicine, weapons, flammable items or anything illegal. The rider may ask what is inside and can refuse a parcel.",
+    "Pack it well and enter its true value.",
+    "You see the price before you book. You, the sender, pay the rider in cash when they collect the parcel.",
+    "You can cancel for free until the rider reaches the pickup.",
+    "The rider hands the parcel to whoever gives the delivery code, so share the code only with your receiver.",
+    "If nobody can receive it, the rider brings it back to you. The price is not refunded.",
+    "If we lose or damage your parcel, we pay you back the value you entered, up to 1,000 EGP. Tell us in Support within 48 hours. We may ask for a photo or proof of the value.",
+    "We don't pay for items we don't carry, or for damage caused by poor packing.",
+    "These terms don't take away any rights you have under Egyptian law."
+  ],
+  "ar": [
+    "طرد واحد لكل حجز: حتى 10 كجم، وبقيمة حتى 1,000 جنيه.",
+    "لا ننقل النقود أو الأدوية أو الأسلحة أو المواد القابلة للاشتعال أو أي شيء غير قانوني. يحق للمندوب أن يسأل عن المحتوى وأن يرفض الطرد.",
+    "غلّف الطرد جيدًا واكتب قيمته الحقيقية.",
+    "ترى السعر قبل الحجز. أنت، المرسل، تدفع للمندوب نقدًا عند استلامه الطرد منك.",
+    "يمكنك الإلغاء مجانًا حتى يصل المندوب إلى مكان الاستلام.",
+    "يسلّم المندوب الطرد لمن يعطيه رمز التسليم، فلا ترسل الرمز إلا إلى المستلم.",
+    "إذا لم يتمكن أحد من استلام الطرد، يعيده المندوب إليك. لا يُسترد السعر المدفوع.",
+    "إذا فقدنا طردك أو أتلفناه، ندفع لك القيمة التي كتبتها، حتى 1,000 جنيه. أخبرنا عبر الدعم خلال 48 ساعة. قد نطلب صورة أو ما يثبت القيمة.",
+    "لا ندفع عن الأشياء التي لا ننقلها، ولا عن تلف سببه سوء التغليف.",
+    "لا تنتقص هذه الشروط من أي حق لك بموجب القانون المصري."
+  ],
+  "ru": [
+    "Одна посылка на заказ: до 10 кг и стоимостью до 1 000 EGP.",
+    "Мы не перевозим наличные, лекарства, оружие, горючие предметы и всё незаконное. Курьер может спросить, что внутри, и отказаться от посылки.",
+    "Хорошо упакуйте посылку и укажите её настоящую стоимость.",
+    "Вы видите цену до заказа. Вы, отправитель, платите курьеру наличными, когда он забирает посылку.",
+    "Отменить можно бесплатно, пока курьер не приехал за посылкой.",
+    "Курьер отдаёт посылку тому, кто назовёт код доставки, поэтому сообщите код только получателю.",
+    "Если посылку некому принять, курьер вернёт её вам. Цена доставки не возвращается.",
+    "Если мы потеряем или повредим посылку, мы вернём указанную вами стоимость, до 1 000 EGP. Сообщите в поддержку в течение 48 часов. Мы можем попросить фото или подтверждение стоимости.",
+    "Мы не платим за предметы, которые не перевозим, и за повреждения из-за плохой упаковки.",
+    "Эти условия не ограничивают ваши права по законам Египта."
+  ],
+  "it": [
+    "Un pacco per prenotazione: fino a 10 kg e del valore massimo di 1.000 EGP.",
+    "Non trasportiamo contanti, medicinali, armi, oggetti infiammabili o qualsiasi cosa illegale. Il rider può chiedere cosa c'è dentro e può rifiutare il pacco.",
+    "Imballa bene il pacco e indica il suo valore reale.",
+    "Vedi il prezzo prima di prenotare. Tu, il mittente, paghi il rider in contanti quando ritira il pacco.",
+    "Puoi annullare gratis finché il rider non arriva al punto di ritiro.",
+    "Il rider consegna il pacco a chi gli dà il codice di consegna, quindi invia il codice solo al destinatario.",
+    "Se nessuno può riceverlo, il rider te lo riporta. Il prezzo non viene rimborsato.",
+    "Se perdiamo o danneggiamo il pacco, ti rimborsiamo il valore che hai indicato, fino a 1.000 EGP. Scrivi all'assistenza entro 48 ore. Potremmo chiedere una foto o una prova del valore.",
+    "Non rimborsiamo oggetti che non trasportiamo, né danni causati da un imballaggio inadeguato.",
+    "Queste condizioni non tolgono alcun diritto previsto dalla legge egiziana."
+  ],
+  "de": [
+    "Ein Paket pro Buchung: bis 10 kg und bis 1.000 EGP Wert.",
+    "Wir befördern kein Bargeld, keine Medikamente, Waffen, brennbaren Gegenstände und nichts Illegales. Der Fahrer darf nach dem Inhalt fragen und ein Paket ablehnen.",
+    "Verpacke das Paket gut und gib seinen wahren Wert an.",
+    "Du siehst den Preis vor der Buchung. Du als Absender zahlst dem Fahrer bar, wenn er das Paket abholt.",
+    "Du kannst kostenlos stornieren, bis der Fahrer am Abholort ist.",
+    "Der Fahrer übergibt das Paket der Person, die den Zustellcode nennt. Gib den Code nur dem Empfänger.",
+    "Kann niemand das Paket annehmen, bringt der Fahrer es dir zurück. Der Preis wird nicht erstattet.",
+    "Wenn wir dein Paket verlieren oder beschädigen, zahlen wir dir den angegebenen Wert zurück, bis 1.000 EGP. Melde dich innerhalb von 48 Stunden beim Support. Wir können ein Foto oder einen Wertnachweis verlangen.",
+    "Wir zahlen nicht für Gegenstände, die wir nicht befördern, und nicht für Schäden durch schlechte Verpackung.",
+    "Diese Bedingungen schränken deine Rechte nach ägyptischem Recht nicht ein."
+  ]
+}$terms$)
+  returning id into v_new;
+  insert into public.delivery_parcel_bands (policy_version_id, band_code, max_weight_kg, max_declared_value_egp)
+  select v_new, band_code, max_weight_kg, 1000 from public.delivery_parcel_bands where policy_version_id = v_old;
+  insert into public.delivery_parcel_categories (policy_version_id, category, is_allowed)
+  select v_new, category, is_allowed from public.delivery_parcel_categories where policy_version_id = v_old;
+  update public.delivery_service_configs set parcel_policy_version_id = v_new where service_area_id = v_area;
+  update public.delivery_parcel_policy_versions set status = 'retired' where id = v_old;
+end;
+$mig$;
+
+-- ================= CUSTOMER JOBS =================
 alter table private.delivery_quotes drop constraint delivery_quotes_requester_kind_check;
 alter table private.delivery_quotes add constraint delivery_quotes_requester_kind_check
   check (requester_kind in ('internal','customer'));
@@ -299,6 +388,7 @@ begin
   select jsonb_build_object('available', true,
     'base_fee_egp', v.base_fee_egp, 'included_distance_m', v.included_distance_m,
     'per_started_km_egp', v.per_started_km_egp,
+    'terms', (select t.terms from public.delivery_parcel_policy_versions t where t.id = cfg.parcel_policy_version_id),
     'categories', (select jsonb_agg(c.category order by c.category) from public.delivery_parcel_categories c
                     where c.policy_version_id = cfg.parcel_policy_version_id and c.is_allowed),
     'refused', (select jsonb_agg(c.category order by c.category) from public.delivery_parcel_categories c
@@ -754,6 +844,7 @@ begin
         j.requester_kind as kind, j.parcel_category as category, j.parcel_band_code as band, j.fragile,
         j.declared_value_egp as value_egp, j.quoted_fee_egp as fee_egp, j.quoted_driver_earning_egp as earn_egp,
         j.cash_collected_at is not null as cash_paid, d.name as rider,
+        exists (select from public.delivery_job_events e where e.delivery_job_id = j.id and e.event_type = 'paid_back') as paid_back,
         private.courier_contact(j.id, 'pickup') as pickup, private.courier_contact(j.id, 'dropoff') as dropoff,
         (select jsonb_agg(jsonb_build_object('status', coalesce(e.to_status, e.event_type), 'by', e.actor_kind,
             'reason', e.reason_code, 'at', e.occurred_at) order by e.occurred_at)
@@ -792,6 +883,16 @@ begin
     update private.delivery_job_codes set wrong_attempts = 0 where delivery_job_id = p_job_id;
     insert into public.delivery_job_events (delivery_job_id, event_type, actor_kind, actor_user_id, reason_code, idempotency_key)
     values (p_job_id, 'code_reset', 'dispatcher', auth.uid(), v_reason, 'reset:' || gen_random_uuid());
+    return;
+  end if;
+  -- The money goes back outside the app. This records it, once per parcel.
+  if p_step = 'paid_back' then
+    if v_from not in ('lost','damaged','delivered','returned') then
+      raise exception 'STEP_NOT_AVAILABLE' using errcode = 'check_violation';
+    end if;
+    insert into public.delivery_job_events (delivery_job_id, event_type, actor_kind, actor_user_id, reason_code, metadata, idempotency_key)
+    values (p_job_id, 'paid_back', 'dispatcher', auth.uid(), v_reason, jsonb_build_object('amount_egp', v_job.declared_value_egp), 'paid_back')
+    on conflict (delivery_job_id, idempotency_key) do nothing;
     return;
   end if;
   v_path := case

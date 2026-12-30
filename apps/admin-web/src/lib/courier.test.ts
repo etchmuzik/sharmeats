@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { courierErrors, courierStatus, serviceState, stepsFor, wholeAmount, type CourierService } from './courier';
+import { courierErrors, courierStatus, payBack, serviceState, stepsFor, wholeAmount, type CourierService } from './courier';
 import { safeDisplayError } from './displayError';
 
 describe('stepsFor', () => {
@@ -8,8 +8,18 @@ describe('stepsFor', () => {
     for (const status of ['requested', 'offered', 'accepted', 'arrived_pickup', 'pickup_failed']) expect(stepsFor(status)).toContain('cancel');
   });
 
-  it('offers nothing on a closed or unknown parcel', () => {
-    for (const status of ['delivered', 'returned', 'cancelled', 'lost', 'something_new']) expect(stepsFor(status)).toEqual([]);
+  it('leaves only the pay-back record on a finished parcel, once', () => {
+    for (const status of ['delivered', 'returned', 'lost', 'damaged']) {
+      expect(stepsFor(status)).toEqual(['paid_back']);
+      expect(stepsFor(status, true)).toEqual([]);
+    }
+    for (const status of ['cancelled', 'something_new']) expect(stepsFor(status)).toEqual([]);
+  });
+
+  it('says what a lost or damaged parcel costs', () => {
+    expect(payBack({ status: 'lost', value_egp: 700, paid_back: false })).toContain('EGP 700');
+    expect(payBack({ status: 'damaged', value_egp: 700, paid_back: true })).toMatch(/paid back/);
+    expect(payBack({ status: 'delivered', value_egp: 700, paid_back: false })).toBeNull();
   });
 });
 
