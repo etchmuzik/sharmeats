@@ -60,7 +60,7 @@ it('explains a blocked location, tries again when it times out, and handles no l
   phone((_ok, no) => no({ code: 1 } as GeolocationPositionError));
   const { unmount } = render(<Harness />);
   useLocation();
-  expect(screen.getByRole('alert')).toHaveTextContent('Location is blocked');
+  expect(screen.getByRole('alert')).toHaveTextContent('not sharing its location');
   unmount();
   const locate = vi.fn<Locate>((ok, no, options) =>
     options?.enableHighAccuracy ? no({ code: 3 } as GeolocationPositionError) : ok(fix(27.915817, 34.32995, 40)));
