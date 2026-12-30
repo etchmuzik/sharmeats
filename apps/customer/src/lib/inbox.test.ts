@@ -189,6 +189,7 @@ describe('isUnread', () => {
 
 describe('kitchen booking alerts', () => {
   it.each([
+    ['kitchen_application_reviewed', '/kitchens/provider'],
     ['kitchen_requested', '/kitchens/provider'],
     ['kitchen_customer_cancelled', '/kitchens/provider'],
     ['kitchen_quote_accepted', '/kitchens/provider'],
