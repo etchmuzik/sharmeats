@@ -44,6 +44,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: '/onboarding', label: 'Onboarding', icon: 'door', roles: ['admin'], group: 'Operations' },
   { href: '/claims', label: 'Restaurant claims', icon: 'verify', roles: ['admin'], group: 'Operations' },
   { href: '/kitchen-providers', label: 'Cooks and chefs', icon: 'kitchen', roles: ['admin'], group: 'Operations' },
+  { href: '/partner-inquiries', label: 'Partner inquiries', icon: 'headset', roles: ['admin'], group: 'Operations' },
   { href: '/menu-files', label: 'Menu files', icon: 'image', roles: ['admin'], group: 'Catalogue' },
   { href: '/menu', label: 'Menu', icon: 'book', roles: ['admin'], group: 'Catalogue' },
   { href: '/campaigns', label: 'Campaigns', icon: 'announce', roles: ['admin'], group: 'Catalogue' },

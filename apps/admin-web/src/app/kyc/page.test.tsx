@@ -54,6 +54,7 @@ beforeEach(() => {
       return { data: { terms_accepted: true, payout_ready: true, login_ready: true, location_set: true, visible: false, priced_items: 1, ...state.checklist, docs_approved: docs.filter(d => d.subject_id === args.p_restaurant_id && d.status === 'approved').length }, error: null };
     }
     if (name === 'admin_list_restaurant_claims') return { data: [], error: null };
+    if (name === 'admin_partner_applicant') return { data: { name: 'Fixture Owner', role: 'owner', email: 'owner@example.invalid', mobile: null, phone: '01000000000', payout_holder: 'Fixture Owner', checked_in_person: false, same_name: [] }, error: null };
     if (name === 'admin_partner_contact') return { data: '+201000000000', error: null };
     return { data: null, error: null };
   });
@@ -169,4 +170,19 @@ it('requires a signed link for the current photo only and ignores a superseded f
   expect(publish.disabled).toBe(true);
   openPhotos();
   expect(publish.disabled).toBe(false);
+});
+
+it('approves a restaurant that sent one extra paper, without the other two, and says who is asking', async () => {
+  state.checklist = { docs_required: false };
+  state.docs = [paper('restaurant', 'shop', 'tax_card')];
+  state.venues = [{ id: 'shop', name: 'Fixture Grill', onboarding_status: 'submitted', is_active: false }];
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+  render(<DocumentReviewPage />);
+  const publish = await screen.findByRole('button', { name: 'Approve and publish closed' }) as HTMLButtonElement;
+  expect(screen.getAllByText(/not sent, and not needed/)).toHaveLength(2);
+  expect(screen.getByText(/Asking: Fixture Owner · owner · 01000000000/)).toBeTruthy();
+  expect(publish.disabled).toBe(false);
+  fireEvent.click(publish);
+  expect(confirm.mock.calls[0][0]).toContain('Call it and ask if this person runs the restaurant.');
+  await waitFor(() => expect(state.rpc).toHaveBeenCalledWith('approve_restaurant', { p_restaurant_id: 'shop', p_decision: 'approve', p_reason: null }));
 });

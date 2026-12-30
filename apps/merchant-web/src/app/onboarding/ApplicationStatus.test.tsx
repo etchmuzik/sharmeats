@@ -43,6 +43,7 @@ const staff = {
 let payoutReady = false;
 let pricedItems = 0;
 let locationSet: boolean | undefined;
+let docsRequired: boolean | undefined;
 beforeEach(() => {
   localStorage.clear();
   payoutReady = false;
@@ -50,12 +51,13 @@ beforeEach(() => {
   papers.list = [];
   menu.received = 0;
   locationSet = undefined;
+  docsRequired = undefined;
   role.value = 'owner';
   upload.mockReset();
   rpc.mockReset();
   rpc.mockImplementation(async (name: string) => {
     if (name === 'partner_onboarding_checklist') {
-      return { data: { terms_accepted: true, payout_ready: payoutReady, priced_items: pricedItems, location_set: locationSet }, error: null };
+      return { data: { terms_accepted: true, payout_ready: payoutReady, priced_items: pricedItems, location_set: locationSet, docs_required: docsRequired }, error: null };
     }
     if (name === 'submit_partner_payout') { payoutReady = true; return { data: null, error: null }; }
     if (name === 'set_restaurant_location') { locationSet = true; return { data: null, error: null }; }
@@ -147,4 +149,18 @@ it('lets the owner select the same photo again after an upload fails', async () 
   expect(screen.queryByText(/The photo did not upload/)).toBeNull();
   expect(upload).toHaveBeenCalledTimes(2);
   expect(upload).toHaveBeenNthCalledWith(2, expect.anything(), 'r1', 'tax_card', photo);
+});
+
+it('asks for no papers once the database says so, and still takes one', async () => {
+  docsRequired = false;
+  payoutReady = true;
+  pricedItems = 12;
+  view();
+  expect(await screen.findByText('Everything is in. It is our turn now.')).toBeVisible();
+  expect(screen.getByText('Business papers can come later')).toBeVisible();
+  expect(screen.queryByText(/Business documents \(/)).toBeNull();
+  expect(screen.queryByText(/document photo/)).toBeNull();
+  upload.mockResolvedValueOnce(undefined);
+  fireEvent.change(screen.getByLabelText('Upload'), { target: { files: [new File(['x'], 'tax.png', { type: 'image/png' })] } });
+  await waitFor(() => expect(upload).toHaveBeenCalledWith(expect.anything(), 'r1', 'tax_card', expect.any(File)));
 });
