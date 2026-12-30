@@ -215,7 +215,8 @@ async function readPaidReceipt(page, metro, result) {
 async function verifyBrowseCatalogRecovery(page, metro, locale) {
   const labels = JSON.parse(readFileSync(new URL('../../apps/customer/src/i18n/locales/' + locale + '.json', import.meta.url)));
   const catalogGet = url => url.origin === api.origin && url.pathname === '/rest/v1/restaurants'
-    && url.searchParams.get('is_active') === 'eq.true' && url.searchParams.get('order') === 'rating.desc';
+    && url.searchParams.get('is_active') === 'eq.true' && url.searchParams.get('vertical_id') === 'eq.food'
+    && url.searchParams.get('order') === 'rating.desc,id.asc';
   let response = 'empty';
   let failedRequests = 0;
   const stub = async route => {

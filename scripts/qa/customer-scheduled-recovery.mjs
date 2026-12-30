@@ -102,14 +102,18 @@ export async function verifyChangedDeliveryWindow({ page, metro, fixture, locale
     await slot(replacement).click();
     const label = await slot(replacement).getAttribute('aria-label');
     await page.getByTestId('checkout-delivery-preview').getByText(labels['checkout.selectedDeliveryTime'].replace('{time}', label), { exact: true }).waitFor();
-    // Only the reply is dropped. Real Auth, PostgREST, placement and receipt lookup run normally.
+    // A definitive business rejection retires the original attempt. The next
+    // placement has its own key, which must survive an ambiguous response.
+    let replacementKey;
     const [recovered] = await Promise.all([page.waitForResponse(response => {
       const url = new URL(response.url());
-      return response.request().method() === 'GET' && url.origin === api.origin && url.pathname === '/rest/v1/orders'
-        && url.searchParams.get('idempotency_key') === 'eq.' + attempted.p_idempotency_key;
+      return !!replacementKey && response.request().method() === 'GET' && url.origin === api.origin
+        && url.pathname === '/rest/v1/orders' && url.searchParams.get('idempotency_key') === 'eq.' + replacementKey;
     }), interceptSubmission(page, placeUrl, submit, async route => {
       const body = route.request().postDataJSON();
-      assert.equal(body.p_idempotency_key, attempted.p_idempotency_key);
+      replacementKey = body.p_idempotency_key;
+      assert.match(replacementKey, /^[0-9a-f-]{36}$/i);
+      assert.notEqual(replacementKey, attempted.p_idempotency_key);
       assert.equal(body.p_address_id, addressId);
       assert.equal(Date.parse(body.p_scheduled_for), Date.parse(replacement.delivery_at));
       verifyPortionRequest(body.p_cart, instructions);
@@ -126,7 +130,8 @@ export async function verifyChangedDeliveryWindow({ page, metro, fixture, locale
     await page.waitForURL(url => url.pathname === '/order/' + created);
     const tracking = page.getByTestId('order-tracking-screen');
     await verifyPortionRows(tracking.getByTestId(/^receipt-line-/), note, true);
-    const saved = await ordersFor(attempted.p_idempotency_key, 'id,address_id,scheduled_for,eta_at,items,subtotal_egp,delivery_fee_egp,tax_egp,service_fee_egp,small_order_fee_egp,tip_egp,discount_egp,total_egp');
+    assert.deepEqual(await ordersFor(attempted.p_idempotency_key, 'id'), [], 'Rejected window must still have no order');
+    const saved = await ordersFor(replacementKey, 'id,address_id,scheduled_for,eta_at,items,subtotal_egp,delivery_fee_egp,tax_egp,service_fee_egp,small_order_fee_egp,tip_egp,discount_egp,total_egp');
     assert.equal(saved.length, 1);
     assert.equal(saved[0].id, created);
     assert.equal(saved[0].address_id, addressId);

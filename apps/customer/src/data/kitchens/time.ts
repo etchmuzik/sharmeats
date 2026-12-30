@@ -34,7 +34,7 @@ export function cairoLocalToIso(date: string, time: string): string | null {
 }
 
 export function formatKitchenTime(iso: string, locale: string): string {
-  return new Intl.DateTimeFormat(locale, {
+  return new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : locale, {
     timeZone: CAIRO, day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit',
   }).format(new Date(iso));
 }
