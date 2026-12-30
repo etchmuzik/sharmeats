@@ -1,9 +1,9 @@
-import type { CartItemModifierChoice, MenuItem, MenuSection } from '../data/types';
+import type { CartItemModifierChoice, MenuItem, MenuSection, VerticalId } from '../data/types';
 import { validModifierCount } from './itemCustomization';
 import { catalogSearchText, menuSearchWords } from './catalogSearch';
 
-export function menuGroups(sections: MenuSection[], items: MenuItem[], query: string) {
-  const words = menuSearchWords(query);
+export function menuGroups(sections: MenuSection[], items: MenuItem[], query: string, vertical?: VerticalId) {
+  const words = menuSearchWords(query, vertical);
   const groups = new Map(sections.map(section => [section.id, { section, items: [] as MenuItem[] }]));
   for (const item of items) {
     const group = groups.get(item.sectionId);

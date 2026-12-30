@@ -1,4 +1,4 @@
-import type { ItemFlag, MenuItem } from '../data/types';
+import type { ItemFlag, MenuItem, VerticalId } from '../data/types';
 
 /** Keep user text literal when it reaches SQL LIKE/ILIKE patterns. */
 export function escapeCatalogPattern(value: string): string {
@@ -56,14 +56,19 @@ export function dishTerms(query: string) {
 
 /** In-menu filtering is local, so it can check all spellings without extra requests. */
 const menuAliases = new Map([...equivalents.map(group => group.flat()), ['pepsi', 'بيبسي'], ['lipton', 'ليبتون'],
-  ['chipsy', 'شيبسي'], ['molto', 'مولتو'], ['domty', 'دومتي'], ['beyti', 'بيتي'],
+  ['chipsy', 'شيبسي'], ['domty', 'دومتي'],
 ].flatMap(group => {
   const words = group.map(catalogSearchText);
   return words.map(term => [term, words] as const);
 }));
 
-export function menuSearchWords(query: string): string[][] {
-  return catalogSearchText(query).split(/\s+/).filter(Boolean).map(word => menuAliases.get(word) ?? [word]);
+// In food menus, بيتي describes home cooking and molto is an ordinary Italian word.
+const groceryBrands = [['beyti', 'بيتي'], ['molto', 'مولتو']];
+export function menuSearchWords(query: string, vertical?: VerticalId): string[][] {
+  return catalogSearchText(query).split(/\s+/).filter(Boolean).map(word => {
+    const brand = vertical === 'grocery' ? groceryBrands.find(names => names.includes(word)) : undefined;
+    return brand ?? menuAliases.get(word) ?? [word];
+  });
 }
 
 export type SearchFilter = {

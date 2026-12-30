@@ -55,3 +55,14 @@ it('looks up a local brand in either script and keeps the requested pack size', 
   expect(find('Pepsi 1000')).toEqual([large]);
   expect(find('Pepsi 500')).toEqual([]);
 });
+
+it('keeps ambiguous grocery translations out of home cooking and Italian restaurant menus', () => {
+  const home = [{ id: 'meals', name: 'أكل بيتي' }];
+  expect(menuGroups(home, [item], 'Beyti', 'food')).toEqual([]);
+  expect(menuGroups(home, [item], 'بيتي', 'food')[0].items).toEqual([item]);
+  expect(menuGroups(sections, [{ ...item, description: 'Molto piccante' }], 'مولتو', 'food')).toEqual([]);
+  const milk = { ...drink, name: 'لبن بيتي' };
+  const snack = { ...drink, name: 'Molto' };
+  expect(menuGroups(sections, [milk], 'Beyti', 'grocery')[0].items).toEqual([milk]);
+  expect(menuGroups(sections, [snack], 'مولتو', 'grocery')[0].items).toEqual([snack]);
+});
