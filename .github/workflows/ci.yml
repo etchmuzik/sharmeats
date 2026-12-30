@@ -326,6 +326,9 @@ jobs:
       - name: Web runtime, headers, and artifact contracts
         run: node scripts/test-web-platform-contracts.mjs
 
+      - name: Outside check
+        run: node --test scripts/outside-watch.test.mjs
+
       # The backup scripts are the only recovery path for production, and they
       # run unattended under launchd — nothing else exercises their pagination,
       # retention pruning, path validation or the freshness dead-man's switch.

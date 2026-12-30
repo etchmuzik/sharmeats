@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
-import { RESTAURANT_DOC_TYPES, uploadKycDocument } from '@/lib/kyc';
+import { RESTAURANT_DOC_TYPES, UnusablePhotoError, uploadKycDocument } from '@/lib/kyc';
 import type { MyClaim } from '@/lib/claims';
 import { useMerchantLanguage } from '../MerchantLanguage';
 import { type PayoutArgs, PayoutForm } from './PayoutForm';
@@ -19,7 +19,7 @@ export function ClaimEvidence({ claim }: { claim: MyClaim }) {
   const client = useMemo(() => createSupabaseBrowserClient(), []);
   const [status, setStatus] = useState<Status | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<false | true | 'photo'>(false);
 
   const refresh = useCallback(async () => {
     const { data, error } = await client.rpc('claim_review_status', { p_claim_id: claim.claim_id });
@@ -40,7 +40,7 @@ export function ClaimEvidence({ claim }: { claim: MyClaim }) {
     try {
       await work();
       return true;
-    } catch { setError(true); return false; }
+    } catch (e) { setError(e instanceof UnusablePhotoError ? 'photo' : true); return false; }
     finally { await refresh(); setBusy(false); }
   }
 
@@ -52,7 +52,10 @@ export function ClaimEvidence({ claim }: { claim: MyClaim }) {
     if (error) throw error;
   });
 
-  const failure = error && <p role="alert" className="text-red">{text(
+  const failure = error && <p role="alert" className="text-red">{error === 'photo' ? text(
+    'That file cannot be used. Take a photo of the document, or choose a JPG or PNG picture.',
+    'لا يمكن استخدام هذا الملف. صوّر المستند أو اختر صورة JPG أو PNG.',
+  ) : text(
     'Could not verify the submission. Check your details and refresh before retrying.',
     'تعذّر تأكيد الإرسال. راجع بياناتك وحدّث الصفحة قبل المحاولة مرة أخرى.',
   )}</p>;

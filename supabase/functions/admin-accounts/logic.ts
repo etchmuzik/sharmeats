@@ -124,7 +124,10 @@ export function parseOnboard(body: Record<string, unknown>): Parsed<OnboardInput
     lng = num(body.lng);
     if (name.length < 2 || name.length > 120) return { ok: false, error: 'invalid_restaurant_name' };
     if (!zone) return { ok: false, error: 'zone_required' };
-    if (lat === null || lng === null) return { ok: false, error: 'location_required' };
+    // No map fix is fine with a written address; the owner adds the pin later.
+    if ((lat === null) !== (lng === null) || (lat === null && str(body.address).length < 5)) {
+      return { ok: false, error: 'location_required' };
+    }
   } else if (str(body.phone)) {
     phone = str(body.phone);
   }
@@ -161,7 +164,7 @@ export function ownerLoginEmail(phone: string): string {
 export function classifyOnboardError(err: { message?: string } | null): { status: number; error: string } {
   const m = err?.message ?? '';
   for (const code of ['HIDE_BEFORE_LINK', 'ALREADY_CLAIMED', 'CLAIM_PENDING', 'RESTAURANT_EXISTS', 'ZONE_NOT_SERVED',
-    'GEO_OUT_OF_AREA', 'PAYOUT_REQUIRED', 'PROOF_REQUIRED', 'INVALID_PHONE', 'INVALID_NAME', 'INVALID_ROLE']) {
+    'GEO_OUT_OF_AREA', 'LOCATION_REQUIRED', 'PAYOUT_REQUIRED', 'PROOF_REQUIRED', 'INVALID_PHONE', 'INVALID_NAME', 'INVALID_ROLE']) {
     if (m.includes(code)) return { status: 409, error: code.toLowerCase() };
   }
   return classifyRpcError(err);

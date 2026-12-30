@@ -120,13 +120,12 @@ export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
       setError(safeDisplayError(e, {
         fallback: text('Could not submit your application. Please try again.', 'تعذّر تقديم الطلب. حاول مرة أخرى.'),
         known: {
+          INVALID_PHONE: text('Go back and check the contact phone number.', 'ارجع وراجع رقم التواصل.'),
           NOT_ELIGIBLE: text('Confirm your business email and resolve any pending claim.', 'أكّد بريدك وأنهِ أي طلب إدارة معلّق.'),
           PAYOUT_REQUIRED: text('Check the holder and Egyptian IBAN or mobile wallet.', 'راجع اسم صاحب الحساب ورقم الحساب الدولي المصري أو المحفظة.'),
           ZONE_NOT_SERVED: text('We do not deliver in that area yet. Go back and pick the closest one.', 'لا نوصّل إلى هذه المنطقة بعد. ارجع واختر الأقرب.'),
           GEO_OUT_OF_AREA: text('The pin is outside Sharm el-Sheikh. Go back and move it to your restaurant.', 'الدبوس خارج شرم الشيخ. ارجع وضعه على مطعمك.'),
           LOCATION_REQUIRED: text('Go back and add your address, or put the pin on the map.', 'ارجع واكتب عنوان المطعم أو ضع الدبوس على الخريطة.'),
-          RESTAURANT_EXISTS: 'This restaurant has already been registered.',
-          EMAIL_EXISTS: 'An account already exists for this email address.',
         },
       }));
     } finally {
@@ -201,16 +200,18 @@ export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
 
       {step === 3 && (
         <section className="flex flex-col gap-3">
-          <div className="flex gap-2">
-            {(['bank', 'wallet'] as const).map((m) => (
+          <div className="flex flex-wrap gap-2">
+            {(['wallet', 'bank', 'later'] as const).map((m) => (
               <button key={m} type="button"
                 className={`rounded-xl border border-line px-4 py-2 font-semibold ${draft.payoutMethod === m ? 'bg-ink text-white' : 'text-ink2'}`}
                 onClick={() => set({ payoutMethod: m })}>
-                {m === 'bank' ? text('Bank transfer', 'تحويل بنكي') : text('Mobile wallet', 'محفظة موبايل')}
+                {m === 'bank' ? text('Bank transfer', 'تحويل بنكي') : m === 'wallet' ? text('Mobile wallet', 'محفظة موبايل') : text('Add later', 'أضفها لاحقًا')}
               </button>
             ))}
           </div>
-          {draft.payoutMethod === 'bank' ? (
+          {draft.payoutMethod === 'later' ? (
+            <p className="text-sm text-ink2">{text('Send your application now and add these on the next page. We need them before your restaurant is approved.', 'أرسل طلبك الآن وأضفها في الصفحة التالية. نحتاجها قبل الموافقة على مطعمك.')}</p>
+          ) : draft.payoutMethod === 'bank' ? (
             <>
               <input className="rounded-xl border border-line px-4 py-3 outline-none focus:border-accent" placeholder={text('Bank name', 'اسم البنك')} aria-label={text('Bank name', 'اسم البنك')}
                 value={draft.payoutBankName} onChange={(e) => set({ payoutBankName: e.target.value })} />
@@ -221,8 +222,8 @@ export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
             <input className="rounded-xl border border-line px-4 py-3 outline-none focus:border-accent" placeholder={text('Wallet number (+20…)', 'رقم المحفظة (‎+20…)')} aria-label={text('Wallet number (+20…)', 'رقم المحفظة (‎+20…)')}
               value={draft.payoutWallet} onChange={(e) => set({ payoutWallet: e.target.value })} />
           )}
-          <input className="rounded-xl border border-line px-4 py-3 outline-none focus:border-accent" placeholder={text('Account holder name', 'اسم صاحب الحساب')} aria-label={text('Account holder name', 'اسم صاحب الحساب')}
-            value={draft.payoutHolder} onChange={(e) => set({ payoutHolder: e.target.value })} />
+          {draft.payoutMethod !== 'later' && <input className="rounded-xl border border-line px-4 py-3 outline-none focus:border-accent" placeholder={text('Account holder name', 'اسم صاحب الحساب')} aria-label={text('Account holder name', 'اسم صاحب الحساب')}
+            value={draft.payoutHolder} onChange={(e) => set({ payoutHolder: e.target.value })} />}
           <p className="text-xs text-ink2">{text('Weekly settlement — see your statement any time in the dashboard.', 'تُسوّى المستحقات كل أحد. يمكنك مراجعة كشف الحساب من لوحة التحكم.')}</p>
         </section>
       )}
@@ -231,7 +232,7 @@ export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
         <section className="flex flex-col gap-3">
           <div className="rounded-xl border border-line p-4 text-sm">
             <p className="font-bold text-ink">{draft.name}</p>
-            <p className="text-ink2">{[zone && text(zone.name_en, zone.name_ar || zone.name_en), draft.address].filter(Boolean).join(' · ')}</p>
+            <p className="text-ink2">{zone && text(zone.name_en, zone.name_ar || zone.name_en)}{zone && draft.address && ' · '}<bdi>{draft.address}</bdi></p>
             <p className="text-ink2"><bdi dir="ltr">{draft.phone}</bdi></p>
             <p className="text-ink2">{pin ? text('Map pin set', 'تم وضع الدبوس على الخريطة') : text('Map pin still to add', 'الدبوس على الخريطة لم يُضف بعد')}</p>
             <PartnerOverview />

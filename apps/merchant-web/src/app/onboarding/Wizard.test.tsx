@@ -78,3 +78,24 @@ it('keeps a pasted Google Maps position through to the application', async () =>
   await waitFor(() => expect(apply).toHaveBeenCalledTimes(1));
   expect(apply.mock.calls[0][1]).toMatchObject({ lat: 27.861, lng: 34.301 });
 });
+
+it('sends the application now and leaves the payout details for later', async () => {
+  zones.mockResolvedValue({ data: [{ id: 'hadaba', name_en: 'Hadaba', name_ar: 'الهضبة' }], error: null });
+  render(<MerchantLanguageProvider><Wizard onSubmitted={vi.fn()} /></MerchantLanguageProvider>);
+  fireEvent.change(screen.getByLabelText('Restaurant name'), { target: { value: 'Fixture' } });
+  fireEvent.change(screen.getByLabelText('Contact phone (+20…)'), { target: { value: '01000000000' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  await screen.findByRole('option', { name: 'Hadaba' });
+  fireEvent.change(screen.getByLabelText('Area'), { target: { value: 'hadaba' } });
+  fireEvent.change(screen.getByLabelText('Address'), { target: { value: '12 King Street' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  fireEvent.change(screen.getByLabelText('Account holder name'), { target: { value: 'Half typed' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add later' }));
+  expect(screen.queryByLabelText('Account holder name')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  fireEvent.click(screen.getByRole('checkbox'));
+  apply.mockResolvedValueOnce('fixture-id');
+  fireEvent.click(screen.getByRole('button', { name: 'Submit application' }));
+  await waitFor(() => expect(apply).toHaveBeenCalledTimes(1));
+  expect(apply.mock.calls[0][1]).toMatchObject({ payoutMethod: '', payoutHolder: '', payoutWallet: '', payoutIban: '', payoutBankName: '' });
+});

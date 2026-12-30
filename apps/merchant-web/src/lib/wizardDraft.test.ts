@@ -75,6 +75,7 @@ describe('validateStep', () => {
     expect(validateStep(3, d)).toMatch(/IBAN|bank/i);
     expect(validateStep(3, { ...d, payoutBankName: 'CIB', payoutIban: 'EG00', payoutHolder: 'Me' })).toMatch(/IBAN/);
     expect(validateStep(3, { ...d, payoutBankName: 'CIB', payoutIban: 'EG' + '1'.repeat(27), payoutHolder: 'Me' })).toBeNull();
+    expect(validateStep(3, { ...d, payoutMethod: 'later' as const })).toBeNull();
     const w = { ...emptyDraft(), payoutMethod: 'wallet' as const };
     expect(validateStep(3, w)).toMatch(/wallet/i);
     expect(validateStep(3, { ...w, payoutWallet: '+2010', payoutHolder: 'Me' })).toMatch(/wallet/);

@@ -229,6 +229,14 @@ describe('normaliseError', () => {
     expect(extra).toEqual({ code: 'X1' });
   });
 
+  it('names our own step and the HTTP status, and refuses anything else as a step', () => {
+    const { error, extra } = normaliseError(Object.assign(new Error('no user +201234567890'), { status: 502 }), 'signin.sendOtp');
+    expect(error.message).toBe('signin.sendOtp failed (502)');
+    expect(extra).toEqual({ status: 502 });
+    expect(normaliseError(new Error('x'), 'room 812, +201234567890').error.message).toBe('Operation failed');
+    expect(normaliseError({ status: '+201234567890' }, 'otp.verify').error.message).toBe('otp.verify failed');
+  });
+
   it('does not serialize arbitrary objects into telemetry', () => {
     const { error } = normaliseError({ a: 1 });
     expect(error.message).toBe('Operation failed');

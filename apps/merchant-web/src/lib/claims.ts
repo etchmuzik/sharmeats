@@ -16,6 +16,8 @@ export interface ClaimableRestaurant {
   zone_name: string | null;
   address: string | null;
   cuisine_label: string | null;
+  /** Added by migration 317. */
+  zone_name_ar?: string | null;
 }
 
 export type ClaimStatus = 'pending' | 'approved' | 'rejected' | 'withdrawn';

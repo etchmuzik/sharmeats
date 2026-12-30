@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { resolveKycImage } from './kyc';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { UnusablePhotoError, fitKycPhoto, resolveKycImage } from './kyc';
 
 const FRIENDLY_ERROR = /JPG, PNG or WebP/i;
 const file = (name: string, type: string, size = 1024) => ({ name, type, size });
@@ -50,6 +50,42 @@ describe('resolveKycImage', () => {
   it('accepts a file exactly at the 5 MiB boundary', () => {
     const atLimit = file('doc.jpg', 'image/jpeg', 5 * 1024 * 1024);
     expect(resolveKycImage(atLimit)).toEqual({ ext: 'jpg', contentType: 'image/jpeg' });
+  });
+});
+
+describe('fitKycPhoto', () => {
+  const photo = (size: number, type = 'image/jpeg') => {
+    const made = new File(['x'], 'IMG_1.jpg', { type });
+    Object.defineProperty(made, 'size', { value: size });
+    return made;
+  };
+  const big = 9 * 1024 * 1024;
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+  it('leaves a photo that already fits, and a file that is no photo, untouched', async () => {
+    const draw = vi.fn();
+    vi.stubGlobal('createImageBitmap', draw);
+    const small = photo(1024), pdf = photo(big, 'application/pdf');
+    expect(await fitKycPhoto(small)).toBe(small);
+    expect(await fitKycPhoto(pdf)).toBe(pdf);
+    expect(draw).not.toHaveBeenCalled();
+  });
+
+  it('shrinks a large phone photo and keeps its shape', async () => {
+    const close = vi.fn(), drawImage = vi.fn();
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 4000, height: 3000, close }));
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ fillRect: vi.fn(), drawImage } as never);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(done => done(new Blob(['small'], { type: 'image/jpeg' })));
+    const fitted = await fitKycPhoto(photo(big));
+    expect(fitted).toMatchObject({ name: 'document.jpg', type: 'image/jpeg', size: 5 });
+    expect(drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 2400, 1800);
+    expect(close).toHaveBeenCalled();
+  });
+
+  it('still explains a large file the browser cannot open', async () => {
+    vi.stubGlobal('createImageBitmap', async () => { throw new Error('undecodable'); });
+    const broken = await fitKycPhoto(photo(big));
+    expect(() => resolveKycImage(broken)).toThrow(UnusablePhotoError);
   });
 });
 
