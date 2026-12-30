@@ -25,6 +25,9 @@ const KYC_IMAGE_TYPES: Record<string, string> = {
   'image/webp': 'webp',
 };
 
+/** Kept apart so the screen can say what to do in the rider's language. */
+export class KycFileTooLargeError extends Error {}
+
 export function validateDriverKycUpload(
   docType: string,
   mimeType: string,
@@ -37,7 +40,7 @@ export function validateDriverKycUpload(
   const extension = KYC_IMAGE_TYPES[normalizedMime];
   if (!extension) throw new Error('Upload a JPEG, PNG, or WebP image');
   if (!Number.isFinite(size) || size <= 0) throw new Error('The selected document is empty');
-  if (size > MAX_KYC_FILE_BYTES) throw new Error('Choose an image smaller than 5 MB');
+  if (size > MAX_KYC_FILE_BYTES) throw new KycFileTooLargeError('Choose an image smaller than 5 MB');
   return { contentType: normalizedMime, extension };
 }
 

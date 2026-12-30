@@ -11,6 +11,10 @@ const VEHICLES = [
   ['motorbike', 'Motorbike', 'موتوسيكل'], ['scooter', 'Scooter', 'سكوتر'], ['car', 'Car', 'سيارة'],
 ] as const;
 
+const DRIVER_APP_STORE = 'https://apps.apple.com/eg/app/sharm-eats-driver/id6777379638';
+const androidHelp = (lang: RiderLanguage) => 'https://wa.me/201116331112?text=' + encodeURIComponent(lang === 'ar'
+  ? 'أهلاً شرم إيتس، محتاج طريقة تثبيت تطبيق المندوب على أندرويد.' : 'Hello Sharm Eats, I need the approved Android Driver app installation instructions.');
+
 const help = (lang: RiderLanguage) => 'https://wa.me/201116331112?text=' + encodeURIComponent(lang === 'ar'
   ? 'أهلاً شرم إيتس، محتاج مساعدة في التقديم كمندوب توصيل.' : 'Hello Sharm Eats, I need help with my rider application.');
 
@@ -77,7 +81,7 @@ export default function RiderApplication() {
     const key = fromLink ? sharedKey : validReceipt(stored) ? stored : null;
     // Fragments never leave the browser, and remove the receipt from history's
     // current URL after opening it. No analytics or third-party scripts here.
-    if (url.hash) { url.hash = ''; window.history.replaceState(null, '', url); }
+    if (sharedKey !== null) { url.hash = ''; window.history.replaceState(null, '', url); }
     setReady(true);
     // An invalid shared link must not overwrite a different saved receipt.
     // Stored keys may represent an unconfirmed submission; preserve those for retry.
@@ -141,6 +145,7 @@ export default function RiderApplication() {
         <span className="drive-tag">{t('SHARM EL SHEIKH · RIDERS', 'شرم الشيخ · مناديب التوصيل')}</span>
         <h1>{t('Drive with Sharm Eats.', 'انضم لمناديب شرم إيتس.')}</h1>
         <p>{t('Apply in a minute. Our team reviews your details before arranging your driver login and eligibility checks.', 'قدّم في دقيقة. فريقنا هيراجع بياناتك قبل تجهيز حسابك والتحقق من أوراقك.')}</p>
+        <a className="drive-download-jump" href="#driver-downloads">{t('Already applying or approved? Get the Driver app ↓', 'بتقدّم أو طلبك اتقبل؟ نزّل تطبيق المندوب ↓')}</a>
       </div>
       <ol className="drive-steps" aria-label={t('Onboarding process', 'خطوات التسجيل')}>
         <li><b>1</b>{t('Apply', 'قدّم طلبك')}</li><li><b>2</b>{t('Team review', 'مراجعة الطلب')}</li><li><b>3</b>{t('Documents & login', 'الحساب والمستندات')}</li>
@@ -196,6 +201,22 @@ export default function RiderApplication() {
           </>}
           {error && <p role="alert" className="drive-error">{error === 'invalid' ? t('Check your name, Egyptian mobile number, area, vehicle and consent.', 'راجع الاسم ورقم الموبايل المصري والمنطقة والمركبة والموافقة.') : error === 'unavailable' ? t('We could not confirm your application. Try again here; if it was received, retrying will not create another. Or ask us for help on WhatsApp.', 'مقدرناش نأكد استلام طلبك. جرّب تاني من نفس الصفحة. لو الطلب اتسجّل مش هيتكرر. أو تواصل معانا على واتساب.') : error === 'lookup' ? t('Status is unavailable right now. Try again shortly.', 'حالة الطلب مش متاحة دلوقتي. جرّب تاني بعد شوية.') : t('No application was found with that private link. Check the link or continue the application form.', 'مفيش طلب بالرابط الخاص ده. راجع الرابط أو كمّل استمارة التقديم.')}</p>}
         </>}
+      </section>
+      <section id="driver-downloads" className="drive-card drive-downloads" aria-labelledby="driver-downloads-title">
+        <h2 id="driver-downloads-title">{t('Download Sharm Eats Driver', 'نزّل تطبيق مناديب شرم إيتس')}</h2>
+        <p className="drive-card-lead">{t('Installing the Driver app does not give you delivery access. The team will provide your login privately after accepting your application. You must complete document verification and coordinate your first shift before taking orders.', 'تثبيت التطبيق لوحده مش معناه إنك تقدر توصل طلبات. الفريق هيدّيك بيانات الدخول بشكل خاص بعد قبول طلبك. لازم تكمل التحقق من المستندات وتنسّق أول وردية مع فريق التشغيل قبل استقبال الطلبات.')}</p>
+        <div className="drive-download-options">
+          <article className="drive-download-option">
+            <h3>{t('iPhone', 'آيفون')}</h3>
+            <p>{t('Available on the Egyptian App Store.', 'متاح على متجر آب ستور المصري.')}</p>
+            <a className="drive-download-action" href={DRIVER_APP_STORE} target="_blank" rel="noopener noreferrer" data-driver-download="ios">{t('Download on the App Store ↗', 'نزّل من آب ستور ↗')}</a>
+          </article>
+          <article className="drive-download-option">
+            <h3>{t('Android', 'أندرويد')}</h3>
+            <p>{t('A public Android driver download is not available here yet. Ask the team for the approved installation instructions.', 'رابط تحميل عام لتطبيق المندوب على أندرويد مش متاح هنا دلوقتي. تواصل مع الفريق عشان تعرف طريقة التثبيت المعتمدة.')}</p>
+            <a className="drive-download-action drive-download-secondary" href={androidHelp(lang)} target="_blank" rel="noopener noreferrer" data-driver-download="android-help">{t('Android installation help ↗', 'مساعدة في تثبيت تطبيق أندرويد ↗')}</a>
+          </article>
+        </div>
       </section>
       <aside className="drive-help"><h2>{t('Need help applying?', 'محتاج مساعدة في التقديم؟')}</h2><p>{t('Chat with Sharm Eats. Never send passwords or identity documents by WhatsApp.', 'تواصل مع شرم إيتس. ما تبعتش كلمات مرور أو صور مستنداتك على واتساب.')}</p><a href={help(lang)} target="_blank" rel="noopener noreferrer">{t('WhatsApp support ↗', 'مساعدة واتساب ↗')}</a></aside>
     </div>
