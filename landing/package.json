@@ -12,7 +12,7 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "test": "node ../scripts/check-landing-zones.mjs && node --experimental-strip-types --test scripts/story-motion.test.mjs scripts/rider-application.test.mjs scripts/join-page.test.mjs scripts/verify-driver-apk.test.mjs",
+    "test": "node ../scripts/check-landing-zones.mjs && node --experimental-strip-types --test scripts/story-motion.test.mjs scripts/rider-application.test.mjs scripts/join-page.test.mjs scripts/start-page.test.mjs scripts/verify-driver-apk.test.mjs",
     "gen:logo": "node scripts/generate-logo-assets.mjs"
   },
   "dependencies": {

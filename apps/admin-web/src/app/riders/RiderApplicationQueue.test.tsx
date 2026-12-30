@@ -34,10 +34,10 @@ it('always shows Accept, says what is missing, and saves only what the admin cho
     fireEvent.click(screen.getByRole('button',{name:'Accept driver'}));
     expect(await screen.findByText('Accepted for onboarding')).toBeTruthy();
     expect(rpc).toHaveBeenCalledWith('admin_review_rider_application',{p_application_id:'fixture-1',p_status:'approved',p_reference:'Spoke to them on the phone; Saw their vehicle'});
-    // Accepting opens the filled-in login form; it never makes the login by itself.
+    // Accepting asks the page for the login. If that fails, the button is still there.
     expect(provision).toHaveBeenCalledTimes(1);
     expect(rpc.mock.calls.every(([name]) => name==='admin_rider_applications' || name==='admin_review_rider_application')).toBe(true);
-    fireEvent.click(screen.getByRole('button',{name:'Make their login'}));
+    fireEvent.click(screen.getByRole('button',{name:'Generate login'}));
     expect(provision).toHaveBeenCalledWith(app);
   } finally { view.unmount(); }
 });
@@ -107,7 +107,7 @@ it('offers no edit or delete once a request has a driver login', async () => {
   rpc.mockResolvedValue({ data:[{ ...fixture,status:'approved',provisioned_driver_id:'d1',matching_driver_id:'d1',public_state:'onboarding' }] });
   const view=render(<RiderApplicationQueue disabled={false} refreshToken={0} onProvision={vi.fn()} />);
   try {
-    await screen.findByText(/Next: they sign in/);
+    await screen.findByText(/^Login made/);
     expect(screen.queryByRole('button',{name:/^(Edit|Delete) the request/})).toBeNull();
   } finally { view.unmount(); }
 });

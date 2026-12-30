@@ -5,12 +5,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { safeDisplayError } from '@/lib/displayError';
-import { createRider, resetRiderPassword, readyForApproval, RIDER_DOCUMENTS, type RiderReadiness, type AccountResult } from '@/lib/adminAccounts';
+import { createRider, newLogin, readyForApproval, RIDER_DOCUMENTS, type RiderReadiness, type AccountResult } from '@/lib/adminAccounts';
+import { linkIsOpen, signInProblem, type LoginStatus } from '@/lib/loginLinks';
+import { InviteLinks } from '@/components/InviteLinks';
+import { LoginCard, type Issued } from '@/components/LoginCard';
 import { SignOutButton } from '../SignOutButton';
 import { type ReadyResult, ResultMessageBar } from '../ResultMessageBar';
 import { useToast } from '../Toast';
 import { Skeleton } from '../Skeleton';
 import { CHANGE_REFUSED, EditDriver, VEHICLES, type Details } from './EditDriver';
+import { nextForRider } from './nextForRider';
 import RiderApplicationQueue, { type RiderApplication } from './RiderApplicationQueue';
 
 type Phase =
@@ -29,14 +33,11 @@ interface Rider {
   status: string;
   last_ping_at: string | null;
   readiness?: RiderReadiness;
+  login?: LoginStatus;
 }
 
-/** A login shown once, right after it is made. */
-interface Issued {
-  who: string;
-  email: string;
-  password: string;
-}
+type NewRider = { name: string; phone: string; email: string; vehicle: string; plate: string };
+const EMPTY: NewRider = { name: '', phone: '', email: '', vehicle: 'motorbike', plate: '' };
 
 function lastSeen(iso: string | null): string {
   if (!iso) return 'Never online';
@@ -46,10 +47,10 @@ function lastSeen(iso: string | null): string {
 /**
  * Riders & logins — admin only.
  *
- * Riders sign in with an email and a password. This page
- * makes those logins (through the admin-accounts edge function, which checks
- * the admin role and second factor in the database first), approves riders so
- * they can go online, and shows each temporary password exactly once.
+ * One press makes a login (through the admin-accounts edge function, which
+ * checks the admin and the authenticator code in the database first) and a
+ * message with a private link to send. The password exists only on the page
+ * behind that link, or here once when the rider is standing next to the admin.
  */
 export default function RidersPage() {
   const router = useRouter();
@@ -64,8 +65,7 @@ export default function RidersPage() {
   const [showRemoved, setShowRemoved] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
 
-  const [rider, setRider] = useState({ name: '', phone: '', email: '', vehicle: 'motorbike', plate: '' });
-  const [application, setApplication] = useState<RiderApplication | null>(null);
+  const [rider, setRider] = useState(EMPTY);
   const [applicationRefresh, setApplicationRefresh] = useState(0);
   // The login and the ready message appear at the top. On a phone that is out of
   // sight when the button pressed was further down.
@@ -74,24 +74,26 @@ export default function RidersPage() {
 
   const load = useCallback(async () => {
     const supabase = createSupabaseBrowserClient();
-    const [profiles, checks, hidden] = await Promise.all([
+    const [profiles, checks, hidden, logins] = await Promise.all([
       supabase
         .from('drivers')
         .select('id, name, phone, vehicle, plate, is_verified, is_active, status, last_ping_at')
         .order('created_at', { ascending: false }),
       supabase.rpc('admin_rider_readiness'),
       supabase.rpc('admin_removed_partners', { p_kind: 'driver' }),
+      supabase.rpc('admin_login_status', { p_kind: 'driver' }),
     ]);
-    if (profiles.error || checks.error || hidden.error) {
+    if (profiles.error || checks.error || hidden.error || logins.error) {
       setRiders([]);
       setLoadFailed(true);
-      toast(safeDisplayError(profiles.error ?? checks.error ?? hidden.error, { fallback: 'Could not verify rider access. Refresh or sign in with your authenticator.' }), 'error');
+      toast(safeDisplayError(profiles.error ?? checks.error ?? hidden.error ?? logins.error, { fallback: 'Could not verify rider access. Refresh or sign in with your authenticator.' }), 'error');
       return;
     }
     setLoadFailed(false);
     const readiness = new Map(((checks.data ?? []) as RiderReadiness[]).map(row => [row.driver_id, row]));
+    const signIns = new Map(((logins.data ?? []) as LoginStatus[]).map(row => [row.record_id, row]));
     setRemoved(new Set((hidden.data ?? []) as string[]));
-    setRiders(((profiles.data ?? []) as Rider[]).map(row => ({ ...row, readiness: readiness.get(row.id) })));
+    setRiders(((profiles.data ?? []) as Rider[]).map(row => ({ ...row, readiness: readiness.get(row.id), login: signIns.get(row.id) })));
   }, [toast]);
 
   useEffect(() => {
@@ -116,23 +118,20 @@ export default function RidersPage() {
     };
   }, [router, load]);
 
-  const settle = async (res: AccountResult, who: string) => {
-    if (!res.ok) {
-      toast(res.message, 'error');
-      await load();
-      return false;
-    }
-    setIssued({ who, email: res.email, password: res.password });
+  const settle = async (res: AccountResult, who: string, phone: string, id?: string) => {
+    if (!res.ok) toast(res.message, 'error');
+    else setIssued({ kind: 'driver', who, phone, recordId: id ?? res.driverId ?? '', email: res.email, linkToken: res.linkToken, password: res.password });
     await load();
-    return true;
+    return res.ok;
   };
 
-  const addRider = async () => {
+  /** Makes the login, and ties it to the request it came from. */
+  const addRider = async (details: NewRider, application?: RiderApplication) => {
     setIssued(null);
     setResult(null);
     setBusy(true);
     const supabase = createSupabaseBrowserClient();
-    const res = await createRider(supabase, rider);
+    const res = await createRider(supabase, details);
     if (res.ok && application) {
       try {
         if (!res.driverId) throw new Error('No rider receipt');
@@ -140,17 +139,21 @@ export default function RidersPage() {
         if (error) throw error;
       } catch { toast('Rider login created, but application link not confirmed. Refresh and link the matching rider; do not create another login.', 'error'); }
     }
-    if (await settle(res, rider.name.trim())) { setResult({ who: rider.name.trim(), phone: rider.phone, message: { kind: 'rider_login' } }); setRider({ name: '', phone: '', email: '', vehicle: 'motorbike', plate: '' }); setApplication(null); }
+    if (await settle(res, details.name.trim(), details.phone) && !application) setRider(EMPTY);
     setApplicationRefresh(version => version + 1);
     setBusy(false);
   };
 
-  const newPassword = async (r: Rider) => {
-    if (!window.confirm(`Give ${r.name} a new password? Their old one stops working.`)) return;
+  const giveLogin = async (r: Pick<Rider, 'id' | 'name' | 'phone'>, how: 'link' | 'show') => {
     setIssued(null);
     setBusy(true);
-    await settle(await resetRiderPassword(createSupabaseBrowserClient(), r.id), r.name);
+    await settle(await newLogin(createSupabaseBrowserClient(), { kind: 'driver', recordId: r.id }, how), r.name, r.phone, r.id);
     setBusy(false);
+  };
+  const newLink = (r: Rider) => {
+    // Someone who never signed in has nothing to lose, so there is nothing to ask.
+    if (r.login?.signed_in_at && !window.confirm(`Make a new login for ${r.name}? Their old password stops working and they are signed out until they use the new link.`)) return;
+    void giveLogin(r, 'link');
   };
 
   const setState = async (r: Rider, patch: { verified?: boolean; active?: boolean }) => {
@@ -225,13 +228,6 @@ export default function RidersPage() {
     await setState(r, { active: false });
   };
 
-  const copyLogin = async (login: Issued) => {
-    try {
-      await navigator.clipboard.writeText(`Email: ${login.email}\nPassword: ${login.password}`);
-      toast('Copied. Send it to the rider only, then close this box.', 'success');
-    } catch { toast('Could not copy. Select the text instead.', 'error'); }
-  };
-
   if (phase.state === 'loading') {
     return (
       <main className="min-h-screen bg-bg">
@@ -265,13 +261,12 @@ export default function RidersPage() {
   }
 
   const input = 'w-full rounded-lg border border-line px-3 py-2 text-sm';
-  const clearApplication = () => { setApplication(null); setRider({ name: '', phone: '', email: '', vehicle: 'motorbike', plate: '' }); };
   const loginForm = (
     <form
       className="mt-3 grid gap-3 sm:grid-cols-2"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!busy) void addRider();
+        if (!busy) void addRider(rider);
       }}
     >
       <input className={input} placeholder="Full name" value={rider.name} onChange={(e) => setRider({ ...rider, name: e.target.value })} required />
@@ -286,7 +281,7 @@ export default function RidersPage() {
       </select>
       <input className={input} placeholder="Plate number (optional)" value={rider.plate} onChange={(e) => setRider({ ...rider, plate: e.target.value })} />
       <button disabled={busy || loadFailed} className="rounded-lg bg-accent px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
-        {application ? 'Make login' : 'Add rider'}
+        Generate login
       </button>
     </form>
   );
@@ -305,51 +300,25 @@ export default function RidersPage() {
 
       <div className="mx-auto max-w-4xl space-y-6 p-6">
         <div ref={outcome} className="scroll-mt-28 space-y-6 empty:hidden">
-        {issued && (
-          <div role="status" className="rounded-2xl border-2 border-green-300 bg-green-50 p-4">
-            <div className="font-bold">Login for {issued.who}</div>
-            <div className="mt-2 grid gap-1 text-sm">
-              <div>
-                Email: <span className="select-all font-mono">{issued.email}</span>
-              </div>
-              <div>Temporary password: <span className="select-all font-mono">{issued.password}</span></div>
-            </div>
-            <p className="mt-2 text-xs text-ink2">
-              Verify the rider’s identity before handing over the login privately. This password is shown once. No invitation was sent.
-            </p>
-            <button onClick={() => void copyLogin(issued)} className="me-2 mt-3 rounded-lg border border-line bg-white px-3 py-1.5 text-sm font-semibold">
-              Copy both
-            </button>
-            <button onClick={() => setIssued(null)} className="mt-3 rounded-lg border border-line bg-white px-3 py-1.5 text-sm font-semibold">
-              Close
-            </button>
-          </div>
-        )}
+        {issued && <LoginCard key={issued.linkToken ?? issued.password} issued={issued} busy={busy} onClose={() => setIssued(null)}
+          onShowHere={() => void giveLogin({ id: issued.recordId, name: issued.who, phone: issued.phone ?? '' }, 'show')} />}
 
         {result && <ResultMessageBar result={result} onClose={() => setResult(null)} />}
         </div>
 
-        <RiderApplicationQueue refreshToken={applicationRefresh} deletedDrivers={removed} disabled={busy || loadFailed} onResult={setResult} onProvision={app => {
-          setApplication(app); setRider({ name:app.full_name,phone:app.phone,vehicle:app.vehicle,email:'',plate:'' });
-        }} loginForm={app => app.application_id !== application?.application_id ? null : (
-          <div className="rounded-lg border border-line p-3">
-            <p className="text-sm font-semibold">Accepted. Next: make {app.full_name}’s login.</p>
-            <p className="mt-1 text-xs text-ink2">Check the details, then press Make login. The email and password show once at the top, ready to copy.</p>
-            {loginForm}
-            <button type="button" disabled={busy} className="mt-3 text-sm underline" onClick={clearApplication}>Not now</button>
-          </div>
-        )} />
+        <InviteLinks kind="driver" />
 
-        {!application && <section className="rounded-2xl border border-line bg-white p-4">
-          <h2 className="font-bold">Add a rider</h2>
+        <RiderApplicationQueue refreshToken={applicationRefresh} deletedDrivers={removed} disabled={busy || loadFailed} onResult={setResult}
+          onProvision={app => void addRider({ name: app.full_name, phone: app.phone, vehicle: app.vehicle, email: '', plate: '' }, app)} />
+
+        <section className="rounded-2xl border border-line bg-white p-4">
+          <h2 className="font-bold">Add a rider yourself</h2>
           <p className="mt-1 text-xs text-ink3">
-            Confirm the applicant’s WhatsApp number, vehicle and access to the Driver app. Check existing riders first.
-            Leave email blank to issue a login based on the Egyptian mobile number. Give the rider their email and password privately.
-            Have them sign in, upload all three documents in the app and wait for dispatch approval.
+            For someone who did not apply online. Check their identity and mobile number first. Their mobile number becomes their login.
             Before their first shift, check background location and test delivery alerts on their phone.
           </p>
           {loginForm}
-        </section>}
+        </section>
 
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -371,13 +340,13 @@ export default function RidersPage() {
                     {r.plate ? ` · ${r.plate}` : ''}
                   </div>
                   <div className="text-xs text-ink3">{lastSeen(r.last_ping_at)}</div>
+                  <p className="mt-1 text-sm font-semibold">{nextForRider(r)}</p>
                   <ul className="mt-2 text-xs text-ink2">
                     {(Object.keys(RIDER_DOCUMENTS) as Array<keyof typeof RIDER_DOCUMENTS>).map(key => (
                       <li key={key}>{RIDER_DOCUMENTS[key]} · {r.readiness?.documents[key] ?? 'missing'}</li>
                     ))}
                   </ul>
                   {!r.readiness?.login_ok && <div className="text-sm text-amber-800">Check the confirmed rider login.</div>}
-                  {!r.readiness?.documents_ok && <div className="text-sm text-amber-800">Three current files need verified approval.</div>}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className={'rounded-full px-2.5 py-1 text-xs font-bold ' + (r.is_verified && readyForApproval(r.readiness) ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700')}>
@@ -396,9 +365,14 @@ export default function RidersPage() {
                   <button disabled={busy || (!r.is_active && r.is_verified && !readyForApproval(r.readiness))} onClick={() => void (r.is_active ? switchOff(r) : setState(r, { active: true }))} className="rounded-lg disabled:opacity-40 border border-line px-3 py-1.5 text-sm font-semibold">
                     {r.is_active ? 'Switch off' : 'Switch on'}
                   </button>
-                  <button disabled={busy || !r.is_active || !r.readiness?.login_ok} onClick={() => newPassword(r)} className="rounded-lg border border-line px-3 py-1.5 text-sm font-semibold disabled:opacity-50">
-                    New password
+                  <button disabled={busy || !r.is_active || !r.readiness?.login_ok} aria-label={`New login link for ${r.name}`} onClick={() => newLink(r)}
+                    className={'rounded-lg px-3 py-1.5 text-sm disabled:opacity-50 ' + (signInProblem(r.login) ? 'bg-ink font-bold text-white' : 'border border-line font-semibold')}>
+                    New login link
                   </button>
+                  {linkIsOpen(r.login) && <button disabled={busy} aria-label={`Cancel the login link of ${r.name}`} className="rounded-lg border border-line px-3 py-1.5 text-sm font-semibold disabled:opacity-50"
+                    onClick={() => { setIssued(null); void change('admin_cancel_login_link', { p_profile_id: r.login!.profile_id }, () => 'Link cancelled. Make a new one when they need it.'); }}>
+                    Cancel link
+                  </button>}
                   <button disabled={busy} aria-label={`Edit ${r.name}`} onClick={() => setEditing(editing === r.id ? null : r.id)} className="rounded-lg border border-line px-3 py-1.5 text-sm font-semibold disabled:opacity-50">
                     Edit
                   </button>

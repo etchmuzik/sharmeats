@@ -58,9 +58,9 @@
     "steps": [
       "Tippe auf der Startseite auf „Hausgemachtes“ oder „Privatköche“.",
       "Scrolle nach unten und tippe auf „Gerichte oder Kochservice anbieten“. Melde dich bei Bedarf mit deiner Telefonnummer an.",
-      "Gib deinen Namen und deinen Stadtteil ein, wähle deine Angebote und tippe auf „Als Koch bewerben“."
+      "Gib deinen Namen und deinen Stadtteil ein und wähle deine Angebote. Möchtest du beides anbieten, wähle gleich bei der ersten Bewerbung beide Optionen aus. Tippe auf „Als Koch bewerben“."
     ],
-    "review": "Das Team prüft deine Bewerbung. Den Status findest du auf derselben Seite. Falls die Optionen fehlen, aktualisiere die App oder wende dich an den Support."
+    "review": "Unser Team prüft jedes Angebot einzeln. Den Stand deiner Bewerbung siehst du auf derselben Seite. Falls die Optionen fehlen, aktualisiere die App. Wenn du deine Auswahl nach dem Absenden ändern möchtest, wende dich an den Support."
   },
   "order": {
     "title": "Bei Sharm Eats bestellen",

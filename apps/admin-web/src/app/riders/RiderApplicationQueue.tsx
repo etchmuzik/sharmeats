@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { type ReadyResult } from '../ResultMessageBar';
 import { safeDisplayError } from '@/lib/displayError';
@@ -29,12 +29,12 @@ export const acceptReference = (checked: Checked) =>
 const accepted = (checked: Checked) => { const { length } = acceptReference(checked); return length >= 6 && length <= 160; };
 const btn = 'rounded-lg border border-line px-3 py-2 text-sm font-semibold disabled:opacity-50';
 
-export default function RiderApplicationQueue({ refreshToken, onProvision, onResult, loginForm, disabled, deletedDrivers }: {
-  refreshToken: number; onProvision: (application: RiderApplication) => void; disabled: boolean;
+export default function RiderApplicationQueue({ refreshToken, onProvision, onResult, disabled, deletedDrivers }: {
+  refreshToken: number; disabled: boolean;
+  /** Makes the login for an accepted application. */
+  onProvision: (application: RiderApplication) => void;
   /** A decision the applicant should hear about, ready to send on WhatsApp. */
   onResult?: (result: ReadyResult) => void;
-  /** The login form for the application being set up, shown on its own card. */
-  loginForm?: (application: RiderApplication) => ReactNode;
   /** Drivers an admin deleted but whose records are kept. */
   deletedDrivers?: ReadonlySet<string>;
 }) {
@@ -72,7 +72,7 @@ export default function RiderApplicationQueue({ refreshToken, onProvision, onRes
     if (busy || disabled || loading) return;
     const checked = checks[app.application_id] ?? NOTHING;
     if (status === 'approved' && !accepted(checked)) { setAsked(app.application_id); return; }
-    if (status === 'approved' && !window.confirm(`Accept ${app.full_name}? Next you make their login. They cannot deliver until you approve their documents.`)) return;
+    if (status === 'approved' && !window.confirm(`Accept ${app.full_name} and make their login? They cannot deliver until you approve their documents.`)) return;
     if (status === 'rejected' && !window.confirm('Mark this application not accepted? This decision will be visible through their private status link.')) return;
     setBusy(true);
     try {
@@ -84,7 +84,7 @@ export default function RiderApplicationQueue({ refreshToken, onProvision, onRes
       if (status === 'needs_info' || status === 'rejected') {
         onResult?.({ who: app.full_name, phone: app.phone, message: { kind: status === 'rejected' ? 'rider_not_accepted' : 'rider_needs_info' } });
       }
-      // Fills in the login form. Making the login stays a separate press.
+      // The same press makes the login. Sending it stays the admin's step.
       if (status === 'approved' && !app.matching_driver_id) onProvision({ ...app, status: 'approved', public_state: 'approved' });
       setAsked(null);
       setChecks(previous => ({ ...previous, [app.application_id]: NOTHING }));
@@ -132,7 +132,7 @@ export default function RiderApplicationQueue({ refreshToken, onProvision, onRes
   return <section className="rounded-2xl border border-line bg-white p-4 space-y-4" aria-busy={loading || busy}>
     <div className="flex flex-wrap items-start justify-between gap-2">
       <div><h2 className="font-bold">Rider applications ({loading || failed ? '…' : total})</h2><p className="mt-1 text-xs text-ink3">Review the applicant’s identity, mobile and vehicle before accepting for onboarding. The private link reflects each status automatically; this is not driver approval. No invitations or messages are sent automatically.</p></div>
-      <div className="flex flex-wrap gap-2"><a className={btn} href="https://sharmeats.com/drive/?lang=ar" target="_blank" rel="noopener noreferrer">Application link</a><button type="button" className={btn} onClick={() => void load()} disabled={busy || loading}>Refresh</button></div>
+      <div className="flex flex-wrap gap-2"><button type="button" className={btn} onClick={() => void load()} disabled={busy || loading}>Refresh</button></div>
     </div>
     {failed ? <p role="alert" className="text-sm text-red-700">Could not load applications. Verify access and refresh.</p> : loading && !rows.length ? <p role="status" className="text-sm text-ink3">Loading applications…</p> : <>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showClosed} onChange={e => { setOffset(0); setShowClosed(e.target.checked); }} /> Include closed and verified applications</label>
@@ -152,11 +152,11 @@ export default function RiderApplicationQueue({ refreshToken, onProvision, onRes
           start={{ name: app.full_name, phone: app.phone, vehicle: app.vehicle, area: app.area ?? '' }}
           note={app.status === 'approved' ? 'After a new name, number or vehicle you accept this driver again.' : 'Nobody gets a message about this change.'}
           onSave={next => void save(app, next)} onCancel={() => setEditing(null)} />}
-        {app.provisioned_driver_id ? <p className="text-sm text-ink2">Login made. Next: they sign in to the Driver app and send three photos. Then <Link className="underline" href="/kyc">check their documents</Link>.</p>
+        {app.provisioned_driver_id ? <p className="text-sm text-ink2">Login made. Their card below says what they are waiting for. When their photos arrive, <Link className="underline" href="/kyc">check their documents</Link>.</p>
           : app.status === 'rejected' ? null
           : app.status === 'approved' && app.matching_driver_id && deletedDrivers?.has(app.matching_driver_id)
             ? <p className="text-sm text-ink2">This number belongs to a driver you deleted. Press Show deleted drivers below and restore them, then link this request.</p>
-          : app.status === 'approved' ? <NextStep app={app} blocked={blocked} form={loginForm?.(app)} onLink={() => void link(app)} onProvision={() => onProvision(app)} onReject={() => void review(app,'rejected')} />
+          : app.status === 'approved' ? <NextStep app={app} blocked={blocked} onLink={() => void link(app)} onProvision={() => onProvision(app)} onReject={() => void review(app,'rejected')} />
           : <Decision app={app} blocked={blocked} checked={checks[app.application_id] ?? NOTHING} asked={asked === app.application_id}
               onChecked={checked => setChecks(old => ({ ...old, [app.application_id]: checked }))} onReview={status => void review(app,status)} />}
       </article>)}
@@ -199,15 +199,14 @@ function Decision({ app, blocked, checked, asked, onChecked, onReview }: {
   </div>;
 }
 
-function NextStep({ app, blocked, form, onLink, onProvision, onReject }: {
-  app: RiderApplication; blocked: boolean; form: ReactNode; onLink: () => void; onProvision: () => void; onReject: () => void;
+function NextStep({ app, blocked, onLink, onProvision, onReject }: {
+  app: RiderApplication; blocked: boolean; onLink: () => void; onProvision: () => void; onReject: () => void;
 }) {
-  if (form) return <>{form}</>;
   return <div className="space-y-2">
-    <p className="text-sm text-ink2">{app.matching_driver_id ? 'Accepted. A rider with this phone number already exists. Next: link them.' : 'Accepted. Next: make their login. After that they send their three documents in the Driver app.'}</p>
+    <p className="text-sm text-ink2">{app.matching_driver_id ? 'Accepted. A rider with this phone number already exists. Next: link them.' : 'Accepted. Next: make their login and send it.'}</p>
     <div className="flex flex-wrap gap-2">
       {app.matching_driver_id ? <button type="button" className={btn} disabled={blocked} onClick={onLink}>Link existing rider</button>
-        : <button type="button" className="w-full rounded-lg bg-accent px-4 py-2 text-sm font-bold text-white disabled:opacity-50 sm:w-auto" disabled={blocked} onClick={onProvision}>Make their login</button>}
+        : <button type="button" className="w-full rounded-lg bg-accent px-4 py-2 text-sm font-bold text-white disabled:opacity-50 sm:w-auto" disabled={blocked} onClick={onProvision}>Generate login</button>}
       <button type="button" className={btn} disabled={blocked} onClick={onReject}>Not accepted</button>
     </div>
   </div>;
