@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
-import { type MapPoint, SHARM_CENTRE, inSharm, readMapInput } from '@/lib/mapLocation';
+import { type MapPoint, SHARM_CENTRE, inSharm, readMapInput, tileAt } from '@/lib/mapLocation';
 import { useMerchantLanguage } from '../MerchantLanguage';
 import { MapPin } from './MapPin';
 
@@ -16,7 +16,8 @@ const GOOD_FIX_METRES = 150;
  * phone's location, a Google Maps link or dragging the map.
  *
  * `value` is set only by an exact point or by the owner pressing "Put the pin
- * here". The map's starting position is never taken as the answer.
+ * here" on a map picture that is showing and that they moved themselves. The
+ * map's starting position is never taken as the answer.
  */
 export function LocationPicker({ value, onChange, start }: {
   value: MapPoint | null;
@@ -27,6 +28,9 @@ export function LocationPicker({ value, onChange, start }: {
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const [centre, setCentre] = useState<MapPoint>(value ?? start ?? SHARM_CENTRE);
   const [zoom, setZoom] = useState(value ? STREET_ZOOM : AREA_ZOOM);
+  const [drawn, setDrawn] = useState<ReadonlySet<string>>(new Set());
+  /** True once the map shows a spot the owner chose, not the middle of an area. */
+  const [chosen, setChosen] = useState(value !== null);
   const [pasted, setPasted] = useState('');
   const [busy, setBusy] = useState<'locating' | 'opening' | null>(null);
   const [note, setNote] = useState<{ tone: 'info' | 'problem'; copy: [string, string] } | null>(null);
@@ -39,7 +43,7 @@ export function LocationPicker({ value, onChange, start }: {
     pinned.current = value;
     if (value) setCentre(value);
   }, [value]);
-  useEffect(() => { if (start && !pinned.current) setCentre(start); }, [start]);
+  useEffect(() => { if (start && !pinned.current) { setCentre(start); setChosen(false); } }, [start]);
 
   const problem = (en: string, ar: string) => setNote({ tone: 'problem', copy: [en, ar] });
 
@@ -50,6 +54,7 @@ export function LocationPicker({ value, onChange, start }: {
       return;
     }
     setCentre(point);
+    setChosen(true);
     setZoom(STREET_ZOOM);
     if (exact) {
       setNote(null);
@@ -125,9 +130,32 @@ export function LocationPicker({ value, onChange, start }: {
     }
   }
 
+  function drew(tile: string, ok: boolean) {
+    setDrawn(old => {
+      if (old.has(tile) === ok) return old;
+      const next = new Set(old);
+      if (ok) next.add(tile); else next.delete(tile);
+      return next;
+    });
+  }
+
+  /** Moving a map that is not showing would move the pin blind, so it does nothing. */
   function move(next: MapPoint) {
+    if (!drawn.has(tileAt(centre, zoom))) return;
     setCentre(next);
-    if (value) onChange(inSharm(next) ? next : null);
+    setChosen(true);
+    if (value) onChange(inSharm(next) && drawn.has(tileAt(next, zoom)) ? next : null);
+  }
+
+  function placeHere() {
+    if (!drawn.has(tileAt(centre, zoom))) {
+      problem('The map picture is not showing, so the pin cannot go here. Use your location or paste a link, or write the address and add the pin later.',
+        'صورة الخريطة لا تظهر، فلا يمكن وضع الدبوس هنا. استخدم موقعك أو الصق رابطًا، أو اكتب العنوان وأضف الدبوس لاحقًا.');
+    } else if (!chosen) {
+      problem('Drag the map until the pin is on your restaurant first.', 'اسحب الخريطة أولًا حتى يصبح الدبوس على مطعمك.');
+    } else {
+      show(centre, true);
+    }
   }
 
   return (
@@ -162,7 +190,7 @@ export function LocationPicker({ value, onChange, start }: {
         </p>
       )}
 
-      <MapPin centre={centre} zoom={zoom} placed={value !== null} onMove={move} onZoom={setZoom} />
+      <MapPin centre={centre} zoom={zoom} placed={value !== null} drawn={drawn} onDrawn={drew} onMove={move} onZoom={setZoom} />
 
       {value ? (
         <p role="status" className="rounded-lg bg-greensoft px-3 py-2 text-sm font-semibold text-green">
@@ -170,7 +198,7 @@ export function LocationPicker({ value, onChange, start }: {
         </p>
       ) : (
         <button type="button" className="min-h-12 rounded-xl border border-ink px-4 py-3 font-semibold text-ink"
-          onClick={() => show(centre, true)}>
+          onClick={placeHere}>
           {text('Put the pin here', 'ضع الدبوس هنا')}
         </button>
       )}

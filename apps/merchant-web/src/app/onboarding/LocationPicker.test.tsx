@@ -23,6 +23,8 @@ const paste = (value: string) => {
   fireEvent.change(screen.getByLabelText('Or paste a Google Maps link'), { target: { value } });
   fireEvent.click(screen.getByRole('button', { name: 'Show' }));
 };
+/** jsdom fetches no pictures, so say that the map's tiles arrived. */
+const drawMap = () => screen.getByTestId('pin-map').querySelectorAll('img').forEach(tile => fireEvent.load(tile));
 const useLocation = () => fireEvent.click(screen.getByRole('button', { name: /use my location/ }));
 
 beforeEach(() => { localStorage.clear(); invoke.mockReset(); seen.mockReset(); });
@@ -30,6 +32,9 @@ afterEach(() => { Reflect.deleteProperty(window.navigator, 'geolocation'); });
 
 it('never takes the starting map position as the answer until the owner says so', () => {
   render(<Harness />);
+  drawMap();
+  fireEvent.click(screen.getByRole('button', { name: 'Put the pin here' }));
+  expect(screen.getByRole('alert')).toHaveTextContent('Drag the map until the pin is on your restaurant first');
   expect(seen).not.toHaveBeenCalled();
   fireEvent.keyDown(screen.getByTestId('pin-map'), { key: 'ArrowRight' });
   expect(seen).not.toHaveBeenCalled();
@@ -52,6 +57,7 @@ it('sets the pin from a good phone fix and asks the owner to confirm a rough one
   useLocation();
   expect(seen).toHaveBeenLastCalledWith(null);
   expect(screen.getByText(/This is close/)).toBeVisible();
+  drawMap();
   fireEvent.click(screen.getByRole('button', { name: 'Put the pin here' }));
   expect(seen.mock.lastCall?.[0].lat).toBeCloseTo(27.915817, 4);
 });
@@ -106,9 +112,22 @@ it('says what to do when a link has no point or the words are not a link', async
   expect(seen).not.toHaveBeenCalled();
 });
 
+it('never puts or moves a pin on a map that is not showing', () => {
+  const { container, unmount } = render(<Harness />);
+  container.querySelectorAll('img').forEach(tile => fireEvent.error(tile));
+  fireEvent.keyDown(screen.getByTestId('pin-map'), { key: 'ArrowRight' });
+  fireEvent.click(screen.getByRole('button', { name: 'Put the pin here' }));
+  expect(screen.getByRole('alert')).toHaveTextContent('map picture is not showing');
+  expect(seen).not.toHaveBeenCalled();
+  unmount();
+  render(<Harness initial={{ lat: 27.92, lng: 34.33 }} />);
+  fireEvent.keyDown(screen.getByTestId('pin-map'), { key: 'ArrowRight' });
+  expect(seen).not.toHaveBeenCalled();
+});
+
 it('says so when the map picture cannot load, and can load it again', () => {
   const { container } = render(<Harness />);
-  fireEvent.error(container.querySelector('img')!);
+  container.querySelectorAll('img').forEach(tile => fireEvent.error(tile));
   expect(screen.getByText(/map picture did not load/)).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Load the map again' }));
   expect(screen.queryByText(/map picture did not load/)).toBeNull();
