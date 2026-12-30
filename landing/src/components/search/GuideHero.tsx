@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import Image from 'next/image';
 
-type Art = 'burger' | 'pizza' | 'bag' | 'shawarma' | 'rider' | 'coast';
+type Art = 'burger' | 'pizza' | 'bag' | 'shawarma' | 'rider' | 'coast' | 'chef';
 
 function Artwork({ art }: { art: Art }) {
   const bySea = art === 'rider' || art === 'coast';
