@@ -10,12 +10,13 @@ import { ALL_CURRENCIES } from '../../currency/fx';
 export const fxRepo: FxRepository = {
   async currentRates(): Promise<ServerFxRate[]> {
     const STATIC: Record<string, number> = { EUR: 52.85, USD: 48.4, GBP: 61.5, RUB: 0.51 };
-    const now = new Date().toISOString();
+    const now = Date.now();
     return ALL_CURRENCIES.filter((c) => c !== 'EGP').map((c) => ({
       quoteCurrency: c,
       rate: STATIC[c] ?? 1,
       source: 'mock',
-      effectiveAt: now,
+      effectiveAt: new Date(now).toISOString(),
+      staleAfter: new Date(now + 24 * 60 * 60 * 1000).toISOString(),
       stale: false,
     }));
   },

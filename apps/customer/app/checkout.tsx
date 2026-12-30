@@ -3,7 +3,7 @@ import { rewardLabel } from '../src/lib/rewardCodes';
 import { IconLabel } from '../src/components/IconLabel';
 import { useOrderAlert } from '../src/components/OrderAlert';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { AppState, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useKeyboardVisible } from '../src/lib/useKeyboardVisible';
 import { useFocusEffect, useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
@@ -37,7 +37,7 @@ import { formatEgp, formatNumber } from '../src/lib/format';
 import { prepareReorder } from '../src/lib/prepareCart';
 import { describeReorderChanges } from '../src/lib/reorderCheck';
 import { formatCurrencyAtRate, fxRateLineAtRate, ALL_CURRENCIES } from '../src/currency/fx';
-import { resolveCheckoutRate } from '../src/currency/rates';
+import { resolveCheckoutRate, watchCheckoutRate } from '../src/currency/rates';
 import { success, selection } from '../src/haptics';
 import { CARD_PAYMENTS_ENABLED, CASH_ON_DELIVERY_METHOD, isTrustedPaymobCheckoutUrl, localizedPayment } from '../src/lib/payments';
 import { captureError, track } from '../src/lib/analytics';
@@ -86,6 +86,20 @@ export default function Checkout() {
   const sessionPhone = useSession((s) => s.phone);
   const isSignedIn = useSession((s) => s.isSignedIn);
   const currency = useSession((s) => s.currency);
+  const [, invalidateRate] = useState(0);
+  useFocusEffect(useCallback(() => {
+    if (currency === 'EGP') return;
+    const watch = () => watchCheckoutRate(currency, () => invalidateRate(n => n + 1));
+    let stop = watch();
+    const subscription = AppState.addEventListener('change', state => {
+      stop();
+      if (state === 'active') stop = watch();
+    });
+    return () => {
+      subscription.remove();
+      stop();
+    };
+  }, [currency]));
   const setCurrency = useSession((s) => s.setCurrency);
   const locale = useSession((s) => s.locale);
   // Hide the FX/currency picker for locals on the default rail (AR + EGP).
