@@ -5,6 +5,7 @@ import type { MenuItem, MenuSection } from '@/lib/types';
 import { MenuLoadError } from './MenuLoadError';
 import {
   finishMenuLoad,
+  menuStockAdvisory,
   startMenuLoad,
   type MenuLoadState,
 } from './menuLoadState';
@@ -39,6 +40,37 @@ const loadedMenu: MenuLoadState = {
   loading: false,
   loadError: false,
 };
+
+describe('saved menu stock advisory', () => {
+  const check = (changes: Partial<MenuLoadState>) =>
+    menuStockAdvisory({ ...loadedMenu, ...changes }, 'restaurant-1');
+  const item = items[0];
+  const sample = { ...item, name: ' TeST ', price_egp: 9 };
+
+  it('checks exact sample labels across languages and ignores unpriced or unavailable real items', () => {
+    expect(check({ items: [
+      sample, { ...item, name: 'اختبار' }, { ...item, name: 'تجربة' },
+      { ...item, price_egp: 0 }, { ...item, is_available: false },
+    ] })).toContain('test entries');
+    expect(check({ items: [sample, item] })).toBeNull();
+    expect(check({ items: [{ ...item, name: 'Contest special' }] })).toBeNull();
+  });
+
+  it('checks for priced stock in the saved sections', () => {
+    expect(check({ sections: [], items: [] })).toContain('price above zero');
+    expect(check({ items: [
+      { ...item, price_egp: 0 }, { ...item, price_egp: -5 }, { ...item, price_egp: NaN },
+      { ...item, is_available: false }, { ...item, section_id: 'other' },
+    ] })).toContain('price above zero');
+  });
+
+  it('suppresses findings while loading, on read failure or when another venue owns any rows', () => {
+    expect(check({ loading: true, items: [] })).toBeNull();
+    expect(check({ loadError: true, items: [sample] })).toBeNull();
+    expect(check({ items: [{ ...sample, restaurant_id: 'restaurant-2' }] })).toBeNull();
+    expect(check({ sections: [{ ...sections[0], restaurant_id: 'restaurant-2' }] })).toBeNull();
+  });
+});
 
 describe('menu load state', () => {
   // As an admin, I need a failed refresh to keep the menu I was already
