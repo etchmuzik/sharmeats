@@ -10,7 +10,7 @@ end $$;
 create table public.test_alerts(kind text, body text);
 create function private.team_alert(p_kind text, p_text text) returns void language sql security definer set search_path = '' as
   $$insert into public.test_alerts values(p_kind,p_text)$$;
-\ir ../migrations/326_partner_inquiries.sql
+\ir ../migrations/327_partner_inquiries.sql
 
 -- 310's fixture leaves its transaction open.
 savepoint made_up;
@@ -88,7 +88,7 @@ do $$ declare answer jsonb; saved jsonb:='{"kind":"grocery","status":"new"}'; li
 end $$;
 
 -- The undo stops new requests. The saved ones, their private links and the admin list stay.
-\ir ../../scripts/rollback-326-partner-inquiries.sql
+\ir ../../scripts/rollback-327-partner-inquiries.sql
 do $$ declare item uuid; begin
   perform set_config('test.boss','yes',true);
   set local role anon;
@@ -102,4 +102,4 @@ do $$ declare item uuid; begin
   reset role;
 end $$;
 rollback;
-\echo 'PASS 326 partner inquiries'
+\echo 'PASS 327 partner inquiries'

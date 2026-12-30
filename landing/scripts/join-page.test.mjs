@@ -19,7 +19,7 @@ test('a leaving-your-number reply never reads as approval', () => {
   for (const other of ['new', null, undefined, { status: 'new' }, { kind: 'grocery', status: 'approved' }, { kind: 'driver', status: 'new' }]) assert.equal(validInquiry(other), false);
 });
 test('the page and the database offer the same kinds', () => {
-  const sql = readFileSync(new URL('../../supabase/migrations/326_partner_inquiries.sql', import.meta.url), 'utf8');
+  const sql = readFileSync(new URL('../../supabase/migrations/327_partner_inquiries.sql', import.meta.url), 'utf8');
   const listed = [...sql.matchAll(/in \(('hotel_group'[^)]*)\)/g)].map(match => match[1].replace(/'/g, '').split(','));
   assert.equal(listed.length, 2);
   for (const kinds of listed) assert.deepEqual(kinds, [...INQUIRY_KINDS]);

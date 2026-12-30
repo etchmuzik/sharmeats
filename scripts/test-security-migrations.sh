@@ -148,7 +148,7 @@ test_files=(
   "supabase/tests/322_edit_delete_drivers.test.sql"
   "supabase/tests/324_edit_delete_restaurants.test.sql"
   "supabase/tests/325_cook_chef_lock.test.sql"
-  "supabase/tests/326_partner_inquiries.test.sql"
+  "supabase/tests/327_partner_inquiries.test.sql"
 )
 
 # Guard against silent orphaning.

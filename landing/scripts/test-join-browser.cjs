@@ -27,7 +27,7 @@ const STORAGE = 'sharmeats.partner-inquiry.receipt.v1';
         // The request never arrived.
         if (mode === 'gone') { mode = 'ok'; return route.abort('connectionreset'); }
         const details = JSON.stringify([body.p_kind, body.p_name, body.p_business, body.p_phone, body.p_area]);
-        // As in 326: a receipt answers only for the request it was made for.
+        // As in 327: a receipt answers only for the request it was made for.
         if (records.has(body.p_receipt) && records.get(body.p_receipt).details !== details)
           return route.fulfill({ status: 400, headers: CORS, body: '{"code":"23514","message":"INQUIRY_MISMATCH"}' });
         if (!records.has(body.p_receipt)) records.set(body.p_receipt, { status: 'new', kind: body.p_kind, details });

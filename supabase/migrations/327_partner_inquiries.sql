@@ -1,7 +1,7 @@
 -- Businesses we can't take yet leave a number, and nothing else happens.
 -- An inquiry makes no account, no listing and no promise: it only waits for a
 -- person to call. Restaurants, drivers, cooks and chefs keep their own flows.
--- The admin check comes from 322. Undo: scripts/rollback-326-partner-inquiries.sql.
+-- The admin check comes from 322. Undo: scripts/rollback-327-partner-inquiries.sql.
 set local lock_timeout='3s';
 
 create table private.partner_inquiries (
