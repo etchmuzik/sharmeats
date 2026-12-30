@@ -108,7 +108,8 @@ async function journey(engine, device, name, locale, pinLater) {
     const find = async value => { await page.getByLabel(t.box).fill(value); await press(t.find); };
 
     await page.goto(`${origin}/login/`);
-    if (locale === 'ar') await press('العربية');
+    // An Arabic phone gets Arabic without touching the language button.
+    await page.getByRole('button', { name: t.signIn, exact: true }).waitFor();
     await page.locator('#email').fill('owner@example.invalid');
     await page.locator('#password').fill('fixture-password');
     await press(t.signIn);
