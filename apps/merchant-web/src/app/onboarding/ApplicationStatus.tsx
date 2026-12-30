@@ -16,9 +16,11 @@ import {
 } from '@/lib/kyc';
 import { useMerchantLanguage } from '../MerchantLanguage';
 import { MerchantApplication } from '../MerchantShell';
+import { inSharm, type MapPoint } from '@/lib/mapLocation';
+import { LocationPicker } from './LocationPicker';
 import { type PayoutArgs, PayoutForm } from './PayoutForm';
 
-interface Checklist { terms_accepted?: boolean; payout_ready?: boolean; priced_items?: number }
+interface Checklist { terms_accepted?: boolean; payout_ready?: boolean; priced_items?: number; location_set?: boolean }
 
 export function ApplicationStatus({
   staff, phase,
@@ -36,6 +38,8 @@ export function ApplicationStatus({
   const [checklist, setChecklist] = useState<Checklist | null>(null);
   const [isOwner, setIsOwner] = useState<boolean | null>(null);
   const [savingPayout, setSavingPayout] = useState(false);
+  const [pin, setPin] = useState<MapPoint | null>(null);
+  const [savingPin, setSavingPin] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -131,6 +135,21 @@ export function ApplicationStatus({
     return true;
   }
 
+  async function savePin() {
+    if (!pin || !inSharm(pin)) return;
+    setSavingPin(true);
+    setError(null);
+    const { error: e } = await supabase.rpc('set_restaurant_location', {
+      p_restaurant_id: staff.restaurant_id, p_lat: pin.lat, p_lng: pin.lng,
+    });
+    setSavingPin(false);
+    if (e) {
+      setError(text('Could not save the location. Check your connection and try again.', 'تعذّر حفظ الموقع. راجع الاتصال وحاول مرة أخرى.'));
+      return;
+    }
+    await refresh();
+  }
+
   return (
     <MerchantApplication signOut>
       <div className="flex items-center justify-between">
@@ -164,6 +183,25 @@ export function ApplicationStatus({
               className="mt-3 rounded-xl bg-accent px-4 py-2 font-semibold text-white disabled:opacity-50">
               {accepting ? text('Saving…', 'جارٍ الحفظ…') : text('Accept', 'موافقة')}
             </button>
+          </li>
+        )}
+
+        {checklist?.location_set === false && (
+          <li className="rounded-xl border border-accent p-4 text-sm">
+            <p className="font-bold">{text('Put your restaurant on the map', 'ضع مطعمك على الخريطة')}</p>
+            <p className="mt-1 text-ink2">{text('Riders go to this pin. We need it before your restaurant can be approved.', 'يصل المندوب إلى هذا الدبوس، ونحتاجه قبل الموافقة على مطعمك.')}</p>
+            <div className="mt-3 flex flex-col gap-3">
+              <LocationPicker value={pin} onChange={setPin} />
+              <button type="button" disabled={!pin || savingPin} onClick={() => void savePin()}
+                className="min-h-12 rounded-xl bg-accent px-4 py-3 font-semibold text-white disabled:opacity-50">
+                {savingPin ? text('Saving…', 'جارٍ الحفظ…') : text('Save the location', 'حفظ الموقع')}
+              </button>
+            </div>
+          </li>
+        )}
+        {checklist?.location_set === true && (
+          <li className="rounded-xl border border-line p-4 text-sm">
+            <span className="font-bold">{text('Location saved.', 'تم حفظ الموقع.')}</span>
           </li>
         )}
 

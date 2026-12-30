@@ -13,6 +13,8 @@ import { safeDisplayError } from '@/lib/displayError';
 import { useEffect, useMemo, useState } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { applyAsRestaurant } from '@/lib/onboarding';
+import { readZoneCentre } from '@/lib/mapLocation';
+import { LocationPicker } from './LocationPicker';
 import {
   type WizardDraft, emptyDraft, loadDraft, saveDraft, clearDraft, validateStep, draftToApplication,
 } from '@/lib/wizardDraft';
@@ -27,7 +29,7 @@ const cuisineAr: Record<string, string> = {
   asian: 'آسيوي', pizza: 'بيتزا', breakfast: 'فطور', late_night: 'وجبات ليلية', street_food: 'أكل شعبي', sweets: 'حلويات',
 };
 
-interface Zone { id: string; name_en: string; name_ar: string | null }
+interface Zone { id: string; name_en: string; name_ar: string | null; centroid?: unknown }
 
 export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
   const { text } = useMerchantLanguage();
@@ -43,7 +45,6 @@ export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
   const [zoneAttempt, setZoneAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [locating, setLocating] = useState(false);
 
   useEffect(() => {
     try { setDraft(loadDraft(window.localStorage)); } catch { /* Session only. */ }
@@ -62,7 +63,7 @@ export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
     setZonesFailed(false);
     async function loadZones() {
       try {
-        const { data, error } = await supabase.from('zones').select('id,name_en,name_ar').eq('is_active', true);
+        const { data, error } = await supabase.from('zones').select('id,name_en,name_ar,centroid').eq('is_active', true);
         if (cancelled) return;
         if (error || !Array.isArray(data)) { setZonesFailed(true); return; }
         setZones((data as Zone[]).sort((a, b) => a.name_en.localeCompare(b.name_en)));
@@ -74,42 +75,26 @@ export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
     return () => { cancelled = true; };
   }, [supabase, zoneAttempt]);
 
-  const zoneAvailable = zones?.some(zone => zone.id === draft.zone) === true;
+  const zone = zones?.find(z => z.id === draft.zone);
+  const zoneAvailable = zone !== undefined;
+  const areaCentre = useMemo(() => readZoneCentre(zone?.centroid), [zone?.centroid]);
+
+  const pin = useMemo(() => (draft.lat !== null && draft.lng !== null ? { lat: draft.lat, lng: draft.lng } : null), [draft.lat, draft.lng]);
 
   const set = (patch: Partial<WizardDraft>) => setDraft((d) => ({ ...d, ...patch }));
 
   function next() {
     if (step === 2 && !zoneAvailable) {
-      setError(text('Pick an available delivery zone first.', 'اختر منطقة توصيل متاحة أولًا.'));
+      setError(text('Pick your area first.', 'اختر منطقتك أولًا.'));
       return;
     }
     const problem = validateStep(step, draft);
     if (problem) return setError(text(problem, [
-      '', 'أدخل اسم المطعم ورقم الهاتف.', 'حدّد منطقة التوصيل وموقع المطعم داخل شرم الشيخ.',
+      '', 'أدخل اسم المطعم ورقم الهاتف.', 'اختر المنطقة، ثم اكتب عنوان المطعم أو ضع الدبوس على الخريطة.',
       'راجع اسم صاحب الحساب وبيانات التحويل البنكي أو المحفظة.', 'وافق على شروط الشركاء لإرسال الطلب.',
     ][step]));
     setError(null);
     setStep((s) => (s < 4 ? ((s + 1) as 2 | 3 | 4) : s));
-  }
-
-  function useMyLocation() {
-    setLocating(true);
-    if (!navigator.geolocation) {
-      setLocating(false);
-      setError(text('Enter the restaurant coordinates manually.', 'أدخل إحداثيات المطعم يدويًا.'));
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLocating(false);
-        set({ lat: Number(pos.coords.latitude.toFixed(6)), lng: Number(pos.coords.longitude.toFixed(6)) });
-      },
-      () => {
-        setLocating(false);
-        setError(text('Could not read your location — enter coordinates manually.', 'تعذّر تحديد الموقع. أدخل الإحداثيات يدويًا.'));
-      },
-      { enableHighAccuracy: true, timeout: 10000 },
-    );
   }
 
   async function submit() {
@@ -120,7 +105,7 @@ export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
     }
     if (!zoneAvailable) {
       setStep(2);
-      return setError(text('Pick an available delivery zone first.', 'اختر منطقة توصيل متاحة أولًا.'));
+      return setError(text('Pick your area first.', 'اختر منطقتك أولًا.'));
     }
     setBusy(true);
     setError(null);
@@ -134,6 +119,9 @@ export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
         known: {
           NOT_ELIGIBLE: text('Confirm your business email and resolve any pending claim.', 'أكّد بريدك وأنهِ أي طلب إدارة معلّق.'),
           PAYOUT_REQUIRED: text('Check the holder and Egyptian IBAN or mobile wallet.', 'راجع اسم صاحب الحساب ورقم الحساب الدولي المصري أو المحفظة.'),
+          ZONE_NOT_SERVED: text('We do not deliver in that area yet. Go back and pick the closest one.', 'لا نوصّل إلى هذه المنطقة بعد. ارجع واختر الأقرب.'),
+          GEO_OUT_OF_AREA: text('The pin is outside Sharm el-Sheikh. Go back and move it to your restaurant.', 'الدبوس خارج شرم الشيخ. ارجع وضعه على مطعمك.'),
+          LOCATION_REQUIRED: text('Go back and add your address, or put the pin on the map.', 'ارجع واكتب عنوان المطعم أو ضع الدبوس على الخريطة.'),
           RESTAURANT_EXISTS: 'This restaurant has already been registered.',
           EMAIL_EXISTS: 'An account already exists for this email address.',
         },
@@ -170,8 +158,6 @@ export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
           </div>
           <input type="tel" autoComplete="tel" className="rounded-xl border border-line px-4 py-3 outline-none focus:border-accent" placeholder={text('Contact phone (+20…)', 'رقم التواصل (‎+20…)')} aria-label={text('Contact phone (+20…)', 'رقم التواصل (‎+20…)')}
             value={draft.phone} onChange={(e) => set({ phone: e.target.value })} />
-          <input className="rounded-xl border border-line px-4 py-3 outline-none focus:border-accent" placeholder={text('Street address', 'عنوان المطعم')} aria-label={text('Street address', 'عنوان المطعم')}
-            value={draft.address} onChange={(e) => set({ address: e.target.value })} />
           <label className="flex items-center gap-2 text-sm text-ink2">
             <input type="checkbox" checked={draft.isOpen24h}
               onChange={(e) => set({ isOpen24h: e.target.checked })} />
@@ -182,35 +168,31 @@ export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
 
       {step === 2 && (
         <section className="flex flex-col gap-3">
-          <label htmlFor="delivery-zone" className="text-sm font-medium text-ink2">{text('Delivery zone', 'منطقة التوصيل')}</label>
+          <label htmlFor="delivery-zone" className="text-sm font-medium text-ink2">{text('Area', 'المنطقة')}</label>
           <select id="delivery-zone" className="rounded-xl border border-line px-4 py-3 outline-none focus:border-accent"
             value={zoneAvailable ? draft.zone : ''} disabled={zones === null || zones.length === 0}
             onChange={(e) => set({ zone: e.target.value })}>
-            <option value="">{text('Choose a zone…', 'اختر المنطقة…')}</option>
+            <option value="">{text('Choose your area…', 'اختر المنطقة…')}</option>
             {(zones ?? []).map((z) => <option key={z.id} value={z.id}>{text(z.name_en, z.name_ar || z.name_en)}</option>)}
           </select>
-          {zones === null && !zonesFailed && <p role="status" className="text-sm text-ink2">{text('Loading delivery zones…', 'جارٍ تحميل مناطق التوصيل…')}</p>}
+          {zones === null && !zonesFailed && <p role="status" className="text-sm text-ink2">{text('Loading areas…', 'جارٍ تحميل المناطق…')}</p>}
           {(zonesFailed || zones?.length === 0) && (
             <div role="alert" className="rounded-lg bg-redsoft px-3 py-2 text-sm text-red">
-              <p>{text('No delivery zones could be loaded. Please retry before continuing.', 'تعذّر تحميل مناطق التوصيل. حاول مجددًا قبل المتابعة.')}</p>
+              <p>{text('The areas could not be loaded. Please retry before continuing.', 'تعذّر تحميل المناطق. حاول مجددًا قبل المتابعة.')}</p>
               <button type="button" className="mt-2 font-semibold underline" onClick={() => setZoneAttempt(n => n + 1)}>
-                {text('Reload delivery zones', 'إعادة تحميل المناطق')}
+                {text('Reload areas', 'إعادة تحميل المناطق')}
               </button>
             </div>
           )}
-          <button type="button" className="rounded-xl border border-line px-4 py-3 font-semibold text-ink disabled:opacity-50"
-            onClick={useMyLocation} disabled={locating}>
-            {locating ? text('Locating…', 'جارٍ تحديد الموقع…') : text('📍 Use my current location', 'استخدم موقعي الحالي')}
-          </button>
-          <div className="flex gap-2">
-            <input className="w-1/2 rounded-xl border border-line px-4 py-3 outline-none focus:border-accent" type="number" step="0.000001"
-              placeholder={text('Latitude', 'خط العرض')} aria-label={text('Latitude', 'خط العرض')} value={draft.lat ?? ''}
-              onChange={(e) => set({ lat: e.target.value === '' ? null : Number(e.target.value) })} />
-            <input className="w-1/2 rounded-xl border border-line px-4 py-3 outline-none focus:border-accent" type="number" step="0.000001"
-              placeholder={text('Longitude', 'خط الطول')} aria-label={text('Longitude', 'خط الطول')} value={draft.lng ?? ''}
-              onChange={(e) => set({ lng: e.target.value === '' ? null : Number(e.target.value) })} />
-          </div>
-          <p className="text-xs text-ink2">{text('Stand at the restaurant and tap the button — or paste coordinates from Google Maps.', 'اضغط الزر من داخل المطعم، أو الصق الإحداثيات من خرائط جوجل.')}</p>
+          <label htmlFor="restaurant-address" className="text-sm font-medium text-ink2">{text('Address', 'العنوان')}</label>
+          <input id="restaurant-address" autoComplete="street-address" maxLength={300} className="rounded-xl border border-line px-4 py-3 outline-none focus:border-accent"
+            placeholder={text('Street, building or landmark', 'الشارع أو المبنى أو علامة مميزة')}
+            value={draft.address} onChange={(e) => set({ address: e.target.value })} />
+          <h2 className="mt-2 text-sm font-medium text-ink2">{text('Pin on the map, so riders find you', 'الدبوس على الخريطة ليصل إليك المندوب')}</h2>
+          <LocationPicker value={pin} start={areaCentre} onChange={(point) => set({ lat: point?.lat ?? null, lng: point?.lng ?? null })} />
+          {!pin && <p className="text-sm text-ink2">{text(
+            'No pin yet? Write the address and continue. You can add the pin later, and customers will not see the restaurant until it is there.',
+            'لم تضع الدبوس؟ اكتب العنوان وتابع. يمكنك إضافته لاحقًا، ولن يظهر المطعم للعملاء قبل ذلك.')}</p>}
         </section>
       )}
 
@@ -246,7 +228,9 @@ export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
         <section className="flex flex-col gap-3">
           <div className="rounded-xl border border-line p-4 text-sm">
             <p className="font-bold text-ink">{draft.name}</p>
-            <p className="text-ink2">{draft.zone} · {draft.phone}</p>
+            <p className="text-ink2">{[zone && text(zone.name_en, zone.name_ar || zone.name_en), draft.address].filter(Boolean).join(' · ')}</p>
+            <p className="text-ink2" dir="ltr">{draft.phone}</p>
+            <p className="text-ink2">{pin ? text('Map pin set', 'تم وضع الدبوس على الخريطة') : text('Map pin still to add', 'الدبوس على الخريطة لم يُضف بعد')}</p>
             <PartnerOverview />
           </div>
           <label className="flex items-start gap-2 text-sm text-ink2">

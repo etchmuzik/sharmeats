@@ -29,16 +29,19 @@ const staff = {
   restaurants: { onboarding_status: 'submitted', onboarding_rejection_reason: null, name: 'Fixture' },
 };
 let payoutReady = false;
+let locationSet: boolean | undefined;
 beforeEach(() => {
   localStorage.clear();
   payoutReady = false;
+  locationSet = undefined;
   role.value = 'owner';
   rpc.mockReset();
   rpc.mockImplementation(async (name: string) => {
     if (name === 'partner_onboarding_checklist') {
-      return { data: { terms_accepted: true, payout_ready: payoutReady, priced_items: 0 }, error: null };
+      return { data: { terms_accepted: true, payout_ready: payoutReady, priced_items: 0, location_set: locationSet }, error: null };
     }
     if (name === 'submit_partner_payout') { payoutReady = true; return { data: null, error: null }; }
+    if (name === 'set_restaurant_location') { locationSet = true; return { data: null, error: null }; }
     return { data: null, error: { message: `unexpected ${name}` } };
   });
 });
@@ -62,4 +65,16 @@ it('tells a manager that only the owner can add the payout', async () => {
   view();
   expect(await screen.findByText(/Only the owner can add these/)).toBeVisible();
   await waitFor(() => expect(screen.queryByLabelText('Registered account holder')).toBeNull());
+});
+
+it('lets the owner add the pin they left for later', async () => {
+  locationSet = false;
+  view();
+  expect(await screen.findByText('Put your restaurant on the map')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Save the location' })).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('Or search, or paste a Google Maps link'), { target: { value: '27.861, 34.301' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save the location' }));
+  expect(await screen.findByText('Location saved.')).toBeVisible();
+  expect(rpc).toHaveBeenCalledWith('set_restaurant_location', { p_restaurant_id: 'r1', p_lat: 27.861, p_lng: 34.301 });
 });

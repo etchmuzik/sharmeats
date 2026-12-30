@@ -1,0 +1,123 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { MapPoint } from '@/lib/mapLocation';
+import { MerchantLanguageProvider } from '../MerchantLanguage';
+import { LocationPicker } from './LocationPicker';
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/supabase/client', () => ({ createSupabaseBrowserClient: () => ({ functions: { invoke } }) }));
+
+const seen = vi.fn();
+const start = { lat: 27.9, lng: 34.3 };
+function Harness({ initial = null }: { initial?: MapPoint | null }) {
+  const [value, setValue] = useState<MapPoint | null>(initial);
+  return <MerchantLanguageProvider><LocationPicker start={start} value={value} onChange={(p) => { seen(p); setValue(p); }} /></MerchantLanguageProvider>;
+}
+type Locate = (ok: PositionCallback, no: PositionErrorCallback, options?: PositionOptions) => void;
+const phone = (locate?: Locate) => vi.stubGlobal('navigator', locate ? { geolocation: { getCurrentPosition: locate } } : {});
+const fix = (latitude: number, longitude: number, accuracy: number) => ({ coords: { latitude, longitude, accuracy } }) as GeolocationPosition;
+const paste = (value: string) => {
+  fireEvent.change(screen.getByLabelText('Or search, or paste a Google Maps link'), { target: { value } });
+  fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+};
+const useLocation = () => fireEvent.click(screen.getByRole('button', { name: /use my location/ }));
+
+beforeEach(() => { localStorage.clear(); invoke.mockReset(); seen.mockReset(); });
+afterEach(() => { vi.unstubAllGlobals(); });
+
+it('never takes the starting map position as the answer until the owner says so', () => {
+  render(<Harness />);
+  expect(seen).not.toHaveBeenCalled();
+  fireEvent.keyDown(screen.getByTestId('pin-map'), { key: 'ArrowRight' });
+  expect(seen).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Put the pin here' }));
+  expect(seen).toHaveBeenCalledTimes(1);
+  expect(seen.mock.calls[0][0].lng).toBeGreaterThan(start.lng);
+  expect(screen.getByText(/Pin set/)).toBeVisible();
+  fireEvent.keyDown(screen.getByTestId('pin-map'), { key: 'ArrowDown' });
+  expect(seen.mock.lastCall?.[0].lat).toBeLessThan(start.lat);
+});
+
+it('sets the pin from a good phone fix and asks the owner to confirm a rough one', () => {
+  phone((ok) => ok(fix(27.915817, 34.32995, 12)));
+  const { unmount } = render(<Harness />);
+  useLocation();
+  expect(seen).toHaveBeenLastCalledWith({ lat: 27.915817, lng: 34.32995 });
+  unmount();
+  phone((ok) => ok(fix(27.915817, 34.32995, 2500)));
+  render(<Harness />);
+  useLocation();
+  expect(seen).toHaveBeenLastCalledWith(null);
+  expect(screen.getByText(/This is close/)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Put the pin here' }));
+  expect(seen.mock.lastCall?.[0].lat).toBeCloseTo(27.915817, 4);
+});
+
+it('explains a blocked location, tries again when it times out, and handles no location at all', () => {
+  phone((_ok, no) => no({ code: 1 } as GeolocationPositionError));
+  const { unmount } = render(<Harness />);
+  useLocation();
+  expect(screen.getByRole('alert')).toHaveTextContent('Location is blocked');
+  unmount();
+  const locate = vi.fn<Locate>((ok, no, options) =>
+    options?.enableHighAccuracy ? no({ code: 3 } as GeolocationPositionError) : ok(fix(27.915817, 34.32995, 40)));
+  phone(locate);
+  const second = render(<Harness />);
+  useLocation();
+  expect(locate).toHaveBeenCalledTimes(2);
+  expect(seen).toHaveBeenLastCalledWith({ lat: 27.915817, lng: 34.32995 });
+  second.unmount();
+  phone();
+  render(<Harness />);
+  useLocation();
+  expect(screen.getByRole('alert')).toHaveTextContent('cannot share your location');
+});
+
+it('refuses a spot outside Sharm and leaves an earlier pin alone', () => {
+  render(<Harness initial={{ lat: 27.92, lng: 34.33 }} />);
+  paste('30.0444, 31.2357');
+  expect(screen.getByRole('alert')).toHaveTextContent('outside Sharm');
+  expect(seen).not.toHaveBeenCalled();
+  expect(screen.getByText(/Pin set/)).toBeVisible();
+});
+
+it('opens a short Google link', async () => {
+  invoke.mockResolvedValueOnce({ data: { url: 'https://www.google.com/maps/place/X/data=!3d27.915817!4d34.32995' }, error: null });
+  render(<Harness />);
+  paste('Fish Grill https://maps.app.goo.gl/AbC123');
+  await waitFor(() => expect(seen).toHaveBeenLastCalledWith({ lat: 27.915817, lng: 34.32995 }));
+  expect(invoke).toHaveBeenCalledWith('find-place', { body: { link: 'https://maps.app.goo.gl/AbC123' } });
+});
+
+it('searches by the name when a link has no point, and lets the owner choose', async () => {
+  invoke.mockResolvedValueOnce({ data: { url: 'https://www.google.com/maps/place/Fish+Grill,+Sharm/data=!4m2' }, error: null })
+    .mockResolvedValueOnce({ data: { places: [{ label: 'Fish Grill, Old Market', lat: 27.866, lng: 34.295 }] }, error: null });
+  render(<Harness />);
+  paste('https://maps.app.goo.gl/AbC123');
+  fireEvent.click(await screen.findByRole('button', { name: 'Fish Grill, Old Market' }));
+  expect(invoke).toHaveBeenLastCalledWith('find-place', { body: { query: 'Fish Grill', language: 'en' } });
+  expect(seen).toHaveBeenLastCalledWith(null);
+  fireEvent.click(screen.getByRole('button', { name: 'Put the pin here' }));
+  expect(seen.mock.lastCall?.[0].lat).toBeCloseTo(27.866, 4);
+});
+
+it('says what to do when a link or a search finds nothing', async () => {
+  invoke.mockResolvedValue({ data: null, error: { message: 'offline' } });
+  render(<Harness />);
+  paste('https://maps.app.goo.gl/AbC123');
+  expect(await screen.findByRole('alert')).toHaveTextContent('does not show an exact spot');
+  paste('King Street');
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Search is not working'));
+  invoke.mockResolvedValue({ data: { places: [] }, error: null });
+  paste('Nowhere');
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Nothing in Sharm matches'));
+});
+
+it('says so when the map picture cannot load, and can load it again', () => {
+  const { container } = render(<Harness />);
+  fireEvent.error(container.querySelector('img')!);
+  expect(screen.getByText(/map picture did not load/)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Load the map again' }));
+  expect(screen.queryByText(/map picture did not load/)).toBeNull();
+});
