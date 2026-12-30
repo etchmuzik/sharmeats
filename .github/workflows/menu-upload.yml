@@ -47,12 +47,26 @@ jobs:
           for app in merchant-web admin-web; do (cd "apps/$app" && npm ci --no-audit --no-fund); done
           npm install --prefix "$RUNNER_TEMP/menu-browser" --no-audit --no-fund playwright@1.58.2
           "$RUNNER_TEMP/menu-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Wake the function
+        run: |
+          for try in 1 2 3 4 5 6; do
+            code=$(curl -s -o /dev/null -m 40 -w '%{http_code}' -X OPTIONS http://127.0.0.1:54321/functions/v1/menu-files || true)
+            echo "answer $code"
+            [ "$code" = 200 ] && exit 0
+            sleep 5
+          done
+          docker logs --tail 40 "$(docker ps -aq --filter 'name=supabase_edge_runtime_' | head -1)" 2>&1
+          exit 1
       - name: Send a menu, turn it into dishes
         env:
           STACK_DIR: ${{ runner.temp }}/menu
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/menu-browser/node_modules/playwright
           MENU_SCREENS: ${{ runner.temp }}/menu-screens
-        run: node scripts/qa/menu-upload-stack.mjs
+        run: |
+          node scripts/qa/menu-upload-stack.mjs && exit 0
+          # The function never logs a name, a path or a key.
+          docker logs --tail 40 "$(docker ps -aq --filter 'name=supabase_edge_runtime_' | head -1)" 2>&1
+          exit 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
