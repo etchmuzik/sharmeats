@@ -8,6 +8,7 @@ import { readyForApproval, type RiderReadiness } from '@/lib/adminAccounts';
 import { groupApplicants, thinMenuWarning, type Applicant, type DocumentRow } from '@/lib/documentReview';
 import { safeDisplayError } from '@/lib/displayError';
 import { missingForApproval, type PartnerChecklist } from '@/lib/onboardingQueue';
+import { applicantLine, approvalQuestion, checkAdvice, type PartnerApplicant } from '@/lib/partnerApplicant';
 import { loadRestaurantClaims, type RestaurantClaimRow } from '@/lib/restaurantClaims';
 import { SignOutButton } from '../SignOutButton';
 import { type ReadyResult, ResultMessageBar } from '../ResultMessageBar';
@@ -24,7 +25,7 @@ interface RiderRow { id: string; name: string; phone: string | null; vehicle: st
 interface VenueRow { id: string; name: string; zone: string | null; address: string | null; phone: string | null; onboarding_status: string; is_active: boolean }
 
 /** A view plus what the actions need, so a press never has to look anything up again. */
-interface Entry extends ApplicantView { phone: string | null; finished: boolean }
+interface Entry extends ApplicantView { phone: string | null; finished: boolean; asking?: PartnerApplicant | null }
 
 /** Signed links last five minutes; reuse one for four so approving a photo does not reload the others. */
 const LINK_SECONDS = 300;
@@ -51,6 +52,7 @@ export default function DocumentReviewPage() {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [photoAttempt, setPhotoAttempt] = useState(0);
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [result, setResult] = useState<ReadyResult | null>(null);
   const links = useRef(new Map<string, { url: string; at: number }>());
@@ -68,13 +70,16 @@ export default function DocumentReviewPage() {
       const ids = (type: Applicant['type']) => applicants.filter(a => a.type === type).map(a => a.id);
       const [riderIds, venueIds] = [ids('driver'), ids('restaurant')];
 
-      const [riders, readiness, venues, claims] = await Promise.all([
+      const [riders, readiness, venues, claims, deleted, closed] = await Promise.all([
         riderIds.length ? supabase.from('drivers').select('id, name, phone, vehicle, plate, is_verified, is_active, last_ping_at').in('id', riderIds) : { data: [], error: null },
         riderIds.length ? supabase.rpc('admin_rider_readiness') : { data: [], error: null },
         venueIds.length ? supabase.from('restaurants').select('id, name, zone, address, phone, onboarding_status, is_active').in('id', venueIds) : { data: [], error: null },
         venueIds.length ? loadRestaurantClaims(supabase, 'pending') : [] as RestaurantClaimRow[],
+        riderIds.length ? supabase.rpc('admin_removed_partners', { p_kind: 'driver' }) : { data: [], error: null },
+        venueIds.length ? supabase.rpc('admin_removed_partners', { p_kind: 'restaurant' }) : { data: [], error: null },
       ]);
-      if (riders.error || readiness.error || venues.error) throw riders.error ?? readiness.error ?? venues.error;
+      if (riders.error || readiness.error || venues.error || deleted.error || closed.error) throw riders.error ?? readiness.error ?? venues.error ?? deleted.error ?? closed.error;
+      const hidden = new Set([...(deleted.data ?? []), ...(closed.data ?? [])] as string[]);
       const riderById = new Map((riders.data as RiderRow[]).map(row => [row.id, row]));
       const readyById = new Map((readiness.data as RiderReadiness[]).map(row => [row.driver_id, row]));
       const venueById = new Map((venues.data as VenueRow[]).map(row => [row.id, row]));
@@ -83,7 +88,7 @@ export default function DocumentReviewPage() {
       const next = await Promise.all(applicants.map(async (applicant): Promise<Entry | null> => {
         if (applicant.type === 'driver') {
           const rider = riderById.get(applicant.id);
-          if (!rider) return null;
+          if (!rider || hidden.has(rider.id)) return null;
           const ready = readyById.get(rider.id);
           const missing = known([
             !ready?.login_ok && 'a working rider login',
@@ -102,15 +107,21 @@ export default function DocumentReviewPage() {
           };
         }
         const venue = venueById.get(applicant.id);
-        if (!venue) return null;
+        if (!venue || hidden.has(venue.id)) return null;
         const claim = claimByVenue.get(venue.id);
         const applied = venue.onboarding_status === 'submitted' || venue.onboarding_status === 'rejected';
         let last: LastStep;
+        let asking: PartnerApplicant | null = null;
         if (venue.is_active) last = { kind: 'done', text: 'This restaurant is approved and visible to customers.' };
         else if (applied) {
-          const { data: checklist, error: checkError } = await supabase.rpc('partner_onboarding_checklist', { p_restaurant_id: venue.id });
-          last = checkError || !checklist ? { kind: 'unknown' } : {
-            kind: 'decide', missing: missingForApproval(checklist as PartnerChecklist),
+          const [{ data: checklist, error: checkError }, who] = await Promise.all([
+            supabase.rpc('partner_onboarding_checklist', { p_restaurant_id: venue.id }),
+            supabase.rpc('admin_partner_applicant', { p_restaurant_id: venue.id }),
+          ]);
+          asking = who.error ? null : (who.data as PartnerApplicant | null);
+          last = checkError || !checklist || !asking ? { kind: 'unknown' } : {
+            kind: 'decide', papersNeeded: (checklist as PartnerChecklist).docs_required !== false,
+            advice: `Asking: ${applicantLine(asking)}. ${checkAdvice(asking)}`, missing: missingForApproval(checklist as PartnerChecklist),
             warning: thinMenuWarning((checklist as PartnerChecklist).priced_items), label: 'Approve and publish closed',
           };
         } else if (claim) last = { kind: 'claim' };
@@ -119,7 +130,7 @@ export default function DocumentReviewPage() {
             ? 'The owner is linked. Publish it closed in Menu when it is ready.' : 'No application or claim is open for this restaurant.',
         };
         return {
-          applicant, name: venue.name, phone: claim?.contact_phone ?? null, last,
+          applicant, name: venue.name, phone: claim?.contact_phone ?? null, last, asking,
           finished: last.kind === 'done',
           details: known([claim && `${claim.contact_name} (${claim.claimant_role}) ${claim.contact_phone}`, plain(venue.zone), venue.address, venue.phone]),
         };
@@ -137,6 +148,8 @@ export default function DocumentReviewPage() {
         for (const row of signed.data ?? []) if (row.path && row.signedUrl) links.current.set(row.path, { url: row.signedUrl, at: now });
       }
       if (sequence.current !== request) return;
+      // A refresh can return the same signed URL. Retry the image even then.
+      if (freshLinks) setPhotoAttempt(request);
       setUrls(Object.fromEntries(wanted.flatMap(path => { const link = links.current.get(path); return link ? [[path, link.url]] : []; })));
       setEntries(found);
       setFailed(false);
@@ -206,7 +219,7 @@ export default function DocumentReviewPage() {
     const rider = entry.applicant.type === 'driver';
     if (!window.confirm(rider
       ? `${entry.last.warning ? entry.last.warning + '\n\n' : ''}Approve ${entry.name} to deliver? They can go online as soon as you do.`
-      : `${entry.last.warning ? entry.last.warning + '\n\n' : ''}Approve ${entry.name} after checking business authority, payout details and any written rate agreement? It will be visible and closed until the kitchen opens.`)) return;
+      : `${entry.last.warning ? entry.last.warning + '\n\n' : ''}${approvalQuestion(entry.name, entry.asking ?? null)}`)) return;
     setBusy(true);
     setResult(null);
     const supabase = createSupabaseBrowserClient();
@@ -282,7 +295,7 @@ export default function DocumentReviewPage() {
             {filter === 'waiting' ? 'Nothing is waiting for you.' : 'No documents yet.'}
           </div>
         ) : shown.map(entry => (
-          <ApplicantCard key={entry.applicant.key} view={entry} urls={urls} busy={busy}
+          <ApplicantCard key={entry.applicant.key} view={entry} urls={urls} photoAttempt={photoAttempt} busy={busy}
             onReview={(doc, approve, reason) => void review(entry, doc, approve, reason)}
             onFinish={() => void finish(entry)} onReload={() => void load(true)} />
         ))}

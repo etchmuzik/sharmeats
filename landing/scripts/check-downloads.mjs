@@ -10,7 +10,7 @@ const live = process.argv.includes('--live');
 const apk = release && `/app/sharm-eats-${release.version}-${release.build}.apk`;
 
 async function get(path) {
-  const response = await fetch('https://sharmeats.online' + path, {
+  const response = await fetch('https://sharmeats.com' + path, {
     redirect: 'error', signal: AbortSignal.timeout(180_000),
   });
   assert.equal(response.status, 200, path);
@@ -23,7 +23,7 @@ async function page(path) {
   return html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
 }
 
-const whatsappIntents = ['order', 'rider', 'signin'];
+const whatsappIntents = ['availability', 'order', 'partner', 'rider', 'signin'];
 const testedWhatsAppMessages = new Set();
 
 for (const lang of ['en', 'ar', 'ru', 'it', 'de']) {
@@ -49,6 +49,8 @@ for (const lang of ['en', 'ar', 'ru', 'it', 'de']) {
   for (const key of ['kitchens.meals', 'kitchens.chef', 'kitchens.customer.provider', 'kitchens.provider.apply']) {
     assert.ok(customer[key] && cook.includes(customer[key]), lang + ' cook guide needs current app label ' + key);
   }
+  assert.match(partnersPanel, /data-whatsapp-intent="partner"/, lang + ' merchant help in partners dialog');
+  assert.match(home, /<dialog\b[^>]*\bid="areas"[^>]*>(?:(?!<\/dialog>)[\s\S])*data-whatsapp-intent="availability"/, lang + ' area availability help');
   assert.match(partnersPanel, /data-whatsapp-intent="rider"/, lang + ' rider help link in partners dialog');
   assert.match(infoPanel, /data-whatsapp-intent="order"/, lang + ' order link in info dialog');
   assert.match(infoPanel, /data-whatsapp-intent="signin"/, lang + ' sign-in link in info dialog');
@@ -67,7 +69,13 @@ for (const lang of ['en', 'ar', 'ru', 'it', 'de']) {
     assert.ok(!testedWhatsAppMessages.has(message), lang + ' ' + intent + ' duplicate prefill');
     testedWhatsAppMessages.add(message);
   }
+  // The app links and localised fallback must be usable before the live check.
+  for (const html of [home, guide]) {
+    assert.equal((html.match(/data-restaurant-status=/g) ?? []).length, 2, lang + ' download notices');
+    assert.match(html, /role="status" data-restaurant-status=""[^>]*>[^<]+</, lang + ' static guidance');
+  }
   assert.match(guide, /id="android"/);
+  if (release) assert.match(guide, /id="android"[\s\S]*?data-restaurant-status=[\s\S]*?data-customer-download="android"/);
   const links = Array.from(guide.matchAll(/href="([^"]+\.apk)"/g), match => match[1]);
   assert.deepEqual(links, apk ? [apk] : [], lang + ' APK');
   assert.equal(guide.includes(order.androidHelp), !release, lang + ' menu fallback');

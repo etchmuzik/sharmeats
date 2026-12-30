@@ -42,6 +42,7 @@
 .drive-download-secondary { background:var(--paper); color:var(--forest); border:1px solid var(--line); }
 .drive-download-jump:focus-visible { outline:3px solid #ce941e; outline-offset:3px; }
 .drive-download-option .drive-download-version { flex:none; margin:2px 0; font-size:13px; }
+.drive-page[dir="rtl"] .drive-download-version { text-align:right; }
 .drive-install { list-style:decimal; padding-inline-start:20px; margin:4px 0 8px; font-size:14px; }
 .drive-install li + li { margin-top:6px; }
 .drive-integrity { font-size:13px; }

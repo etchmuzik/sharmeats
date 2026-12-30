@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { usePathname } from 'expo-router';
+import { whenSignedIn } from '@sharmeats/order-chat';
 import { db, isBackendLive } from '../data';
 import { getSupabase } from '../data/supabase/client';
 
@@ -57,29 +58,29 @@ export function useUnreadBadges(): UnreadBadges {
     try {
       const sb = getSupabase();
       const name = 'badges:self';
-      // supabase-js reuses a channel by name; .on() after subscribe() throws.
-      // Drop any stale same-named channel first (same guard as the chat repos).
-      for (const existing of sb.getChannels()) {
-        if (existing.topic === `realtime:${name}`) sb.removeChannel(existing);
-      }
-      const channel = sb
-        .channel(name)
-        .on(
-          'postgres_changes',
-          { event: 'INSERT', schema: 'public', table: 'order_messages' },
-          () => refresh(),
-        )
-        .on(
-          'postgres_changes',
-          { event: 'INSERT', schema: 'public', table: 'support_messages' },
-          () => refresh(),
-        )
-        .subscribe((status) => {
-          if (status === 'SUBSCRIBED') refresh();
-        });
-      return () => {
-        sb.removeChannel(channel);
-      };
+      return whenSignedIn(sb.realtime, () => {
+        // supabase-js reuses a channel by name; .on() after subscribe() throws.
+        // Drop any stale same-named channel first (same guard as the chat repos).
+        for (const existing of sb.getChannels()) {
+          if (existing.topic === `realtime:${name}`) sb.removeChannel(existing);
+        }
+        const channel = sb
+          .channel(name)
+          .on(
+            'postgres_changes',
+            { event: 'INSERT', schema: 'public', table: 'order_messages' },
+            () => refresh(),
+          )
+          .on(
+            'postgres_changes',
+            { event: 'INSERT', schema: 'public', table: 'support_messages' },
+            () => refresh(),
+          )
+          .subscribe((status) => {
+            if (status === 'SUBSCRIBED') refresh();
+          });
+        return () => { sb.removeChannel(channel); };
+      });
     } catch {
       // No client yet (e.g. before sign-in): route-change refreshes still run.
       return;

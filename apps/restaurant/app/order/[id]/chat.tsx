@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -17,11 +18,13 @@ import { Icon } from '../../../src/components/Icon';
 import {
   listMessages,
   markThreadRead,
+  mergeMessages,
   sendMessage,
   subscribeMessages,
   type MessageRole,
   type OrderMessage,
 } from '../../../src/messages';
+import { chatSync, retryableSend } from '@sharmeats/order-chat';
 import { font, radius, spacing } from '../../../src/theme';
 import { useThemeColors } from '../../../src/themeProvider';
 import { useLocale } from '../../../src/locale';
@@ -49,57 +52,41 @@ export default function Chat() {
   const [loading, setLoading] = useState(true);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attemptKey, setAttemptKey] = useState(0);
+  const attempt = useRef(retryableSend());
   const scrollRef = useRef<ScrollView | null>(null);
 
   const scrollToEnd = useCallback(() => {
     requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
   }, []);
 
-  const load = useCallback(async () => {
-    if (!id) return;
-    try {
-      const rows = await listMessages(id);
-      setMessages(rows);
-      // Clear the unread badge for this thread; ignore failures (non-critical).
-      markThreadRead(id).catch(() => {});
-    } catch {
-      toast(t('chat.loadError'), 'error');
-    } finally {
-      setLoading(false);
-      scrollToEnd();
-    }
-  }, [id, toast, scrollToEnd, t]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  // Live inbound messages; merge (de-duped) and keep the thread marked read.
+  // Read the thread, then keep it in step: live events, a slow re-read, and one
+  // more read when the tablet wakes up.
   useEffect(() => {
     if (!id) return;
-    const unsub = subscribeMessages(
-      id,
-      (row) => {
-        setMessages((prev) => {
-          if (prev.some((m) => m.id === row.id)) return prev;
-          return [...prev, row].sort((a, b) => a.created_at.localeCompare(b.created_at));
-        });
-        // A message we didn't send just arrived → clear the unread badge.
-        if (row.sender_id !== myId) markThreadRead(id).catch(() => {});
-        scrollToEnd();
+    setLoading(true);
+    setLoadFailed(false);
+    const sync = chatSync({
+      list: () => listMessages(id),
+      markRead: () => markThreadRead(id),
+      isMine: (m: OrderMessage) => m.sender_id === myId,
+      isVisible: () => AppState.currentState === 'active',
+      onMessages: (rows) => {
+        setMessages((prev) => mergeMessages(prev, rows));
+        setLoadFailed(false);
+        setLoading(false);
       },
-      // On (re)connect, refetch to backfill anything missed during an outage.
-      () => {
-        listMessages(id)
-          .then((rows) => {
-            setMessages(rows);
-            scrollToEnd();
-          })
-          .catch(() => {});
-      },
-    );
-    return unsub;
-  }, [id, myId, scrollToEnd]);
+      onFirstReadFailed: () => { setLoadFailed(true); setLoading(false); },
+    });
+    const unsub = subscribeMessages(id, (row) => sync.receive([row]), sync.refresh);
+    const wake = AppState.addEventListener('change', (state) => { if (state === 'active') sync.refresh(); });
+    return () => {
+      sync.stop();
+      wake.remove();
+      unsub();
+    };
+  }, [id, myId, attemptKey]);
 
   const send = useCallback(async () => {
     const body = draft.trim();
@@ -107,8 +94,9 @@ export default function Chat() {
     setSending(true);
     setDraft('');
     try {
-      await sendMessage(id, body);
-      // The Realtime INSERT echoes our own message back and appends it.
+      const row = await sendMessage(id, body, attempt.current.idFor(body));
+      attempt.current.sent();
+      setMessages((prev) => mergeMessages(prev, [row]));
     } catch {
       setDraft(body); // restore so the staffer can retry
       toast(t('chat.sendError'), 'error');
@@ -138,7 +126,17 @@ export default function Chat() {
             onContentSizeChange={scrollToEnd}
             keyboardShouldPersistTaps="handled"
           >
-            {messages.length === 0 ? (
+            {loadFailed ? (
+              <Pressable
+                onPress={() => setAttemptKey((key) => key + 1)}
+                accessibilityRole="button"
+                style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center' }}
+              >
+                <Text style={{ fontSize: font.sizes.base, color: colors.accentText, textAlign: 'center' }}>
+                  {t('chat.loadError')} · {t('home.retry')}
+                </Text>
+              </Pressable>
+            ) : messages.length === 0 ? (
               <View style={{ alignItems: 'center', paddingVertical: spacing.xxxl * 2, gap: spacing.sm }}>
                 <Icon name="chat" size={36} color={colors.ink3} accessibilityLabel={t('chat.empty')} />
                 <Text style={{ fontSize: font.sizes.base, color: colors.ink2 }}>{t('chat.empty')}</Text>

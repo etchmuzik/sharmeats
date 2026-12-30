@@ -3,7 +3,7 @@ import Link from 'next/link';
 import DocumentHeader from '../DocumentHeader';
 
 export const metadata: Metadata = {
-  alternates: { canonical: 'https://sharmeats.online/privacy-driver/' },
+  alternates: { canonical: '/privacy-driver/' },
   title: 'Driver Privacy Policy — Sharm Eats',
   description:
     'How the Sharm Eats Driver app collects, uses, and protects driver and customer information, including background location for nearby delivery offers, live tracking during a delivery, and proof-of-delivery photos.',

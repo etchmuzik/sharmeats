@@ -1,6 +1,6 @@
 export const languages = ['en', 'ar', 'ru', 'it', 'de'] as const;
 export type Lang = (typeof languages)[number];
-export const origin = 'https://sharmeats.online';
+export const origin = 'https://sharmeats.com';
 export const appStoreUrl =
   'https://apps.apple.com/eg/app/sharm-eats/id6776864451';
 

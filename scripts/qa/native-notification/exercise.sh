@@ -26,6 +26,27 @@ restore_fixture_connections() {
   adb reverse tcp:54321 tcp:54321
   adb reverse tcp:8765 tcp:8765
 }
+capture_destination() {
+  # A Maestro screenshot can be empty after the UI assertion succeeds.
+  # Retry only the evidence capture, never a tap or a lifecycle assertion.
+  local dest="$1" attempt
+  for attempt in 1 2 3; do
+    if timeout 15 adb exec-out screencap -p > "$dest.part" &&
+      python3 - "$dest.part" <<'PYCODE'
+import pathlib, sys
+data = pathlib.Path(sys.argv[1]).read_bytes()
+sys.exit(0 if len(data) > 45 and data.startswith(b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR')
+         and data.endswith(b'\x00\x00\x00\x00IEND\xaeB\x60\x82') else 1)
+PYCODE
+    then
+      mv "$dest.part" "$dest"
+      return 0
+    fi
+    echo "Incomplete notification screenshot on attempt $attempt" >&2
+    sleep 1
+  done
+  return 1
+}
 restore_fixture_connections
 adb install -r "apps/$role/android/app/build/outputs/apk/release/app-release.apk"
 adb shell pm grant "$app_id" android.permission.POST_NOTIFICATIONS
@@ -62,6 +83,7 @@ for mode in cold background; do
   maestro test --test-output-dir="$out/$mode" -e APP_ID="$app_id" -e TITLE="Sharm Eats $mode" -e MODE="$mode" \
     -e EXPECTED="$expected" "$root/.maestro/native/tap-notification.yaml"
   restore_fixture_connections
+  capture_destination "$out/$mode/$mode-notification-destination.png"
   if [[ "$role" == driver && "$mode" == background ]]; then
     adb shell uiautomator dump /sdcard/driver-paid-receipt.xml >/dev/null
     adb pull /sdcard/driver-paid-receipt.xml "$out/driver-paid-receipt.xml" >/dev/null

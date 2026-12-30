@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -11,9 +12,10 @@ import {
 } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { chatSync, retryableSend } from '@sharmeats/order-chat';
 import { useI18n } from '../../../src/i18n-context';
 import { useAuth } from '../../../src/auth';
-import { list, markRead, send, subscribe, type OrderMessage } from '../../../src/messages';
+import { list, markRead, mergeMessages, send, subscribe, type OrderMessage } from '../../../src/messages';
 import { font, radius, spacing } from '../../../src/theme';
 import { useThemeColors } from '../../../src/themeProvider';
 import { Icon } from '../../../src/components/Icon';
@@ -37,36 +39,37 @@ export default function ChatScreen() {
   const [loading, setLoading] = useState(true);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attemptKey, setAttemptKey] = useState(0);
+  const attempt = useRef(retryableSend());
   const listRef = useRef<FlatList<OrderMessage>>(null);
 
-  // Live thread: subscribe() fetches on SUBSCRIBED and on every INSERT, so the
-  // one-shot initial load is handled for us. Mark the thread read on open and
-  // whenever new messages arrive while the screen is focused.
+  // Read the thread, then keep it in step: live events, a slow re-read, and one
+  // more read when the phone wakes up.
   useEffect(() => {
     if (!id) return;
-    let mounted = true;
-    const unsubscribe = subscribe(id, (msgs) => {
-      if (!mounted) return;
-      setMessages(msgs);
-      setLoading(false);
-      markRead(id).catch(() => {});
-    });
-    // Fallback initial load in case SUBSCRIBED is slow — list() is idempotent.
-    list(id)
-      .then((msgs) => {
-        if (!mounted) return;
-        setMessages(msgs);
+    setLoading(true);
+    setLoadFailed(false);
+    const sync = chatSync({
+      list: () => list(id),
+      markRead: () => markRead(id),
+      isMine: (m: OrderMessage) => m.sender_id === myId,
+      isVisible: () => AppState.currentState === 'active',
+      onMessages: (rows) => {
+        setMessages((prev) => mergeMessages(prev, rows));
+        setLoadFailed(false);
         setLoading(false);
-        markRead(id).catch(() => {});
-      })
-      .catch(() => {
-        if (mounted) setLoading(false);
-      });
+      },
+      onFirstReadFailed: () => { setLoadFailed(true); setLoading(false); },
+    });
+    const unsubscribe = subscribe(id, sync.refresh);
+    const wake = AppState.addEventListener('change', (state) => { if (state === 'active') sync.refresh(); });
     return () => {
-      mounted = false;
+      sync.stop();
+      wake.remove();
       unsubscribe();
     };
-  }, [id]);
+  }, [id, myId, attemptKey]);
 
   const onSend = useCallback(async () => {
     if (!id) return;
@@ -75,8 +78,9 @@ export default function ChatScreen() {
     setSending(true);
     setDraft('');
     try {
-      await send(id, body);
-      // The realtime INSERT will refetch the thread; no optimistic append needed.
+      const row = await send(id, body, attempt.current.idFor(body));
+      attempt.current.sent();
+      if (row) setMessages((prev) => mergeMessages(prev, [row]));
     } catch {
       setDraft(body); // restore so the driver doesn't lose their text
       toast(t('chat.sendError'), 'error');
@@ -111,7 +115,17 @@ export default function ChatScreen() {
           }}
           onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
           onLayout={() => listRef.current?.scrollToEnd({ animated: false })}
-          ListEmptyComponent={
+          ListEmptyComponent={loadFailed ? (
+            <Pressable
+              onPress={() => setAttemptKey((key) => key + 1)}
+              accessibilityRole="button"
+              style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center' }}
+            >
+              <Text style={{ color: colors.accentText, textAlign: 'center' }}>
+                {t('chat.loadError')} · {t('common.retry')}
+              </Text>
+            </Pressable>
+          ) : (
             <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: spacing.xxxl }}>
               <Icon name="chat" size={40} color={colors.ink3} accessibilityLabel={t('chat.empty')} />
               <Text style={{ color: colors.ink2, marginTop: spacing.md, textAlign: 'center' }}>
@@ -121,7 +135,7 @@ export default function ChatScreen() {
                 {t('chat.emptyHint')}
               </Text>
             </View>
-          }
+          )}
           renderItem={({ item }) => <Bubble message={item} mine={myId === item.sender_id} />}
         />
       )}

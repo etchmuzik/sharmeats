@@ -88,13 +88,18 @@ export const ordersRepoSupabase = {
     const { data, error } = await client.from('orders').select('id')
       .eq('user_id', user.id).eq('idempotency_key', checkoutKey).maybeSingle();
     if (error) throw error;
-    return data?.id ?? null;
+    // Only a clean, empty result may allow a retry. A malformed read leaves
+    // the previous submission unresolved, just like a transport failure.
+    if (data === null) return null;
+    if (typeof data?.id !== 'string' || !data.id.trim()) throw new Error('Invalid checkout receipt');
+    return data.id;
   },
-  async create(input: CreateOrderInput): Promise<Order> {
+  async submitCheckout(input: CreateOrderInput): Promise<Pick<Order, 'id' | 'totalEgp'>> {
     const sb = getSupabase();
     const {
-      data: { user },
+      data: { user }, error: authError,
     } = await sb.auth.getUser();
+    if (authError) throw authError;
     if (!user) throw new Error('Not authenticated');
 
     // Server-authoritative creation. Client total/fee are IGNORED by the RPC.
@@ -122,11 +127,18 @@ export const ordersRepoSupabase = {
     });
     if (error) throw error;
 
-    // place_order returns [{ id, short_code, total_egp }]. Re-read the full order.
-    const row = Array.isArray(data) ? data[0] : data;
-    if (!row?.id) throw new Error('place_order returned no order id');
-
-    const order = await this.get(row.id as string);
+    // The RPC already committed. Checkout needs only this authoritative receipt.
+    // A subsequent order-details read could stall or fail after the merchant
+    // received the order. Leave that read to the tracking screen.
+    const row = Array.isArray(data) ? (data.length === 1 ? data[0] : null) : data;
+    if (typeof row?.id !== 'string' || !row.id.trim() || !Number.isFinite(row.total_egp)) {
+      throw new Error('Invalid place_order receipt');
+    }
+    return { id: row.id, totalEgp: row.total_egp };
+  },
+  async create(input: CreateOrderInput): Promise<Order> {
+    const receipt = await this.submitCheckout(input);
+    const order = await this.get(receipt.id);
     if (!order) throw new Error('Order created but could not be read back');
     return order;
   },

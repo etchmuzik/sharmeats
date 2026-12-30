@@ -145,6 +145,14 @@ test_files=(
   "supabase/tests/315_telegram_full_feed.test.sql"
   "supabase/tests/320_error_watch.test.sql"
   "supabase/tests/321_document_review.test.sql"
+  "supabase/tests/322_edit_delete_drivers.test.sql"
+  "supabase/tests/324_edit_delete_restaurants.test.sql"
+  "supabase/tests/325_cook_chef_lock.test.sql"
+  "supabase/tests/326_partner_inquiries.test.sql"
+  "supabase/tests/327_restaurant_menu_files.test.sql"
+  "supabase/tests/328_login_links.test.sql"
+  "supabase/tests/329_restaurant_papers_optional.test.sql"
+  "supabase/tests/330_order_chat_sync.test.sql"
 )
 
 # Guard against silent orphaning.

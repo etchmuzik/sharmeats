@@ -64,6 +64,15 @@ const CORS={'access-control-allow-origin':'*','access-control-allow-headers':'*'
    const button=phone.locator('[data-driver-download=android]');assert.ok((await button.innerText()).includes(label));
    const box=await button.boundingBox();assert.ok(box.height>=44&&box.x>=0&&box.x+box.width<=width);
    assert.equal(await phone.locator('.drive-install li').count(),3);
+   // Check the rendered edge. The Android version itself stays left-to-right.
+   const version=await phone.locator('.drive-download-version').evaluate(line=>{
+    const range=document.createRange();
+    range.selectNodeContents(line);
+    const text=range.getBoundingClientRect(), box=line.getBoundingClientRect();
+    return {dir:getComputedStyle(line).direction,left:text.left-box.left,right:box.right-text.right};
+   });
+   assert.equal(version.dir,'ltr');
+   assert.ok(Math.abs(lang==='ar'?version.right:version.left)<2,`${lang} ${width}px version alignment`);
    const [download]=await Promise.all([phone.waitForEvent('download'),button.click()]);assert.equal(download.suggestedFilename(),apk.split('/').pop());
    await phone.locator('.drive-integrity summary').click();assert.ok(await phone.getByText(release.sha256).isVisible());
   }

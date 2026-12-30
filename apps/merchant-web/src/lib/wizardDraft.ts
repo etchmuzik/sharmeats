@@ -100,7 +100,7 @@ function normalizeMobile(value: string) {
   return value.replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) % 16)).replace(/[\s().-]/g, '');
 }
 
-export function validateStep(step: 1 | 2 | 3 | 4, d: WizardDraft): string | null {
+export function validateStep(step: 1 | 2 | 3 | 4 | 5, d: WizardDraft): string | null {
   switch (step) {
     case 1: {
       if (d.name.trim().length < 2) return 'Please enter your restaurant name.';
@@ -130,6 +130,8 @@ export function validateStep(step: 1 | 2 | 3 | 4, d: WizardDraft): string | null
       return null;
     }
     case 4:
+      return null; // The menu can always wait.
+    case 5:
       return d.termsAccepted ? null : 'Please accept the partner terms to submit.';
   }
 }

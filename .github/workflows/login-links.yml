@@ -1,0 +1,82 @@
+name: Login links
+on:
+  pull_request:
+    paths:
+      - 'supabase/migrations/**'
+      - 'supabase/functions/admin-accounts/**'
+      - 'supabase/functions/partner-start/**'
+      - 'apps/admin-web/src/app/riders/**'
+      - 'apps/admin-web/src/app/menu/RestaurantAccess.tsx'
+      - 'apps/admin-web/src/lib/adminAccounts.ts'
+      - 'apps/admin-web/src/lib/loginLinks.ts'
+      - 'apps/admin-web/src/components/LoginCard.tsx'
+      - 'landing/src/app/(existing)/start/**'
+      - 'scripts/qa/login-links-*.mjs'
+      - '.github/workflows/login-links.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: login-links-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  journey:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.99.0
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            apps/admin-web/package-lock.json
+            landing/package-lock.json
+      - name: Install the pages and the browser
+        run: |
+          npm ci --prefix apps/admin-web & npm ci --prefix landing & 
+          npm install --prefix "$RUNNER_TEMP/browser" --no-save --ignore-scripts playwright-core@1.62.1
+          node "$RUNNER_TEMP/browser/node_modules/playwright-core/cli.js" install --with-deps chromium
+          wait
+      - name: Start an empty local stack with authenticator codes on
+        run: |
+          # The pinned CLI uses the previous name of the local test mail service.
+          sed -i 's/^\[local_smtp\]$/[inbucket]/' supabase/config.toml
+          mkdir -p "$RUNNER_TEMP/stack/supabase"
+          awk '/^\[/{totp=/totp/} totp{sub("= false","= true")} {print}' supabase/config.toml > "$RUNNER_TEMP/stack/supabase/config.toml"
+          supabase start --workdir "$RUNNER_TEMP/stack" --exclude studio,imgproxy,edge-runtime,logflare,vector,supavisor,inbucket
+          bash scripts/staging-local-up.sh
+      - name: Every way a link can work, end or be refused
+        run: node scripts/qa/login-links-stack.mjs
+      - name: On phone screens, in Arabic and English
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54330
+          NEXT_TELEMETRY_DISABLED: '1'
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/browser/node_modules/playwright-core
+          STACK_READY: ${{ runner.temp }}/ready.json
+          OUT: ${{ runner.temp }}/pictures
+        run: |
+          ANON_KEY=$(supabase status -o env 2>/dev/null | sed -n 's/^ANON_KEY="\(.*\)"$/\1/p')
+          export ANON_KEY NEXT_PUBLIC_SUPABASE_ANON_KEY="$ANON_KEY"
+          node scripts/qa/login-links-stack.mjs --serve > "$STACK_READY" &
+          (cd landing && exec node node_modules/next/dist/bin/next dev --hostname 127.0.0.1 --port 31400) > "$RUNNER_TEMP/site.log" 2>&1 &
+          (cd apps/admin-web && exec node node_modules/next/dist/bin/next dev --hostname 127.0.0.1 --port 31402) > "$RUNNER_TEMP/admin.log" 2>&1 &
+          trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
+          for page in 31400/start/ 31402/login 31402/riders 31402/menu 31402/onboarding; do
+            for _ in {1..60}; do curl -fsS -L --max-time 60 -o /dev/null "http://127.0.0.1:$page" 2>/dev/null && break; sleep 2; done
+          done
+          for _ in {1..120}; do [ -s "$STACK_READY" ] && break; sleep 1; done
+          node scripts/qa/login-links-browser.mjs || { for log in site admin; do tail -n 40 "$RUNNER_TEMP/$log.log"; done; exit 1; }
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: login-links-screens
+          path: ${{ runner.temp }}/pictures
+          retention-days: 7

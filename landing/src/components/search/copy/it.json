@@ -58,9 +58,9 @@
     "steps": [
       "In Home, tocca «Cucina di casa» o «Chef privati».",
       "Scorri fino in fondo e tocca «Offri piatti o servizi da chef». Se richiesto, accedi con il tuo numero di telefono.",
-      "Inserisci il tuo nome e la zona, scegli i servizi e tocca «Candidati come cuoco»."
+      "Inserisci il tuo nome e la zona, poi scegli i servizi. Se vuoi offrirli entrambi, selezionali entrambi nella prima candidatura. Tocca «Candidati come cuoco»."
     ],
-    "review": "Il team esaminerà la candidatura. Torna alla stessa schermata per verificarne lo stato. Se non vedi queste opzioni, aggiorna l’app o contatta l’assistenza."
+    "review": "Il nostro team valuta ogni servizio separatamente. Puoi controllare lo stato della candidatura su questa stessa schermata. Se non vedi le opzioni, aggiorna l’app. Per cambiare la scelta dopo l’invio, contatta l’assistenza."
   },
   "order": {
     "title": "Ordina con Sharm Eats",

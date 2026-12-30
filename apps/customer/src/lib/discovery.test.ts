@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { Order, Restaurant } from '../data/types';
-import { browseChips, discover, homeChips, mealPeriod, recentMeals } from './discovery';
+import { browseChips, browseEmptyState, discover, homeChips, mealPeriod, recentMeals } from './discovery';
+
+it('offers another catalog check when no restaurants loaded, even with search or filters', () => {
+  expect(browseEmptyState(0, 0, '')).toBe('noRestaurants');
+  expect(browseEmptyState(0, 2, 'pizza')).toBe('noRestaurants');
+  expect(browseEmptyState(3, 2, 'pizza')).toBe('filtered');
+  expect(browseEmptyState(3, 0, 'بيتزا')).toBe('query');
+  expect(browseEmptyState(3, 0, '  ')).toBe('empty');
+});
 
 const venue = (id: string, isOpen: boolean, zone = 'naama') => ({ id, zone, isOpen } as Restaurant);
 const receipt = (restaurantId: string, id = restaurantId) => ({
