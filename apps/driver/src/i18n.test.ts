@@ -81,7 +81,9 @@ describe('driver localization', () => {
   it('explains a scheduled dispatch window and checks shift eligibility without guessing a suspension', () => {
     for (const locale of ['en', 'ar'] as const) {
       expect(localizedOperationalError(locale, 'offerAccept', { message: 'SCHEDULED_DISPATCH_NOT_DUE' }))
-        .toBe(translate(locale, 'offer.notDue'));
+        .toBe(locale === 'en'
+          ? 'Too early to accept. Check this offer later or decline it.'
+          : 'لسّه بدري على قبول الطلب ده. راجع العرض بعد شوية أو ارفضه.');
       for (const action of ['online', 'offerAccept'] as const) {
         expect(localizedOperationalError(locale, action, { code: '23514', message: 'DRIVER_NOT_ELIGIBLE' }))
           .toBe(translate(locale, 'offer.checkShift'));
