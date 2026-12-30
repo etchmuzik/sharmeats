@@ -19,21 +19,3 @@ export function setItemRequestReadback(orderId: string, pending: boolean) {
     else pendingInTab.delete(orderId);
   }
 }
-
-// The same move must not throw away a request the cook is still filling in.
-export interface ItemRequestDraft { line: number; choice: string }
-const draftPrefix = 'sharmeats.item-request-draft.';
-
-export function readItemRequestDraft(orderId: string): ItemRequestDraft | null {
-  try {
-    const draft = JSON.parse(window.sessionStorage.getItem(draftPrefix + orderId) ?? 'null');
-    return Number.isInteger(draft?.line) && draft.line >= 0 && typeof draft.choice === 'string' ? draft : null;
-  } catch { return null; }
-}
-
-export function saveItemRequestDraft(orderId: string, draft: ItemRequestDraft | null) {
-  try {
-    if (draft) window.sessionStorage.setItem(draftPrefix + orderId, JSON.stringify(draft));
-    else window.sessionStorage.removeItem(draftPrefix + orderId);
-  } catch { /* No storage: a moved ticket opens empty, as before. */ }
-}

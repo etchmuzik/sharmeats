@@ -155,33 +155,3 @@ it('suspends physical preparation during send and rechecks the same request afte
   expect(client.rpc.mock.calls.filter(([name])=>name==='propose_reviewed_order_item_recovery')).toHaveLength(1);
   expect(sessionStorage.getItem('sharmeats.pending-kitchen-request.ticket')).toBe('1');
 });
-
-it('keeps an unsent request open, with its choice, when the ticket moves to another lane', async () => {
-  client.rpc.mockImplementation(name => Promise.resolve({data: name==='get_order_item_recovery' ? null :
-    name==='preview_order_item_recovery' ? preview : proposal,error:null}));
-  const first=render(<OrderCard order={order}/>);
-  fireEvent.click(screen.getByRole('button',{name:'Item unavailable'}));
-  await screen.findByRole('option', {name: /Orange/});
-  fireEvent.change(screen.getByLabelText('Suggested replacement'),{target:{value:'orange'}});
-  await waitFor(() => expect(send()).toBeEnabled());
-
-  first.unmount(); const second=render(<OrderCard order={order}/>);
-  await screen.findByRole('option', {name: /Orange/});
-  expect(screen.getByLabelText('Suggested replacement')).toHaveValue('orange');
-  await waitFor(() => expect(send()).toBeEnabled());
-  expect(client.rpc.mock.calls.filter(([name])=>name==='propose_reviewed_order_item_recovery')).toHaveLength(0);
-
-  fireEvent.click(send());
-  await screen.findByText(/Waiting for the customer/);
-  expect(sessionStorage.getItem('sharmeats.item-request-draft.ticket')).toBeNull();
-  second.unmount();
-});
-
-it('stays closed on a moved ticket once the cook closes it', async () => {
-  client.rpc.mockResolvedValue({data:null,error:null});
-  const first=render(<OrderCard order={order}/>);
-  fireEvent.click(screen.getByRole('button',{name:'Item unavailable'}));
-  fireEvent.click(await screen.findByRole('button',{name:'Close'}));
-  first.unmount(); render(<OrderCard order={order}/>);
-  expect(screen.getByRole('button',{name:'Item unavailable'})).toBeInTheDocument();
-});

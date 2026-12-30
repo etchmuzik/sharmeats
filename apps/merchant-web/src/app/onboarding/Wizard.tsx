@@ -31,7 +31,6 @@ const cuisineAr: Record<string, string> = {
 };
 
 interface Zone { id: string; name_en: string; name_ar: string | null; centroid?: unknown }
-const AREA_LOAD_TIMEOUT_MS = 12_000;
 
 export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
   const { text } = useMerchantLanguage();
@@ -61,33 +60,21 @@ export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
   }, [draft, hydrated]);
 
   useEffect(() => {
-    const controller = new AbortController();
+    let cancelled = false;
     setZones(null);
     setZonesFailed(false);
-    // Some mobile connections leave the request pending. Show the existing
-    // retry action even if the transport never settles after cancellation.
-    const deadline = setTimeout(() => {
-      controller.abort();
-      setZonesFailed(true);
-    }, AREA_LOAD_TIMEOUT_MS);
     async function loadZones() {
       try {
-        const { data, error } = await supabase.from('zones').select('id,name_en,name_ar,centroid')
-          .eq('is_active', true).abortSignal(controller.signal);
-        if (controller.signal.aborted) return;
+        const { data, error } = await supabase.from('zones').select('id,name_en,name_ar,centroid').eq('is_active', true);
+        if (cancelled) return;
         if (error || !Array.isArray(data)) { setZonesFailed(true); return; }
         setZones((data as Zone[]).sort((a, b) => a.name_en.localeCompare(b.name_en)));
       } catch {
-        if (!controller.signal.aborted) setZonesFailed(true);
-      } finally {
-        clearTimeout(deadline);
+        if (!cancelled) setZonesFailed(true);
       }
     }
     void loadZones();
-    return () => {
-      clearTimeout(deadline);
-      controller.abort();
-    };
+    return () => { cancelled = true; };
   }, [supabase, zoneAttempt]);
 
   const zone = zones?.find(z => z.id === draft.zone);

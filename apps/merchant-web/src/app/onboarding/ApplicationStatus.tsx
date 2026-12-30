@@ -271,11 +271,7 @@ export function ApplicationStatus({
                         {uploading === t.key ? text('Uploading…', 'جارٍ الرفع…') : doc ? text('Re-upload', 'أعد الرفع') : text('Upload', 'رفع')}
                         <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only"
                           disabled={uploading !== null}
-                          onChange={(e) => {
-                            const file = e.currentTarget.files?.[0];
-                            e.currentTarget.value = ''; // Allow retrying the same photo after a failed upload.
-                            void onPick(t.key, file);
-                          }} />
+                          onChange={(e) => onPick(t.key, e.target.files?.[0])} />
                       </label>
                     )}
                   </li>
