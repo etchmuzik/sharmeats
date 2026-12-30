@@ -26,7 +26,13 @@
   # clicks to the download choices without changing language or tracking URLs.
   RewriteCond %{HTTP_HOST} ^sharmeats\.online(?::[0-9]+)?$ [NC]
   RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
-  RewriteCond %{QUERY_STRING} !(?:^|&)lang= [NC]
+  RewriteCond %{QUERY_STRING} (?:^|&)utm_source=(?:ig|instagram)(?:&|$) [NC]
+  RewriteCond %{QUERY_STRING} (?:^|&)lang=(ar|ru|it|de)(?:&|$)
+  RewriteRule ^$ https://sharmeats.com/%1/order/ [R=302,L]
+
+  RewriteCond %{HTTP_HOST} ^sharmeats\.online(?::[0-9]+)?$ [NC]
+  RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+  RewriteCond %{QUERY_STRING} !(?:^|&)lang=(?!en(?:&|$)) [NC]
   RewriteCond %{QUERY_STRING} (?:^|&)utm_source=(?:ig|instagram)(?:&|$) [NC]
   RewriteRule ^$ https://sharmeats.com/order/ [R=302,L]
 

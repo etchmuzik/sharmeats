@@ -34,6 +34,13 @@ for prefix in '' ar/ ru/ it/ de/; do
 done
 assert_redirect 'https://sharmeats.online/?utm_source=ig&utm_medium=profile' 302 \
   'https://sharmeats.com/order/?utm_source=ig&utm_medium=profile'
+for locale in ar ru it de; do
+  for query in "lang=$locale&utm_source=ig" "utm_source=instagram&lang=$locale&utm_medium=profile"; do
+    assert_redirect "https://sharmeats.online/?$query" 302 "https://sharmeats.com/$locale/order/?$query"
+  done
+done
+assert_redirect 'https://sharmeats.online/?lang=en&utm_source=ig' 302 \
+  'https://sharmeats.com/order/?lang=en&utm_source=ig'
 # The .online www canonicalization remains the existing first hop.
 assert_redirect 'https://www.sharmeats.online/?lang=ar' 301 \
   'https://sharmeats.online/?lang=ar'
