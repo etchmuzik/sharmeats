@@ -72,8 +72,8 @@ it('lets the owner add the pin they left for later', async () => {
   view();
   expect(await screen.findByText('Put your restaurant on the map')).toBeVisible();
   expect(screen.getByRole('button', { name: 'Save the location' })).toBeDisabled();
-  fireEvent.change(screen.getByLabelText('Or search, or paste a Google Maps link'), { target: { value: '27.861, 34.301' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+  fireEvent.change(screen.getByLabelText('Or paste a Google Maps link'), { target: { value: '27.861, 34.301' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Show' }));
   fireEvent.click(screen.getByRole('button', { name: 'Save the location' }));
   expect(await screen.findByText('Location saved.')).toBeVisible();
   expect(rpc).toHaveBeenCalledWith('set_restaurant_location', { p_restaurant_id: 'r1', p_lat: 27.861, p_lng: 34.301 });

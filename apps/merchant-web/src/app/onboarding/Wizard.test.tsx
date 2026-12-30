@@ -63,8 +63,8 @@ it('keeps a pasted Google Maps position through to the application', async () =>
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
   await screen.findByRole('option', { name: 'Hadaba' });
   fireEvent.change(screen.getByLabelText('Area'), { target: { value: 'hadaba' } });
-  fireEvent.change(screen.getByLabelText('Or search, or paste a Google Maps link'), { target: { value: '27.861, 34.301' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+  fireEvent.change(screen.getByLabelText('Or paste a Google Maps link'), { target: { value: '27.861, 34.301' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Show' }));
   expect(screen.getByText(/Pin set/)).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
   fireEvent.click(screen.getByRole('button', { name: 'Mobile wallet' }));

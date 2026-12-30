@@ -25,15 +25,15 @@ const tile = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQV
 
 const copy = {
   en: { signIn: 'Sign in', notListed: "My restaurant isn't listed", name: 'Restaurant name', phone: 'Contact phone (+20…)',
-    next: 'Continue', area: 'Area', address: 'Address', here: /use my location/, find: 'Find', box: /paste a Google Maps link/,
-    pinHere: 'Put the pin here', pinSet: /Pin set/, blocked: /not sharing its location/, outside: /outside Sharm/, close: /This is close/,
+    next: 'Continue', area: 'Area', address: 'Address', here: /use my location/, find: 'Show', box: /paste a Google Maps link/,
+    pinHere: 'Put the pin here', pinSet: /Pin set/, blocked: /not sharing its location/, outside: /outside Sharm/, close: /This is close/, notLink: /not a Google Maps link/,
     noTiles: /map picture did not load/, wallet: 'Mobile wallet', walletNo: 'Wallet number (+20…)', holder: 'Account holder name',
     submit: 'Submit application', later: 'Map pin still to add', set: 'Map pin set', addPin: 'Put your restaurant on the map', create: 'Create account', confirm: /Confirm your email/, goSignIn: 'Continue to sign in',
     payLater: 'Add later', taxCard: 'Tax card', upload: 'Upload', badFile: /cannot be used/, reviewing: /under review/,
     save: 'Save the location', saved: 'Location saved.', needed: /Add your address/ },
   ar: { signIn: 'تسجيل الدخول', notListed: 'مطعمي غير موجود', name: 'اسم المطعم', phone: 'رقم التواصل (‎+20…)',
-    next: 'متابعة', area: 'المنطقة', address: 'العنوان', here: /استخدم موقعي/, find: 'بحث', box: /الصق رابط خرائط جوجل/,
-    pinHere: 'ضع الدبوس هنا', pinSet: /تم وضع الدبوس\. اسحب/, blocked: /يمنع هذه الصفحة/, outside: /خارج شرم الشيخ/, close: /هذا المكان قريب/,
+    next: 'متابعة', area: 'المنطقة', address: 'العنوان', here: /استخدم موقعي/, find: 'عرض', box: /الصق رابط خرائط جوجل/,
+    pinHere: 'ضع الدبوس هنا', pinSet: /تم وضع الدبوس\. اسحب/, blocked: /يمنع هذه الصفحة/, outside: /خارج شرم الشيخ/, close: /هذا المكان قريب/, notLink: /ليس رابط خرائط جوجل/,
     noTiles: /لم تظهر صورة الخريطة/, wallet: 'محفظة موبايل', walletNo: 'رقم المحفظة (‎+20…)', holder: 'اسم صاحب الحساب',
     submit: 'إرسال الطلب', later: 'الدبوس على الخريطة لم يُضف بعد', set: 'تم وضع الدبوس على الخريطة', addPin: 'ضع مطعمك على الخريطة', create: 'إنشاء حساب', confirm: /افتح رابط تأكيد البريد/, goSignIn: 'متابعة لتسجيل الدخول',
     payLater: 'أضفها لاحقًا', taxCard: 'البطاقة الضريبية', upload: 'رفع', badFile: /لا يمكن استخدام هذا الملف/, reviewing: /قيد المراجعة/,
@@ -75,8 +75,7 @@ async function stubApi(context, state) {
       case '/functions/v1/find-place': {
         const ask = body();
         state.asked.push(ask);
-        if (ask.link) return reply({ url: `https://www.google.com/maps/place/Fixture/data=!3d${door.lat}!4d${door.lng}` });
-        return reply({ places: [{ label: 'King Street, Hadaba', lat: 27.859, lng: 34.303 }] });
+        return reply({ url: `https://www.google.com/maps/place/Fixture/data=!3d${door.lat}!4d${door.lng}` });
       }
       case '/rest/v1/rpc/apply_as_restaurant': state.applied = body(); return reply('00000000-0000-4000-8000-0000000000aa');
       case '/rest/v1/rpc/partner_onboarding_checklist': return reply({ terms_accepted: true, payout_ready: !pinLaterFixture(state), priced_items: 0, location_set: state.pinned });
@@ -186,7 +185,9 @@ async function journey(engine, device, name, locale, pinLater) {
       await page.getByText(t.pinSet).waitFor();
       await shot('3-pin-set');
       await find('King Street');
-      await press('King Street, Hadaba');
+      await page.getByText(t.notLink).waitFor();
+      // A link that only shows a view is a hint: the owner still has to confirm it.
+      await find('https://www.google.com/maps/@27.859,34.303,17z');
       await page.getByText(t.close).waitFor();
       await press(t.pinHere);
       await page.getByText(t.pinSet).waitFor();
@@ -251,7 +252,7 @@ async function journey(engine, device, name, locale, pinLater) {
     } else {
       assert.ok(lat > door.lat && lat < door.lat + 0.001, `drag moved the pin to ${lat}`);
       assert.ok(lng < door.lng && lng > door.lng - 0.001, `drag moved the pin to ${lng}`);
-      assert.deepEqual(state.asked, [{ link: 'https://maps.app.goo.gl/Fixture1' }, { query: 'King Street', language: locale }]);
+      assert.deepEqual(state.asked, [{ link: 'https://maps.app.goo.gl/Fixture1' }]);
     }
     assert.deepEqual(problems, []);
     assert.deepEqual(state.unknown, []);

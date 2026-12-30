@@ -1,14 +1,13 @@
 // Helps a restaurant put its pin on the map during sign-up.
 //
-// { link }  a short Google Maps link -> the full Google address it points to.
-//           A browser cannot follow it, because Google sends no CORS header.
-// { query } a place or street name   -> up to five matches inside Sharm.
+// { link }: a short Google Maps link -> the full Google address it points to.
+// A browser cannot follow it, because Google sends no CORS header.
 //
-// It stores nothing and picks nothing: the owner confirms the spot on the map
-// and apply_as_restaurant / set_restaurant_location check it again.
+// It stores nothing and picks nothing: apply_as_restaurant and
+// set_restaurant_location check the point again.
 
 import { createClient } from 'jsr:@supabase/supabase-js@2';
-import { cleanQuery, isGoogleLink, isShortMapLink, searchUrl, toPlaces } from './logic.ts';
+import { isGoogleLink, isShortMapLink } from './logic.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -51,25 +50,12 @@ Deno.serve(async (req: Request) => {
 
     const body = await req.json().catch(() => null) as Record<string, unknown> | null;
 
-    if (typeof body?.link === 'string') {
-      if (body.link.length > 500 || !isShortMapLink(body.link)) return json({ error: 'not_a_map_link' }, 400);
-      const url = await resolveLink(body.link);
-      return url ? json({ url }) : json({ error: 'link_not_found' }, 404);
-    }
-
-    const query = cleanQuery(body?.query);
-    if (!query) return json({ error: 'invalid_query' }, 400);
-    const res = await fetch(searchUrl(query, body?.language === 'ar' ? 'ar' : 'en'), {
-      headers: { 'User-Agent': 'restaurant-signup-location/1.0' },
-      signal: AbortSignal.timeout(6000),
-    });
-    if (!res.ok) {
-      console.error('[find-place] search refused', { status: res.status });
-      return json({ error: 'search_unavailable' }, 502);
-    }
-    return json({ places: toPlaces(await res.json()) });
+    const link = body?.link;
+    if (typeof link !== 'string' || link.length > 500 || !isShortMapLink(link)) return json({ error: 'not_a_map_link' }, 400);
+    const url = await resolveLink(link);
+    return url ? json({ url }) : json({ error: 'link_not_found' }, 404);
   } catch (error) {
     console.error('[find-place] failed', { name: (error as Error)?.name });
-    return json({ error: 'search_unavailable' }, 502);
+    return json({ error: 'unavailable' }, 502);
   }
 });
