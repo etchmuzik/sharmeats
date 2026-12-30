@@ -24,22 +24,24 @@ const ANON = env.ANON_KEY, SERVICE = env.SERVICE_ROLE_KEY;
 
 const sql = q => execFileSync('psql', [DB, '-XAtqv', 'ON_ERROR_STOP=1', '-c', q], { encoding: 'utf8' }).trim();
 const functions = { 'admin-accounts': 54331, 'partner-start': 54332 };
-let logs = '';
+let logs = '', ready = false;
 const children = Object.entries(functions).map(([name, port]) => {
   const child = spawn(process.env.DENO ?? 'deno', ['run', '--allow-net', '--allow-env', `supabase/functions/${name}/index.ts`], {
     env: { ...process.env, DENO_SERVE_ADDRESS: `tcp:127.0.0.1:${port}`, SUPABASE_URL: STACK, SUPABASE_ANON_KEY: ANON, SUPABASE_SERVICE_ROLE_KEY: SERVICE, NO_PROXY: '127.0.0.1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   child.stdout.on('data', d => { logs += d; }); child.stderr.on('data', d => { logs += d; });
+  child.on('exit', c => { logs += `${name} stopped with ${c}\n`; });
   return child;
 });
 const gateway = http.createServer((req, res) => {
   const name = /^\/functions\/v1\/([\w-]+)/.exec(req.url)?.[1];
   if (name && !functions[name]) { res.writeHead(404).end(); return; }
   const out = http.request({ host: '127.0.0.1', port: name ? functions[name] : 54321, path: req.url, method: req.method, headers: req.headers }, back => {
+    if (name && back.statusCode >= 500) console.error(`${name} answered ${back.statusCode}\n${logs.slice(-1000)}`);
     res.writeHead(back.statusCode, back.headers); back.pipe(res);
   });
-  out.on('error', () => { if (!res.headersSent) res.writeHead(502); res.end(); });
+  out.on('error', e => { if (name && ready) console.error(`${name}: ${e.code}\n${logs.slice(-1000)}`); if (!res.headersSent) res.writeHead(502); res.end(); });
   req.pipe(out);
 }).listen(GATEWAY, '127.0.0.1');
 const stop = () => { children.forEach(c => c.kill()); gateway.close(); };
@@ -69,8 +71,15 @@ const code = secret => {
   return String((mac.readUInt32BE(mac.at(-1) & 15) & 0x7fffffff) % 1e6).padStart(6, '0');
 };
 
-for (let i = 0; i < 100 && (await open('x').catch(() => ({ status: 0 }))).status !== 410; i++) await sleep(300);
-for (let i = 0; i < 100 && (await admin(ANON, {}).catch(() => ({ status: 502 }))).status === 502; i++) await sleep(300);
+// The first start on a new computer downloads the functions' libraries.
+const answers = async (name, ask, status) => {
+  for (let i = 0; i < 300; i++) { if (await ask().then(r => r.status, () => 0) === status) return; await sleep(300); }
+  console.error(logs.slice(-2000));
+  assert.fail(`${name} did not start`);
+};
+await answers('partner-start', () => open('x'), 410);
+await answers('admin-accounts', () => admin(ANON, {}), 401);
+ready = true;
 
 const run = String(Date.now()).slice(-8);
 const phone = n => `010${String(Number(run) + n).padStart(8, '0').slice(-8)}`;
@@ -230,6 +239,12 @@ try {
     assert.equal((await signIn(noCode.email, noCode.password)).status, 200, 'a refused request changes no password');
     sql(`delete from public.merchant_staff where restaurant_id='${place}'`);
     await ended(again.data.link_token);
+    // With its only login gone, a hidden restaurant can get a new one.
+    sql(`update public.restaurants set onboarding_status='live' where id='${place}'`);
+    const next = await admin(boss.token, { action: 'onboard_restaurant', link: true, owner_name: 'Fixture Next', owner_phone: phone(22), proof: 'Met at the counter', restaurant_id: place });
+    assert.equal(next.status, 200, JSON.stringify(next.data));
+    secrets.push(next.data.link_token);
+    sql(`delete from public.merchant_staff where restaurant_id='${place}'`);
     sql(`update public.restaurants set onboarding_status='live' where id='${place}'`);
   });
 
