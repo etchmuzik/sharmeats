@@ -36,7 +36,10 @@
         "backgroundColor": "#28513B"
       },
       "package": "eg.sharmeats.customer",
-      "allowBackup": false
+      "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
     },
     "web": {
       "bundler": "metro",
