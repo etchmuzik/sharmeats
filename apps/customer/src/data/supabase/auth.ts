@@ -65,6 +65,11 @@ function normalizePhone(phone: string): string {
   return phone.replace(/\s+/g, '');
 }
 
+/** Keep the server's status and code for crash reports: 400 is a refused number, 429 too soon, 502 WhatsApp. */
+function withCause(message: string, { code, status }: { code?: string; status?: number }): Error {
+  return Object.assign(new Error(message), { code, status });
+}
+
 async function persistPendingVerification(
   type: PendingVerification['type'],
   phone: string,
@@ -246,7 +251,7 @@ export const authRepoSupabase = {
         const hint = /provider|not enabled|disabled|sms/i.test(error.message)
           ? ' — enable a Phone provider in Supabase → Authentication → Providers → Phone.'
           : '';
-        throw new Error(`Could not send the code${hint} (${error.message})`);
+        throw withCause(`Could not send the code${hint} (${error.message})`, error);
       }
     }
 
@@ -257,7 +262,7 @@ export const authRepoSupabase = {
       const hint = /provider|not enabled|disabled|sms/i.test(error.message)
         ? ' — enable a Phone provider in Supabase → Authentication → Providers → Phone.'
         : '';
-      throw new Error(`Could not send the code${hint} (${error.message})`);
+      throw withCause(`Could not send the code${hint} (${error.message})`, error);
     }
     await persistPendingVerification('sms', normalizedPhone, null);
   },
@@ -290,7 +295,7 @@ export const authRepoSupabase = {
         ? { phone: normalizedPhone, token: code, type: 'phone_change' }
         : { phone: normalizedPhone, token: code, type: 'sms' },
     );
-    if (error) throw new Error(`Invalid or expired code (${error.message})`);
+    if (error) throw withCause(`Invalid or expired code (${error.message})`, error);
     const user = data.user;
     if (!user) throw new Error('Verification returned no user.');
     await clearPendingVerification().catch(() => {});
