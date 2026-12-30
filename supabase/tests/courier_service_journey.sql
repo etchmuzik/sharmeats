@@ -292,7 +292,7 @@ select pg_temp.ok((select count(*) > 0 and bool_and(requester_user_id is null) f
 select pg_temp.ok((select bool_and(e.point is null and e.address_ciphertext is null and e.phone_last4 is null and e.redacted_at is not null)
   from private.delivery_job_endpoints e join public.delivery_jobs j on j.id = e.delivery_job_id where j.requester_scope_key = :'sender'), 'contacts go with the account');
 insert into public.delivery_jobs select (jsonb_populate_record(j, jsonb_build_object('id', gen_random_uuid(), 'public_reference', 'DJ-OLD001', 'quote_id', gen_random_uuid(),
-  'requester_kind', 'internal', 'internal_reason', 'journey', 'requester_user_id', null, 'idempotency_key', gen_random_uuid(), 'updated_at', now() - interval '91 days'))).*
+  'requester_kind', 'internal', 'internal_reason', 'journey', 'payment_method', 'internal', 'zero_fee_reason', 'journey', 'requester_user_id', null, 'idempotency_key', gen_random_uuid(), 'updated_at', now() - interval '91 days'))).*
   from public.delivery_jobs j where j.status = 'delivered' limit 1 returning id as old \gset
 insert into private.delivery_job_endpoints (delivery_job_id, contact_kind, point, address_ciphertext) values (:'old', 'pickup', st_point(34.33, 27.91, 4326), 'x');
 select private.courier_redact();
