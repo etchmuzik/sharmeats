@@ -15,7 +15,9 @@ function Harness({ initial = null }: { initial?: MapPoint | null }) {
   return <MerchantLanguageProvider><LocationPicker start={start} value={value} onChange={(p) => { seen(p); setValue(p); }} /></MerchantLanguageProvider>;
 }
 type Locate = (ok: PositionCallback, no: PositionErrorCallback, options?: PositionOptions) => void;
-const phone = (locate?: Locate) => vi.stubGlobal('navigator', locate ? { geolocation: { getCurrentPosition: locate } } : {});
+const phone = (locate?: Locate) => Object.defineProperty(window.navigator, 'geolocation', {
+  configurable: true, value: locate && { getCurrentPosition: locate },
+});
 const fix = (latitude: number, longitude: number, accuracy: number) => ({ coords: { latitude, longitude, accuracy } }) as GeolocationPosition;
 const paste = (value: string) => {
   fireEvent.change(screen.getByLabelText('Or search, or paste a Google Maps link'), { target: { value } });
@@ -24,7 +26,7 @@ const paste = (value: string) => {
 const useLocation = () => fireEvent.click(screen.getByRole('button', { name: /use my location/ }));
 
 beforeEach(() => { localStorage.clear(); invoke.mockReset(); seen.mockReset(); });
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { Reflect.deleteProperty(window.navigator, 'geolocation'); });
 
 it('never takes the starting map position as the answer until the owner says so', () => {
   render(<Harness />);
