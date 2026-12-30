@@ -13,6 +13,7 @@ const config = getSentryExpoConfig(__dirname);
 const sharedKitchen = path.resolve(__dirname, '../../packages/kitchen-queue');
 const mobileIcons = path.resolve(__dirname, '../../packages/mobile-icons');
 const sharedTaps = path.resolve(__dirname, '../../packages/notification-taps');
-config.watchFolders = [...new Set([...config.watchFolders, mobileIcons, sharedTaps, sharedKitchen])];
+const sharedChat = path.resolve(__dirname, '../../packages/order-chat');
+config.watchFolders = [...new Set([...config.watchFolders, mobileIcons, sharedTaps, sharedChat, sharedKitchen])];
 
 module.exports = config;

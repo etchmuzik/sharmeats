@@ -60,20 +60,31 @@ export async function requestNotificationPermission(): Promise<
   }
 }
 
+/** Fire a new-order notification. */
+export function notifyNewOrder(orderId: string, shortCode: string | null, language: 'en' | 'ar'): Promise<void> {
+  return notifyTicket('order', orderId, shortCode, language, language === 'ar' ? 'طلب جديد' : 'New order');
+}
+
+/** Fire a new-message notification. It names the order, never the person or the words. */
+export function notifyNewMessage(orderId: string, shortCode: string | null, language: 'en' | 'ar'): Promise<void> {
+  return notifyTicket('chat', orderId, shortCode, language, language === 'ar' ? 'رسالة جديدة' : 'New message');
+}
+
 /**
- * Fire a new-order notification. Prefers the service worker registration
- * (clickable, shows reliably when the tab is backgrounded); falls back to the
- * plain Notification constructor. No-ops unless permission is granted.
+ * Prefers the service worker registration (clickable, shows reliably when the tab
+ * is backgrounded); falls back to the plain Notification constructor. No-ops
+ * unless permission is granted.
  */
-export async function notifyNewOrder(orderId: string, shortCode: string | null, language: 'en' | 'ar'): Promise<void> {
+async function notifyTicket(
+  kind: 'order' | 'chat', orderId: string, shortCode: string | null, language: 'en' | 'ar', title: string,
+): Promise<void> {
   if (!notificationsSupported() || Notification.permission !== 'granted') return;
   const arabic = language === 'ar';
-  const title = arabic ? 'طلب جديد' : 'New order';
   const body = shortCode ? `#${shortCode}` : (arabic ? 'افتح الطلب لعرض التفاصيل.' : 'Open the ticket to view details.');
   const options: NotificationOptions = {
     body, lang: language, dir: arabic ? 'rtl' : 'ltr',
     icon: '/icon-192.png', badge: '/icon-192.png',
-    tag: `sharmeats-order-${orderId}`, data: { orderId },
+    tag: `sharmeats-${kind}-${orderId}`, data: { orderId },
   };
   if ('serviceWorker' in navigator) {
     try {

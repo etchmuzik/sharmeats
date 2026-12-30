@@ -86,7 +86,7 @@ describe('rowToMessage (via list) — snake_case → camelCase mapping', () => {
 describe('rowToMessage (via send) — RPC result mapping', () => {
   it('maps the created row returned by send_order_message', async () => {
     sendRow = { ...baseRow, id: 'msg-2', sender_role: 'customer', body: 'Thanks!' };
-    const m = await messagesRepoSupabase.send('order-9', 'Thanks!');
+    const m = await messagesRepoSupabase.send('order-9', 'Thanks!', 'client-1');
     expect(m.id).toBe('msg-2');
     expect(m.senderRole).toBe('customer');
     expect(m.body).toBe('Thanks!');

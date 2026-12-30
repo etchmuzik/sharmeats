@@ -47,6 +47,7 @@ type Props = {
   muted: boolean;
   onToggleMuted: () => void;
   unreadMsgs: number;
+  onOpenUnread: () => void;
   orders: { restaurant_id: string }[];
   brandFilter: 'all' | string;
   onBrandFilter: (next: 'all' | string) => void;
@@ -62,6 +63,7 @@ export function KitchenHeader({
   muted,
   onToggleMuted,
   unreadMsgs,
+  onOpenUnread,
   orders,
   brandFilter,
   onBrandFilter,
@@ -165,10 +167,15 @@ export function KitchenHeader({
           </Pressable>
           <ThemeControl />
           {unreadMsgs > 0 && (
-            <View accessibilityLabel={t('header.unreadMessages', { count: unreadMsgs })} style={headerStyles.status}>
+            <Pressable
+              onPress={() => { selection(); onOpenUnread(); }}
+              accessibilityRole="button"
+              accessibilityLabel={t('header.unreadMessages', { count: unreadMsgs })}
+              style={[CONTROL_BASE, headerStyles.status]}
+            >
               <Icon name="chat" size={16} color={colors.accentText} />
               <Text style={{ color: colors.accentText, fontWeight: '700' }}>{unreadMsgs}</Text>
-            </View>
+            </Pressable>
           )}
         </View>
         <View style={[headerStyles.frame, headerStyles.tools, { borderTopColor: colors.line }]}>

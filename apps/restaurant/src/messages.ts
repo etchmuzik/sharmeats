@@ -40,15 +40,27 @@ export async function listMessages(orderId: string): Promise<OrderMessage[]> {
   return (data ?? []) as unknown as OrderMessage[];
 }
 
-/** Send a message on an order thread (server stamps sender_id + sender_role). */
-export async function sendMessage(orderId: string, body: string): Promise<void> {
-  const trimmed = body.trim();
-  if (!trimmed) return;
-  const { error } = await getSupabase().rpc('send_order_message', {
+/**
+ * Send a message on an order thread (server stamps sender_id + sender_role) and
+ * return the stored row, so it shows even while live updates are down. Repeating
+ * clientId after a lost answer returns the message already stored.
+ */
+export async function sendMessage(orderId: string, body: string, clientId: string): Promise<OrderMessage> {
+  const { data, error } = await getSupabase().rpc('send_order_message', {
     p_order_id: orderId,
-    p_body: trimmed,
+    p_body: body.trim(),
+    p_client_id: clientId,
   });
   if (error) throw error;
+  return data as unknown as OrderMessage;
+}
+
+/** Add rows to a thread once each, oldest first. */
+export function mergeMessages(current: OrderMessage[], incoming: OrderMessage[]): OrderMessage[] {
+  const byId = new Map(current.map((row) => [row.id, row]));
+  for (const row of incoming) byId.set(row.id, row);
+  // Plain comparison: a locale-aware one misplaces times without a fraction.
+  return [...byId.values()].sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
 }
 
 /** Mark every message the staffer hasn't sent as read (clears the unread badge). */
@@ -66,12 +78,22 @@ export async function myUnreadMessageCount(): Promise<number> {
   return typeof data === 'number' ? data : 0;
 }
 
+/** The order whose chat got the newest message the kitchen hasn't read, if any. */
+export async function newestUnreadThread(): Promise<string | null> {
+  const { data, error } = await getSupabase().rpc('merchant_order_threads');
+  if (error) throw error;
+  const rows = (data ?? []) as { order_id: string; unread: number }[]; // newest first
+  return rows.find((row) => row.unread > 0)?.order_id ?? null;
+}
+
 /**
  * Subscribe to new messages on an order thread. Returns an unsubscribe fn.
  * Tears down any stale same-named channel first (supabase-js reuses a channel by
  * name; calling .on() on an already-subscribed one throws), and refetches the
  * thread on (re)connect — supabase-js rejoins after a network drop but never
- * replays events emitted during the outage.
+ * replays events emitted during the outage. SUBSCRIBED only means the channel is
+ * joined: database changes start flowing at the later `system` event, so onResync
+ * runs there as well.
  */
 export function subscribeMessages(
   orderId: string,
@@ -93,6 +115,9 @@ export function subscribeMessages(
         if (row?.id) onMessage(row);
       },
     )
+    .on('system', {}, (event: { extension?: string; status?: string }) => {
+      if (event.extension === 'postgres_changes' && event.status === 'ok') onResync?.();
+    })
     .subscribe((status) => {
       if (status === 'SUBSCRIBED') onResync?.();
     });

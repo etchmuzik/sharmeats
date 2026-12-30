@@ -8,12 +8,19 @@ import { Icon } from './Icon';
 import { needsItemRequestReadback } from '@/lib/itemRequestReadback';
 import { ItemRecovery } from './ItemRecovery';
 import { HandoffRequest } from './HandoffRequest';
+import { OrderChat } from './OrderChat';
 
 interface PrimaryAction {
   label: string;
   run: () => void;
 }
 
+
+export interface OrderChatControls {
+  unread: number;
+  changed: number;
+  onRead: () => void;
+}
 
 export function OrderCard({
   order,
@@ -26,6 +33,7 @@ export function OrderCard({
   onReject,
   onPrimary,
   onCollect,
+  chat,
 }: {
   order: MerchantOrder;
   brandName?: string;
@@ -38,9 +46,11 @@ export function OrderCard({
   onReject?: (reason?: string) => void;
   onPrimary?: PrimaryAction;
   onCollect?: () => void;
+  chat?: OrderChatControls;
 }) {
   // Inline reject-reason (replaces a blocking window.prompt, which can be
   // disabled in webviews and halts the whole queue).
+  const [chatOpen, setChatOpen] = useState(false);
   const [localHold, setLocalHold] = useState(() => needsItemRequestReadback(order.id));
   const [confirmingCash, setConfirmingCash] = useState(false);
   const [rejecting, setRejecting] = useState(false);
@@ -146,6 +156,12 @@ export function OrderCard({
           {order.fulfillment_type === 'self_delivery' ? text('self-delivery', 'توصيل المطعم') : text('platform fleet', 'توصيل المنصة')}
         </span>
       </div>
+
+      {chat && (chatOpen
+        ? <OrderChat orderId={order.id} shortCode={order.short_code} changed={chat.changed} onRead={chat.onRead} onClose={() => setChatOpen(false)} />
+        : <button type="button" className={`ticket-chat${chat.unread ? ' unread' : ''}`} onClick={() => setChatOpen(true)}>
+            {text('Messages', 'الرسائل')}{chat.unread > 0 && <b>{text(`${chat.unread} new`, `${chat.unread.toLocaleString(language)} جديدة`)}</b>}
+          </button>)}
 
       {onCollect && <div className="mt-3">
         {confirmingCash ? <div>

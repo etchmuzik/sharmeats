@@ -12,6 +12,7 @@ import { verifyBrowserDeliveries } from './order-browser-deliveries.mjs';
 import { verifyMerchantItemReview } from './merchant-item-review-browser.mjs';
 import { verifyMerchantHours } from './merchant-service-hours.mjs';
 import { verifyMerchantDishStock } from './merchant-dish-stock.mjs';
+import { verifyMerchantChat } from './order-chat-browser.mjs';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -211,6 +212,10 @@ try {
   try { await verifyMerchantScorecards({ browser: phoneBrowser, origin: sites.merchant.origin, openBoard, fixture, output }); }
   catch (error) { failures.push(error); }
   if (readyOrders.length) {
+    // Before delivery, while both orders are still on the kitchen's board.
+    try { await verifyMerchantChat({ browser, origin: sites.merchant.origin, openBoard, api, fixture, output, rows: readyOrders,
+      finished: evidence.completed.filter(row => row.role === 'customer') }); }
+    catch (error) { failures.push(error); }
     try { await verifyBrowserDeliveries({ browser, sites, openBoard, fixture, orders: readyOrders, output, api }); }
     catch (error) { failures.push(error); }
   }
