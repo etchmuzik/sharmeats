@@ -1,0 +1,10 @@
+.join-list { list-style:none; margin:14px 0 30px; padding:0; display:grid; gap:12px; }
+.join-list a, .join-list button { display:flex; flex-direction:column; gap:2px; width:100%; min-height:64px; padding:15px 17px; text-align:start; background:#fff; color:var(--ink); border:1.5px solid var(--line); border-radius:15px; text-decoration:none; }
+.join-list :is(a,button):hover, .join-list [aria-pressed=true] { border-color:var(--forest); }
+.join-list [aria-pressed=true] { background:#f0f6d8; }
+.join-list :is(a,button):focus-visible { outline:3px solid #ce941e; outline-offset:3px; }
+.join-list strong { font-size:17px; line-height:1.4; font-weight:800; }
+.join-list span { font-size:14px; line-height:1.5; color:#425b4c; }
+.join-body h2 { font-size:clamp(21px,4.5vw,26px); line-height:1.35; margin:0; font-weight:800; }
+.join-body > section > p { color:#425b4c; margin:4px 0 0; }
+.join-open { padding-top:26px; }

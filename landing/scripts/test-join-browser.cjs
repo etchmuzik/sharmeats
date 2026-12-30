@@ -1,0 +1,110 @@
+const { chromium, devices } = require(process.env.PLAYWRIGHT_MODULE || 'playwright-core');
+const assert = require('node:assert/strict');
+// Runs only against the local CI export. Every API call is answered here, so nothing real is sent.
+const host = process.env.JOIN_FIXTURE_ORIGIN || 'http://127.0.0.1:48931';
+if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(host)) throw Error('Use a loopback static fixture server');
+const API = 'https://sharmeats-tracking-ci.invalid/';
+const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST, OPTIONS', 'content-type': 'application/json' };
+const STORAGE = 'sharmeats.partner-inquiry.receipt.v1';
+
+(async () => {
+  const browser = await chromium.launch({ headless: true });
+  const errors = [], outbound = [];
+  const records = new Map();
+  let sends = 0, mode = 'ok';
+  const phone = async (options = {}) => {
+    const context = await browser.newContext({ ...devices['iPhone 13'], ...options });
+    await context.route('**/*', async route => {
+      const request = route.request(), url = request.url();
+      if (url.startsWith(host + '/')) return route.continue();
+      if (!url.startsWith(API)) { outbound.push(url); return route.abort(); }
+      if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
+      const body = request.postDataJSON();
+      if (url.endsWith('/submit_partner_inquiry')) {
+        sends++;
+        assert.match(body.p_receipt, /^[a-f0-9]{64}$/); assert.equal(body.p_phone, '+201000000000'); assert.equal(body.p_consent, true);
+        if (mode === 'slow') await new Promise(done => setTimeout(done, 1500));
+        if (!records.has(body.p_receipt)) records.set(body.p_receipt, { status: 'new', kind: body.p_kind });
+        // The request arrived but the answer is lost, as on a bad connection.
+        if (mode === 'lost') { mode = 'ok'; return route.abort('connectionreset'); }
+      } else if (mode === 'down') return route.fulfill({ status: 503, headers: CORS, body: '{"message":"down"}' });
+      return route.fulfill({ status: 200, headers: CORS, body: JSON.stringify(records.get(body.p_receipt)?.status ?? null) });
+    });
+    const page = await context.newPage();
+    page.on('pageerror', error => errors.push(error.message));
+    return page;
+  };
+  const open = async (page, path) => { await page.goto(host + path, { waitUntil: 'networkidle' }); await page.waitForSelector('[data-join=grocery]:not([disabled])'); };
+  const fits = page => page.evaluate(() => innerWidth === document.documentElement.scrollWidth);
+  const shot = async (page, name) => { if (process.env.JOIN_SCREENS) await page.screenshot({ path: `${process.env.JOIN_SCREENS}/${name}.png`, fullPage: true }); };
+  const fill = async page => {
+    await page.locator('#join-name').fill('Test Person'); await page.locator('#join-business').fill('Test Market');
+    await page.locator('#join-phone').fill('٠١٠٠٠٠٠٠٠٠٠'); await page.locator('#join-area').selectOption('naama'); await page.locator('.drive-consent input').check();
+  };
+  try {
+    for (const lang of ['ar', 'en']) for (const width of [320, 390, 820]) {
+      const page = await phone({ viewport: { width, height: 844 } });
+      await open(page, `/join/?lang=${lang}`);
+      assert.equal(await page.locator('main').getAttribute('dir'), lang === 'ar' ? 'rtl' : 'ltr');
+      const home = lang === 'ar' ? '/ar/' : '/';
+      const wanted = { restaurant: `https://merchant.sharmeats.online/signup/?lang=${lang}`, hotel: `https://merchant.sharmeats.online/signup/?lang=${lang}`,
+        driver: `/drive/?lang=${lang}`, 'home-cook': `${home}cook/`, 'private-chef': `${home}cook/` };
+      for (const [id, href] of Object.entries(wanted)) {
+        assert.equal(await page.locator(`a[data-join=${id}]`).getAttribute('href'), href);
+        // Every page we point to on this site has to be in the same build.
+        if (href.startsWith('/')) assert.equal((await page.request.get(host + href)).status(), 200, href);
+      }
+      assert.equal(await page.locator('a[href*="admin."]').count(), 0);
+      for (const box of await page.locator('.join-list > li > *').evaluateAll(all => all.map(el => el.getBoundingClientRect().height))) assert.ok(box >= 44);
+      assert.ok(await fits(page), `${lang} ${width}px overflow`);
+      await shot(page, `${lang}-${width}`);
+      await page.context().close();
+    }
+
+    // A shared category link opens that form. Missing details are explained and nothing is sent.
+    const page = await phone({ locale: 'ar-EG' });
+    await open(page, '/join/?lang=ar&for=grocery');
+    await page.getByRole('heading', { name: 'سوبر ماركت أو بقالة' }).waitFor();
+    await page.locator('button[type=submit]').click(); await page.locator('.drive-error').waitFor();
+    assert.equal(sends, 0);
+    await shot(page, 'ar-form');
+    // The answer is lost, the page says so, and the retry makes no second copy.
+    mode = 'lost'; await fill(page); await page.locator('button[type=submit]').click(); await page.locator('.drive-error').waitFor();
+    assert.equal(await page.locator('#join-name').inputValue(), 'Test Person');
+    // They leave before retrying. The saved key finds the request again.
+    await page.reload({ waitUntil: 'networkidle' }); await page.getByText('بياناتك وصلتنا').waitFor();
+    assert.equal(records.size, 1);
+    const link = await page.locator('#join-link').inputValue();
+    assert.equal(new URL(link).pathname, '/join/'); assert.match(new URL(link).hash, /^#receipt=[a-f0-9]{64}$/);
+    await shot(page, 'ar-received');
+    // The team moves it on; a check shows it. A failed check never turns into "not found".
+    const key = [...records.keys()][0]; records.set(key, { status: 'contacted' });
+    mode = 'down'; await page.getByRole('button', { name: 'شوف الحالة تاني' }).click(); await page.locator('.drive-error').waitFor();
+    assert.ok(await page.getByText('بياناتك وصلتنا').isVisible()); mode = 'ok';
+    await page.getByRole('button', { name: 'شوف الحالة تاني' }).click(); await page.getByText('بنتواصل معاك').waitFor();
+
+    // The private link works on another phone, and leaves the address bar.
+    const other = await phone();
+    await open(other, new URL(link).pathname + '?lang=en' + new URL(link).hash); await other.getByRole('heading', { name: 'We are in touch' }).waitFor();
+    assert.equal(new URL(other.url()).hash, '');
+    assert.ok(!(await other.locator('main').innerText()).includes('Test Person'));
+    other.once('dialog', dialog => dialog.accept());
+    await other.getByRole('button', { name: 'Leave details for something else' }).click();
+    assert.equal(await other.evaluate(name => localStorage.getItem(name), STORAGE), null);
+    await open(other, '/join/?lang=en#receipt=' + '0'.repeat(64)); await other.getByText('No request was found with that private link.').waitFor();
+
+    // A slow connection and an impatient thumb still send once.
+    const slow = await phone(); await open(slow, '/join/?lang=en&for=pharmacy'); await fill(slow);
+    const before = sends; mode = 'slow';
+    await slow.locator('button[type=submit]').dblclick(); await slow.getByRole('heading', { name: 'We have your details' }).waitFor();
+    assert.equal(sends, before + 1); mode = 'ok';
+    // An unknown category is ignored, and the language switch keeps the choice.
+    const odd = await phone(); await open(odd, '/join/?lang=en&for=admin'); assert.equal(await odd.locator('#join-name').count(), 0);
+    await odd.locator('[data-join=hotel-group]').click(); await odd.locator('#join-name').waitFor();
+    await odd.getByRole('button', { name: 'العربية' }).click(); await odd.getByRole('heading', { name: 'فندق فيه أكتر من مطعم' }).waitFor();
+    assert.equal(new URL(odd.url()).search, '?lang=ar&for=hotel-group');
+
+    assert.deepEqual(errors, []); assert.deepEqual(outbound, []);
+    console.log('Join page passed: Arabic and English, 320 to 820px, lost answer, slow connection, return visit, private link, no real requests.');
+  } finally { await browser.close(); }
+})().catch(error => { console.error(error); process.exit(1); });
