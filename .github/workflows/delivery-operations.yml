@@ -37,10 +37,12 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: |
-          # dblink runs inside the disposable database container. It connects
-          # to the container's own loopback, not the host port used by psql.
-          psql -X -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 \
-            -v "dblink_dsn=host=127.0.0.1 port=5432 dbname=postgres user=postgres password=$PGPASSWORD" \
+          # Container loopback uses trust. The non-superuser dblink sessions
+          # need the password-authenticated endpoint reached by the runner.
+          db=(psql -X -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1)
+          internal=$("${db[@]}" -At -c "select 'hostaddr='||host(inet_server_addr())||' port='||inet_server_port()")
+          "${db[@]}" \
+            -v "dblink_dsn=$internal dbname=postgres user=postgres password=$PGPASSWORD" \
             -f supabase/tests/application_intake_staging.sql \
             -f supabase/tests/224_home_kitchens_and_private_chefs.test.sql \
             -f supabase/tests/302_kitchen_booking_alerts.test.sql \
