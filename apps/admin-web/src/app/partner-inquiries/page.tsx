@@ -18,7 +18,8 @@ const KIND: Record<string, string> = {
 const STATUS = { new: 'Waiting for a call', contacted: 'Contacted', closed: 'Closed' } as const;
 const btn = 'inline-flex min-h-[44px] items-center rounded-lg border border-line px-3 py-2 text-sm font-semibold disabled:opacity-50';
 const when = (at: string) => new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Cairo' }).format(new Date(at));
-const hello = (row: Inquiry) => `أهلاً ${row.contact_name}، معاك شرم إيتس بخصوص طلبك للانضمام. تحب نكلمك إمتى؟\n\nHello ${row.contact_name}, this is Sharm Eats about your request to join. When can we call you?`;
+const starting = (row: Inquiry) => row.kind === 'home_cook' || row.kind === 'private_chef';
+const hello = (row: Inquiry) => `أهلاً ${row.contact_name}، معاك شرم إيتس بخصوص طلبك للانضمام. تحب نكلمك إمتى؟${starting(row) ? ' مش محتاج أوراق دلوقتي. قبل أول شغل، هتورينا البطاقة والشهادة الصحية.' : ''}\n\nHello ${row.contact_name}, this is Sharm Eats about your request to join. When can we call you?${starting(row) ? ' No papers now. Before your first job, you show us your ID and a health certificate.' : ''}`;
 
 /** People who left a number for a service that isn't open. Nothing here lists or approves anyone. */
 export default function PartnerInquiries() {

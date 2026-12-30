@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getSupabase } from '@/lib/supabase';
 import { ZONES } from '@/data/zones';
 import { freshReceipt, mobileNumber, receiptFrom, validReceipt, type RiderLanguage } from '../drive/riderApplicationModel';
-import { INQUIRY, INQUIRY_STORAGE, LATER_KINDS, START_KINDS, inquiryStatus, kindFrom, validInquiry, type Inquiry, type InquiryKind } from './joinModel';
+import { INQUIRY, INQUIRY_STORAGE, LATER_KINDS, START_KINDS, inquiryStatus, kindFrom, papers, validInquiry, type Inquiry, type InquiryKind } from './joinModel';
 import '../drive/drive.css';
 import './join.css';
 
@@ -130,8 +130,9 @@ export default function JoinPage() {
   const open: { id: string; href: string; name: string; note: string }[] = [
     { id: 'restaurant', href: signup, name: t('Restaurant or café', 'مطعم أو كافيه'), note: t('Add a new place, or ask to manage one that is already listed.', 'ضيف مكان جديد، أو اطلب إدارة مكان موجود عندنا.') },
     { id: 'hotel', href: signup, name: t('Hotel restaurant or café', 'مطعم أو كافيه في فندق'), note: t('Sign up each outlet on its own.', 'سجّل كل مطعم أو كافيه لوحده.') },
-    { id: 'driver', href: `/drive/?lang=${lang}`, name: t('Delivery driver', 'مندوب توصيل'), note: t('Apply in a minute and follow your application. The Driver app is there too.', 'قدّم في دقيقة وتابع طلبك. تطبيق المندوب موجود هناك كمان.') },
+    { id: 'driver', href: `/drive/?lang=${lang}`, name: t('Delivery driver', 'مندوب توصيل'), note: t('No papers to apply. You show them before your first delivery.', 'قدّم من غير أوراق. الأوراق مطلوبة قبل أول توصيلة بس.') },
   ];
+  const starting = (item: InquiryKind | null) => START_KINDS.some(start => start === item);
   const choice = (item: InquiryKind) => <li key={item}><button type="button" data-join={INQUIRY[item].link} aria-pressed={kind === item} disabled={!ready || busy} onClick={() => void choose(item)}>
     <strong>{INQUIRY[item].name[lang]}</strong><span>{INQUIRY[item].note[lang]}</span></button></li>;
   const field = (key: 'name' | 'phone', label: string, extra: React.InputHTMLAttributes<HTMLInputElement>) => <>
@@ -153,7 +154,7 @@ export default function JoinPage() {
       <div className="drive-intro">
         <span className="drive-tag">{t('SHARM EL SHEIKH', 'شرم الشيخ')}</span>
         <h1>{t('Join Sharm Eats.', 'انضم لشرم إيتس.')}</h1>
-        {!direct && <p>{t('Choose what you do. Our team reviews everyone before customers see them.', 'اختار شغلك. فريقنا بيراجع كل الطلبات قبل ما تظهر للعملاء.')}</p>}
+        {!direct && <p>{t('Choose what you do. It takes a minute.', 'اختار شغلك. مش هياخد منك دقيقة.')}</p>}
       </div>
       {!direct && <><section className="join-open" aria-labelledby="join-now">
         <h2 id="join-now">{t('Apply now', 'قدّم دلوقتي')}</h2>
@@ -169,6 +170,7 @@ export default function JoinPage() {
           <div role="status" aria-live="polite"><h2 id="join-card">{inquiryStatus[saved.status][lang][0]}</h2>
             <p className="join-kind">{INQUIRY[saved.kind].name[lang]}</p>
             <p className="drive-card-lead">{inquiryStatus[saved.status][lang][1]}</p>
+            {starting(saved.kind) && saved.status !== 'closed' && <p className="join-papers">{papers[lang]}</p>}
             {(leftOut || (kind && kind !== saved.kind)) && <p className="join-left-out">{t('This is the request you sent first. What you changed or chose after it was not sent. Save the link below, then leave details again.', 'ده الطلب اللي بعته الأول. اللي غيّرته أو اخترته بعده ما اتبعتش. احفظ الرابط اللي تحت، وبعدين سيب بياناتك تاني.')}</p>}</div>
           <p className="drive-note">{t('Save this private link to check later, even on another phone.', 'احفظ الرابط الخاص ده عشان تتابع بعدين، حتى من موبايل تاني.')}</p>
           <label htmlFor="join-link">{t('Private link', 'الرابط الخاص')}</label>
@@ -178,9 +180,9 @@ export default function JoinPage() {
           <button className="drive-link" type="button" disabled={busy} onClick={() => { if (window.confirm(t('Have you saved the private link? This removes it from this browser.', 'حفظت الرابط الخاص؟ ده هيمسحه من المتصفح ده.'))) forget(); }}>{t('Leave details for something else', 'سيب بيانات لحاجة تانية')}</button>
         </> : kind ? <>
           <h2 id="join-card">{INQUIRY[kind].name[lang]}</h2>
-          <p className="drive-card-lead">{t('No documents or passwords here. We only need a way to call you.', 'مش محتاجين مستندات أو كلمات مرور هنا. محتاجين بس نعرف نكلمك.')}</p>
+          <p className="drive-card-lead">{starting(kind) ? papers[lang] : t('No documents or passwords here. We only need a way to call you.', 'مش محتاجين مستندات أو كلمات مرور هنا. محتاجين بس نعرف نكلمك.')}</p>
           <form noValidate onSubmit={e => { e.preventDefault(); void submit(); }}>
-            {field('name', START_KINDS.some(start => start === kind) ? t('Your name', 'اسمك') : t('Your name or business name', 'اسمك أو اسم النشاط'), { autoComplete: 'name', maxLength: 80 })}
+            {field('name', starting(kind) ? t('Your name', 'اسمك') : t('Your name or business name', 'اسمك أو اسم النشاط'), { autoComplete: 'name', maxLength: 80 })}
             {field('phone', t('Egyptian mobile / WhatsApp number', 'رقم الموبايل المصري / واتساب'), { type: 'tel', inputMode: 'tel', autoComplete: 'tel', maxLength: 40, placeholder: '01XXXXXXXXX', dir: 'ltr' })}
             <label htmlFor="join-area">{t('Area', 'المنطقة')}</label>
             <select id="join-area" required value={form.area} onChange={e => { const { value } = e.target; setForm(now => ({ ...now, area: value })); }}>
@@ -192,7 +194,7 @@ export default function JoinPage() {
               <span>{t('I agree that Sharm Eats can save my details and contact me about this. I have read the ', 'أوافق إن شرم إيتس تحفظ بياناتي وتتواصل معايا بخصوص ده. قرأت ')}<a href="/privacy-restaurant/" target="_blank" rel="noopener noreferrer">{t('partner privacy policy.', 'سياسة خصوصية الشركاء.')}</a></span></label>
             <button className="drive-primary" type="submit" disabled={busy}>{busy ? t('Sending…', 'جارٍ الإرسال…') : t('Ask us to call me', 'خليهم يكلموني')}</button>
           </form>
-          {START_KINDS.some(start => start === kind) && <p className="drive-note">{t('Already use the Sharm Eats app? ', 'بتستخدم تطبيق شرم إيتس؟ ')}<a href={`${home}cook/`}>{t('See how to apply there.', 'شوف إزاي تقدّم من هناك.')}</a></p>}
+          {starting(kind) && <p className="drive-note">{t('Already use the Sharm Eats app? ', 'بتستخدم تطبيق شرم إيتس؟ ')}<a href={`${home}cook/`}>{t('See how to apply there.', 'شوف إزاي تقدّم من هناك.')}</a></p>}
         </> : <h2 id="join-card">{t('Your request', 'طلبك')}</h2>}
         {error && <p role="alert" className="drive-error">{error === 'invalid' ? t('Check your name, Egyptian mobile number, area and consent.', 'راجع اسمك ورقم الموبايل المصري والمنطقة والموافقة.')
           : error === 'unavailable' ? t('We could not confirm that we got it. Try again here: it will not be saved twice. Or ask us on WhatsApp.', 'مقدرناش نتأكد إنه وصل. جرّب تاني من هنا، مش هيتسجّل مرتين. أو كلمنا على واتساب.')

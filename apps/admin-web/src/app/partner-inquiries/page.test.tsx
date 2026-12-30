@@ -25,6 +25,7 @@ it('shows who to call and marks them contacted', async () => {
   expect(await screen.findByText('Supermarket or grocery · old market')).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Call' }).getAttribute('href')).toBe('tel:+201000000000');
   expect(screen.getByRole('link', { name: 'WhatsApp' }).getAttribute('href')).toContain('wa.me/201000000000');
+  expect(decodeURIComponent(screen.getByRole('link', { name: 'WhatsApp' }).getAttribute('href')!)).not.toContain('health certificate');
   fireEvent.click(screen.getByRole('button', { name: 'Mark contacted' }));
   await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith('admin_set_partner_inquiry', { p_id: 'i1', p_status: 'contacted' }));
   expect(await screen.findByText('Test Person: contacted.')).toBeTruthy();
@@ -43,4 +44,12 @@ it('reads nothing without the authenticator code, and does not call a failure an
   render(<PartnerInquiries />);
   expect(await screen.findByRole('alert')).toBeTruthy();
   expect(screen.queryByText('Nobody is waiting for a call.')).toBeNull();
+});
+
+it('tells a cook that papers come before the first job, not before applying', async () => {
+  mocks.rpc.mockResolvedValue({ data: [{ ...row, kind: 'home_cook' }], error: null });
+  render(<PartnerInquiries />);
+  const text = decodeURIComponent((await screen.findByRole('link', { name: 'WhatsApp' })).getAttribute('href')!);
+  expect(text).toContain('No papers now. Before your first job');
+  expect(text).toContain('الشهادة الصحية');
 });

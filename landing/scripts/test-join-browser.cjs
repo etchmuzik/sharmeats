@@ -78,9 +78,10 @@ const STORAGE = 'sharmeats.partner-inquiry.receipt.v1';
     assert.ok(await cook.locator('#join-name').evaluate(el => el.getBoundingClientRect().bottom < innerHeight));
     assert.equal(await cook.locator('.drive-card a[href="/ar/cook/"]').count(), 1);
     assert.equal((await cook.request.get(host + '/ar/cook/')).status(), 200);
-    await shot(cook, 'ar-home-cook');
+    await cook.getByText('مش محتاج أوراق دلوقتي').waitFor(); await shot(cook, 'ar-home-cook');
     await fill(cook); await cook.locator('button[type=submit]').click(); await cook.getByText('بياناتك وصلتنا').waitFor();
     assert.deepEqual([...records.values()].map(record => record.kind), ['home_cook']);
+    await cook.getByText('مش محتاج أوراق دلوقتي').waitFor(); await shot(cook, 'ar-cook-received');
     await cook.context().close(); records.clear(); sends = 0;
 
     // A shared category link opens that form. Missing details are explained and nothing is sent.

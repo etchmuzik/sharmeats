@@ -19,9 +19,9 @@ export function validInquiry(value: unknown): value is Inquiry {
 
 export const INQUIRY: Record<InquiryKind, { link: string; name: Words; note: Words }> = {
   home_cook: { link: 'home-cook', name: { en: 'Home cook', ar: 'طباخ أكل بيتي' },
-    note: { en: 'Leave your number and we will call you. We check your papers before customers can order.', ar: 'سيب رقمك وهنكلمك. بنراجع أوراقك قبل ما العملاء يقدروا يطلبوا.' } },
+    note: { en: 'No papers to apply. You show them before your first meal.', ar: 'قدّم من غير أوراق. الأوراق مطلوبة قبل أول أكلة بس.' } },
   private_chef: { link: 'chef', name: { en: 'Private chef', ar: 'شيف خاص' },
-    note: { en: 'Leave your number and we will call you. We check your papers before customers can book.', ar: 'سيب رقمك وهنكلمك. بنراجع أوراقك قبل ما العملاء يقدروا يحجزوا.' } },
+    note: { en: 'No papers to apply. You show them before your first booking.', ar: 'قدّم من غير أوراق. الأوراق مطلوبة قبل أول حجز بس.' } },
   hotel_group: { link: 'hotel-group', name: { en: 'Hotel with several outlets', ar: 'فندق فيه أكتر من مطعم' },
     note: { en: 'Each outlet can sign up on its own today. Leave your number if you want one login for all of them.', ar: 'كل مطعم أو كافيه يقدر يسجّل لوحده دلوقتي. سيب رقمك لو عايز حساب واحد ليهم كلهم.' } },
   grocery: { link: 'grocery', name: { en: 'Supermarket or grocery', ar: 'سوبر ماركت أو بقالة' },
@@ -36,6 +36,12 @@ export const INQUIRY: Record<InquiryKind, { link: string; name: Words; note: Wor
 
 /** `?for=grocery` opens that choice. The short links in public/.htaccess (/join/grocery, /ar/join/grocery) lead here. */
 export const kindFrom = (value: string | null): InquiryKind | null => INQUIRY_KINDS.find(kind => INQUIRY[kind].link === value) ?? null;
+
+/** Etch's rule: apply with no papers, show them before the first job. */
+export const papers: Words = {
+  en: 'No papers now. Before your first job, you show our team your ID and a health certificate.',
+  ar: 'مش محتاج أوراق دلوقتي. قبل أول شغل، هتوري فريقنا البطاقة والشهادة الصحية.',
+};
 
 export const inquiryStatus: Record<InquiryStatus, Record<RiderLanguage, [string, string]>> = {
   new: { en: ['We have your details', 'Someone from our team will call or message you. Nothing is shown to customers yet.'],
