@@ -26,7 +26,7 @@ vi.mock('./supabase', () => ({
   getSupabase: () => mocks.supabase,
 }));
 
-import { listMyKycDocuments, validateDriverKycUpload, uploadKycDocument } from './kyc';
+import { KycFileTooLargeError, listMyKycDocuments, validateDriverKycUpload, uploadKycDocument } from './kyc';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -44,6 +44,10 @@ beforeEach(() => {
 });
 
 describe('driver KYC upload', () => {
+  it('marks an oversized photo so the screen can offer the camera instead', () => {
+    expect(() => validateDriverKycUpload('national_id', 'image/jpeg', 6 * 1024 * 1024)).toThrow(KycFileTooLargeError);
+  });
+
   it('uses insert-only object storage so reviewed evidence cannot be overwritten', async () => {
     await uploadKycDocument('national_id', 'file:///id.jpg', 1234);
 
