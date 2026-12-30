@@ -232,7 +232,7 @@ export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
           <div className="rounded-xl border border-line p-4 text-sm">
             <p className="font-bold text-ink">{draft.name}</p>
             <p className="text-ink2">{[zone && text(zone.name_en, zone.name_ar || zone.name_en), draft.address].filter(Boolean).join(' · ')}</p>
-            <p className="text-ink2" dir="ltr">{draft.phone}</p>
+            <p className="text-ink2"><bdi dir="ltr">{draft.phone}</bdi></p>
             <p className="text-ink2">{pin ? text('Map pin set', 'تم وضع الدبوس على الخريطة') : text('Map pin still to add', 'الدبوس على الخريطة لم يُضف بعد')}</p>
             <PartnerOverview />
           </div>
