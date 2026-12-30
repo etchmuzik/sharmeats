@@ -10,6 +10,7 @@ import { SignOutButton } from '../SignOutButton';
 import { type ReadyResult, ResultMessageBar } from '../ResultMessageBar';
 import { useToast } from '../Toast';
 import { Skeleton } from '../Skeleton';
+import { CHANGE_REFUSED, EditDriver, VEHICLES, type Details } from './EditDriver';
 import RiderApplicationQueue, { type RiderApplication } from './RiderApplicationQueue';
 
 type Phase =
@@ -37,13 +38,6 @@ interface Issued {
   password: string;
 }
 
-const VEHICLES = [
-  { value: 'scooter', label: 'Scooter' },
-  { value: 'motorbike', label: 'Motorbike' },
-  { value: 'bicycle', label: 'Bicycle' },
-  { value: 'car', label: 'Car' },
-];
-
 function lastSeen(iso: string | null): string {
   if (!iso) return 'Never online';
   return `Last online ${new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`;
@@ -66,6 +60,9 @@ export default function RidersPage() {
   const [issued, setIssued] = useState<Issued | null>(null);
   const [result, setResult] = useState<ReadyResult | null>(null);
   const [busy, setBusy] = useState(false);
+  const [removed, setRemoved] = useState<Set<string>>(new Set());
+  const [showRemoved, setShowRemoved] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
 
   const [rider, setRider] = useState({ name: '', phone: '', email: '', vehicle: 'motorbike', plate: '' });
   const [application, setApplication] = useState<RiderApplication | null>(null);
@@ -77,21 +74,23 @@ export default function RidersPage() {
 
   const load = useCallback(async () => {
     const supabase = createSupabaseBrowserClient();
-    const [profiles, checks] = await Promise.all([
+    const [profiles, checks, hidden] = await Promise.all([
       supabase
         .from('drivers')
         .select('id, name, phone, vehicle, plate, is_verified, is_active, status, last_ping_at')
         .order('created_at', { ascending: false }),
       supabase.rpc('admin_rider_readiness'),
+      supabase.rpc('admin_removed_partners', { p_kind: 'driver' }),
     ]);
-    if (profiles.error || checks.error) {
+    if (profiles.error || checks.error || hidden.error) {
       setRiders([]);
       setLoadFailed(true);
-      toast(safeDisplayError(profiles.error ?? checks.error, { fallback: 'Could not verify rider access. Refresh or sign in with your authenticator.' }), 'error');
+      toast(safeDisplayError(profiles.error ?? checks.error ?? hidden.error, { fallback: 'Could not verify rider access. Refresh or sign in with your authenticator.' }), 'error');
       return;
     }
     setLoadFailed(false);
     const readiness = new Map(((checks.data ?? []) as RiderReadiness[]).map(row => [row.driver_id, row]));
+    setRemoved(new Set((hidden.data ?? []) as string[]));
     setRiders(((profiles.data ?? []) as Rider[]).map(row => ({ ...row, readiness: readiness.get(row.id) })));
   }, [toast]);
 
@@ -175,6 +174,57 @@ export default function RidersPage() {
     setBusy(false);
   };
 
+  /** Runs one change, says how it went, and shows the lists as they now stand. */
+  const change = async (rpc: string, args: Record<string, unknown>, done: (data: unknown) => string) => {
+    setBusy(true);
+    setResult(null);
+    const { data, error } = await createSupabaseBrowserClient().rpc(rpc, args);
+    if (error) toast(safeDisplayError(error, { fallback: 'Could not confirm the change. Refresh and check before trying again.', known: CHANGE_REFUSED }), 'error');
+    else { toast(done(data), 'success'); setEditing(null); }
+    await load();
+    setApplicationRefresh(version => version + 1);
+    setBusy(false);
+  };
+
+  /** What the driver is in the middle of, read fresh before a step that stops them. */
+  const facts = async (r: Rider) => {
+    const { data, error } = await createSupabaseBrowserClient().rpc('admin_driver_delete_preview', { p_id: r.id });
+    if (!error && data) return data as { live_job: boolean; cash_egp: number; keeps_records: boolean };
+    toast(safeDisplayError(error, { fallback: 'Could not check this driver. Refresh and try again.', known: CHANGE_REFUSED }), 'error');
+    return null;
+  };
+
+  const save = (r: Rider, next: Details) => change('admin_edit_driver',
+    { p_id: r.id, p_name: next.name, p_phone: next.phone, p_vehicle: next.vehicle, p_plate: next.plate ?? '' },
+    data => (data as { approval_removed?: boolean } | null)?.approval_removed
+      ? 'Saved. Check the details against their documents, then press Approve again.' : 'Saved.');
+
+  const remove = async (r: Rider) => {
+    if (busy) return;
+    setBusy(true);
+    const now = await facts(r);
+    setBusy(false);
+    if (!now) return;
+    if (now.live_job) { toast(CHANGE_REFUSED.DRIVER_ON_JOB, 'error'); return; }
+    if (Number(now.cash_egp) !== 0) { toast(CHANGE_REFUSED.DRIVER_HOLDS_CASH, 'error'); return; }
+    if (!window.confirm(now.keeps_records
+      ? `Delete ${r.name}? They have documents, orders or money records, so they are switched off and hidden instead of erased. You can restore them later.`
+      : `Delete ${r.name}? They have no orders or documents, so their record and driver login are erased for good.`)) return;
+    await change('admin_delete_driver', { p_id: r.id }, data => (data as { result?: string } | null)?.result === 'deleted'
+      ? `${r.name} was erased.` : `${r.name} was switched off and hidden. Their records are kept.`);
+  };
+
+  const switchOff = async (r: Rider) => {
+    if (busy) return;
+    setBusy(true);
+    const now = await facts(r);
+    setBusy(false);
+    if (!now) return;
+    const warnings = [now.live_job && 'They have an order right now.', Number(now.cash_egp) !== 0 && `They have EGP ${now.cash_egp} of cash not settled.`].filter(Boolean);
+    if (warnings.length && !window.confirm(`${warnings.join(' ')} Switch off ${r.name} anyway? They get no new orders.`)) return;
+    await setState(r, { active: false });
+  };
+
   const copyLogin = async (login: Issued) => {
     try {
       await navigator.clipboard.writeText(`Email: ${login.email}\nPassword: ${login.password}`);
@@ -241,6 +291,9 @@ export default function RidersPage() {
     </form>
   );
 
+  const listed = riders.filter(r => !removed.has(r.id));
+  const deleted = riders.filter(r => removed.has(r.id));
+
   return (
     <main className="min-h-screen bg-bg">
       <header className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-white/90 px-6 py-4 backdrop-blur">
@@ -276,7 +329,7 @@ export default function RidersPage() {
         {result && <ResultMessageBar result={result} onClose={() => setResult(null)} />}
         </div>
 
-        <RiderApplicationQueue refreshToken={applicationRefresh} disabled={busy || loadFailed} onResult={setResult} onProvision={app => {
+        <RiderApplicationQueue refreshToken={applicationRefresh} deletedDrivers={removed} disabled={busy || loadFailed} onResult={setResult} onProvision={app => {
           setApplication(app); setRider({ name:app.full_name,phone:app.phone,vehicle:app.vehicle,email:'',plate:'' });
         }} loginForm={app => app.application_id !== application?.application_id ? null : (
           <div className="rounded-lg border border-line p-3">
@@ -300,16 +353,16 @@ export default function RidersPage() {
 
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-bold">Riders ({riders.length})</h2>
+            <h2 className="font-bold">Riders ({listed.length})</h2>
             <Link className="text-sm underline" href="/kyc">Review documents</Link>
             <button disabled={busy} className="rounded-lg border border-line px-3 py-2 text-sm" onClick={load}>Refresh</button>
           </div>
           {loadFailed ? (
             <p role="alert">Could not load rider checks. Refresh or sign in again.</p>
-          ) : riders.length === 0 ? (
+          ) : listed.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-line bg-white p-8 text-center text-ink3">No riders yet.</div>
           ) : (
-            riders.map((r) => (
+            listed.map((r) => (
               <div key={r.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-white p-4">
                 <div>
                   <div className="font-bold">{r.name}</div>
@@ -340,16 +393,37 @@ export default function RidersPage() {
                       Approve
                     </button>
                   )}
-                  <button disabled={busy || (!r.is_active && r.is_verified && !readyForApproval(r.readiness))} onClick={() => setState(r, { active: !r.is_active })} className="rounded-lg disabled:opacity-40 border border-line px-3 py-1.5 text-sm font-semibold">
+                  <button disabled={busy || (!r.is_active && r.is_verified && !readyForApproval(r.readiness))} onClick={() => void (r.is_active ? switchOff(r) : setState(r, { active: true }))} className="rounded-lg disabled:opacity-40 border border-line px-3 py-1.5 text-sm font-semibold">
                     {r.is_active ? 'Switch off' : 'Switch on'}
                   </button>
                   <button disabled={busy || !r.is_active || !r.readiness?.login_ok} onClick={() => newPassword(r)} className="rounded-lg border border-line px-3 py-1.5 text-sm font-semibold disabled:opacity-50">
                     New password
                   </button>
+                  <button disabled={busy} aria-label={`Edit ${r.name}`} onClick={() => setEditing(editing === r.id ? null : r.id)} className="rounded-lg border border-line px-3 py-1.5 text-sm font-semibold disabled:opacity-50">
+                    Edit
+                  </button>
+                  <button disabled={busy} aria-label={`Delete ${r.name}`} onClick={() => void remove(r)} className="rounded-lg border border-red px-3 py-1.5 text-sm font-semibold text-red disabled:opacity-50">
+                    Delete
+                  </button>
                 </div>
+                {editing === r.id && <EditDriver who={r.name} busy={busy} start={{ name: r.name, phone: r.phone, vehicle: r.vehicle, plate: r.plate ?? '' }}
+                  note={(r.is_verified ? 'Changing the name, vehicle or plate removes their approval until you check the documents again. ' : '') + 'Their sign-in email and password stay the same.'}
+                  onSave={next => void save(r, next)} onCancel={() => setEditing(null)} />}
               </div>
             ))
           )}
+          {!loadFailed && deleted.length > 0 && <div className="space-y-2">
+            <button type="button" aria-expanded={showRemoved} className="text-sm underline" onClick={() => setShowRemoved(!showRemoved)}>
+              {showRemoved ? 'Hide deleted drivers' : `Show deleted drivers (${deleted.length})`}
+            </button>
+            {showRemoved && deleted.map(r => (
+              <div key={r.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-line bg-white p-4">
+                <div><div className="font-bold">{r.name}</div><div className="text-sm text-ink2">{r.phone || 'No phone'} · records kept</div></div>
+                <button disabled={busy} aria-label={`Restore ${r.name}`} className="rounded-lg border border-line px-3 py-1.5 text-sm font-semibold disabled:opacity-50"
+                  onClick={() => void change('admin_restore_driver', { p_id: r.id }, () => `${r.name} is back in the list, switched off and not approved.`)}>Restore</button>
+              </div>
+            ))}
+          </div>}
         </section>
 
         <section className="rounded-2xl border border-line bg-white p-4">

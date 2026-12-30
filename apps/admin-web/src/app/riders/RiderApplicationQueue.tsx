@@ -4,7 +4,9 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { type ReadyResult } from '../ResultMessageBar';
+import { safeDisplayError } from '@/lib/displayError';
 import { useToast } from '../Toast';
+import { CHANGE_REFUSED, EditDriver, type Details } from './EditDriver';
 
 export interface RiderApplication {
   application_id: string; full_name: string; phone: string; area: string | null; vehicle: string;
@@ -27,12 +29,14 @@ export const acceptReference = (checked: Checked) =>
 const accepted = (checked: Checked) => { const { length } = acceptReference(checked); return length >= 6 && length <= 160; };
 const btn = 'rounded-lg border border-line px-3 py-2 text-sm font-semibold disabled:opacity-50';
 
-export default function RiderApplicationQueue({ refreshToken, onProvision, onResult, loginForm, disabled }: {
+export default function RiderApplicationQueue({ refreshToken, onProvision, onResult, loginForm, disabled, deletedDrivers }: {
   refreshToken: number; onProvision: (application: RiderApplication) => void; disabled: boolean;
   /** A decision the applicant should hear about, ready to send on WhatsApp. */
   onResult?: (result: ReadyResult) => void;
   /** The login form for the application being set up, shown on its own card. */
   loginForm?: (application: RiderApplication) => ReactNode;
+  /** Drivers an admin deleted but whose records are kept. */
+  deletedDrivers?: ReadonlySet<string>;
 }) {
   const { toast } = useToast();
   const [rows, setRows] = useState<RiderApplication[]>([]);
@@ -41,6 +45,7 @@ export default function RiderApplicationQueue({ refreshToken, onProvision, onRes
   const [busy, setBusy] = useState(false);
   const [checks, setChecks] = useState<Record<string,Checked>>({});
   const [asked, setAsked] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   const [showClosed, setShowClosed] = useState(false);
   const [offset, setOffset] = useState(0);
   const [total, setTotal] = useState(0);
@@ -101,6 +106,27 @@ export default function RiderApplicationQueue({ refreshToken, onProvision, onRes
     finally { await load(); setBusy(false); }
   }
 
+  async function change(rpc: string, args: Record<string, unknown>, done: (data: unknown) => string) {
+    if (busy || disabled || loading) return;
+    setBusy(true);
+    try {
+      const { data, error } = await createSupabaseBrowserClient().rpc(rpc, args);
+      if (error) throw error;
+      toast(done(data), 'success');
+      setEditing(null);
+    } catch (error) {
+      toast(safeDisplayError(error, { fallback: 'Could not confirm the change. Refresh and check before trying again.', known: CHANGE_REFUSED }), 'error');
+    } finally { await load(); setBusy(false); }
+  }
+  const save = (app: RiderApplication, next: Details) => change('admin_edit_rider_application',
+    { p_id: app.application_id, p_name: next.name, p_phone: next.phone, p_area: next.area || null, p_vehicle: next.vehicle },
+    data => (data as { review_again?: boolean } | null)?.review_again ? 'Saved. Accept this driver again with the new details.' : 'Saved.');
+  function remove(app: RiderApplication) {
+    if (window.confirm(`Delete the request from ${app.full_name}? It is erased for good, and their private status link stops working.`)) {
+      void change('admin_delete_rider_application', { p_id: app.application_id }, () => 'Request deleted.');
+    }
+  }
+
   const visible = rows;
   const blocked = busy || disabled || loading || failed;
   return <section className="rounded-2xl border border-line bg-white p-4 space-y-4" aria-busy={loading || busy}>
@@ -114,10 +140,22 @@ export default function RiderApplicationQueue({ refreshToken, onProvision, onRes
       {visible.map(app => <article key={app.application_id} className="rounded-xl border border-line p-3 space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div><div className="font-bold break-words">{app.full_name}</div><div className="text-sm text-ink2" dir="ltr">{app.phone} · {app.vehicle} · {areaLabel(app.area)}</div><div className="text-xs text-ink3">Received {new Date(app.created_at).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})}</div></div>
-          <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-bold">{LABEL[app.public_state] ?? 'Unknown'}</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-bold">{LABEL[app.public_state] ?? 'Unknown'}</span>
+            {!app.provisioned_driver_id && <>
+              <button type="button" className={btn} disabled={blocked} aria-label={`Edit the request from ${app.full_name}`} onClick={() => setEditing(editing === app.application_id ? null : app.application_id)}>Edit</button>
+              <button type="button" className="rounded-lg border border-red px-3 py-2 text-sm font-semibold text-red disabled:opacity-50" disabled={blocked} aria-label={`Delete the request from ${app.full_name}`} onClick={() => remove(app)}>Delete</button>
+            </>}
+          </div>
         </div>
+        {editing === app.application_id && !app.provisioned_driver_id && <EditDriver who={app.full_name} busy={blocked}
+          start={{ name: app.full_name, phone: app.phone, vehicle: app.vehicle, area: app.area ?? '' }}
+          note={app.status === 'approved' ? 'After a new name, number or vehicle you accept this driver again.' : 'Nobody gets a message about this change.'}
+          onSave={next => void save(app, next)} onCancel={() => setEditing(null)} />}
         {app.provisioned_driver_id ? <p className="text-sm text-ink2">Login made. Next: they sign in to the Driver app and send three photos. Then <Link className="underline" href="/kyc">check their documents</Link>.</p>
           : app.status === 'rejected' ? null
+          : app.status === 'approved' && app.matching_driver_id && deletedDrivers?.has(app.matching_driver_id)
+            ? <p className="text-sm text-ink2">This number belongs to a driver you deleted. Press Show deleted drivers below and restore them, then link this request.</p>
           : app.status === 'approved' ? <NextStep app={app} blocked={blocked} form={loginForm?.(app)} onLink={() => void link(app)} onProvision={() => onProvision(app)} onReject={() => void review(app,'rejected')} />
           : <Decision app={app} blocked={blocked} checked={checks[app.application_id] ?? NOTHING} asked={asked === app.application_id}
               onChecked={checked => setChecks(old => ({ ...old, [app.application_id]: checked }))} onReview={status => void review(app,status)} />}

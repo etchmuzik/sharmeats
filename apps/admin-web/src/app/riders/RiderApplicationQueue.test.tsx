@@ -79,3 +79,44 @@ it('hands over a message to send when more information is needed, and sends noth
     await waitFor(()=>expect(onResult).toHaveBeenCalledWith({ who:'Fixture Rider',phone:'+201000000000',message:{ kind:'rider_needs_info' } }));
   } finally { view.unmount(); }
 });
+
+it('edits and deletes a request, and asks before erasing it', async () => {
+  rpc.mockImplementation(async (name:string) => name==='admin_rider_applications'
+    ? { data:[{ ...fixture,status:'approved',public_state:'approved' }] } : { data:{ changed:['phone'],review_again:true } });
+  const confirm=vi.spyOn(window,'confirm').mockReturnValue(false);
+  const view=render(<RiderApplicationQueue disabled={false} refreshToken={0} onProvision={vi.fn()} />);
+  try {
+    fireEvent.click(await screen.findByRole('button',{name:'Edit the request from Fixture Rider'}));
+    fireEvent.change(screen.getByLabelText('Mobile number'),{ target:{ value:'01100000000' } });
+    fireEvent.change(screen.getByLabelText('Area'),{ target:{ value:'nabq' } });
+    fireEvent.click(screen.getByRole('button',{name:'Save changes'}));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith('admin_edit_rider_application',{p_id:'fixture-1',p_name:'Fixture Rider',p_phone:'01100000000',p_area:'nabq',p_vehicle:'motorbike'}));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('Saved. Accept this driver again with the new details.','success'));
+    const erase=screen.getByRole('button',{name:'Delete the request from Fixture Rider'});
+    await waitFor(() => expect((erase as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(erase);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(rpc).not.toHaveBeenCalledWith('admin_delete_rider_application',expect.anything());
+    confirm.mockReturnValue(true);
+    fireEvent.click(erase);
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith('admin_delete_rider_application',{p_id:'fixture-1'}));
+  } finally { view.unmount(); }
+});
+
+it('offers no edit or delete once a request has a driver login', async () => {
+  rpc.mockResolvedValue({ data:[{ ...fixture,status:'approved',provisioned_driver_id:'d1',matching_driver_id:'d1',public_state:'onboarding' }] });
+  const view=render(<RiderApplicationQueue disabled={false} refreshToken={0} onProvision={vi.fn()} />);
+  try {
+    await screen.findByText(/Next: they sign in/);
+    expect(screen.queryByRole('button',{name:/^(Edit|Delete) the request/})).toBeNull();
+  } finally { view.unmount(); }
+});
+
+it('does not link a request to a driver who was deleted', async () => {
+  rpc.mockResolvedValue({ data:[{ ...fixture,status:'approved',matching_driver_id:'d9',public_state:'approved' }] });
+  const view=render(<RiderApplicationQueue disabled={false} refreshToken={0} onProvision={vi.fn()} deletedDrivers={new Set(['d9'])} />);
+  try {
+    expect(await screen.findByText(/belongs to a driver you deleted/)).toBeTruthy();
+    expect(screen.queryByRole('button',{name:'Link existing rider'})).toBeNull();
+  } finally { view.unmount(); }
+});
