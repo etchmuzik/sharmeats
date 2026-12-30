@@ -4,7 +4,7 @@ import { useFocusEffect } from 'expo-router';
 import { db } from '../data';
 import type { CheckoutDeliverySlot, Restaurant } from '../data/types';
 import { upcomingSlots } from './openHours';
-import { checkoutRead } from './checkoutRead';
+import { readWithDeadline } from './readWithDeadline';
 
 interface Snapshot {
   id: string;
@@ -27,7 +27,7 @@ export function useCheckoutAvailability(id: string | null, addressId: string | n
       if (busy) return;
       busy = true;
       try {
-        const restaurant = await checkoutRead(() => db.restaurants.get(restaurantId), request.signal);
+        const restaurant = await readWithDeadline(() => db.restaurants.get(restaurantId), request.signal);
         if (request.signal.aborted) return;
         const canCheckSlots = canSchedule && !!addressId && !!restaurant && restaurant.availability !== null;
         const state = { id: restaurantId, addressId, restaurant };
@@ -40,7 +40,7 @@ export function useCheckoutAvailability(id: string | null, addressId: string | n
         if (!canCheckSlots || !restaurant || !addressId) return;
         const started = performance.now();
         const times = upcomingSlots(now);
-        const slots = await checkoutRead(
+        const slots = await readWithDeadline(
           () => db.orders.checkoutDeliverySlots(restaurantId, addressId, times), request.signal,
         ).catch(() => null);
         if (request.signal.aborted) return;

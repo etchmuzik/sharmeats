@@ -29,7 +29,7 @@ import { useDirection } from '../src/lib/direction';
 import { priceForLine, useCart } from '../src/store/cart';
 import { basketQuantitiesValid } from '../src/lib/cartQuantity';
 import { checkoutSnapshot, lookupCheckoutReceipt, type CheckoutSnapshot } from '../src/lib/checkoutRecovery';
-import { checkoutRead } from '../src/lib/checkoutRead';
+import { readWithDeadline } from '../src/lib/readWithDeadline';
 import { serviceDestination } from '../src/lib/homeServices';
 import { useSession } from '../src/store/session';
 import { db } from '../src/data';
@@ -240,7 +240,7 @@ export default function Checkout() {
     const request = new AbortController();
     setAddressRead(null);
     if (selectedAddressId) {
-      checkoutRead(() => db.user.listAddresses(), request.signal).then(all => {
+      readWithDeadline(() => db.user.listAddresses(), request.signal).then(all => {
         if (!request.signal.aborted) setAddressRead({ id: selectedAddressId, value: all.find(a => a.id === selectedAddressId) ?? null, failed: false });
       }).catch(() => {
         if (!request.signal.aborted) setAddressRead({ id: selectedAddressId, value: null, failed: true });
@@ -256,7 +256,7 @@ export default function Checkout() {
     let active = true;
     setPayment(null);
     setMethodFailed(false);
-    checkoutRead(() => db.user.listPaymentMethods()).then(methods => {
+    readWithDeadline(() => db.user.listPaymentMethods()).then(methods => {
       if (!active) return;
       setCanPickPayment(methods.length > 1);
       setPayment(methods.find(m => m.isDefault) ?? methods[0] ?? CASH_ON_DELIVERY_METHOD);
@@ -272,7 +272,7 @@ export default function Checkout() {
     const request = new AbortController();
     setQuoteState('loading');
     // A priced basket and a deliverable address are independent checks.
-    checkoutRead(() => Promise.all([
+    readWithDeadline(() => Promise.all([
       db.orders.quoteCheckout(restaurantId, address.id, subtotal, tipEgp, promoCode),
       db.orders.checkDeliveryFeasibility(restaurantId, address.id),
     ]), request.signal)
@@ -388,7 +388,7 @@ export default function Checkout() {
     setPromoChecking(true);
     setPromoError(null);
     try {
-      const value = await checkoutRead(() => db.orders.validatePromo(code, subtotal));
+      const value = await readWithDeadline(() => db.orders.validatePromo(code, subtotal));
       if (!active()) return;
       if (value > 0) {
         success();
@@ -412,7 +412,7 @@ export default function Checkout() {
     if (!restaurant || reviewing) return;
     setReviewing(true);
     try {
-      const prepared = await checkoutRead(() => prepareReorder(
+      const prepared = await readWithDeadline(() => prepareReorder(
         restaurant.id, lines, async () => (await db.menus.forRestaurant(restaurant.id)).items,
       ));
       if (useCart.getState().lines !== lines) return;

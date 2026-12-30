@@ -1,3 +1,4 @@
+import { readWithDeadline } from '../../src/lib/readWithDeadline';
 import { useDiscoveryLocation } from '../../src/hooks/DiscoveryLocation';
 import { useSponsoredPlacement } from '../../src/hooks/useSponsoredPlacement';
 import { browseChips, browseEmptyState, discover } from '../../src/lib/discovery';
@@ -150,7 +151,7 @@ export default function BrowseTab() {
     (async () => {
       try {
         const selectedFlags = activeFlagKey.split('|') as ItemFlag[];
-        const ids = await db.menus.restaurantIdsForFlags(selectedFlags);
+        const ids = await readWithDeadline(() => db.menus.restaurantIdsForFlags(selectedFlags));
         if (!cancelled) setFlagResult({ key: activeFlagKey, restaurantIds: ids });
       } catch {
         // A failed index must not strand the list: match nothing and say so,
@@ -176,7 +177,7 @@ export default function BrowseTab() {
     catalogRequestPending.current = true;
     if (manual) setRefreshing(true);
     try {
-      const r = await db.restaurants.list();
+      const r = await readWithDeadline(() => db.restaurants.list());
       setAll(r);
       setCatalogStatus('ready');
     } catch {
@@ -232,8 +233,9 @@ export default function BrowseTab() {
           flags: [...activeFlags], restaurantIds: new Set(eligible.map(r => r.id)),
           cancelled: () => cancelled,
         };
-        const results = budget ? [await findPricedMeals(budget, filter, limit + 1)] :
-          await Promise.all(dishTerms(q).map(term => db.menus.search(term, limit + 1, filter)));
+        const results = await readWithDeadline(async () => budget
+          ? [await findPricedMeals(budget, filter, limit + 1)]
+          : Promise.all(dishTerms(q).map(term => db.menus.search(term, limit + 1, filter))));
         const items = [...new Map(results.flat().map(item => [item.id, item])).values()];
         const matches = items.flatMap((item): MenuMatch[] => {
           const restaurant = restaurantsById.get(item.restaurantId);

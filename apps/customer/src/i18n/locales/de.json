@@ -187,6 +187,7 @@
   "grocery.search": "Produkte in diesem Laden suchen",
   "grocery.orderNotes": "Hinweise zur Bestellung",
   "grocery.notes": "Hinweise für den Laden (optional)",
+  "pharmacy.empty": "Zurzeit sind keine Apotheken verfügbar. Bitte versuche es später erneut.",
   "grocery.empty": "Zurzeit sind keine Lebensmittelgeschäfte verfügbar. Bitte versuche es später erneut.",
   "vertical.food": "Essen",
   "vertical.grocery": "Lebensmittel",

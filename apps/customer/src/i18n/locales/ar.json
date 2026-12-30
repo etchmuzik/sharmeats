@@ -187,6 +187,7 @@
   "grocery.search": "دوّر على منتج في المحل",
   "grocery.orderNotes": "ملاحظات الطلب",
   "grocery.notes": "أي ملاحظات للمحل؟ (اختياري)",
+  "pharmacy.empty": "مفيش صيدليات متاحة دلوقتي. جرّب تاني بعد شوية.",
   "grocery.empty": "مفيش محلات بقالة متاحة دلوقتي. جرّب تاني بعد شوية.",
   "vertical.food": "طعام",
   "vertical.grocery": "بقالة",

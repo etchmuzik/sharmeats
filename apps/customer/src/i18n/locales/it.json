@@ -187,6 +187,7 @@
   "grocery.search": "Cerca prodotti in questo negozio",
   "grocery.orderNotes": "Note per l’ordine",
   "grocery.notes": "Note per il negozio (facoltative)",
+  "pharmacy.empty": "Al momento non ci sono farmacie disponibili. Riprova più tardi.",
   "grocery.empty": "Al momento non ci sono negozi di alimentari disponibili. Riprova più tardi.",
   "vertical.food": "Cibo",
   "vertical.grocery": "Alimentari",

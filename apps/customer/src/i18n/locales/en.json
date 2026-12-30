@@ -187,6 +187,7 @@
   "grocery.search": "Search products in this shop",
   "grocery.orderNotes": "Order notes",
   "grocery.notes": "Any notes for the shop? (optional)",
+  "pharmacy.empty": "No pharmacies are available right now. Please check back later.",
   "grocery.empty": "No grocery stores are available right now. Please check back later.",
   "vertical.food": "Food",
   "vertical.grocery": "Groceries",
