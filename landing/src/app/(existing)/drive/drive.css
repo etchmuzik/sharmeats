@@ -1,0 +1,32 @@
+.drive-page { --forest:#1e4134; --ink:#172f24; --paper:#f7f4e9; --lime:#d8ef79; --line:#d4dccf; min-height:100svh; background:var(--paper); color:var(--ink); font:500 16px/1.6 'Plus Jakarta Sans', 'Sharm Arabic', system-ui,sans-serif; }
+.drive-page[lang=ar] { font-family:'Sharm Arabic', Cairo, system-ui,sans-serif; }
+.drive-header { background:var(--forest); display:flex; justify-content:space-between; align-items:center; gap:12px; padding:16px clamp(18px,5vw,64px); }
+.drive-header img { width:clamp(112px,26vw,180px); height:auto; }
+.drive-language { display:flex; gap:4px; border:1px solid #99a69f; border-radius:999px; padding:3px; }
+.drive-language button { padding:7px 12px; border-radius:999px; font-size:14px; min-height:38px; color:#fff; }
+.drive-language button[aria-pressed=true] { background:var(--lime); color:var(--ink); font-weight:800; }
+.drive-body { width:min(100% - 32px,620px); margin:auto; padding:36px 0 52px; }
+.drive-tag { display:inline-block; font-size:12px; letter-spacing:.09em; font-weight:800; color:var(--forest); }
+.drive-intro h1 { font-size:clamp(34px,8vw,58px); line-height:1.17; letter-spacing:-.04em; font-weight:850; margin:8px 0 12px; text-wrap:balance; }
+.drive-intro p, .drive-card-lead, .drive-help p { color:#425b4c; margin:0; }
+.drive-steps { list-style:none; display:grid; grid-template-columns:repeat(3,1fr); gap:8px; padding:22px 0; margin:0; }
+.drive-steps li { display:flex; flex-direction:column; align-items:center; text-align:center; gap:4px; font-weight:750; font-size:12px; }
+.drive-steps b { display:grid; place-items:center; width:31px; height:31px; border-radius:50%; background:var(--lime); color:var(--forest); }
+.drive-card { background:#fff; border:1px solid var(--line); border-radius:22px; padding:clamp(18px,5vw,30px); box-shadow:0 10px 26px #1e413410; }
+.drive-card h2, .drive-help h2 { font-size:clamp(22px,4.5vw,28px); line-height:1.35; margin:0 0 8px; font-weight:800; }
+.drive-card form { margin-top:18px; }
+.drive-card label:not(.drive-consent) { display:block; font-size:14px; font-weight:750; padding-top:13px; padding-bottom:5px; }
+.drive-card input:not([type=checkbox]), .drive-card select { width:100%; min-height:49px; border:1.5px solid var(--line); border-radius:11px; padding:11px; background:#fff; color:var(--ink); font:inherit; box-sizing:border-box; }
+.drive-card .drive-consent { display:flex; gap:9px; align-items:flex-start; font-size:13px; margin:18px 0 14px; }
+.drive-consent input { flex:0 0 20px; height:20px; accent-color:var(--forest); margin-top:3px; }
+.drive-consent a, .drive-help a { text-decoration:underline; font-weight:800; }
+.drive-primary { display:block; width:100%; min-height:51px; padding:10px 16px; margin-top:15px; border-radius:12px; background:var(--forest); color:#fff; font-weight:800; font-size:16px; }
+.drive-primary:disabled, .drive-link:disabled { opacity:.55; cursor:wait; }
+.drive-link { display:block; width:100%; text-align:center; margin-top:13px; min-height:43px; font-weight:750; font-size:14px; color:var(--forest); text-decoration:underline; }
+.drive-card :is(input,select,button,a):focus-visible, .drive-header :is(button,a):focus-visible { outline:3px solid #ce941e; outline-offset:3px; }
+.drive-error { padding:12px; background:#fff2e5; border:1px solid #e7ba89; color:#713e11; border-radius:11px; font-size:14px; margin:16px 0 0; }
+.drive-receipt-badge { width:48px; height:48px; display:grid; place-items:center; background:var(--lime); border-radius:50%; font-size:26px; font-weight:800; margin-bottom:14px; }
+.drive-note { font-size:14px; color:#425b4c; margin:18px 0 6px; }
+.drive-help { border-top:1px solid var(--line); margin-top:28px; padding-top:22px; }
+.drive-help h2 { font-size:19px; }
+.drive-help a { display:inline-block; margin-top:8px; min-height:44px; padding-block:8px; }

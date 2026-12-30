@@ -40,7 +40,8 @@ for (const lang of ['en', 'ar', 'ru', 'it', 'de']) {
   assert.match(home, /href="mailto:support@sharmeats\.online"/, lang + ' support email fallback');
   const partnersPanel = home.match(/<dialog\b[^>]*\bid="partners"[^>]*>[\s\S]*?<\/dialog>/)?.[0] ?? '';
   const infoPanel = home.match(/<dialog\b[^>]*\bid="info"[^>]*>[\s\S]*?<\/dialog>/)?.[0] ?? '';
-  assert.match(partnersPanel, /data-whatsapp-intent="rider"/, lang + ' rider link in partners dialog');
+  assert.ok(partnersPanel.includes(`href="/drive/?lang=${lang === 'ar' ? 'ar' : 'en'}"`), lang + ' rider application link');
+  assert.match(partnersPanel, /data-whatsapp-intent="rider"/, lang + ' rider help link in partners dialog');
   assert.match(infoPanel, /data-whatsapp-intent="order"/, lang + ' order link in info dialog');
   assert.match(infoPanel, /data-whatsapp-intent="signin"/, lang + ' sign-in link in info dialog');
   const waLinks = [...home.matchAll(/<a\b[^>]*\bdata-whatsapp-intent="([^"]+)"[^>]*>/g)];
