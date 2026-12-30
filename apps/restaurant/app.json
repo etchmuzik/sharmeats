@@ -31,7 +31,11 @@
         "backgroundColor": "#7a3cff"
       },
       "package": "eg.sharmeats.restaurant",
-      "allowBackup": false
+      "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
     },
     "plugins": [
       "expo-router",
@@ -57,7 +61,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Sharm Eats needs photo access so you can upload your verification documents."
+          "photosPermission": "Sharm Eats needs photo access so you can upload your verification documents.",
+          "microphonePermission": false
         }
       ],
       "./plugins/withFmtConstevalFix",
