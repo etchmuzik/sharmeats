@@ -65,7 +65,7 @@ it('brings the paper rule back with one confirmed switch', async () => {
   render(<OnboardingQueuePage />);
   fireEvent.click(await screen.findByRole('button', { name: 'Ask for papers again' }));
   expect(state.papers).toBe(false);
-  expect(confirm.mock.calls[0][0]).toContain('can’t open again after it closes');
+  expect(confirm.mock.calls[0][0]).toContain('One that customers already see stays open for orders');
   fireEvent.click(screen.getByRole('button', { name: 'Ask for papers again' }));
   expect(await screen.findByText('Restaurants need three approved papers.')).toBeTruthy();
   expect(await screen.findByText('Still missing: approved documents (0 of 3).')).toBeTruthy();

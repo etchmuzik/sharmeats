@@ -7,7 +7,7 @@ declare
   step record; src text;
 begin
   for step in select * from (values
-    ('private.assert_partner_ready(public.restaurants)','private.restaurant_papers_required() and ',''),
+    ('private.assert_partner_ready(public.restaurants)','private.restaurant_papers_missing(venue.id)','not private.partner_documents_ready(venue.id,''restaurant'')'),
     ('public.admin_decide_restaurant_claim(uuid,boolean,text)',E'private.restaurant_papers_required()\n    and ',''),
     ('public.claim_review_status(uuid)',E'\n    ''docs_required'',private.restaurant_papers_required(),',''),
     ('public.partner_onboarding_checklist(uuid)',E'''docs_required'', private.restaurant_papers_required(),\n    ','')
@@ -18,7 +18,8 @@ begin
   end loop;
 end $undo$;
 drop function public.admin_partner_applicant(uuid), public.admin_restaurants_missing_papers(), public.admin_set_restaurant_papers_required(boolean),
-  private.restaurant_papers_required();
+  private.restaurant_papers_missing(uuid), private.restaurant_papers_required();
+drop table private.restaurant_papers_excused;
 delete from public.platform_settings where key='restaurant_papers_required';
 commit;
 notify pgrst,'reload schema';

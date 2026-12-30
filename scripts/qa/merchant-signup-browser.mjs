@@ -32,14 +32,14 @@ const copy = {
     noTiles: /map picture did not load/, blind: /map picture is not showing/, dragFirst: /Drag the map until the pin is on your restaurant first/, wallet: 'Mobile wallet', walletNo: 'Wallet number (+20…)', holder: 'Account holder name',
     submit: 'Submit application', later: 'Map pin still to add', set: 'Map pin set', addPin: 'Put your restaurant on the map', create: 'Create account', confirm: /Confirm your email using the link/, goSignIn: 'Continue to sign in',
     payLater: 'Add later', taxCard: 'Tax card', upload: 'Upload', badFile: /cannot be used/, reviewing: /under review/, papersNow: /Business documents \(/, papersLater: 'Business papers can come later', papersCard: 'Business papers', askPapers: /document photo/, licence: 'Food licence',
-    save: 'Save the location', saved: 'Location saved.', needed: /Add your address/, steps: 'Your next steps', dishes: 'Add dishes yourself', skip: 'Skip for now', choose: 'Choose photos or a PDF', got: n => `${n} received`, dropped: /No connection/, summary: n => `Menu files: ${n}`, haveMenu: 'We have your menu', section: 'Add section', back: 'Back to your application' },
+    save: 'Save the location', saved: 'Location saved.', needed: /Add your address/, steps: 'Your next steps', allIn: 'Everything is in. It is our turn now.', dishes: 'Add dishes yourself', skip: 'Skip for now', choose: 'Choose photos or a PDF', got: n => `${n} received`, dropped: /No connection/, summary: n => `Menu files: ${n}`, haveMenu: 'We have your menu', section: 'Add section', back: 'Back to your application' },
   ar: { signIn: 'تسجيل الدخول', notListed: 'مطعمي غير موجود', name: 'اسم المطعم', phone: 'رقم التواصل (‎+20…)',
     next: 'متابعة', area: 'المنطقة', address: 'العنوان', here: /استخدم موقعي/, find: 'عرض', box: /الصق رابط خرائط جوجل/,
     pinHere: 'ضع الدبوس هنا', pinSet: /تم وضع الدبوس\. اسحب/, blocked: /يمنع هذه الصفحة/, outside: /خارج شرم الشيخ/, close: /هذا المكان قريب/, notLink: /ليس رابط خرائط جوجل/,
     noTiles: /لم تظهر صورة الخريطة/, blind: /صورة الخريطة لا تظهر/, dragFirst: /اسحب الخريطة أولًا/, wallet: 'محفظة موبايل', walletNo: 'رقم المحفظة (‎+20…)', holder: 'اسم صاحب الحساب',
     submit: 'إرسال الطلب', later: 'الدبوس على الخريطة لم يُضف بعد', set: 'تم وضع الدبوس على الخريطة', addPin: 'ضع مطعمك على الخريطة', create: 'إنشاء حساب', confirm: /افتح رابط تأكيد البريد/, goSignIn: 'متابعة لتسجيل الدخول',
     payLater: 'أضفها لاحقًا', taxCard: 'البطاقة الضريبية', upload: 'رفع', badFile: /لا يمكن استخدام هذا الملف/, reviewing: /قيد المراجعة/, papersNow: /مستندات المطعم \(/, papersLater: 'مستندات المطعم يمكن إضافتها لاحقًا', papersCard: 'مستندات المطعم', askPapers: /إرسال صور المستندات/, licence: 'رخصة تشغيل / سلامة الغذاء',
-    save: 'حفظ الموقع', saved: 'تم حفظ الموقع.', needed: /اكتب عنوان المطعم/, steps: 'خطواتك التالية', dishes: 'أضف الأصناف بنفسك', skip: 'تخطَّ الآن', choose: 'اختر صورًا أو ملف PDF', got: n => `تم استلام ${n}`, dropped: /لا يوجد اتصال/, summary: n => `ملفات القائمة: ${n}`, haveMenu: 'وصلتنا قائمتك', section: 'إضافة قسم', back: 'الرجوع إلى طلبك' },
+    save: 'حفظ الموقع', saved: 'تم حفظ الموقع.', needed: /اكتب عنوان المطعم/, steps: 'خطواتك التالية', allIn: 'وصلنا كل شيء. الدور علينا الآن.', dishes: 'أضف الأصناف بنفسك', skip: 'تخطَّ الآن', choose: 'اختر صورًا أو ملف PDF', got: n => `تم استلام ${n}`, dropped: /لا يوجد اتصال/, summary: n => `ملفات القائمة: ${n}`, haveMenu: 'وصلتنا قائمتك', section: 'إضافة قسم', back: 'الرجوع إلى طلبك' },
 };
 
 function zoneRow(id, name_en, name_ar, lat, lng) {
@@ -348,13 +348,14 @@ async function journey(engine, device, name, locale, pinLater) {
 
     if (!pinLater) await page.getByText(t.haveMenu, { exact: true }).waitFor();
     // The menu is needed for approval, so the owner can write it before approval.
-    await page.getByText(t.steps, { exact: true }).waitFor();
+    const panel = pinLater ? t.steps : t.allIn; // The menu is here and papers can wait: nothing is left for the owner.
+    await page.getByText(panel, { exact: true }).waitFor();
     await page.getByRole('link', { name: t.dishes, exact: true }).click();
     await page.getByRole('button', { name: t.section }).waitFor();
     await checkLayout(page, 'menu before approval');
     await shot('7-menu');
     await page.getByRole('link', { name: t.back, exact: true }).click();
-    await page.getByText(t.steps, { exact: true }).waitFor();
+    await page.getByText(panel, { exact: true }).waitFor();
 
     const { p_lat: lat, p_lng: lng, p_address: address, p_zone: zone } = state.applied;
     assert.equal(zone, 'hadaba');

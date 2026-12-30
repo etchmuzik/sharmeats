@@ -117,7 +117,7 @@ export function PapersCard({ restaurantId }: { restaurantId: string }) {
     <div role="group" aria-label={text('Business papers', 'مستندات المطعم')} className="rounded-2xl border border-line text-sm">
       <h2>{text(`Business papers (${approved}/3 approved)`, `مستندات المطعم (تمت الموافقة على ${approved} من ٣)`)}</h2>
       {approved < RESTAURANT_DOC_TYPES.length && <p className="mt-1 text-ink2">{needed
-        ? text('We need all three to let you open. A clear phone photo of each one is enough.', 'نحتاج المستندات الثلاثة حتى تتمكن من الفتح. تكفي صورة واضحة بالهاتف لكل مستند.')
+        ? text('We need all three. A clear phone photo of each one is enough.', 'نحتاج المستندات الثلاثة. تكفي صورة واضحة بالهاتف لكل مستند.')
         : text('Add a clear phone photo of each one when you have it. You can take orders in the meantime.', 'أضف صورة واضحة بالهاتف لكل مستند عندما يتوفر لديك. يمكنك استقبال الطلبات في هذه الأثناء.')}</p>}
       <PaperRows docs={docs} uploading={uploading} onPick={(type, file) => void pick(type, file)} />
       {error && <p role="alert" className="mt-2 rounded-lg bg-redsoft px-3 py-2 text-red">{error}</p>}

@@ -105,8 +105,11 @@ alter table public.users add column display_name text;
 create table public.platform_settings(key text primary key,value jsonb not null);
 create table public.before_329 as select p::text as name,pg_get_functiondef(p) as body from unnest(array[
   'private.assert_partner_ready(public.restaurants)','public.admin_decide_restaurant_claim(uuid,boolean,text)',
-  'public.claim_review_status(uuid)','public.partner_onboarding_checklist(uuid)']::regprocedure[]) p;
+  'public.claim_review_status(uuid)','public.partner_onboarding_checklist(uuid)','public.accept_partner_terms(uuid,text)',
+  'public.admin_verify_claim_authority(uuid,text)','private.guard_partner_claim()','private.guard_partner_publication()']::regprocedure[]) p;
 \ir ../migrations/329_restaurant_papers_optional.sql
+-- The terms that say so, in the same release.
+\ir ../migrations/331_partner_terms_v2.sql
 commit;
 
 begin;
@@ -126,7 +129,7 @@ do $test$
 declare
   admin uuid:=gen_random_uuid(); owner uuid:=gen_random_uuid(); claimant uuid:=gen_random_uuid();
   early uuid:=gen_random_uuid(); stranger uuid:=gen_random_uuid(); rider uuid:=gen_random_uuid();
-  r uuid; listed uuid; other uuid; c uuid; state jsonb; path text; terms text:='2026-07-24-merchant-v1';
+  r uuid; listed uuid; other uuid; c uuid; state jsonb; path text; terms text:='2026-12-30-merchant-v2';
 begin
   assert not has_function_privilege('anon','public.admin_set_restaurant_papers_required(boolean)','execute');
   assert not has_function_privilege('anon','public.admin_partner_applicant(uuid)','execute');
@@ -134,13 +137,17 @@ begin
   assert not has_function_privilege('authenticated','private.restaurant_papers_required()','execute');
   assert not has_function_privilege('anon','public.partner_onboarding_checklist(uuid)','execute')
     and has_function_privilege('authenticated','public.partner_onboarding_checklist(uuid)','execute');
-  assert not private.restaurant_papers_required();
+  assert private.restaurant_papers_required(), 'the migration itself changes nothing';
+  assert not has_table_privilege('authenticated','private.restaurant_papers_excused','select');
 
   insert into auth.users(id,email) select u,u::text||'@example.invalid' from unnest(array[admin,owner,claimant,early,stranger]) u;
   insert into public.users(id,email,role,display_name) select id,email,'customer','Person '||left(id::text,4) from auth.users;
   update public.users set role='admin' where id=admin;
   update public.users set display_name='Mona Owner' where id=owner;
   insert into public.restaurants(name,phone,zone,geo) values('Fixture  Grill!','069 3600000','naama','34.3 27.9') returning id into listed;
+
+  perform pg_temp.act(admin);
+  perform public.admin_set_restaurant_papers_required(false);
 
   -- A new restaurant with no papers: every other condition still holds it back, one at a time.
   perform pg_temp.act(owner,'aal1');
@@ -154,6 +161,18 @@ begin
   perform pg_temp.refused(format('select public.approve_restaurant(%L,''approve'')',r),'NOT_AUTHORIZED');
   perform pg_temp.act(admin);
   perform pg_temp.refused(format('select public.approve_restaurant(%L,''approve'')',r),'MENU_EMPTY');
+  -- Accepted: the new terms and the earlier ones, nothing else.
+  update public.restaurants set terms_version=null,terms_accepted_at=null where id=r;
+  perform pg_temp.act(owner,'aal1');
+  perform pg_temp.refused(format('select public.accept_partner_terms(%L,''2026-12-30-merchant-v3'')',r),'TERMS_REQUIRED');
+  perform pg_temp.refused(format('select public.accept_partner_terms(%L,null)',r),'TERMS_REQUIRED');
+  perform public.accept_partner_terms(r,'2026-07-24-merchant-v1');
+  update public.restaurants set terms_version=null,terms_accepted_at=null where id=r;
+  perform public.accept_partner_terms(r,terms);
+  assert (select terms_version=terms and terms_accepted_at is not null from public.restaurants where id=r);
+  perform pg_temp.act(stranger,'aal1');
+  perform pg_temp.refused(format('select public.request_restaurant_claim(%L,''A Stranger'',''01000000009'',''owner'',null,''2025-01-01-merchant-v0'')',listed),'TERMS_REQUIRED');
+  perform pg_temp.act(admin);
   insert into public.menu_items(restaurant_id,price_egp) values(r,95);
   perform pg_temp.refused(format('select public.approve_restaurant(%L,''approve'')',r),'PAYOUT_REQUIRED');
   update public.restaurants set payout_method='wallet',payout_holder='Mona Owner',payout_wallet='01000000000' where id=r;
@@ -222,7 +241,9 @@ begin
   -- The switch brings the old rule back everywhere, and needs the authenticator code.
   insert into public.restaurants(name,zone,geo) values('Fixture Cafe','naama','34.3 27.9') returning id into other;
   perform pg_temp.act(early,'aal1');
-  c:=public.request_restaurant_claim(other,'Early Bird','01000000002','owner',null,terms);
+  -- This one signed up from a page that was open before the terms changed.
+  c:=public.request_restaurant_claim(other,'Early Bird','01000000002','owner',null,'2026-07-24-merchant-v1');
+  assert public.claim_review_status(c)->'account_ready'='true';
   perform pg_temp.act(admin);
   insert into public.menu_items(restaurant_id,price_egp) values(other,50);
   perform public.admin_verify_claim_authority(c,'called the restaurant');
@@ -237,9 +258,20 @@ begin
   assert public.partner_onboarding_checklist(r)->'docs_required'='true' and public.claim_review_status(c)->'docs_required'='true';
   perform pg_temp.refused(format('select * from public.admin_decide_restaurant_claim(%L,true)',c),'KYC_INCOMPLETE');
   perform pg_temp.refused(format('update public.restaurants set is_active=true where id=%L',listed),'KYC_INCOMPLETE');
+  -- The one customers already see keeps working: it opens, closes and opens, and stays on the team's list.
   perform pg_temp.act(owner,'aal1');
-  perform pg_temp.refused(format('update public.restaurants set is_open=true where id=%L',r),'KYC_INCOMPLETE');
+  update public.restaurants set is_open=true where id=r;
+  update public.restaurants set is_open=false where id=r;
+  update public.restaurants set is_open=true where id=r;
   perform pg_temp.act(admin);
+  assert (select bool_and(restaurant_id=r) and count(*)=1 from public.admin_restaurants_missing_papers());
+  -- Hidden by the team, it needs its papers like any other to be shown again.
+  update public.restaurants set is_active=false where id=r;
+  perform pg_temp.refused(format('update public.restaurants set is_active=true where id=%L',r),'KYC_INCOMPLETE');
+  -- Asking again while papers are already asked for excuses nobody new.
+  delete from private.restaurant_papers_excused;
+  perform public.admin_set_restaurant_papers_required(true);
+  assert not exists(select from private.restaurant_papers_excused);
   perform public.admin_set_restaurant_papers_required(false);
   assert (select decided_status='approved' from public.admin_decide_restaurant_claim(c,true));
 
@@ -255,10 +287,11 @@ end $test$;
 
 rollback;
 
--- Undone, the four functions are exactly what they were.
+-- Undone, the eight functions are exactly what they were.
+\ir ../../scripts/rollback-331-partner-terms.sql
 \ir ../../scripts/rollback-329-restaurant-papers.sql
 do $$ begin
-  assert (select bool_and(pg_get_functiondef(name::regprocedure)=body) and count(*)=4 from public.before_329), 'undo';
+  assert (select bool_and(pg_get_functiondef(name::regprocedure)=body) and count(*)=8 from public.before_329), 'undo';
   assert to_regprocedure('private.restaurant_papers_required()') is null
     and not exists(select from public.platform_settings where key='restaurant_papers_required');
 end $$;

@@ -48,7 +48,7 @@ it('says they are needed only while the team asks for them, and offers a retry',
   fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
   api.fails = false;
   fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
-  expect(await screen.findByText(/We need all three to let you open/)).toBeVisible();
+  expect(await screen.findByText(/We need all three/)).toBeVisible();
 });
 
 const claim = () => render(<MerchantLanguageProvider><ClaimEvidence claim={{ claim_id: 'c1', restaurant_id: 'r1' } as MyClaim} /></MerchantLanguageProvider>);

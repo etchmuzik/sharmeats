@@ -1,8 +1,14 @@
 -- Restaurants can join, be approved and open without business papers.
 --
 -- One setting decides: platform_settings.restaurant_papers_required. It starts
--- off. Turning it on brings back the three-paper rule of 295 as it was, with no
--- release. A missing setting counts as on.
+-- on, so this migration changes nothing by itself: the admin turns it off on
+-- the Onboarding page, and on again the same way, with no release. A missing
+-- setting counts as on.
+--
+-- Turned on again, the three-paper rule of 295 holds for every new approval and
+-- publication. A restaurant that customers already see without all its papers
+-- can still close and open, so nobody is shut out by the change. Checkout and
+-- running orders never read papers.
 --
 -- Unchanged: the admin's own approval, the authority check on a claim, accepted
 -- terms, payout details, a login, a priced menu and the map pin. Papers already
@@ -12,7 +18,7 @@
 -- Undo: scripts/rollback-329-restaurant-papers.sql.
 set local lock_timeout='3s';
 
-insert into public.platform_settings(key,value) values('restaurant_papers_required','false'::jsonb)
+insert into public.platform_settings(key,value) values('restaurant_papers_required','true'::jsonb)
   on conflict (key) do nothing;
 
 create function private.restaurant_papers_required() returns boolean
@@ -21,11 +27,38 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function private.restaurant_papers_required() from public,anon,authenticated;
 
+-- The restaurants that were already visible when papers were asked for again.
+create table private.restaurant_papers_excused(
+  restaurant_id uuid primary key references public.restaurants(id) on delete cascade,
+  excused_at timestamptz not null default now()
+);
+revoke all on private.restaurant_papers_excused from public,anon,authenticated;
+
+-- Inside the publication guard the stored row is still the old one: this lets a
+-- visible restaurant open again, but not a hidden one be shown.
+create function private.restaurant_papers_missing(p_restaurant_id uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select private.restaurant_papers_required()
+    and not private.partner_documents_ready(p_restaurant_id,'restaurant')
+    and not exists(select from private.restaurant_papers_excused e join public.restaurants r on r.id=e.restaurant_id
+      where r.id=p_restaurant_id and r.is_active)
+$$;
+revoke all on function private.restaurant_papers_missing(uuid) from public,anon,authenticated;
+
 create function public.admin_set_restaurant_papers_required(p_required boolean) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
   perform private.require_admin_with_code();
   if p_required is null then raise exception 'DECISION_REQUIRED' using errcode='23514'; end if;
+  -- One change at a time.
+  lock table private.restaurant_papers_excused in share row exclusive mode;
+  if p_required and not private.restaurant_papers_required() then
+    insert into private.restaurant_papers_excused(restaurant_id)
+      select r.id from public.restaurants r
+      where r.is_active and r.vertical_id='food' and r.merchant_type='third_party'
+        and not private.partner_documents_ready(r.id,'restaurant')
+      on conflict do nothing;
+  end if;
   insert into public.platform_settings(key,value) values('restaurant_papers_required',to_jsonb(p_required))
     on conflict (key) do update set value=excluded.value;
 end $$;
@@ -41,7 +74,7 @@ begin
   for step in select * from (values
     ('private.assert_partner_ready(public.restaurants)',
      $a$if not private.partner_documents_ready(venue.id,'restaurant') then$a$,
-     $b$if private.restaurant_papers_required() and not private.partner_documents_ready(venue.id,'restaurant') then$b$),
+     $b$if private.restaurant_papers_missing(venue.id) then$b$),
     ('public.admin_decide_restaurant_claim(uuid,boolean,text)',
      $a$if (select count(*) from jsonb_each(public.claim_review_status(c.id)->'docs') d where d.value='"approved"'::jsonb)<3 then$a$,
      $b$if private.restaurant_papers_required()

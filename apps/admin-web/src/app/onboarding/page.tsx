@@ -192,7 +192,7 @@ export default function OnboardingQueuePage() {
 
   async function changePapers(needed: boolean) {
     if (!window.confirm(needed
-      ? 'Ask restaurants for the commercial register, tax card and food licence again?\n\nFrom now on a restaurant without all three approved can’t be approved. One that already joined without them can’t open again after it closes, until you approve its papers.'
+      ? 'Ask restaurants for the commercial register, tax card and food licence again?\n\nFrom now on a restaurant without all three approved can’t be approved. One that customers already see stays open for orders, and stays on your list below until you approve its papers.'
       : 'Stop asking restaurants for business papers?\n\nPapers already sent are kept. You still approve each restaurant yourself.')) return;
     setSavingPapers(true);
     const { error } = await createSupabaseBrowserClient().rpc('admin_set_restaurant_papers_required', { p_required: needed });
