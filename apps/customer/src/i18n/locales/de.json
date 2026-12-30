@@ -444,6 +444,7 @@
   "checkout.promoApply": "Anwenden",
   "checkout.promoRemove": "Entfernen",
   "checkout.promoInvalid": "Dieser Code ist für diese Bestellung ungültig.",
+  "checkout.promoUnavailable": "Der Code konnte nicht geprüft werden. Versuch es erneut.",
   "checkout.tip": "Trinkgeld für den Fahrer · optional",
   "checkout.total": "Gesamt",
   "checkout.place": "Bestellen · {amount}",

@@ -444,6 +444,7 @@
   "checkout.promoApply": "Applica",
   "checkout.promoRemove": "Rimuovi",
   "checkout.promoInvalid": "Questo codice non è valido per questo ordine.",
+  "checkout.promoUnavailable": "Non è stato possibile verificare il codice. Riprova.",
   "checkout.tip": "Mancia al corriere · facoltativa",
   "checkout.total": "Totale",
   "checkout.place": "Ordina · {amount}",

@@ -444,6 +444,7 @@
   "checkout.promoApply": "Apply",
   "checkout.promoRemove": "Remove",
   "checkout.promoInvalid": "That code isn't valid for this order.",
+  "checkout.promoUnavailable": "We couldn’t check the code. Try again.",
   "checkout.tip": "Tip for rider · optional",
   "checkout.total": "Total",
   "checkout.place": "Place order · {amount}",

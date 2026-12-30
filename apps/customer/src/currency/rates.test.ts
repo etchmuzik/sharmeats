@@ -51,6 +51,23 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); });
 
 describe('resolution order', () => {
+  it('allows a foreground retry after a hung rate request and ignores the late result', async () => {
+    let finish!: (rows: typeof FRESH_EUR[]) => void;
+    currentRates.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    const stalled = refreshFxRates();
+    expect(refreshFxRates()).toBe(stalled);
+    await vi.advanceTimersByTimeAsync(15_000);
+    await stalled;
+    expect(resolveCheckoutRate('EUR')).toBeNull();
+    currentRates.mockResolvedValueOnce([{ ...FRESH_EUR, rate: 60 }]);
+    await refreshFxRates();
+    finish([FRESH_EUR]);
+    await vi.runAllTimersAsync();
+    expect(currentRates).toHaveBeenCalledTimes(2);
+    expect(resolveCheckoutRate('EUR')?.rate).toBe(60);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('EGP never resolves — it needs no rate', () => {
     expect(resolveRate('EGP')).toBeNull();
   });

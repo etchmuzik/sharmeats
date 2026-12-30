@@ -444,6 +444,7 @@
   "checkout.promoApply": "Применить",
   "checkout.promoRemove": "Убрать",
   "checkout.promoInvalid": "Этот код недействителен для данного заказа.",
+  "checkout.promoUnavailable": "Не удалось проверить промокод. Попробуйте ещё раз.",
   "checkout.tip": "Чаевые курьеру · необязательно",
   "checkout.total": "Итого",
   "checkout.place": "Оформить заказ · {amount}",

@@ -191,12 +191,12 @@ export default function Checkout() {
   const promoRequest = useRef(0);
   const [applied, setPromoApplied] = useState<{ code: string; discount: number; owner: typeof walletOwner } | null>(null);
   const promoApplied = applied?.owner === walletOwner ? applied : null;
-  const [promoError, setPromoError] = useState(false);
+  const [promoError, setPromoError] = useState<'invalid' | 'unavailable' | null>(null);
   const [promoChecking, setPromoChecking] = useState(false);
   useEffect(() => {
     setPromoInput('');
     setPromoApplied(null);
-    setPromoError(false);
+    setPromoError(null);
     setPromoChecking(false);
     return () => { promoRequest.current++; };
   }, [walletOwner]);
@@ -256,7 +256,7 @@ export default function Checkout() {
     let active = true;
     setPayment(null);
     setMethodFailed(false);
-    db.user.listPaymentMethods().then(methods => {
+    checkoutRead(() => db.user.listPaymentMethods()).then(methods => {
       if (!active) return;
       setCanPickPayment(methods.length > 1);
       setPayment(methods.find(m => m.isDefault) ?? methods[0] ?? CASH_ON_DELIVERY_METHOD);
@@ -281,7 +281,7 @@ export default function Checkout() {
         setQuote({ ...fresh, key: quoteKey, etaMinutes: feasibility.inRange ? feasibility.etaMinutes : null });
         if (promoCode && fresh.discountEgp === 0) {
           setPromoApplied(null);
-          setPromoError(true);
+          setPromoError('invalid');
         }
         setQuoteState('ok');
         setOutOfRange(!feasibility.inRange);
@@ -386,9 +386,9 @@ export default function Checkout() {
     const active = () => request === promoRequest.current && walletOwner.current();
     setShowPromo(true);
     setPromoChecking(true);
-    setPromoError(false);
+    setPromoError(null);
     try {
-      const value = await db.orders.validatePromo(code, subtotal);
+      const value = await checkoutRead(() => db.orders.validatePromo(code, subtotal));
       if (!active()) return;
       if (value > 0) {
         success();
@@ -396,11 +396,11 @@ export default function Checkout() {
         setPromoInput('');
         track('promo_applied', { discount: value });
       } else {
-        setPromoError(true);
+        setPromoError('invalid');
         track('promo_rejected');
       }
     } catch {
-      if (active()) setPromoError(true);
+      if (active()) setPromoError('unavailable');
     } finally {
       if (active()) setPromoChecking(false);
     }
@@ -412,7 +412,9 @@ export default function Checkout() {
     if (!restaurant || reviewing) return;
     setReviewing(true);
     try {
-      const prepared = await prepareReorder(restaurant.id, lines, async () => (await db.menus.forRestaurant(restaurant.id)).items);
+      const prepared = await checkoutRead(() => prepareReorder(
+        restaurant.id, lines, async () => (await db.menus.forRestaurant(restaurant.id)).items,
+      ));
       if (useCart.getState().lines !== lines) return;
       if (prepared.allGone) {
         showAlert(t('orders.reorderChangesTitle'), t('orders.reorderAllGone'), [
@@ -1027,7 +1029,7 @@ export default function Checkout() {
                   editable={!promoChecking && !placing}
                   onChangeText={(v) => {
                     setPromoInput(v);
-                    setPromoError(false);
+                    setPromoError(null);
                   }}
                   placeholder={t('checkout.promoPlaceholder')}
                   placeholderTextColor={colors.ink3}
@@ -1052,7 +1054,11 @@ export default function Checkout() {
                   </IconLabel>
                 </Pressable>
               </View>
-              {promoError && <Text style={styles.promoErr}>{t('checkout.promoInvalid')}</Text>}
+              {promoError && (
+                <Text accessibilityLiveRegion="polite" style={styles.promoErr}>
+                  {t(promoError === 'invalid' ? 'checkout.promoInvalid' : 'checkout.promoUnavailable')}
+                </Text>
+              )}
             </>
           )}
         </View>

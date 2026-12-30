@@ -20,6 +20,7 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { db } from '../data';
+import { checkoutRead } from '../lib/checkoutRead';
 import type { ServerFxRate } from '../data/types';
 import { type Currency, RATES_PER_UNIT_STATIC } from './fx';
 
@@ -86,7 +87,9 @@ export function refreshFxRates(): Promise<void> {
 
 async function fetchRates(): Promise<void> {
   try {
-    const rates = await db.fx.currentRates();
+    // Release the shared pending request if offline. A late result cannot
+    // replace an observation fetched by the next foreground refresh.
+    const rates = await checkoutRead(() => db.fx.currentRates());
     // A successful empty response means the server withdrew all quotes.
     // Unlike a transport failure it must also invalidate our cached rates.
     const now = Date.now();
