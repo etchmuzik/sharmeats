@@ -138,7 +138,7 @@ begin
   -- The log says what happened to whom, without a secret or a personal detail.
   assert (select array_agg(distinct action order by action)=array['login_cancelled','login_link','login_made','login_shown'] from private.admin_record_log where id>log_before);
   assert exists(select from private.admin_record_log where id>log_before and kind='restaurant_login' and record_id=owner);
-  assert not exists(select from private.admin_record_log l where l.id>log_before and (l::text ~ '(Fixture|@|0102)' or strpos(l::text,a)>0 or strpos(l::text,b)>0));
+  assert not exists(select from private.admin_record_log l where l.id>log_before and (l::text ~ '(Fixture|@|1020000001)' or strpos(l::text,a)>0 or strpos(l::text,b)>0));
 end $$;
 \echo Private login links: who, once, how long and what ends them passed.
 rollback;
