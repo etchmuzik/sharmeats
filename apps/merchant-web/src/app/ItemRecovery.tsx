@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
-import { needsItemRequestReadback, setItemRequestReadback } from '@/lib/itemRequestReadback';
+import { needsItemRequestReadback, readItemRequestDraft, saveItemRequestDraft, setItemRequestReadback } from '@/lib/itemRequestReadback';
 import { useMerchantLanguage } from './MerchantLanguage';
 import type { MerchantOrder, OrderItemSnapshot } from '@/lib/types';
 
@@ -18,12 +18,13 @@ const button = 'min-h-11 rounded-lg border border-line px-3 py-2 text-sm font-se
 
 export function ItemRecovery({ order, onHold }: { order: MerchantOrder; onHold: (active: boolean) => void }) {
   const { language, text } = useMerchantLanguage();
-  const [open, setOpen] = useState(() => needsItemRequestReadback(order.id));
+  const [draft] = useState(() => readItemRequestDraft(order.id));
+  const [open, setOpen] = useState(() => !!draft || needsItemRequestReadback(order.id));
   const [previous, setPrevious] = useState<Recovery | null>(null);
   const [options, setOptions] = useState<Candidate[] | null>(null);
   const [menuFailed, setMenuFailed] = useState(false);
-  const [line, setLine] = useState(0);
-  const [choice, setChoice] = useState('');
+  const [line, setLine] = useState(draft?.line ?? 0);
+  const [choice, setChoice] = useState(draft?.choice ?? '');
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [refresh, setRefresh] = useState(0);
@@ -40,6 +41,12 @@ export function ItemRecovery({ order, onHold }: { order: MerchantOrder; onHold: 
   const replacement = choice === 'cancel' ? null : choice;
   const previousId = previous?.id ?? null;
   const retry = () => setRefresh(value => value + 1);
+
+  // Not yet sent: a choice, or a card just opened. Once sent, the server has it.
+  const unsent = open && !held && (choice !== '' || !previous);
+  useEffect(() => {
+    saveItemRequestDraft(order.id, unsent ? { line, choice } : null);
+  }, [order.id, unsent, line, choice]);
 
   useEffect(() => {
     if (!visible) return;
