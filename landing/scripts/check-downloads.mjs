@@ -74,6 +74,16 @@ for (const lang of ['en', 'ar', 'ru', 'it', 'de']) {
   console.log(`${lang} · iPhone, WhatsApp, partners and ${apk ?? 'menu fallback'} OK`);
 }
 
+const drive = await page('/drive/');
+assert.match(drive, /id="driver-downloads"/);
+assert.match(drive, /href="#driver-downloads"/);
+const driverIos = drive.match(/<a\b[^>]*data-driver-download="ios"[^>]*>/)?.[0] ?? '';
+assert.match(driverIos, /href="https:\/\/apps\.apple\.com\/eg\/app\/sharm-eats-driver\/id6777379638"/);
+const androidHelp = drive.match(/<a\b[^>]*data-driver-download="android-help"[^>]*>/)?.[0] ?? '';
+assert.match(androidHelp, /href="https:\/\/wa\.me\/201116331112\?text=/);
+assert.doesNotMatch(drive, /href="[^"]*(?:\.apk|play\.google\.com|testflight\.apple\.com|6776864451)/i);
+console.log('Driver app download: exact iOS listing, Android assistance, no customer or test artifact links OK');
+
 if (live && apk) {
   const response = await get(apk);
   assert.match(response.headers.get('content-type') ?? '', /^application\/vnd\.android\.package-archive\b/i);

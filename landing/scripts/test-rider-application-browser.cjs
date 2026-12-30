@@ -26,6 +26,10 @@ const CORS={'access-control-allow-origin':'*','access-control-allow-headers':'*'
  const page=await context.newPage();page.on('pageerror',error=>errs.push(error.message));page.on('request',req=>{if(!req.url().startsWith(host)&&!req.url().startsWith('https://sharmeats-tracking-ci.invalid/'))outbound.push(new URL(req.url()).origin)});
  await page.goto(host+'/drive/?lang=ar',{waitUntil:'networkidle'}); await page.waitForSelector('#rider-name');
  assert.equal(await page.locator('main').getAttribute('dir'),'rtl');
+ await page.getByRole('link',{name:'نزّل من آب ستور ↗'}).waitFor();
+ assert.equal(await page.locator('[data-driver-download=ios]').getAttribute('href'),'https://apps.apple.com/eg/app/sharm-eats-driver/id6777379638');
+ assert.match(await page.locator('[data-driver-download=android-help]').getAttribute('href'),/^https:\/\/wa\.me\/201116331112\?text=/);
+ assert.equal(await page.locator('a[href*=".apk"],a[href*="play.google.com"],a[href*="testflight.apple.com"]').count(),0);
  assert.equal(await page.evaluate(()=>innerWidth===document.documentElement.scrollWidth),true);
  await page.locator('#rider-name').fill('اسم تجريبي');await page.locator('#rider-phone').fill('٠١٠٠٠٠٠٠٠٠٠');await page.locator('#rider-area').selectOption('naama');await page.locator('#rider-vehicle').selectOption('motorbike');await page.locator('input[type=checkbox]').check();
  await page.locator('button[type=submit]').click();await page.locator('.drive-error').waitFor();
@@ -47,7 +51,7 @@ const CORS={'access-control-allow-origin':'*','access-control-allow-headers':'*'
  await p.waitForSelector('#rider-name');
  assert.equal(await p.evaluate(()=>localStorage.getItem('sharmeats.rider-application.receipt.v1')),null);
  assert.equal(errs.length,0,errs.join('\n'));
- const fresh=await browser.newContext({...devices['iPhone 13']});await fresh.route('**/*',guarded);const en=await fresh.newPage();await en.goto(host+'/drive/?lang=en',{waitUntil:'networkidle'});await en.waitForSelector('#rider-name');assert.equal(await en.locator('main').getAttribute('dir'),'ltr');assert.equal(await en.evaluate(()=>innerWidth===document.documentElement.scrollWidth),true);
+ const fresh=await browser.newContext({...devices['iPhone 13']});await fresh.route('**/*',guarded);const en=await fresh.newPage();await en.goto(host+'/drive/?lang=en',{waitUntil:'networkidle'});await en.waitForSelector('#rider-name');await en.getByRole('link',{name:'Download on the App Store ↗'}).waitFor();await en.getByRole('link',{name:'Android installation help ↗'}).waitFor();assert.equal(await en.locator('[data-driver-download=ios]').getAttribute('href'),'https://apps.apple.com/eg/app/sharm-eats-driver/id6777379638');assert.equal(await en.locator('main').getAttribute('dir'),'ltr');assert.equal(await en.evaluate(()=>innerWidth===document.documentElement.scrollWidth),true);
  assert.deepEqual(outbound,[]);
  console.log('Arabic and English 390px, no overflow/page errors, synthetic lost response with same receipt and one actual mock record, status refresh and reload, new-device private link, invalid alternate lookup preserves the confirmed receipt, explicit new application clears it, no PII echoed, no third-party network requests: passed. No live API calls.');
  }finally{await browser.close()}
