@@ -30,6 +30,11 @@ alter table private.admin_record_log drop constraint admin_record_log_action_che
 alter table private.admin_record_log add constraint admin_record_log_action_check
   check (action in ('edited','deleted','hidden','restored','login_made','login_link','login_shown','login_cancelled'));
 
+-- One row per restaurant meant that once its login was removed, no new one
+-- could be made for it at the counter.
+alter table private.on_the_spot_onboardings drop constraint on_the_spot_onboardings_pkey,
+  add constraint on_the_spot_onboardings_pkey primary key (restaurant_id, owner_profile_id);
+
 -- A login that belongs to this driver, or works for this restaurant, and to
 -- nobody with more rights. Switched off, blocked and deleted ones don't count.
 create function private.login_belongs(p_kind text, p_record uuid, p_profile uuid) returns boolean

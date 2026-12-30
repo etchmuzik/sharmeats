@@ -71,8 +71,8 @@ jobs:
           for page in 31400/start/ 31402/login 31402/riders 31402/menu 31402/onboarding; do
             for _ in {1..60}; do curl -fsS -L --max-time 60 -o /dev/null "http://127.0.0.1:$page" 2>/dev/null && break; sleep 2; done
           done
-          for _ in {1..60}; do [ -s "$STACK_READY" ] && break; sleep 1; done
-          node scripts/qa/login-links-browser.mjs || { tail -40 "$RUNNER_TEMP/site.log" "$RUNNER_TEMP/admin.log"; exit 1; }
+          for _ in {1..120}; do [ -s "$STACK_READY" ] && break; sleep 1; done
+          node scripts/qa/login-links-browser.mjs || { for log in site admin; do tail -n 40 "$RUNNER_TEMP/$log.log"; done; exit 1; }
       - name: Keep the pictures
         if: always()
         uses: actions/upload-artifact@v4
