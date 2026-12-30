@@ -126,6 +126,9 @@ const fakeSb = {
   getChannels() {
     return [] as { topic: string }[];
   },
+  // Live channels open only once the saved sign-in is attached.
+  realtime = { setAuth: async () => {} };
+
   channel(_name: string) {
     return {
       on() {
