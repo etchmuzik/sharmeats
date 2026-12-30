@@ -4,11 +4,10 @@
  * RLS lets any order party (customer / assigned driver / restaurant staff)
  * read+write, so the driver reads and writes the same thread the customer sees.
  *
- * Mirrors the flat data-layer style of jobs.ts and the customer app's realtime
- * postgres_changes subscribe pattern (orders.ts): tear down any stale same-named
- * channel first, then refetch once on SUBSCRIBED to close the join-window /
- * reconnect gap.
+ * The open screen stays in step through @sharmeats/order-chat, as in the customer
+ * and restaurant apps.
  */
+import { whenSignedIn } from '@sharmeats/order-chat';
 import { getSupabase } from './supabase';
 
 /** A single chat message on an order thread. */
@@ -54,19 +53,29 @@ export async function list(orderId: string): Promise<OrderMessage[]> {
 /**
  * Send a message on the order thread. Goes through send_order_message so the
  * server stamps sender_id/sender_role from auth.uid() (the driver can't spoof
- * another party). Returns the inserted row when the RPC echoes it back.
+ * another party). Returns the stored row, so it shows even while live updates
+ * are down. Repeating clientId after a lost answer returns the same message.
  */
-export async function send(orderId: string, body: string): Promise<OrderMessage | null> {
+export async function send(orderId: string, body: string, clientId: string): Promise<OrderMessage | null> {
   const trimmed = body.trim();
   if (!trimmed) return null;
   const { data, error } = await getSupabase().rpc('send_order_message', {
     p_order_id: orderId,
     p_body: trimmed,
+    p_client_id: clientId,
   });
   if (error) throw error;
   // The RPC may return the inserted row (single object) or nothing; be lenient.
   const row = Array.isArray(data) ? data[0] : data;
   return toMessage((row as Record<string, unknown> | null) ?? null);
+}
+
+/** Add rows to a thread once each, oldest first. */
+export function mergeMessages(current: OrderMessage[], incoming: OrderMessage[]): OrderMessage[] {
+  const byId = new Map(current.map((row) => [row.id, row]));
+  for (const row of incoming) byId.set(row.id, row);
+  // Plain comparison: a locale-aware one misplaces times without a fraction.
+  return [...byId.values()].sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
 }
 
 /** Mark every message in this order's thread as read for the current user. */
@@ -85,41 +94,36 @@ export async function unreadCount(): Promise<number> {
 }
 
 /**
- * Subscribe to new messages on an order thread via Realtime postgres_changes.
- * Fires `cb` on every INSERT, and once with the full thread on SUBSCRIBED so a
- * reconnect (which supabase-js rejoins without replaying missed events) or the
- * initial join-window gap can't drop a message.
+ * Calls onChange for every new message on an order thread, and again whenever
+ * live updates (re)start: supabase-js rejoins after a drop without replaying what
+ * it missed. SUBSCRIBED only means the channel is joined: database changes start
+ * flowing at the later `system` event, so onChange runs there as well.
  *
  * Returns an unsubscribe function.
  */
-export function subscribe(orderId: string, cb: (messages: OrderMessage[]) => void): () => void {
+export function subscribe(orderId: string, onChange: () => void): () => void {
   const sb = getSupabase();
   const name = `order:${orderId}:messages`;
-  // supabase-js hands back an EXISTING channel if one with this name is still
-  // registered. If a prior channel hasn't finished removeChannel() (async),
-  // re-creating it here would return an already-subscribed channel, and calling
-  // .on('postgres_changes') on it throws "cannot add postgres_changes callbacks
-  // ... after subscribe()". Drop any stale same-named channel first.
-  for (const existing of sb.getChannels()) {
-    if (existing.topic === `realtime:${name}`) sb.removeChannel(existing);
-  }
-  const channel = sb
-    .channel(name)
-    .on(
-      'postgres_changes',
-      { event: 'INSERT', schema: 'public', table: 'order_messages', filter: `order_id=eq.${orderId}` },
-      () => {
-        // Refetch the whole thread rather than appending the single row: keeps
-        // ordering correct and dedupes against an optimistic local echo.
-        list(orderId).then(cb).catch(() => {});
-      },
-    )
-    .subscribe((status) => {
-      if (status === 'SUBSCRIBED') {
-        list(orderId).then(cb).catch(() => {});
-      }
-    });
-  return () => {
-    sb.removeChannel(channel);
-  };
+  return whenSignedIn(sb.realtime, () => {
+    // supabase-js hands back an EXISTING channel if one with this name is still
+    // registered, and calling .on() on an already-subscribed one throws. Drop any
+    // stale same-named channel first.
+    for (const existing of sb.getChannels()) {
+      if (existing.topic === `realtime:${name}`) sb.removeChannel(existing);
+    }
+    const channel = sb
+      .channel(name)
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'order_messages', filter: `order_id=eq.${orderId}` },
+        () => onChange(),
+      )
+      .on('system', {}, (event: { extension?: string; status?: string }) => {
+        if (event.extension === 'postgres_changes' && event.status === 'ok') onChange();
+      })
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') onChange();
+      });
+    return () => { sb.removeChannel(channel); };
+  });
 }

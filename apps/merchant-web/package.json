@@ -20,6 +20,7 @@
     "@sentry/nextjs": "^10.65.0",
     "@sharmeats/kitchen-queue": "file:../../packages/kitchen-queue",
     "@sharmeats/menu-upload": "file:../../packages/menu-upload",
+    "@sharmeats/order-chat": "file:../../packages/order-chat",
     "@supabase/ssr": "^0.5.2",
     "@supabase/supabase-js": "^2.45.4",
     "next": "15.5.23",

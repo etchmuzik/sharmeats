@@ -3101,6 +3101,7 @@ export type Database = {
       order_messages: {
         Row: {
           body: string
+          client_id: string | null
           created_at: string
           id: string
           order_id: string
@@ -3111,6 +3112,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           body: string
+          client_id?: string | null
           created_at?: string
           id?: string
           order_id: string
@@ -3120,6 +3122,7 @@ export type Database = {
         }
         Update: {
           body?: string
+          client_id?: string | null
           created_at?: string
           id?: string
           order_id?: string
@@ -6885,6 +6888,17 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string[]
       }
+      merchant_order_threads: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          last_message_at: string
+          order_id: string
+          order_status: string
+          restaurant_id: string
+          short_code: string
+          unread: number
+        }[]
+      }
       merchant_role_has: {
         Args: { p_capability: string; p_role: string }
         Returns: boolean
@@ -7883,9 +7897,10 @@ export type Database = {
         }[]
       }
       send_order_message: {
-        Args: { p_body: string; p_order_id: string }
+        Args: { p_body: string; p_client_id?: string; p_order_id: string }
         Returns: {
           body: string
+          client_id: string | null
           created_at: string
           id: string
           order_id: string

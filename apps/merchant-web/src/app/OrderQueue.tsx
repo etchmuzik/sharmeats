@@ -12,10 +12,13 @@ import { reconcileTickets, needsCashConfirmation, MERCHANT_QUEUE_FILTER } from '
 import { OrderCard } from './OrderCard';
 import { Icon } from './Icon';
 import { useToast } from './Toast';
+import { OrderChat } from './OrderChat';
+import { useOrderChats } from './useOrderChats';
 import {
   registerNotificationWorker,
   requestNotificationPermission,
   notificationPermission,
+  notifyNewMessage,
   notifyNewOrder,
 } from './notify';
 import { realtimeStatusAction, uniqueRealtimeChannelName } from '@/lib/webState';
@@ -322,6 +325,18 @@ export function OrderQueue({
     };
   }, []);
 
+  // Chats: the bell rings once for each arrival, and never shows what was written.
+  const { threads, changed: chatChanged, refresh: refreshChats } = useOrderChats(supabase, thread => {
+    if (!restaurantIds.includes(thread.restaurant_id)) return;
+    playChime();
+    void notifyNewMessage(thread.order_id, thread.short_code, latestLanguage.current);
+  });
+  const [openThread, setOpenThread] = useState('');
+  const queued = new Set(orders.map(row => row.id));
+  // Finished orders have left the board, so their unread chats are listed above it.
+  const otherChats = threads.filter(row => restaurantIds.includes(row.restaurant_id) && !queued.has(row.order_id) &&
+    (row.unread > 0 || row.order_id === openThread));
+
   const pending = useRef(new Set<string>());
   const [busyIds, setBusyIds] = useState(new Set<string>());
   async function runOrderAction(orderId: string, request: () => PromiseLike<{ error: unknown }>) {
@@ -348,6 +363,7 @@ export function OrderQueue({
     return {
       brandName: brands && brands.length > 1 ? brands.find(brand => brand.restaurantId === order.restaurant_id)?.restaurantName : undefined,
       busy: busyIds.has(orderId) || realtimeState === 'offline',
+      chat: { unread: threads.find(row => row.order_id === orderId)?.unread ?? 0, changed: chatChanged, onRead: () => { void refreshChats(); } },
       checkTicket: unverified.has(orderId) ? () => { void refreshQueue.current(); } : undefined,
     };
   }
@@ -480,6 +496,15 @@ export function OrderQueue({
           <p>{text('Allow notifications for this site in your browser settings.', 'اسمح بإشعارات هذا الموقع في إعدادات المتصفح.')}</p>
         </details>
       )}
+      {otherChats.length > 0 && <section className="queue-chats" aria-label={text('Messages about finished orders', 'رسائل عن طلبات منتهية')}>
+        <h2>{text('Messages about finished orders', 'رسائل عن طلبات منتهية')}</h2>
+        {otherChats.map(row => openThread === row.order_id
+          ? <OrderChat key={row.order_id} orderId={row.order_id} shortCode={row.short_code} changed={chatChanged}
+              onRead={() => { void refreshChats(); }} onClose={() => setOpenThread('')} />
+          : <button key={row.order_id} type="button" className="ticket-chat unread" onClick={() => setOpenThread(row.order_id)}>
+              {row.short_code} <b>{text(`${row.unread} new`, `${row.unread.toLocaleString(language)} جديدة`)}</b>
+            </button>)}
+      </section>}
       <div className="queue-overview">
         <nav className="queue-jumps" aria-label={text('Jump to an order stage', 'انتقل إلى مرحلة الطلب')}>
           <a href="#queue-new">{text('New', 'جديدة')} <b>{incoming.length.toLocaleString(language)}</b></a>

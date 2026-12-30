@@ -17,6 +17,7 @@
     "@sentry/react-native": "~7.11.0",
     "@sharmeats/kitchen-queue": "file:../../packages/kitchen-queue",
     "@sharmeats/notification-taps": "file:../../packages/notification-taps",
+    "@sharmeats/order-chat": "file:../../packages/order-chat",
     "@supabase/supabase-js": "^2.105.4",
     "expo": "~57.0.13",
     "expo-asset": "~57.0.8",

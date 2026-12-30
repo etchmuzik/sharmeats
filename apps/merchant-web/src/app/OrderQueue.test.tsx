@@ -1,13 +1,19 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { MerchantOrder } from '@/lib/types';
+import type { ChatThread } from '@/lib/orderChat';
 import { OrderQueue } from './OrderQueue';
 import { ToastProvider } from './Toast';
 
 const client = vi.hoisted(() => ({ channel: vi.fn(), removeChannel: vi.fn(), from: vi.fn(), rpc: vi.fn() }));
 const notify = vi.hoisted(() => vi.fn());
+const chats = vi.hoisted(() => ({ threads: [] as ChatThread[], changed: 0, refresh: vi.fn(), arrive: (_thread: ChatThread) => {} }));
+const notifyMessage = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/supabase/client', () => ({ createSupabaseBrowserClient: () => client }));
+// The board's own live feed is tested here; the chat feed has its own tests.
+vi.mock('./useOrderChats', () => ({ useOrderChats: (_client: unknown, onArrival: typeof chats.arrive) => { chats.arrive = onArrival; return chats; } }));
 vi.mock('./notify', () => ({
+  notifyNewMessage: notifyMessage,
   notificationPermission: () => 'denied', notifyNewOrder: notify, registerNotificationWorker: vi.fn(),
   requestNotificationPermission: vi.fn(),
 }));
@@ -169,4 +175,27 @@ it('shows a new order from another linked kitchen while filtered and ignores unr
   expect(screen.getByRole('button', { name:/All · 2/ })).toHaveAttribute('aria-pressed', 'true');
   expect(screen.getByRole('article', { name:'Order TWO' })).toHaveTextContent('Two');
   expect(screen.getByRole('article', { name:'Order ONE' })).toHaveTextContent('One');
+});
+
+it('shows unread chats on their ticket, lists finished orders apart, and alerts without the message text', async () => {
+  const order = { id: 'live', short_code: 'LIVE1', status: 'preparing', fulfillment_type: 'platform', restaurant_id: 'm1',
+    payment_method: 'cash_on_delivery', payment_status: 'pending', total_egp: 20, items: [], placed_at: '2026-12-30T13:00:00Z',
+  } as unknown as MerchantOrder;
+  const channel = { on: () => channel, subscribe: () => channel };
+  client.channel.mockReturnValue(channel);
+  const query = { select: () => query, eq: () => query, or: () => query, order: () => new Promise(() => {}) };
+  client.from.mockReturnValue(query);
+  const thread = (order_id: string, restaurant_id: string, short_code: string, unread: number): ChatThread =>
+    ({ order_id, restaurant_id, short_code, unread, order_status: 'preparing', last_message_at: '2026-12-30T13:05:00Z' });
+  chats.threads = [thread('live', 'm1', 'LIVE1', 2), thread('done', 'm1', 'DONE1', 1), thread('read', 'm1', 'READ1', 0), thread('else', 'm9', 'ELSE1', 4)];
+  render(<ToastProvider><OrderQueue context={{ restaurantId: 'm1', restaurantName: 'Cafe', staffRole: 'staff', isOpen: true }} initialOrders={[order]} /></ToastProvider>);
+  expect(screen.getByRole('article', { name: 'Order LIVE1' })).toHaveTextContent('Messages2 new');
+  const finished = screen.getByRole('region', { name: 'Messages about finished orders' });
+  expect(finished).toHaveTextContent('DONE1 1 new');
+  expect(finished).not.toHaveTextContent(/READ1|ELSE1|LIVE1/);
+  chats.arrive(chats.threads[0]);
+  chats.arrive(chats.threads[3]);
+  expect(notifyMessage).toHaveBeenCalledTimes(1);
+  expect(notifyMessage).toHaveBeenCalledWith('live', 'LIVE1', 'en');
+  chats.threads = [];
 });

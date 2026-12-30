@@ -237,3 +237,22 @@ button.intake-control:hover { box-shadow: inset 0 0 0 1px currentColor; }
 }
 .merchant-auth-brand button { border-color: currentColor; }
 .merchant-auth-form input[type=email], .merchant-auth-form input[type=password] { direction: ltr; }
+
+.ticket-chat { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:44px; margin-top:10px; padding:6px 12px; font-size:14px; font-weight:670; color:#893d2c; background:var(--cream); border:1px solid var(--rule); border-radius:9px; }
+.ticket-chat.unread { border-color:var(--clay); border-width:2px; }
+.ticket-chat b { padding:2px 9px; font-size:12px; color:#fffdf4; background:var(--clay); border-radius:999px; }
+.queue-chats { display:grid; gap:8px; margin-bottom:14px; padding:14px; background:var(--cream); border:1px solid var(--rule); border-radius:12px; }
+.queue-chats h2 { font-size:15px; font-weight:700; }
+.queue-chats .ticket-chat { margin-top:0; }
+.order-chat { margin-top:10px; padding:12px; font-size:14px; background:var(--cream); border:1px solid var(--rule); border-radius:12px; }
+.order-chat-head { display:flex; align-items:center; justify-content:space-between; font-weight:700; }
+.order-chat-head button, .order-chat [role=alert] button { min-height:44px; padding-inline:10px; font-weight:670; text-decoration:underline; }
+.order-chat-note { font-size:12px; opacity:.8; }
+.order-chat-list { display:grid; gap:8px; max-height:280px; margin-block:10px; overflow-y:auto; }
+.order-chat-row { justify-self:start; max-width:88%; padding:8px 11px; background:#fff; border:1px solid var(--rule); border-radius:12px; }
+.order-chat-row.mine { justify-self:end; background:#e6efe4; }
+.order-chat-row span { font-size:12px; opacity:.8; }
+.order-chat-row p { white-space:pre-wrap; overflow-wrap:anywhere; }
+.order-chat-form { display:flex; align-items:flex-end; gap:8px; }
+.order-chat-form textarea { flex:1; min-width:0; padding:9px 11px; font-size:16px; background:#fff; border:1px solid var(--rule); border-radius:9px; }
+.order-chat-form .ticket-action { flex:none; min-width:84px; }
