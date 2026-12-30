@@ -49,37 +49,18 @@ export function riderLoginEmail(input: Pick<RiderInput, 'email' | 'phone'>): str
   return input.email ?? `0${input.phone.slice(3)}@${RIDER_LOGIN_DOMAIN}`;
 }
 
-// Small letters without vowels or l, and digits without 0 and 1: nothing to
-// mistake for something else, no capitals to switch to, and no words by accident.
-const LETTERS = 'bcdfghjkmnpqrstvwxyz';
-const DIGITS = '23456789';
+const ALPHABET = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
-/** A password someone can read off a screen, like "hkmp-4827-wxyz". Random
- *  letters and digits from a cryptographic source, about 46 bits. */
+/** What a login has until the database sets the one that is handed over. */
 export function temporaryPassword(random: (n: number) => Uint8Array = (n) => crypto.getRandomValues(new Uint8Array(n))): string {
-  const pick = (from: string, count: number) => {
-    let out = '';
-    while (out.length < count) {
-      for (const b of random(count * 2)) {
-        // Rejection sampling keeps every character equally likely.
-        if (b < 256 - (256 % from.length) && out.length < count) out += from[b % from.length];
-      }
+  const out: string[] = [];
+  while (out.length < 12) {
+    for (const b of random(24)) {
+      // Rejection sampling keeps every character equally likely.
+      if (b < 256 - (256 % ALPHABET.length) && out.length < 12) out.push(ALPHABET[b % ALPHABET.length]);
     }
-    return out;
-  };
-  return [pick(LETTERS, 4), pick(DIGITS, 4), pick(LETTERS, 4)].join('-');
-}
-
-/** The secret in a private link: 160 random bits, in characters a chat app
- *  never cuts off the end of a link. */
-export function linkToken(random: (n: number) => Uint8Array = (n) => crypto.getRandomValues(new Uint8Array(n))): string {
-  return Array.from(random(20), (b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-/** What the database keeps in place of the secret. */
-export async function tokenHash(token: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  return out.join('');
 }
 
 export interface LoginTarget { kind: 'driver' | 'restaurant'; recordId: string; profileId: string | null }

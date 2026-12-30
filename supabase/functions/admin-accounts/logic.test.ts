@@ -1,5 +1,5 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
-import { classifyOnboardError, classifyRpcError, egyptianMobile, linkToken, ownerLoginEmail, parseLoginTarget, parseOnboard, parseRider, riderLoginEmail, temporaryPassword, tokenHash } from './logic.ts';
+import { classifyOnboardError, classifyRpcError, egyptianMobile, ownerLoginEmail, parseLoginTarget, parseOnboard, parseRider, riderLoginEmail, temporaryPassword } from './logic.ts';
 
 Deno.test('parseRider accepts a rider without email and builds a login from the phone', () => {
   const r = parseRider({ name: ' Omar ', phone: '+20 100 123 4567', vehicle: 'motorbike', plate: 'ABC 123' });
@@ -39,21 +39,12 @@ Deno.test('one Egyptian mobile has one login, including Arabic and international
   }
 });
 
-Deno.test('temporaryPassword is easy to read and never repeats', () => {
-  const seen = new Set<string>();
-  for (let i = 0; i < 200; i++) {
+Deno.test('temporaryPassword is 12 unambiguous characters', () => {
+  for (let i = 0; i < 50; i++) {
     const p = temporaryPassword();
-    assert(/^[bcdfghjkmnpqrstvwxyz]{4}-[2-9]{4}-[bcdfghjkmnpqrstvwxyz]{4}$/.test(p), p);
-    seen.add(p);
+    assertEquals(p.length, 12);
+    assert(!/[01OIl]/.test(p), p);
   }
-  assertEquals(seen.size, 200);
-});
-
-Deno.test('a link secret is long, plain, and kept only as a hash', async () => {
-  const token = linkToken();
-  assert(/^[0-9a-f]{40}$/.test(token), token);
-  assert(token !== linkToken());
-  assertEquals(await tokenHash('abc'), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
 });
 
 Deno.test('parseLoginTarget needs a record, and a person for a restaurant', () => {

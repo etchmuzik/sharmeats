@@ -9,14 +9,15 @@
 // The gateway on 54330 sends /functions/v1/* to the functions and the rest to
 // Supabase, so the dashboards and the website can be opened against it.
 import assert from 'node:assert/strict';
-import { createHmac, randomBytes } from 'node:crypto';
-import { execFileSync, spawn } from 'node:child_process';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import http from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const STACK = 'http://127.0.0.1:54321';
 const DB = 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
 const GATEWAY = 54330;
+const BACKEND = 54333;
 const env = Object.fromEntries(execFileSync('supabase', ['status', '-o', 'env'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
   .split('\n').map(line => /^(\w+)="?(.*?)"?$/.exec(line)).filter(Boolean).map(m => [m[1], m[2]]));
 assert.equal(env.API_URL, STACK, 'Only a stack on this computer');
@@ -27,7 +28,7 @@ const functions = { 'admin-accounts': 54331, 'partner-start': 54332 };
 let logs = '', ready = false;
 const children = Object.entries(functions).map(([name, port]) => {
   const child = spawn(process.env.DENO ?? 'deno', ['run', '--allow-net', '--allow-env', `supabase/functions/${name}/index.ts`], {
-    env: { ...process.env, DENO_SERVE_ADDRESS: `tcp:127.0.0.1:${port}`, SUPABASE_URL: STACK, SUPABASE_ANON_KEY: ANON, SUPABASE_SERVICE_ROLE_KEY: SERVICE, NO_PROXY: '127.0.0.1' },
+    env: { ...process.env, DENO_SERVE_ADDRESS: `tcp:127.0.0.1:${port}`, SUPABASE_URL: `http://127.0.0.1:${BACKEND}/${name}`, SUPABASE_ANON_KEY: ANON, SUPABASE_SERVICE_ROLE_KEY: SERVICE, NO_PROXY: '127.0.0.1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   child.stdout.on('data', d => { logs += d; }); child.stderr.on('data', d => { logs += d; });
@@ -44,7 +45,33 @@ const gateway = http.createServer((req, res) => {
   out.on('error', e => { if (name && ready) console.error(`${name}: ${e.code}\n${logs.slice(-1000)}`); if (!res.headersSent) res.writeHead(502); res.end(); });
   req.pipe(out);
 }).listen(GATEWAY, '127.0.0.1');
-const stop = () => { children.forEach(c => c.kill()); gateway.close(); };
+// The functions reach Supabase through here, so a check can hold one of their
+// requests, let something else happen, and then let it go on.
+let hold = null;
+const backend = http.createServer(async (req, res) => {
+  const [, name, path] = /^\/([\w-]+)(\/.*)$/.exec(req.url);
+  const parts = []; for await (const part of req) parts.push(part);
+  if (hold?.name === name && ++hold.seen === hold.at) { hold.reached(); await hold.release; }
+  const out = http.request({ host: '127.0.0.1', port: 54321, path, method: req.method, headers: { ...req.headers, host: '127.0.0.1:54321' } }, back => {
+    res.writeHead(back.statusCode, back.headers); back.pipe(res);
+  });
+  out.on('error', () => { if (!res.headersSent) res.writeHead(502); res.end(); });
+  out.end(Buffer.concat(parts));
+}).listen(BACKEND, '127.0.0.1');
+/** Starts work, stops its n-th request to Supabase, runs meanwhile, then lets
+ *  it finish. Null when the work makes fewer requests than that. */
+const during = async (name, at, work, meanwhile) => {
+  let go, reached;
+  const arrived = new Promise(r => { reached = r; });
+  hold = { name, at, seen: 0, reached, release: new Promise(r => { go = r; }) };
+  const running = work();
+  const first = await Promise.race([arrived.then(() => 'held'), running.then(() => 'done')]);
+  hold = null;
+  if (first === 'done') return null;
+  try { await meanwhile(); } finally { go(); }
+  return running;
+};
+const stop = () => { children.forEach(c => c.kill()); gateway.close(); backend.close(); };
 process.on('exit', stop);
 
 const call = async (path, { token = ANON, body, method = 'POST', key = ANON } = {}) => {
@@ -55,7 +82,7 @@ const call = async (path, { token = ANON, body, method = 'POST', key = ANON } = 
 const signIn = (email, password) => call('/auth/v1/token?grant_type=password', { body: { email, password } });
 const admin = (token, body) => call('/functions/v1/admin-accounts', { token, body });
 const open = token => call('/functions/v1/partner-start', { body: { token } });
-const rpc = (name, body, token) => call(`/rest/v1/rpc/${name}`, { token, body });
+const rpc = (name, body, token, key) => call(`/rest/v1/rpc/${name}`, { token, body, key });
 const make = async (email, role) => {
   const password = randomBytes(12).toString('hex');
   const { data } = await call('/auth/v1/admin/users', { token: SERVICE, key: SERVICE, body: { email, password, email_confirm: true } });
@@ -149,26 +176,92 @@ try {
     }
     for (const token of [noCode.token, customer.token, ANON]) {
       assert.notEqual((await rpc('admin_cancel_login_link', { p_profile_id: r.profile }, token)).status, 200);
-      assert.notEqual((await rpc('admin_begin_login', { p_kind: 'driver', p_record_id: r.driver_id, p_profile_id: r.profile, p_token_hash: null, p_new: false }, token)).status, 200);
-      assert.notEqual((await rpc('open_login_link', { p_token_hash: 'x' }, token)).status, 200);
+      assert.notEqual((await rpc('admin_begin_login', { p_kind: 'driver', p_record_id: r.driver_id, p_profile_id: r.profile, p_link: false, p_new: false }, token)).status, 200);
+      assert.notEqual((await rpc('open_login_link', { p_proof: 'x' }, token)).status, 200);
     }
-    assert.notEqual((await rpc('open_login_link', { p_token_hash: 'x' }, boss.token)).status, 200, 'not even an admin');
+    assert.notEqual((await rpc('open_login_link', { p_proof: 'x' }, boss.token)).status, 200, 'not even an admin');
     assert.equal((await state(r.driver_id)).link_state, 'sent');
   });
 
-  await check('a lost answer can be repeated, and each password ends the one before', async () => {
+  await check('a lost answer, a second tab and ten presses at once all show the one password that works', async () => {
     const r = await rider(3);
-    const first = await shown(r.link_token), second = await shown(r.link_token);
-    assert.equal((await signIn(r.email, first.password)).status, 400);
-    assert.equal((await signIn(r.email, second.password)).status, 200);
+    const first = await shown(r.link_token);
+    const answers = await Promise.all(Array.from({ length: 10 }, () => open(r.link_token)));
+    for (const a of answers) assert.deepEqual([a.status, a.data], [200, first]);
+    assert.equal((await signIn(r.email, first.password)).status, 200);
     await ended(r.link_token);
   });
 
-  await check('ten presses at once stay within five', async () => {
+  await check('presses past the limit are refused, also all at once', async () => {
     const r = await rider(4);
-    const answers = await Promise.all(Array.from({ length: 10 }, () => open(r.link_token)));
-    assert.equal(answers.filter(a => a.status === 200).length, 5);
-    assert.equal(answers.filter(a => a.status === 410).length, 5);
+    const answers = await Promise.all(Array.from({ length: 30 }, () => open(r.link_token)));
+    assert.equal(answers.filter(a => a.status === 200).length, 20);
+    assert.equal(answers.filter(a => a.status === 410).length, 10);
+    await ended(r.link_token);
+  });
+
+  await check('an opening that hangs can never undo a cancel, a newer link or a sign-in', async () => {
+    const cancel = r => rpc('admin_cancel_login_link', { p_profile_id: r.profile }, boss.token).then(a => assert.equal(a.data, true));
+    let held = 0, n = 40;
+    for (const kind of ['cancelled', 'replaced', 'replaced and opened', 'shown on the spot', 'signed in from another tab']) {
+      for (let at = 1; ; at++) {
+        const r = await rider(n++);
+        let now = null, before = null;
+        const late = await during('partner-start', at, () => open(r.link_token), async () => {
+          if (kind === 'cancelled') { await cancel(r); return; }
+          if (kind.startsWith('replaced')) {
+            const { link_token } = (await newLogin({ kind: 'driver', record_id: r.driver_id })).data;
+            now = kind === 'replaced' ? () => shown(link_token).then(a => a.password) : (p => () => p)((await shown(link_token)).password);
+          } else if (kind === 'shown on the spot') {
+            const { password } = (await newLogin({ kind: 'driver', record_id: r.driver_id }, false)).data;
+            now = () => password;
+          } else {
+            before = await rpc('open_login_link', { p_proof: createHash('sha256').update(r.link_token).digest('hex') }, SERVICE, SERVICE);
+            before = before.data[0].password; now = () => before;
+            assert.equal((await signIn(r.email, before)).status, 200);
+          }
+        });
+        if (!late) break;
+        held++;
+        assert.deepEqual([late.status, late.data], [410, { error: 'link_ended' }], `${kind}, request ${at} held`);
+        if (now) assert.equal((await signIn(r.email, await now())).status, 200, `${kind}: the current password still works`);
+        await ended(r.link_token);
+      }
+    }
+    assert.equal(held, 5, 'one request to hold in each case, because an opening is a single step');
+  });
+
+  await check('an opening waits for a cancel that is halfway, then finds the link ended', async () => {
+    const r = await rider(79);
+    const cancelling = execFile('psql', [DB, '-Xqc', `begin; update private.login_links set ended_at=clock_timestamp(), salt=null where profile_id='${r.profile}'; select pg_sleep(1.5); commit`]);
+    await sleep(500);
+    const begun = Date.now();
+    await ended(r.link_token);
+    assert.ok(Date.now() - begun > 500, 'it waited');
+    await new Promise(done => { if (cancelling.exitCode !== null) done(); else cancelling.on('exit', done); });
+  });
+
+  await check('two new logins at once leave exactly one that works', async () => {
+    const r = await rider(80);
+    for (let at = 1; ; at++) {
+      let here = null;
+      const slow = await during('admin-accounts', at, () => newLogin({ kind: 'driver', record_id: r.driver_id }), async () => {
+        here = (await newLogin({ kind: 'driver', record_id: r.driver_id }, false)).data.password;
+      });
+      if (!slow) { assert.ok(at > 2); break; }
+      const link = await open(slow.data.link_token);
+      const works = [here, link.data.password].filter(Boolean);
+      const signed = await Promise.all(works.map(async p => (await signIn(r.email, p)).status === 200));
+      assert.equal(signed.filter(Boolean).length, 1, `request ${at} held`);
+      if (link.status === 200) assert.ok(signed.at(-1), 'an open link shows a password that works');
+    }
+  });
+
+  await check('a cancelled link takes the password it showed with it', async () => {
+    const r = await rider(81);
+    const { password } = await shown(r.link_token);
+    assert.equal((await rpc('admin_cancel_login_link', { p_profile_id: r.profile }, boss.token)).data, true);
+    assert.equal((await signIn(r.email, password)).status, 400);
     await ended(r.link_token);
   });
 
