@@ -1,8 +1,9 @@
 // Join as a restaurant on a phone, the way an owner would: create the account,
 // sign in, say the restaurant is not listed, set the location every way the
 // page offers, apply, and send a document. Half the journeys run with business
-// papers switched off, and go on to add one from the open dashboard. Runs the production export of merchant-web against a
-// stubbed API, so it needs no database and touches no real account.
+// papers switched off, and go on to add one from the open dashboard. Runs the
+// production export of merchant-web against a stubbed API, so it needs no
+// database and touches no real account.
 //
 //   node scripts/qa/merchant-signup-browser.mjs   (after merchant-web's build:export)
 //
@@ -170,7 +171,8 @@ async function journey(engine, device, name, locale, pinLater) {
   const state = { applied: null, saved: null, pinned: !pinLater, asked: [], unknown: [], documents: [], uploaded: null, signedUp: null, tiles: !pinLater, papersNeeded: pinLater, approved: false, menuFiles: [], menuUploads: [], menuDrops: 1 };
   const problems = [];
   try {
-    const context = await browser.newContext({ ...devices[device], locale: locale === 'ar' ? 'ar-EG' : 'en-GB' });
+    // The open dashboard starts a service worker; in WebKit, requests of a page it controls slip past the stub.
+    const context = await browser.newContext({ ...devices[device], serviceWorkers: 'block', locale: locale === 'ar' ? 'ar-EG' : 'en-GB' });
     await stubApi(context, state);
     // WebKit leaves file contents out of what a test can read from a request,
     // so note the photo as the page hands it over, and check that it opens.
