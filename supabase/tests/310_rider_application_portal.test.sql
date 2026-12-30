@@ -184,4 +184,8 @@ do $$ begin
 end $$;
 reset role;
 \echo Rider application privacy, idempotency, review and work-eligibility gates passed.
+-- 322 goes on from this fixture.
+\if :{?keep_rider_fixture}
+\else
 rollback;
+\endif

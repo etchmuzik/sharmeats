@@ -145,6 +145,7 @@ test_files=(
   "supabase/tests/315_telegram_full_feed.test.sql"
   "supabase/tests/320_error_watch.test.sql"
   "supabase/tests/321_document_review.test.sql"
+  "supabase/tests/322_edit_delete_drivers.test.sql"
 )
 
 # Guard against silent orphaning.
