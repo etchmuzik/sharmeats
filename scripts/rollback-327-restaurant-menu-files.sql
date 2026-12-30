@@ -1,4 +1,4 @@
--- Switches off what 326_restaurant_menu_files.sql added. Run it as one transaction,
+-- Switches off what 327_restaurant_menu_files.sql added. Run it as one transaction,
 -- after putting the previous dashboards back. The files and their list are kept:
 -- with the policies gone, only the service role can open them.
 begin;

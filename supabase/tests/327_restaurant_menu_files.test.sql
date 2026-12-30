@@ -61,7 +61,7 @@ create table public.kyc_documents(id uuid primary key default gen_random_uuid(),
 \ir ../migrations/223_admin_link_merchant_staff.sql
 \ir ../migrations/295_partner_verification.sql
 
--- What 326 uses from later migrations.
+-- What 327 uses from later migrations.
 create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
 alter table storage.objects enable row level security;
 grant usage on schema storage to authenticated, anon;
@@ -76,13 +76,13 @@ create table private.feed_lines(line text,page text);
 create function private.feed(p_line text,p_page text default '',p_urgent boolean default false) returns void language sql as
   $$insert into private.feed_lines values(p_line,p_page)$$;
 create function private.feed_shop(p uuid) returns text language sql as $$select name from public.restaurants where id=p$$;
--- The one line of 324 that 326 adds to.
+-- The one line of 324 that 327 adds to.
 create function private.restaurant_delete_facts(p_id uuid) returns jsonb language sql stable security definer set search_path='' as $$
   select jsonb_build_object('keeps_records', false
       or exists(select from public.menu_items where restaurant_id=p_id))
 $$;
 
-\ir ../migrations/326_restaurant_menu_files.sql
+\ir ../migrations/327_restaurant_menu_files.sql
 
 create function pg_temp.refused(p_sql text, p_code text) returns void language plpgsql as $f$
 begin
@@ -251,6 +251,6 @@ begin
   -- A problem with the files never stops a sign-up.
   drop function private.feed_shop(uuid);
   insert into public.merchant_staff values(claimant,listed,'staff');
-  raise notice 'PASS 326 restaurant menu files';
+  raise notice 'PASS 327 restaurant menu files';
 end $$;
 rollback;

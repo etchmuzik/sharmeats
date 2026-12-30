@@ -10,7 +10,7 @@
 -- * Nothing here touches a menu. Dishes are typed or pasted by a person, checked
 --   against the file, and saved through import_merchant_menu.
 --
--- Undo: scripts/rollback-326-restaurant-menu-files.sql (keeps the files).
+-- Undo: scripts/rollback-327-restaurant-menu-files.sql (keeps the files).
 set local lock_timeout = '3s';
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)

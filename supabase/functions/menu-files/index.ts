@@ -3,7 +3,7 @@
 // The file goes straight from the phone to the private menu-files bucket, where
 // the storage policies decide who may add it. This function then reads its first
 // bytes, deletes it if it is not really a photo or a PDF, and records it. Until
-// then nobody but its sender can see it. Migration 326 holds every rule on who
+// then nobody but its sender can see it. Migration 327 holds every rule on who
 // may do what; nothing here reads the menu itself.
 
 import { createClient } from 'jsr:@supabase/supabase-js@2';
