@@ -1,3 +1,4 @@
+import { catalogPages } from './catalogPages';
 import { getSupabase } from './client';
 import { availabilitySlots, withAvailability } from './availability';
 import { rowToRestaurant, type RestaurantRow } from './mappers';
@@ -26,7 +27,7 @@ export const RESTAURANT_COLUMNS =
   'id, slug, name, description, cuisines, cuisine_label, cover_image, logo, zone, geo, ' +
   'rating, rating_count, prep_time_low, prep_time_high, delivery_fee_egp, min_order_egp, ' +
   'distance_meters, tourist_safe, is_open, is_open_24h, promo, featured, phone, address, ' +
-  'website, merchant_type, vertical_id';
+  'website, merchant_type, vertical_id, accepts_cash';
 
 export const restaurantsRepoSupabase = {
   async sponsored(slot: SponsoredSlot): Promise<SponsoredPlacement | null> {
@@ -48,27 +49,22 @@ export const restaurantsRepoSupabase = {
 
   availabilitySlots,
   async list(filter?: { cuisine?: Cuisine; query?: string; verticalId?: VerticalId }): Promise<Restaurant[]> {
-    let q = getSupabase().from('restaurants').select(RESTAURANT_COLUMNS).eq('is_active', true);
-    if (filter?.cuisine) q = q.contains('cuisines', [filter.cuisine]);
-    if (filter?.query) q = q.ilike('name', `%${filter.query}%`);
-    const { data, error } = await q.order('rating', { ascending: false });
-    if (error) throw error;
-    // Callers that predate verticals get food (home rails, browse). The
-    // vertical landing passes its own id; server launch_stage + private-access
-    // still gate which merchants any account can see at all.
     const vertical = filter?.verticalId ?? 'food';
-    return withAvailability(((data ?? []) as unknown as RestaurantRow[])
-      .map(rowToRestaurant)
-      .filter((r) => r.verticalId === vertical));
+    const data = await catalogPages<RestaurantRow>((start, end) => {
+      let q = getSupabase().from('restaurants').select(RESTAURANT_COLUMNS)
+        .eq('is_active', true).eq('vertical_id', vertical);
+      if (filter?.cuisine) q = q.contains('cuisines', [filter.cuisine]);
+      if (filter?.query) q = q.ilike('name', `%${filter.query}%`);
+      return q.order('rating', { ascending: false }).order('id').range(start, end).overrideTypes<RestaurantRow[], { merge: false }>();
+    });
+    return withAvailability(data.map(rowToRestaurant).filter(r => r.verticalId === vertical));
   },
 
   async listFeatured(): Promise<Restaurant[]> {
-    const { data, error } = await getSupabase()
-      .from('restaurants')
-      .select(RESTAURANT_COLUMNS)
-      .eq('is_active', true)
-      .eq('featured', true);
-    if (error) throw error;
+    const data = await catalogPages<RestaurantRow>((start, end) => getSupabase()
+      .from('restaurants').select(RESTAURANT_COLUMNS)
+      .eq('is_active', true).eq('vertical_id', 'food').eq('featured', true)
+      .order('rating', { ascending: false }).order('id').range(start, end).overrideTypes<RestaurantRow[], { merge: false }>());
     // The home featured carousel is a food surface; other verticals get their
     // own merchandising when they have the supply to need it.
     return withAvailability(((data ?? []) as unknown as RestaurantRow[])

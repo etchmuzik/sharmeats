@@ -3,6 +3,8 @@ import { AppState, Pressable, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { db } from '../data';
 import { useT } from '../i18n';
+import { trackingCopy } from '../lib/trackingCopy';
+import type { VerticalId } from '../data/types';
 import { useDirection } from '../lib/direction';
 import type { OrderSupportCase } from '../lib/orderSupport';
 import { makeStyles } from '../themeProvider';
@@ -10,9 +12,9 @@ import { useSession } from '../store/session';
 import { IconLabel } from './IconLabel';
 import { font } from '../theme';
 
-export function OrderSupportThreads({ orderId }: { orderId?: string }) {
+export function OrderSupportThreads({ orderId, verticalId }: { orderId?: string; verticalId?: VerticalId }) {
   const router = useRouter();
-  const t = useT();
+  const t = trackingCopy(useT(), verticalId);
   const dir = useDirection();
   const styles = useStyles();
   const locale = useSession(s => s.locale);

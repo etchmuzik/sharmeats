@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { openPreservedReceipt } from './customer-preserved-receipt.mjs';
 
 const storage = '@sharmeats:cart:v1';
 
@@ -66,8 +67,8 @@ export async function verifyReorder({ page, metro, row, output, api, receiptKey 
     assert.equal(menuReads - readsBefore, 2, 'Both the review and the final confirmation read the signed menu');
 
     report.stage = 'recover earlier checkout without placing again';
-    // Recreate the durable state an app retains after losing a successful checkout reply.
-    await page.evaluate(({ storage, cart, key }) => localStorage.setItem(storage, JSON.stringify({ ...cart, checkoutKey: key })),
+    // A legacy key is recoverable but cannot silently retire the reordered basket.
+    await page.evaluate(({ storage, cart, key }) => localStorage.setItem(storage, JSON.stringify({ ...cart, checkoutKey: key, checkoutSnapshot: null })),
       { storage, cart: restored, key: receiptKey });
     await visit('/orders');
     await reorder.click();
@@ -75,6 +76,7 @@ export async function verifyReorder({ page, metro, row, output, api, receiptKey 
     await page.waitForURL(url => url.pathname === '/checkout');
     assert.equal((await cartWith(page, 2)).checkoutKey, receiptKey);
     await action('checkout.findReceipt').click();
+    await openPreservedReceipt(page, labels, restored);
     await page.waitForURL(url => url.pathname === '/order/' + id);
     await page.getByTestId('order-tracking-screen').waitFor();
     assert.equal(placements, 0);
