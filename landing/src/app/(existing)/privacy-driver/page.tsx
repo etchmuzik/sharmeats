@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 };
 
 // Static "last updated" — bump by hand when the policy materially changes.
-const LAST_UPDATED = 'December 13, 2026';
+const LAST_UPDATED = 'December 30, 2026';
 
 /**
  * Privacy Policy for the Sharm Eats Driver app (eg.sharmeats.driver).
@@ -47,7 +47,7 @@ export default function PrivacyDriverPage() {
           <section>
             <p>
               Sharm Eats (&ldquo;we&rdquo;, &ldquo;us&rdquo;) operates a food and
-              shop delivery service in Sharm el-Sheikh, Egypt. This policy covers
+              shop delivery service in Sharm el-Sheikh, Egypt. This policy covers our online rider application and
               the <strong>Sharm Eats Driver</strong> app, which our delivery
               drivers use to receive jobs, navigate to restaurants and customers,
               and complete deliveries. It explains what the driver app collects,
@@ -68,6 +68,9 @@ export default function PrivacyDriverPage() {
               Information we collect about you (the driver)
             </h2>
             <ul className="mt-3 list-disc space-y-2 pl-5">
+              <li>
+                <strong>Driver applications.</strong> When you apply on our website, we save your name, mobile number, area, vehicle type, application status and consent. Only our authorized onboarding team can review that information and contact you about your application. Your private status link shows only the status, not your personal details. We do not request identity documents or credentials on this form.
+              </li>
               <li>
                 <strong>Account &amp; profile</strong> — your account identifier,
                 sign-in email, name, vehicle details, verification status, online/offline
@@ -245,7 +248,7 @@ export default function PrivacyDriverPage() {
           <section>
             <h2 className="text-lg font-semibold text-ink">Data retention</h2>
             <p className="mt-3">
-              Customer tracking uses live updates. For dispatch, each new fix
+              We retain application information while reviewing your application and as needed to resolve related requests or meet applicable legal requirements. You may ask us to access, correct or delete application information using the contact details below. Customer tracking uses live updates. For dispatch, each new fix
               replaces the last recorded position in your driver profile.
               We keep account, earnings, and
               delivery records for as long as your driver account is active and as
@@ -282,6 +285,8 @@ export default function PrivacyDriverPage() {
           </section>
 
           <section lang="ar" dir="rtl">
+            <h2 className="text-lg font-semibold text-ink">طلبات الانضمام والخصوصية</h2>
+            <p className="mt-3">عند التقديم عبر موقعنا نحفظ اسمك ورقم الموبايل والمنطقة ونوع المركبة وحالة الطلب وموافقتك لمراجعة الطلب والتواصل معك فقط. فريق الانضمام المصرّح له يطّلع على هذه البيانات، ورابط المتابعة الخاص يعرض حالة الطلب فقط. لا نطلب مستندات الهوية أو كلمات المرور في الاستمارة. يمكنك طلب الاطّلاع على بيانات طلبك أو تصحيحها أو حذفها باستخدام بيانات التواصل أدناه. نحتفظ بالبيانات أثناء مراجعة الطلب وبما يلزم لحل الطلبات المرتبطة به أو الوفاء بالمتطلبات القانونية.</p>
             <h2 className="text-lg font-semibold text-ink">متى يستخدم التطبيق موقعك؟</h2>
             <p className="mt-3">
               عندما تختار الاتصال لاستقبال الطلبات وتسمح باستخدام الموقع في الخلفية،

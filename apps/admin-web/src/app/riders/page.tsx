@@ -9,6 +9,7 @@ import { createRider, resetRiderPassword, readyForApproval, RIDER_DOCUMENTS, typ
 import { SignOutButton } from '../SignOutButton';
 import { useToast } from '../Toast';
 import { Skeleton } from '../Skeleton';
+import RiderApplicationQueue, { type RiderApplication } from './RiderApplicationQueue';
 
 type Phase =
   | { state: 'loading' }
@@ -65,6 +66,8 @@ export default function RidersPage() {
   const [busy, setBusy] = useState(false);
 
   const [rider, setRider] = useState({ name: '', phone: '', email: '', vehicle: 'motorbike', plate: '' });
+  const [application, setApplication] = useState<RiderApplication | null>(null);
+  const [applicationRefresh, setApplicationRefresh] = useState(0);
 
 
   const load = useCallback(async () => {
@@ -123,8 +126,17 @@ export default function RidersPage() {
   const addRider = async () => {
     setIssued(null);
     setBusy(true);
-    const res = await createRider(createSupabaseBrowserClient(), rider);
-    if (await settle(res, rider.name.trim())) setRider({ name: '', phone: '', email: '', vehicle: 'motorbike', plate: '' });
+    const supabase = createSupabaseBrowserClient();
+    const res = await createRider(supabase, rider);
+    if (res.ok && application) {
+      try {
+        if (!res.driverId) throw new Error('No rider receipt');
+        const { error } = await supabase.rpc('admin_link_rider_application', { p_application_id: application.application_id, p_driver_id: res.driverId });
+        if (error) throw error;
+      } catch { toast('Rider login created, but application link not confirmed. Refresh and link the matching rider; do not create another login.', 'error'); }
+    }
+    if (await settle(res, rider.name.trim())) { setRider({ name: '', phone: '', email: '', vehicle: 'motorbike', plate: '' }); setApplication(null); }
+    setApplicationRefresh(version => version + 1);
     setBusy(false);
   };
 
@@ -151,6 +163,7 @@ export default function RidersPage() {
       toast('Saved', 'success');
     }
     await load();
+    setApplicationRefresh(version => version + 1);
     setBusy(false);
   };
 
@@ -216,8 +229,14 @@ export default function RidersPage() {
           </div>
         )}
 
-        <section className="rounded-2xl border border-line bg-white p-4">
+        <RiderApplicationQueue refreshToken={applicationRefresh} disabled={busy || loadFailed} onProvision={app => {
+          setApplication(app); setRider({ name:app.full_name,phone:app.phone,vehicle:app.vehicle,email:'',plate:'' });
+          document.getElementById('add-rider')?.scrollIntoView({ behavior:'smooth', block:'start' });
+        }} />
+
+        <section id="add-rider" className="rounded-2xl border border-line bg-white p-4 scroll-mt-28">
           <h2 className="font-bold">Add a rider</h2>
+          {application && <div className="mt-2 rounded-lg bg-green-100 p-2 text-sm">Preparing the login for accepted applicant {application.full_name}. Verify contact and vehicle before creating it. <button type="button" disabled={busy} className="underline" onClick={() => { setApplication(null); setRider({ name:'',phone:'',email:'',vehicle:'motorbike',plate:'' }); }}>Clear application</button></div>}
           <p className="mt-1 text-xs text-ink3">
             Confirm the applicant’s WhatsApp number, vehicle and access to the Driver app. Check existing riders first.
             Leave email blank to issue a login based on the Egyptian mobile number. Give the rider their email and password privately.

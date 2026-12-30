@@ -14,32 +14,32 @@ const whatsappNumber = '201116331112';
 const whatsappCopy = {
   en: {
     order: { label: 'Order help on WhatsApp', text: 'Hi Sharm Eats, I need help with an order.' },
-    rider: { text: 'Hi Sharm Eats, I’d like to apply as a rider.' },
+    rider: { label: 'Rider application help on WhatsApp', text: 'Hi Sharm Eats, I’d like to apply as a rider.' },
     signin: { label: 'Sign-in help on WhatsApp', text: 'Hi Sharm Eats, I need help signing in.' },
   },
   ar: {
     order: { label: 'مساعدة في الطلب على واتساب', text: 'أهلاً شرم إيتس، محتاج مساعدة في طلب.' },
-    rider: { text: 'أهلاً شرم إيتس، عايز أقدّم كمندوب توصيل.' },
+    rider: { label: 'مساعدة في التقديم على واتساب', text: 'أهلاً شرم إيتس، عايز أقدّم كمندوب توصيل.' },
     signin: { label: 'مساعدة في تسجيل الدخول على واتساب', text: 'أهلاً شرم إيتس، محتاج مساعدة في تسجيل الدخول.' },
   },
   ru: {
     order: { label: 'Помощь с заказом в WhatsApp', text: 'Здравствуйте! Нужна помощь с заказом в Sharm Eats.' },
-    rider: { text: 'Здравствуйте! Хочу подать заявку на работу курьером в Sharm Eats.' },
+    rider: { label: 'Помощь с заявкой курьера в WhatsApp', text: 'Здравствуйте! Хочу подать заявку на работу курьером в Sharm Eats.' },
     signin: { label: 'Помощь со входом в Sharm Eats через WhatsApp', text: 'Здравствуйте! Нужна помощь со входом в Sharm Eats.' },
   },
   it: {
     order: { label: 'Aiuto con un ordine su WhatsApp', text: 'Ciao Sharm Eats, mi serve aiuto con un ordine.' },
-    rider: { text: 'Ciao Sharm Eats, vorrei candidarmi come rider.' },
+    rider: { label: 'Aiuto con la candidatura su WhatsApp', text: 'Ciao Sharm Eats, vorrei candidarmi come rider.' },
     signin: { label: 'Aiuto con l’accesso su WhatsApp', text: 'Ciao Sharm Eats, mi serve aiuto per accedere.' },
   },
   de: {
     order: { label: 'Hilfe zur Bestellung per WhatsApp', text: 'Hallo Sharm Eats, ich brauche Hilfe bei einer Bestellung.' },
-    rider: { text: 'Hallo Sharm Eats, ich möchte mich als Fahrer bewerben.' },
+    rider: { label: 'Bewerbungshilfe per WhatsApp', text: 'Hallo Sharm Eats, ich möchte mich als Fahrer bewerben.' },
     signin: { label: 'Hilfe beim Einloggen per WhatsApp', text: 'Hallo Sharm Eats, ich brauche Hilfe beim Einloggen.' },
   },
 } satisfies Record<Lang, {
   order: { label: string; text: string };
-  rider: { text: string };
+  rider: { label: string; text: string };
   signin: { label: string; text: string };
 }>;
 
@@ -165,7 +165,8 @@ function Panels({ lang, t, path, appLinks, nav }: Content) {
     </>)}
     {panel('partners', t.join, <>
       <a href={'https://merchant.sharmeats.online/signup/?lang=' + (lang === 'ar' ? 'ar' : 'en')}>{t.add} <Icon name="diagonal"/></a>
-      <a href={whatsappLink(wa.rider.text)} data-whatsapp-intent="rider">{t.driver} <Icon name="diagonal"/></a>
+      <Link href={`/drive/?lang=${lang === 'ar' ? 'ar' : 'en'}`}>{t.driver} <Icon name="diagonal"/></Link>
+      <a href={whatsappLink(wa.rider.text)} data-whatsapp-intent="rider">{wa.rider.label} <Icon name="diagonal"/></a>
       <Link href="/partner-terms/">{t.partnerTerms} <Icon name="diagonal"/></Link>
     </>)}
     {panel('info', t.info, <>

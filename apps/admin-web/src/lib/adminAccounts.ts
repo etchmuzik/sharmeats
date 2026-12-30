@@ -5,7 +5,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export type AccountResult =
-  | { ok: true; email: string; password: string }
+  | { ok: true; email: string; password: string; driverId?: string }
   | { ok: false; message: string };
 
 const MESSAGES: Record<string, string> = {
@@ -43,7 +43,7 @@ async function call(client: SupabaseClient, body: Record<string, unknown>): Prom
     return { ok: false, message: accountErrorMessage(code ?? 'check_login') };
   }
   if (!data?.email || !data?.password) return { ok: false, message: accountErrorMessage('check_login') };
-  return { ok: true, email: data.email, password: data.password };
+  return { ok: true, email: data.email, password: data.password, ...(typeof data.driver_id === 'string' ? { driverId: data.driver_id } : {}) };
 }
 
 export function createRider(
