@@ -314,7 +314,8 @@ Two checks now run continuously, from opposite sides. Neither replaces the other
 | Check | Where | Validates | Tells you |
 |---|---|---|---|
 | `check_ops_alert_deliveries()` | pg_cron, every 5 min (mig 211) | the token **in the database** | which sends failed, and their text |
-| `telegram-heartbeat` | GitHub Actions, 06:00 UTC daily | the token **in the repo secret** | that Telegram + the ops chat answer at all |
+| `outside-watch` | GitHub Actions, every 10 min when GitHub keeps time | the token **in the repo secret**, the database, its scheduled jobs and the three sites | in Telegram: what is down, once, and when it is back. A failed run (GitHub e-mail) means the bot key itself is dead |
+| Sentry uptime monitor | Sentry, every 5 min | the same database check, the `outside-check` function (mig 320) | by e-mail: the database, its jobs or its Telegram alerts have stopped |
 
 **Did an alert actually arrive?** `ops_alert_deliveries` is also an
 outbox-of-record — with the channel completely dead the alert text still
@@ -331,18 +332,32 @@ select created_at, ok, status_code, detail, left(alert_text, 100)
 unknown, not success.** pg_net prunes within hours (measured 2026-08-01: 214 rows
 retained, oldest ~5h), which is why the cron runs every 5 minutes.
 
-**The gap between the two checks.** Nothing compares the database's token to the
-repo secret's. A rotation that updates BotFather and GitHub but not
-`platform_settings` leaves the heartbeat green while production is deaf. The tell
-is in the chat: the daily heartbeat keeps arriving while every other alert stops.
-A chat where the heartbeat is the only thing that ever appears is not a quiet
-week. Rotation order is documented at the top of
-`.github/workflows/telegram-heartbeat.yml` — change all three together, then
-prove the database side with §5.1.
+**Rotating the bot key** (all three, one sitting): BotFather `/revoke`; the repo
+secret `TELEGRAM_BOT_TOKEN`; and `platform_settings.ops_alert_webhook_url`
+(`https://api.telegram.org/bot<NEW>/sendMessage`). Then prove the database side
+with §5.1 and the repo side by running `outside-watch` by hand. If only the
+database's copy is wrong, `outside-check` answers 503 after three refused
+alerts, so both outside checks report it.
 
 **Why nothing alerts about alert failures.** There is one channel; a broken
-channel cannot carry news of itself. That is exactly why the heartbeat lives
-outside the database and reports via GitHub's failure email instead.
+channel cannot carry news of itself. That is exactly why the outside
+checks exist and report by e-mail when Telegram is the thing that broke.
+
+### 5.3 App errors, sign-in codes and failing jobs (mig 320)
+
+`private.watch_sweep()` runs every 5 minutes. All lines go to the "Check now"
+message in Telegram, without names, numbers or message text.
+
+- **App errors:** the `error-watch` function reads Sentry (secret
+  `SENTRY_READ_TOKEN`, read-only) and reports crashes, and steps that failed for
+  2 people or 3 times in 24 hours. One line per problem per day. The rules are in
+  `supabase/functions/error-watch/rules.ts`. Without the secret it does nothing.
+- **Sign-in codes:** someone asked for a WhatsApp code over 20 minutes ago and
+  never entered it. Urgent when two people in a row did not get in.
+- **Scheduled jobs:** three failures in a row, or a daily job's only run.
+- **Outside checks gone quiet:** Sentry for an hour, GitHub for a day.
+
+Off switch: `platform_settings.error_watch_enabled = false`.
 
 ---
 
