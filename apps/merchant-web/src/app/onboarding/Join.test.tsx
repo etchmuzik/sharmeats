@@ -8,6 +8,7 @@ vi.mock('@/lib/supabase/client', () => ({
   createSupabaseBrowserClient: () => ({ rpc, auth: { signOut: vi.fn() } }),
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
+vi.mock('./MenuFiles', () => ({ MenuFiles: () => <p>Menu files box</p> }));
 vi.mock('./Wizard', () => ({ Wizard: () => <h1>Tell us about your restaurant</h1> }));
 
 const ayosha = {
@@ -50,6 +51,7 @@ it('lets an owner find their listing, send a claim and see it waiting for review
   fireEvent.click(screen.getByRole('button', { name: 'Send claim' }));
 
   expect(await screen.findByRole('heading', { name: 'Your claim for Ayosha Restaurant is being checked' })).toBeVisible();
+  expect(screen.getByText('Menu files box')).toBeVisible();
   expect(rpc).toHaveBeenCalledWith('request_restaurant_claim', expect.objectContaining({
     p_restaurant_id: 'r1', p_contact_name: 'Amr Said', p_claimant_role: 'owner',
   }));

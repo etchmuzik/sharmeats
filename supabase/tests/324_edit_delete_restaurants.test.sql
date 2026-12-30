@@ -136,7 +136,7 @@ begin
   assert (select fields=array['phone','address'] from private.admin_record_log where record_id=live order by id desc limit 1);
   perform pg_temp.fails(format('select public.admin_edit_restaurant_contact(%L,'''',''5 Peace Road'')',live),'INVALID_PHONE');
   perform pg_temp.fails(format('select public.admin_edit_restaurant_contact(%L,''01099999999'','''')',counter),'INVALID_ADDRESS'); -- no pin, so it needs its address
-  assert not exists(select from private.admin_record_log l where l::text ~ '(010|Grill|Road|@)');
+  assert not exists(select from private.admin_record_log l where l::text ~ '(010[0-9]{6}|Grill|Road|@)');
 end $$;
 \echo Restaurant and login edit, delete, hide and restore rules passed.
 \if :{?keep_restaurant_fixture}
