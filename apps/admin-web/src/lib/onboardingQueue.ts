@@ -54,6 +54,8 @@ export interface PartnerChecklist {
   docs_approved: number;
   priced_items: number;
   visible: boolean;
+  /** Added by migration 316; absent on an older database. */
+  location_set?: boolean;
 }
 
 /** Everything approve_restaurant would refuse for, all at once and in plain words. */
@@ -64,5 +66,6 @@ export function missingForApproval(checklist: PartnerChecklist): string[] {
   if (!checklist.payout_ready) missing.push('payout details from the owner');
   if (checklist.docs_approved < 3) missing.push(`approved documents (${checklist.docs_approved} of 3)`);
   if (checklist.priced_items < 1) missing.push('at least one available dish with a price');
+  if (checklist.location_set === false) missing.push('the pin on the map');
   return missing;
 }

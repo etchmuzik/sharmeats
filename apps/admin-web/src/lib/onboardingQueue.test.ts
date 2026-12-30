@@ -46,6 +46,11 @@ describe('missingForApproval', () => {
     expect(missingForApproval(complete)).toEqual([]);
   });
 
+  it('asks for the map pin only when the database says it is missing', () => {
+    expect(missingForApproval({ ...complete, location_set: true })).toEqual([]);
+    expect(missingForApproval({ ...complete, location_set: false })).toEqual(['the pin on the map']);
+  });
+
   it('lists every missing step at once', () => {
     expect(missingForApproval({
       terms_accepted: false, payout_ready: false, login_ready: false, docs_approved: 1, priced_items: 0, visible: false,

@@ -1,0 +1,236 @@
+// Join as a restaurant on a phone, the way an owner would: sign in, say the
+// restaurant is not listed, fill in the form and set the location every way
+// the page offers. Runs the production export of merchant-web against a
+// stubbed API, so it needs no database and touches no real account.
+//
+//   node scripts/qa/merchant-signup-browser.mjs   (after merchant-web's build:export)
+//
+// SIGNUP_SCREENS=<dir> keeps screenshots. REAL_TILES=1 uses the real street map.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+
+const { chromium, webkit, devices } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
+const root = fileURLToPath(new URL('../../apps/merchant-web/out', import.meta.url));
+const screens = process.env.SIGNUP_SCREENS;
+if (screens) mkdirSync(screens, { recursive: true });
+const port = 3911;
+const origin = `http://localhost:${port}`;
+const door = { lat: 27.861, lng: 34.301 };
+const tile = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGNQaSgQT45iAGIgCwAZoAPRWv9bCgAAAABJRU5ErkJggg==', 'base64');
+
+const copy = {
+  en: { signIn: 'Sign in', notListed: "My restaurant isn't listed", name: 'Restaurant name', phone: 'Contact phone (+20…)',
+    next: 'Continue', area: 'Area', address: 'Address', here: /use my location/, find: 'Show', box: /paste a Google Maps link/,
+    pinHere: 'Put the pin here', pinSet: /Pin set/, blocked: /not sharing its location/, outside: /outside Sharm/, close: /This is close/, notLink: /not a Google Maps link/,
+    noTiles: /map picture did not load/, blind: /map picture is not showing/, dragFirst: /Drag the map until the pin is on your restaurant first/, wallet: 'Mobile wallet', walletNo: 'Wallet number (+20…)', holder: 'Account holder name',
+    submit: 'Submit application', later: 'Map pin still to add', set: 'Map pin set', addPin: 'Put your restaurant on the map',
+    save: 'Save the location', saved: 'Location saved.', needed: /Add your address/ },
+  ar: { signIn: 'تسجيل الدخول', notListed: 'مطعمي غير موجود', name: 'اسم المطعم', phone: 'رقم التواصل (‎+20…)',
+    next: 'متابعة', area: 'المنطقة', address: 'العنوان', here: /استخدم موقعي/, find: 'عرض', box: /الصق رابط خرائط جوجل/,
+    pinHere: 'ضع الدبوس هنا', pinSet: /تم وضع الدبوس\. اسحب/, blocked: /يمنع هذه الصفحة/, outside: /خارج شرم الشيخ/, close: /هذا المكان قريب/, notLink: /ليس رابط خرائط جوجل/,
+    noTiles: /لم تظهر صورة الخريطة/, blind: /صورة الخريطة لا تظهر/, dragFirst: /اسحب الخريطة أولًا/, wallet: 'محفظة موبايل', walletNo: 'رقم المحفظة (‎+20…)', holder: 'اسم صاحب الحساب',
+    submit: 'إرسال الطلب', later: 'الدبوس على الخريطة لم يُضف بعد', set: 'تم وضع الدبوس على الخريطة', addPin: 'ضع مطعمك على الخريطة',
+    save: 'حفظ الموقع', saved: 'تم حفظ الموقع.', needed: /اكتب عنوان المطعم/ },
+};
+
+function zoneRow(id, name_en, name_ar, lat, lng) {
+  const point = Buffer.alloc(16);
+  point.writeDoubleLE(lng, 0);
+  point.writeDoubleLE(lat, 8);
+  return { id, name_en, name_ar, centroid: '0101000020E6100000' + point.toString('hex').toUpperCase() };
+}
+
+/** The few API answers this journey needs, and a record of what the page sent. */
+async function stubApi(context, state) {
+  const user = { id: '00000000-0000-4000-8000-000000000001', aud: 'authenticated', role: 'authenticated', email: 'owner@example.invalid', app_metadata: {}, user_metadata: {} };
+  const part = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const expires = Math.floor(Date.now() / 1000) + 3600;
+  const session = { access_token: `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ sub: user.id, exp: expires, role: 'authenticated' })}.x`,
+    refresh_token: 'fixture', token_type: 'bearer', expires_in: 3600, expires_at: expires, user };
+  const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+  await context.route(url => url.hostname === 'placeholder.supabase.co', async route => {
+    const request = route.request(), url = new URL(request.url());
+    const reply = (body, status = 200) => route.fulfill({ status, headers, contentType: 'application/json', body: JSON.stringify(body) });
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    const body = () => JSON.parse(request.postData() || '{}');
+    switch (url.pathname) {
+      case '/auth/v1/token': return reply(session);
+      case '/auth/v1/user': return reply(user);
+      case '/rest/v1/rpc/my_restaurant_claim': case '/rest/v1/rpc/list_claimable_restaurants': case '/rest/v1/rpc/my_kyc_documents': return reply([]);
+      case '/rest/v1/zones': return reply([zoneRow('hadaba', 'Hadaba', 'الهضبة', 27.856, 34.305), zoneRow('naama', 'Naama Bay', 'خليج نعمة', 27.9133, 34.3267)]);
+      case '/functions/v1/find-place': {
+        const ask = body();
+        state.asked.push(ask);
+        return reply({ url: `https://www.google.com/maps/place/Fixture/data=!3d${door.lat}!4d${door.lng}` });
+      }
+      case '/rest/v1/rpc/apply_as_restaurant': state.applied = body(); return reply('00000000-0000-4000-8000-0000000000aa');
+      case '/rest/v1/rpc/partner_onboarding_checklist': return reply({ terms_accepted: true, payout_ready: true, priced_items: 0, location_set: state.pinned });
+      case '/rest/v1/rpc/set_restaurant_location': state.saved = body(); state.pinned = true; return reply(null);
+      case '/rest/v1/restaurants': return reply({ onboarding_status: 'submitted' });
+      case '/rest/v1/merchant_staff': {
+        if (!state.applied) return reply([]);
+        const row = { restaurant_id: '00000000-0000-4000-8000-0000000000aa', staff_role: 'owner',
+          restaurants: { name: 'Fixture Grill', is_open: false, is_active: false, onboarding_status: 'submitted', onboarding_rejection_reason: null } };
+        return reply(request.headers().accept?.includes('vnd.pgrst.object') ? row : [row]);
+      }
+      default: state.unknown.push(url.pathname); return reply({ message: 'not stubbed' }, 404);
+    }
+  });
+  if (!process.env.REAL_TILES) {
+    await context.route(url => url.hostname === 'tile.openstreetmap.org', route =>
+      state.tiles ? route.fulfill({ contentType: 'image/png', body: tile }) : route.abort('failed'));
+  }
+}
+
+async function checkLayout(page, where) {
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  assert.ok(wide <= 1, `${where} scrolls sideways by ${wide}px`);
+}
+
+async function journey(engine, device, name, locale, pinLater) {
+  const t = copy[locale];
+  const browser = await engine.launch();
+  const state = { applied: null, saved: null, pinned: !pinLater, asked: [], unknown: [], tiles: !pinLater };
+  const problems = [];
+  try {
+    const context = await browser.newContext({ ...devices[device], locale: locale === 'ar' ? 'ar-EG' : 'en-GB' });
+    await stubApi(context, state);
+    const page = await context.newPage();
+    page.on('pageerror', error => problems.push(error.message));
+    const shot = async label => { if (screens) await page.screenshot({ path: join(screens, `${name}-${locale}-${label}.png`), fullPage: true }); };
+    const press = label => page.getByRole('button', { name: label, exact: typeof label === 'string' }).click();
+    const mapDrawn = () => page.waitForFunction(() => [...document.querySelectorAll('[data-testid=pin-map] img')].every(tile => tile.complete && tile.naturalWidth));
+    const find = async value => { await page.getByLabel(t.box).fill(value); await press(t.find); };
+
+    await page.goto(`${origin}/login/`);
+    // An Arabic phone gets Arabic without touching the language button.
+    await page.getByRole('button', { name: t.signIn, exact: true }).waitFor();
+    await page.locator('#email').fill('owner@example.invalid');
+    await page.locator('#password').fill('fixture-password');
+    await press(t.signIn);
+    await press(t.notListed);
+    await page.getByLabel(t.name, { exact: true }).fill('Fixture Grill');
+    await page.getByLabel(t.phone, { exact: true }).fill('01000000000');
+    await press(t.next);
+
+    // The location step.
+    await page.getByLabel(t.area, { exact: true }).selectOption('hadaba');
+    await page.getByTestId('pin-map').locator('img').first().waitFor();
+    await checkLayout(page, 'location step');
+    await shot('1-location');
+    await press(t.next);
+    await page.getByText(t.needed).first().waitFor();
+
+    // No location permission was granted, as on a phone where it is switched off.
+    await press(t.here);
+    await page.getByText(t.blocked).waitFor();
+    await shot('2-blocked');
+    await find('30.0444, 31.2357');
+    await page.getByText(t.outside).waitFor();
+    assert.equal(await page.getByText(t.pinSet).count(), 0, 'a faraway point was accepted');
+
+    if (pinLater) {
+      if (!process.env.REAL_TILES) {
+        await page.getByText(t.noTiles).waitFor();
+        await press(t.pinHere);
+        await page.getByText(t.blind).waitFor();
+        assert.equal(await page.getByText(t.pinSet).count(), 0, 'a pin went on a map that never loaded');
+        await shot('3-no-map');
+      }
+      await page.getByLabel(t.address, { exact: true }).fill('12 King Street');
+    } else {
+      await mapDrawn();
+      await press(t.pinHere);
+      await page.getByText(t.dragFirst).waitFor();
+      await find('Fixture Grill https://maps.app.goo.gl/Fixture1');
+      await page.getByText(t.pinSet).waitFor();
+      await shot('3-pin-set');
+      await find('King Street');
+      await page.getByText(t.notLink).waitFor();
+      // A link that only shows a view is a hint: the owner still has to confirm it.
+      await find('https://www.google.com/maps/@27.859,34.303,17z');
+      await page.getByText(t.close).waitFor();
+      await mapDrawn();
+      await press(t.pinHere);
+      await page.getByText(t.pinSet).waitFor();
+      await find(`${door.lat}, ${door.lng}`);
+      await page.getByText(t.pinSet).waitFor();
+
+      // A thumb drag moves the map under the pin: right and down means west and north.
+      const map = page.getByTestId('pin-map');
+      await map.scrollIntoViewIfNeeded();
+      await mapDrawn();
+      const box = await map.boundingBox();
+      const x = box.x + box.width / 2, y = box.y + box.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 40, y + 30, { steps: 5 });
+      await page.mouse.up();
+      for (const control of await map.locator('xpath=..').getByRole('button').all()) {
+        const size = await control.boundingBox();
+        assert.ok(size.width >= 44 && size.height >= 44, 'map buttons are too small for a thumb');
+      }
+    }
+    assert.equal(await page.getByText(t.needed).count(), 0, 'the warning stayed after the owner fixed it');
+    await press(t.next);
+
+    await press(t.wallet);
+    await page.getByLabel(t.walletNo, { exact: true }).fill('01000000000');
+    await page.getByLabel(t.holder, { exact: true }).fill('Fixture Owner');
+    await press(t.next);
+    await page.getByText(pinLater ? t.later : t.set, { exact: true }).waitFor();
+    await checkLayout(page, 'review step');
+    await shot('4-review');
+    await page.getByRole('checkbox').check();
+    await press(t.submit);
+
+    if (pinLater) {
+      await page.getByText(t.addPin, { exact: true }).waitFor();
+      await shot('5-pin-later');
+      await find(`${door.lat}, ${door.lng}`);
+      await press(t.save);
+    }
+    await page.getByText(t.saved, { exact: true }).waitFor();
+    await checkLayout(page, 'status page');
+    await shot('6-status');
+
+    const { p_lat: lat, p_lng: lng, p_address: address, p_zone: zone } = state.applied;
+    assert.equal(zone, 'hadaba');
+    if (pinLater) {
+      assert.deepEqual([lat, lng, address], [null, null, '12 King Street']);
+      assert.deepEqual([state.saved.p_lat, state.saved.p_lng], [door.lat, door.lng]);
+    } else {
+      assert.ok(lat > door.lat && lat < door.lat + 0.001, `drag moved the pin to ${lat}`);
+      assert.ok(lng < door.lng && lng > door.lng - 0.001, `drag moved the pin to ${lng}`);
+      assert.deepEqual(state.asked, [{ link: 'https://maps.app.goo.gl/Fixture1' }]);
+    }
+    assert.deepEqual(problems, []);
+    assert.deepEqual(state.unknown, []);
+    console.log(`PASS ${name} ${locale} ${pinLater ? 'address now, pin later' : 'pin now'}`);
+  } catch (error) {
+    if (screens) await browser.contexts()[0]?.pages()[0]?.screenshot({ path: join(screens, `${name}-${locale}-FAILED.png`), fullPage: true }).catch(() => {});
+    throw error;
+  } finally {
+    await browser.close();
+  }
+}
+
+const server = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1', '--directory', root], { stdio: 'ignore' });
+try {
+  for (let i = 0; i < 50 && !(await fetch(`${origin}/login/`).then(r => r.ok, () => false)); i++) await delay(200);
+  for (const locale of ['ar', 'en']) {
+    for (const pinLater of [false, true]) {
+      await Promise.all([
+        journey(chromium, 'Pixel 7', 'android', locale, pinLater),
+        journey(webkit, 'iPhone 13', 'iphone', locale, pinLater),
+      ]);
+    }
+  }
+} finally {
+  server.kill();
+}

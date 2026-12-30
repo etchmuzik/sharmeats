@@ -193,6 +193,7 @@ export default function OnboardingQueuePage() {
       const m = safeDisplayError(error, { fallback: 'Could not update this application. Please try again.', known: {
         PAYOUT_REQUIRED: 'A valid payout account and holder are required.',
         TERMS_REQUIRED: 'Partner terms must be accepted.',
+        LOCATION_REQUIRED: 'The restaurant still has no pin on the map. The owner adds it on their application page.',
         MERCHANT_LOGIN_REQUIRED: 'An eligible owner or manager with confirmed email is required.',
       } });
       toast(
