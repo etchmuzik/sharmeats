@@ -245,7 +245,7 @@
   "otp.title": "Введите код",
   "otp.subtitle": "Мы отправили 6-значный код в WhatsApp на номер",
   "otp.edit": "Изменить",
-  "otp.resendCountdown": "Отправить повторно через 0:{seconds}",
+  "otp.resendCountdown": "Отправить повторно через {time}",
   "otp.resendNow": "Отправить ещё раз",
   "otp.cta": "Подтвердить и продолжить",
   "home.greetingMorning": "Доброе утро,",
