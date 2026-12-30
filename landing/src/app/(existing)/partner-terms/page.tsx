@@ -7,7 +7,7 @@ const title = 'Partner Terms — Sharm Eats';
 const description = 'The terms a restaurant accepts when applying to sell on Sharm Eats: commission, weekly payouts, verification documents, order handling, and how either side can end the partnership.';
 
 export const metadata: Metadata = {
-  alternates: { canonical: 'https://sharmeats.online/partner-terms/' },
+  alternates: { canonical: '/partner-terms/' },
   title,
   description,
   ...socialMetadata(title, description, '/partner-terms/'),

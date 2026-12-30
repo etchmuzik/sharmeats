@@ -13,31 +13,43 @@ import './story.css';
 const whatsappNumber = '201116331112';
 const whatsappCopy = {
   en: {
+    partner: { label: 'Help joining as a restaurant or shop', text: 'Hi Sharm Eats, I run a restaurant or shop and need help signing up.' },
+    availability: { label: 'Ask what’s open on WhatsApp', text: 'Hi Sharm Eats, which restaurants or shops are open for delivery in my area?' },
     order: { label: 'Order help on WhatsApp', text: 'Hi Sharm Eats, I need help with an order.' },
     rider: { label: 'Rider application help on WhatsApp', text: 'Hi Sharm Eats, I’d like to apply as a rider.' },
     signin: { label: 'Sign-in help on WhatsApp', text: 'Hi Sharm Eats, I need help signing in.' },
   },
   ar: {
+    partner: { label: 'مساعدة في تسجيل مطعم أو محل', text: 'أهلاً شرم إيتس، عندي مطعم أو محل ومحتاج مساعدة في التسجيل.' },
+    availability: { label: 'اسأل على واتساب إيه المفتوح', text: 'أهلاً شرم إيتس، إيه المطاعم والمحلات المفتوحة اللي بتوصّل لمنطقتي؟' },
     order: { label: 'مساعدة في الطلب على واتساب', text: 'أهلاً شرم إيتس، محتاج مساعدة في طلب.' },
     rider: { label: 'مساعدة في التقديم على واتساب', text: 'أهلاً شرم إيتس، عايز أقدّم كمندوب توصيل.' },
     signin: { label: 'مساعدة في تسجيل الدخول على واتساب', text: 'أهلاً شرم إيتس، محتاج مساعدة في تسجيل الدخول.' },
   },
   ru: {
+    partner: { label: 'Помощь с регистрацией заведения', text: 'Здравствуйте! Помогите зарегистрировать мой ресторан или магазин в Sharm Eats.' },
+    availability: { label: 'Узнать в WhatsApp, что открыто', text: 'Здравствуйте! Какие рестораны и магазины сейчас доставляют в мой район?' },
     order: { label: 'Помощь с заказом в WhatsApp', text: 'Здравствуйте! Нужна помощь с заказом в Sharm Eats.' },
     rider: { label: 'Помощь с заявкой курьера в WhatsApp', text: 'Здравствуйте! Хочу подать заявку на работу курьером в Sharm Eats.' },
     signin: { label: 'Помощь со входом в Sharm Eats через WhatsApp', text: 'Здравствуйте! Нужна помощь со входом в Sharm Eats.' },
   },
   it: {
+    partner: { label: 'Aiuto per registrare un locale', text: 'Ciao Sharm Eats, vorrei aiuto per registrare il mio ristorante o negozio.' },
+    availability: { label: 'Chiedi su WhatsApp cosa è aperto', text: 'Ciao Sharm Eats, quali ristoranti o negozi consegnano adesso nella mia zona?' },
     order: { label: 'Aiuto con un ordine su WhatsApp', text: 'Ciao Sharm Eats, mi serve aiuto con un ordine.' },
     rider: { label: 'Aiuto con la candidatura su WhatsApp', text: 'Ciao Sharm Eats, vorrei candidarmi come rider.' },
     signin: { label: 'Aiuto con l’accesso su WhatsApp', text: 'Ciao Sharm Eats, mi serve aiuto per accedere.' },
   },
   de: {
+    partner: { label: 'Hilfe für Restaurants und Geschäfte', text: 'Hallo Sharm Eats, ich brauche Hilfe bei der Anmeldung meines Restaurants oder Geschäfts.' },
+    availability: { label: 'Über WhatsApp nach Öffnungszeiten fragen', text: 'Hallo Sharm Eats, welche Restaurants oder Geschäfte liefern gerade in meine Gegend?' },
     order: { label: 'Hilfe zur Bestellung per WhatsApp', text: 'Hallo Sharm Eats, ich brauche Hilfe bei einer Bestellung.' },
     rider: { label: 'Bewerbungshilfe per WhatsApp', text: 'Hallo Sharm Eats, ich möchte mich als Fahrer bewerben.' },
     signin: { label: 'Hilfe beim Einloggen per WhatsApp', text: 'Hallo Sharm Eats, ich brauche Hilfe beim Einloggen.' },
   },
 } satisfies Record<Lang, {
+  partner: { label: string; text: string };
+  availability: { label: string; text: string };
   order: { label: string; text: string };
   rider: { label: string; text: string };
   signin: { label: string; text: string };
@@ -140,6 +152,7 @@ function Panels({ lang, t, path, appLinks, nav }: Content) {
           {placeName(lang, zone)}<Icon name="check"/>
         </button>)}
       </div>
+      <a href={whatsappLink(wa.availability.text)} data-whatsapp-intent="availability">{wa.availability.label} <Icon name="diagonal"/></a>
       <Link className="hotel-link" href={path('hotel-delivery')}>{t.hotel}<Icon name="diagonal"/></Link>
     </>)}
     {panel('menu', 'Sharm Eats', <>
@@ -165,6 +178,7 @@ function Panels({ lang, t, path, appLinks, nav }: Content) {
     </>)}
     {panel('partners', t.join, <>
       <a href={'https://merchant.sharmeats.online/signup/?lang=' + (lang === 'ar' ? 'ar' : 'en')}>{t.add} <Icon name="diagonal"/></a>
+      <a href={whatsappLink(wa.partner.text)} data-whatsapp-intent="partner">{wa.partner.label} <Icon name="diagonal"/></a>
       <Link href={path('cook')}>{copy[lang].cook.link} <Icon name="diagonal"/></Link>
       <Link href={`/drive/?lang=${lang === 'ar' ? 'ar' : 'en'}`}>{t.driver} <Icon name="diagonal"/></Link>
       <a href={whatsappLink(wa.rider.text)} data-whatsapp-intent="rider">{wa.rider.label} <Icon name="diagonal"/></a>

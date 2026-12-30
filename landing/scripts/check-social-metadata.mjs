@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const site = 'https://sharmeats.online';
+const site = 'https://sharmeats.com';
 const fallbackTitle = 'Sharm Eats — food delivery in Sharm El Sheikh';
 const fallbackDescription = 'Explore local food in Sharm El Sheikh. Check delivery availability at your address in the Sharm Eats app.';
 const pages = [
