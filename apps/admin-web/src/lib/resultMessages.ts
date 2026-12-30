@@ -7,7 +7,8 @@ import { reasonIn } from './documentReview';
 
 export type ResultKind =
   | 'restaurant_live' | 'restaurant_rejected' | 'claim_approved' | 'claim_rejected'
-  | 'rider_approved' | 'rider_login' | 'rider_needs_info' | 'rider_not_accepted' | 'document_rejected';
+  | 'rider_approved' | 'rider_login' | 'rider_needs_info' | 'rider_not_accepted' | 'document_rejected'
+  | 'cook_live' | 'cook_sent_back' | 'cook_paused';
 
 export interface ResultMessage {
   kind: ResultKind;
@@ -16,6 +17,8 @@ export interface ResultMessage {
   /** Document type key, for a rejected document. */
   document?: string;
   subject?: 'driver' | 'restaurant';
+  /** Which service of a cook or chef the decision is about. */
+  service?: 'meals' | 'chef';
 }
 
 const MERCHANT = 'https://merchant.sharmeats.online';
@@ -30,6 +33,11 @@ const DOCUMENTS: Record<string, [string, string]> = {
   vehicle_reg: ['vehicle registration', 'رخصة المركبة'],
 };
 
+const SERVICES: Record<'meals' | 'chef', [string, string]> = {
+  meals: ['homemade meals', 'الأكل البيتي'],
+  chef: ['private chef', 'الشيف الخاص'],
+};
+
 /** Egyptian mobile as WhatsApp digits, or null when the number cannot be one. */
 export function whatsAppDigits(phone: string | null | undefined): string | null {
   const digits = (phone ?? '').replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/\D/g, '');
@@ -41,6 +49,7 @@ export function resultText(message: ResultMessage, ar: boolean): string {
   const reason = reasonIn(message.reason, ar);
   const why = reason ? (ar ? ` السبب: ${reason}.` : ` Reason: ${reason}.`) : '';
   const doc = DOCUMENTS[message.document ?? '']?.[ar ? 1 : 0] ?? (ar ? 'المستند' : 'document');
+  const service = SERVICES[message.service ?? 'meals'][ar ? 1 : 0];
   const text: Record<ResultKind, [string, string]> = {
     restaurant_live: [
       `Hello, this is Sharm Eats. Your restaurant is approved and now shows as closed. Set your hours, then choose Open for orders when you are ready: ${MERCHANT}`,
@@ -80,6 +89,18 @@ export function resultText(message: ResultMessage, ar: boolean): string {
     ] : [
       `Hello, this is Sharm Eats. Please upload your ${doc} again.${why} You can do it here: ${MERCHANT}`,
       `أهلاً، معاك شرم إيتس. من فضلك ارفع ${doc} مرة تانية.${why} من هنا: ${MERCHANT}`,
+    ],
+    cook_live: [
+      `Hello, this is Sharm Eats. Your ${service} service is approved. Open the Sharm Eats app, go to your cook dashboard and add what you offer.`,
+      `أهلاً، معاك شرم إيتس. تمت الموافقة على خدمة ${service}. افتح تطبيق شرم إيتس، ادخل على لوحة الطباخ وضيف اللي بتقدمه.`,
+    ],
+    cook_sent_back: [
+      `Hello, this is Sharm Eats. We could not approve your cook or chef application yet.${why} You can correct it and send it again from the cook dashboard in the Sharm Eats app. Please do not send photos of your documents here.`,
+      `أهلاً، معاك شرم إيتس. لسه ما قدرناش نوافق على طلبك كطباخ أو شيف.${why} تقدر تعدّله وتبعته تاني من لوحة الطباخ في تطبيق شرم إيتس. من فضلك ما تبعتش صور المستندات هنا.`,
+    ],
+    cook_paused: [
+      `Hello, this is Sharm Eats. Your ${service} service is paused, so customers cannot book it for now.${why} Bookings you already agreed stay in your cook dashboard. Reply here if you have a question.`,
+      `أهلاً، معاك شرم إيتس. خدمة ${service} متوقفة مؤقتاً، والعملاء مش هيقدروا يحجزوها دلوقتي.${why} الحجوزات اللي اتفقت عليها موجودة في لوحة الطباخ. لو عندك سؤال رد علينا هنا.`,
     ],
   };
   return text[message.kind][ar ? 1 : 0];
