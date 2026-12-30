@@ -18,4 +18,4 @@ appId: ${APP_ID}
 - extendedWaitUntil:
     visible: ${EXPECTED}
     timeout: 70000
-- takeScreenshot: ${MODE}-notification-destination
+# exercise.sh captures the destination after Maestro releases the device.
