@@ -28,9 +28,17 @@ declare
     'allergens','Contains eggs','price_egp',75.50,'portions',2,'max_per_customer',2,'cutoff_at',now()+interval '1 day','ready_at',now()+interval '2 days');
   meal_data jsonb := jsonb_build_object('request_id',meal,'batch_id',batch,'quantity',2,'location','Private address','contact_phone','+447700900123','details','Private instructions','total_egp',1);
   chef_data jsonb; before_catalog jsonb; c jsonb;
+  -- Either way an admin without a second factor is refused. The shared check
+  -- that 325 uses gives one reason for a missing factor and a missing code.
+  no_factor text := case when to_regprocedure('private.require_admin_with_code()') is null
+    then 'MFA_ENROLLMENT_REQUIRED' else 'MFA_REQUIRED' end;
 begin
   insert into auth.users(id,is_anonymous) values(cook,false),(buyer,true),(stranger,false),(admin_id,false);
   update public.users set role='admin' where id=admin_id;
+  -- Since 295 a reviewer also needs a confirmed email. The small fixture has none.
+  if to_regprocedure('private.partner_login(uuid,text[])') is not null then
+    update auth.users set email=id||'@example.invalid', email_confirmed_at=now() where id=admin_id;
+  end if;
 
   assert not has_table_privilege('authenticated','private.kitchen_bookings','SELECT');
   assert not has_function_privilege('anon','public.kitchen_workspace()','EXECUTE');
@@ -48,11 +56,11 @@ begin
   perform pg_temp.expect_error(format('select public.kitchen_publish_batch(%L)',batch_data),'APPROVED_MEAL_PROVIDER_REQUIRED');
   perform pg_temp.expect_error('select public.kitchen_admin_applications()','NOT_AUTHORIZED');
   perform pg_temp.claim(admin_id);
-  perform pg_temp.expect_error('select public.kitchen_admin_applications()','MFA_ENROLLMENT_REQUIRED');
-  perform pg_temp.expect_error(format('select public.kitchen_admin_review(%L,true)',provider),'MFA_ENROLLMENT_REQUIRED');
+  perform pg_temp.expect_error('select public.kitchen_admin_applications()',no_factor);
+  perform pg_temp.expect_error(format('select public.kitchen_admin_review(%L,true)',provider),no_factor);
   perform pg_temp.claim(admin_id,'aal2');
-  perform pg_temp.expect_error('select public.kitchen_admin_applications()','MFA_ENROLLMENT_REQUIRED');
-  perform pg_temp.expect_error(format('select public.kitchen_admin_review(%L,true)',provider),'MFA_ENROLLMENT_REQUIRED');
+  perform pg_temp.expect_error('select public.kitchen_admin_applications()',no_factor);
+  perform pg_temp.expect_error(format('select public.kitchen_admin_review(%L,true)',provider),no_factor);
   reset role;
   insert into auth.mfa_factors(id,user_id,status,factor_type,friendly_name,secret,created_at,updated_at)
     values(gen_random_uuid(),admin_id,'verified','totp','Kitchen regression','test',now(),now());
