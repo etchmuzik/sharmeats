@@ -271,15 +271,17 @@ export function Guide({ lang, path }: { lang: Lang; path: string }) {
   return (
     <>
       <GuideHero title={area.title} intro={area.summary} art="rider">
-        <a
-          className="sg-button"
-          href={localized(lang, 'restaurants') + '#' + slug}
-        >
-          {c.area.restaurants}<Arrow/>
-        </a>
-        <a href={localized(lang, 'order')}>{c.nav.order}</a>
+        {branches.length > 0 ? <>
+          <a
+            className="sg-button"
+            href={localized(lang, 'restaurants') + '#' + slug}
+          >
+            {c.area.restaurants}<Arrow/>
+          </a>
+          <a href={localized(lang, 'order')}>{c.nav.order}</a>
+        </> : <a className="sg-button" href={localized(lang, 'order')}>{c.nav.order}<Arrow/></a>}
       </GuideHero>
-      <section className="sg-branches">
+      {branches.length > 0 && <section className="sg-branches">
         <h2>{c.nav.menus}</h2>
         <p>{c.restaurants.summary}</p>
         <ul>
@@ -295,7 +297,7 @@ export function Guide({ lang, path }: { lang: Lang; path: string }) {
             </li>
           ))}
         </ul>
-      </section>
+      </section>}
       <section className="sg-price">
         <div>
           {c.area.base}

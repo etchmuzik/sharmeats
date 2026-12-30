@@ -1,4 +1,4 @@
-import { claimQueuedOrderMessage } from './queuedOrderMessage.ts';
+import { claimKitchenAlert, claimQueuedOrderMessage, currentKitchenChunk } from './queuedOrderMessage.ts';
 // Supabase Edge Function — Expo push fan-out (Sharm Eats).
 //
 // Internal function called by RPCs/webhooks (service-role auth) to push order
@@ -273,8 +273,16 @@ Deno.serve(async (req: Request) => {
     // one edge invocation may fan it out, including after a duplicate HTTP call.
     const campaignMessage = body.event === 'campaign' ? body.messageId : undefined;
     const queuedId = campaignMessage ?? body.enqueuedMessageId;
-    let campaignExpiry: number | undefined;
-    if (campaignMessage) {
+    let pushExpiry: number | undefined;
+    if (body.event.startsWith('kitchen_')) {
+      if (!queuedId || orderId) return new Response('invalid booking alert', { status: 400 });
+      const alert = await claimKitchenAlert(admin, queuedId, body.event);
+      if (!alert) return new Response('ok (booking alert already handled or stale)');
+      body.recipientUserIds = alert.recipientUserIds;
+      body.route = alert.route;
+      body.title = body.body = undefined;
+      pushExpiry = alert.expiration;
+    } else if (campaignMessage) {
       if (!body.campaignId || orderId) return new Response('invalid campaign', { status: 400 });
       const { data, error } = await admin.rpc('claim_campaign_push', {
         p_id: campaignMessage, p_campaign_id: body.campaignId,
@@ -288,7 +296,7 @@ Deno.serve(async (req: Request) => {
       body.route = row.route;
       body.title = row.custom_title;
       body.body = row.custom_body;
-      campaignExpiry = Math.floor(Date.parse(row.expires_at) / 1000);
+      pushExpiry = Math.floor(Date.parse(row.expires_at) / 1000);
     } else if (queuedId && !await claimQueuedOrderMessage(admin, queuedId, body.event, orderId)) {
       return new Response('ok (queued message already handled or expired)', { status: 200 });
     }
@@ -473,7 +481,7 @@ Deno.serve(async (req: Request) => {
         to: t.token,
         sound: 'default',
         ...alertPresentation(body.event),
-        ...(campaignExpiry ? { expiration: campaignExpiry } : {}),
+        ...(pushExpiry ? { expiration: pushExpiry } : {}),
         title: customTitle ?? copy.title,
         body: customBody ?? copy.body,
         data: {
@@ -501,9 +509,16 @@ Deno.serve(async (req: Request) => {
     const operationalOutcomes: AttemptOutcome[] = [];
     for (const [locale, messages] of messagesByLocale) {
       total += messages.length;
-      for (const chunk of expoProjectBatches(messages, entry => entry.project)) {
+      for (const batch of expoProjectBatches(messages, entry => entry.project)) {
         const outcomes: AttemptOutcome[] = marketing ? [] : operationalOutcomes;
+        let chunk = batch;
         try {
+          if (queuedId && body.event.startsWith('kitchen_')) {
+            const checked = await currentKitchenChunk(admin, queuedId, userIds[0], batch, attemptIdByToken);
+            outcomes.push(...checked.skipped);
+            chunk = checked.current;
+            if (!chunk.length) continue;
+          }
           const res = await fetch(EXPO_PUSH_URL, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Accept: 'application/json' },

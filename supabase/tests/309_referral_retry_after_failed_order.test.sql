@@ -17,7 +17,7 @@ create table public.promo_redemptions (
   user_id uuid, order_id uuid unique, code text, discount_egp int, released_at timestamptz
 );
 \ir ../migrations/026_referrals.sql
-\ir ../migrations/302_referral_retry_after_failed_order.sql
+\ir ../migrations/309_referral_retry_after_failed_order.sql
 
 do $test$
 declare

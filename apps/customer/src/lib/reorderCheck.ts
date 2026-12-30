@@ -19,6 +19,7 @@
  * lines, ask, or proceed.
  */
 import type { CartItem, MenuItem } from '../data/types';
+import { isItemOrderable } from './menuStockRefresh';
 import { choiceForOption, validModifierCount } from './itemCustomization';
 
 export type LineChangeKind = 'removed' | 'unavailable' | 'price_up' | 'price_down' | 'modifier_gone' | 'selection_changed' | 'quantity_changed';
@@ -90,7 +91,7 @@ export function lineMenuChanges(before: CartItem, name: string, base: number, ch
  *
  * Rules, in the order they are applied per line:
  *   - item no longer on the menu        -> dropped, reported 'removed'
- *   - item present but is_available=false -> dropped, reported 'unavailable'
+ *   - sold out or prescription only      -> dropped, reported 'unavailable'
  *   - a chosen modifier option is gone  -> line KEPT without that option and
  *                                          reported 'modifier_gone', because
  *                                          dropping a whole dish over one
@@ -114,7 +115,7 @@ export function checkReorder(pastLines: CartItem[], currentMenu: MenuItem[]): Re
       changes.push({ kind: 'removed', itemId: line.itemId, name: line.name });
       continue;
     }
-    if (!current.isAvailable) {
+    if (!isItemOrderable(current)) {
       changes.push({ kind: 'unavailable', itemId: line.itemId, name: current.name });
       continue;
     }

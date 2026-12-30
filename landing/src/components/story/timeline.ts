@@ -21,6 +21,19 @@ function transform({ x, y, size, tilt }: Pose, base = 500) {
     + size / base + ') translate(-50%,-50%)';
 }
 
+// Follow the OS on every screen until the visitor explicitly chooses a mode.
+export function bindStoryMotion(toggle: EventTarget, signal: AbortSignal, apply: (full: boolean) => void) {
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let choice: boolean | undefined;
+  const fullMotion = () => choice ?? !reduced.matches;
+  reduced.addEventListener('change', () => apply(fullMotion()), { signal });
+  toggle.addEventListener('click', () => {
+    choice = !fullMotion();
+    apply(choice);
+  }, { signal });
+  apply(fullMotion());
+}
+
 export function mountStory(root: HTMLElement) {
   const direction = root.dir === 'rtl' ? -1 : 1;
   const one = (selector: string) => root.querySelector<HTMLElement>(selector)!;
@@ -45,16 +58,13 @@ export function mountStory(root: HTMLElement) {
     return { left: point.x / routeWidth * 100 + '%', top: point.y / routeHeight * 100 + '%' };
   });
   const count = one('.count'), cue = one('.scroll-cue'), cueText = one('.scroll-cue span');
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const touch = matchMedia('(pointer: coarse)');
-  const mobile = matchMedia('(max-width: 980px) and (pointer: coarse)');
   const listeners = new AbortController();
   const { signal } = listeners;
   let width = 0, height = 0, distance = 1, trackWidth = 0, diameter = 0;
   let frame = 0, lastFrame = 0, chapter = -1, selected = 0;
   let target = 0, playhead = 0;
   let gentle = false;
-  let motionChoice: boolean | undefined;
 
   function activate(index: number) {
     if (chapter === index) return;
@@ -348,19 +358,13 @@ export function mountStory(root: HTMLElement) {
     button.closest('dialog')?.close();
   }
 
-  function syncMotion() {
-    // Mobile starts in full motion. A menu choice lasts for this visit.
-    const full = motionChoice ?? (mobile.matches || !reduced.matches);
+  bindStoryMotion(motionToggle, signal, full => {
     gentle = !full;
     root.toggleAttribute('data-full-motion', full);
     motionToggle.setAttribute('aria-pressed', String(full));
     motionLabel.textContent = full ? motionToggle.dataset.on! : motionToggle.dataset.off!;
     readPosition();
-  }
-  motionToggle.addEventListener('click', () => {
-    motionChoice = gentle;
-    syncMotion();
-  }, { signal });
+  });
   root.addEventListener('click', (event) => {
     if (!(event.target instanceof Element)) return;
     const target = event.target.closest<HTMLElement>('button,a,dialog');
@@ -385,9 +389,6 @@ export function mountStory(root: HTMLElement) {
   observer.observe(stage);
   observer.observe(root);
   document.addEventListener('scroll', readPosition, { passive:true, signal });
-  reduced.addEventListener('change', syncMotion, { signal });
-  mobile.addEventListener('change', syncMotion, { signal });
-  syncMotion();
   measure();
   return () => {
     root.removeAttribute('data-ready');

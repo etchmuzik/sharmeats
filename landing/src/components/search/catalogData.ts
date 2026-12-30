@@ -4,7 +4,21 @@ import references from './restaurant-references.json';
 // Snapshot of ordinary customer-visible food listings, 2026-11-24. Each entry
 // matched a venue in the sourced restaurant directory. Legacy "live" records
 // establish catalog presence, not merchant sign-off on prices or delivery.
-export const restaurantReferences = references;
+type AreaZone = keyof typeof references;
+type Venue = { name: string; slug: string };
+
+// Restaurants a customer can order from today. The site names a restaurant only
+// when its slug is here, so nobody is sent to the app for a kitchen that is
+// closed to orders. Add a slug from restaurant-references.json once the
+// restaurant is open for orders in the app, and remove it if it stops.
+export const orderableSlugs: readonly string[] = [];
+
+export const restaurantReferences = Object.fromEntries(
+  Object.entries(references).map(([zone, venues]) => [
+    zone, venues.filter(venue => orderableSlugs.includes(venue.slug)),
+  ]),
+) as Record<AreaZone, Venue[]>;
+export const hasRestaurants = Object.values(restaurantReferences).some(venues => venues.length > 0);
 export const referenceDate = '2026-11-24';
 export const catalogAreas = [
   { zone: 'naama', anchor: 'naama-bay', guide: true, ru: 'Наама-Бей' },

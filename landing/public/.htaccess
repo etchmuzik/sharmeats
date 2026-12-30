@@ -29,6 +29,11 @@
   RewriteRule ^(ar|ru|it|de)/prototype(?:/.*)?$ /$1/order/ [R=301,L,QSD]
   RewriteRule ^prototype(?:/.*)?$ /order/ [R=301,L,QSD]
 
+  # These menu pages are off while the restaurants take no orders. Deploys leave
+  # old files on the host, so without this the retired pages would stay live.
+  RewriteRule ^(ar|ru|it|de)/restaurants/(?:pomodoro|hard-rock-cafe-sharm-el-sheikh)(?:/.*)?$ /$1/restaurants/ [R=302,L,QSD]
+  RewriteRule ^restaurants/(?:pomodoro|hard-rock-cafe-sharm-el-sheikh)(?:/.*)?$ /restaurants/ [R=302,L,QSD]
+
   # Serve existing files/dirs as-is.
   RewriteCond %{REQUEST_FILENAME} -f [OR]
   RewriteCond %{REQUEST_FILENAME} -d

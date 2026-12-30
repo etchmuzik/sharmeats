@@ -3,7 +3,7 @@ import { ZONES } from '@/data/zones';
 import { androidRelease } from '@/data/androidRelease';
 import { copy as guideText } from './guideData';
 import { localized, type Lang } from './routes';
-import { catalogAreas, publishedDeliveryMenus, referenceDate, restaurantMenuLinks, restaurantReferences } from './catalogData';
+import { catalogAreas, hasRestaurants, publishedDeliveryMenus, referenceDate, restaurantMenuLinks, restaurantReferences } from './catalogData';
 import { venueGuides } from './venueGuides';
 import { Arrow, GuideHero } from './GuideHero';
 import styles from './Catalog.module.css';
@@ -13,6 +13,7 @@ export const restaurantSlugs = [...new Set([...Object.keys(venueGuides), ...publ
 const copy = {
   en: {
     title: 'Restaurants in Sharm El Sheikh',
+    soon: 'We’re signing up our first restaurants in Sharm El Sheikh now. Each one will be listed here as soon as it can take orders.',
     intro: 'Browse the Sharm Eats restaurant directory by area. For delivery, set your address in the app to check the restaurants, prices and handoff options available to you.',
     app: 'Get Sharm Eats for iPhone', coverage: 'Check delivery areas and fees', jump: 'Jump to an area',
     guide: 'Delivery in this area', menu: 'Restaurant’s own menu', date: 'Directory checked', source: 'Menu source',
@@ -20,6 +21,7 @@ const copy = {
   },
   ar: {
     title: 'مطاعم شرم الشيخ',
+    soon: 'بنضم أول مطاعمنا في شرم الشيخ دلوقتي. كل مطعم هيظهر هنا أول ما يبدأ يستقبل طلبات.',
     intro: 'تصفّح دليل مطاعم شرم إيتس حسب المنطقة. للتوصيل، حدّد عنوانك في التطبيق عشان تشوف المطاعم والأسعار وأماكن استلام الطلب المتاحة ليك.',
     app: 'نزّل شرم إيتس للآيفون', coverage: 'مناطق التوصيل والرسوم', jump: 'اختار المنطقة',
     guide: 'التوصيل في المنطقة دي', menu: 'منيو المطعم الرسمي', date: 'تاريخ مراجعة الدليل', source: 'مصدر المنيو',
@@ -27,6 +29,7 @@ const copy = {
   },
   ru: {
     title: 'Рестораны Шарм-эль-Шейха',
+    soon: 'Сейчас мы подключаем первые рестораны в Шарм-эль-Шейхе. Каждый появится здесь, как только начнёт принимать заказы.',
     intro: 'Найдите рестораны в каталоге Sharm Eats по районам. Для доставки укажите адрес в приложении: вы увидите доступные рестораны, цены и варианты получения заказа.',
     app: 'Скачать Sharm Eats для iPhone', coverage: 'Районы и стоимость доставки', jump: 'Перейти к району',
     guide: 'Доставка в этом районе', menu: 'Меню на сайте ресторана', date: 'Каталог проверен', source: 'Источник меню',
@@ -34,6 +37,7 @@ const copy = {
   },
   it: {
     title: 'Ristoranti a Sharm el Sheikh',
+    soon: 'Stiamo aggiungendo i primi ristoranti di Sharm el Sheikh. Ognuno comparirà qui appena potrà ricevere ordini.',
     intro: 'Esplora i ristoranti del catalogo Sharm Eats per zona. Inserisci il tuo indirizzo nell’app per vedere i ristoranti disponibili, i prezzi e dove ritirare l’ordine.',
     app: 'Scarica Sharm Eats per iPhone', coverage: 'Zone e tariffe di consegna', jump: 'Vai a una zona',
     guide: 'Consegna in questa zona', menu: 'Menu sul sito del ristorante', date: 'Catalogo verificato il', source: 'Fonte del menu',
@@ -41,6 +45,7 @@ const copy = {
   },
   de: {
     title: 'Restaurants in Sharm el Sheikh',
+    soon: 'Wir nehmen gerade die ersten Restaurants in Sharm el Sheikh auf. Jedes erscheint hier, sobald es Bestellungen annehmen kann.',
     intro: 'Entdecke Restaurants im Verzeichnis von Sharm Eats nach Stadtteil. Gib für eine Lieferung deine Adresse in der App ein. Dort siehst du verfügbare Restaurants, Preise und Übergabeorte.',
     app: 'Sharm Eats für iPhone laden', coverage: 'Liefergebiete und Gebühren', jump: 'Zum Stadtteil springen',
     guide: 'Lieferung in diesem Stadtteil', menu: 'Speisekarte auf der Restaurantwebsite', date: 'Verzeichnis geprüft am', source: 'Quelle der Speisekarte',
@@ -61,7 +66,7 @@ export function catalogMeta(lang: Lang, slug?: string) {
   const menu = publishedDeliveryMenus.find(item => item.slug === slug);
   return {
     title: guide?.languages[lang].title ?? (menu ? menu.restaurantName + ' · ' + copy[lang].prices : copy[lang].title),
-    description: guide?.languages[lang].description ?? copy[lang].intro,
+    description: guide?.languages[lang].description ?? (hasRestaurants ? copy[lang].intro : copy[lang].soon),
   };
 }
 
@@ -112,7 +117,15 @@ export function Catalog({ lang, slug }: { lang: Lang; slug?: string }) {
       <div className={styles.actions}>{appLinks}</div>
     </article>;
   }
-  const areas = catalogAreas.map(area => {
+  if (!hasRestaurants) {
+    return <article className={styles.catalog} dir={lang === 'ar' ? 'rtl' : 'ltr'}>
+      <GuideHero title={t.title} intro={t.soon} art="burger">
+        <a href={localized(lang,'delivery-areas')} className="sg-button">{t.coverage}<Arrow/></a>
+      </GuideHero>
+      <div className={styles.actions}>{appLinks}</div>
+    </article>;
+  }
+  const areas = catalogAreas.filter(area => restaurantReferences[area.zone].length > 0).map(area => {
     const zone = ZONES.find(item => item.id === area.zone)!;
     return { ...area, title: lang === 'ar' ? zone.ar : lang === 'ru' ? area.ru : zone.en };
   });

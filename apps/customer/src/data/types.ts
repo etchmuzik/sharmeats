@@ -252,15 +252,7 @@ export interface MenuItem {
   barcode?: string;
   /** Sold-by unit: '1 L', '500 g', '30 pcs'. Shown next to the price. */
   unit?: string;
-  /**
-   * The item cannot be dispensed without a valid prescription.
-   *
-   * SAFETY-RELEVANT, not cosmetic: pharmacy is live and its catalog already
-   * contains a prescription-only antibiotic. Without this the app renders it
-   * identically to sunscreen, and a customer only discovers the requirement
-   * when the driver refuses to hand it over. The server enforces the rule
-   * regardless (mig 160); this is what makes it VISIBLE before checkout.
-   */
+  /** Catalog only. The app cannot accept prescription products for delivery. */
   requiresPrescription?: boolean;
 }
 

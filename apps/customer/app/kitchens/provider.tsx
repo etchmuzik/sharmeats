@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackButton } from '../../src/components/BackButton';
@@ -8,10 +8,12 @@ import { formatKitchenTime, kitchens } from '../../src/data/kitchens';
 import { ProviderApplicationForm, type ProviderAction } from '../../src/kitchens/ProviderApplicationForm';
 import { ProviderBatchForm } from '../../src/kitchens/ProviderBatchForm';
 import { ProviderRequest } from '../../src/kitchens/ProviderRequest';
+import { chefTimeUnavailable } from '../../src/kitchens/chefTimes';
 import { KitchenText, useKitchenStyles } from '../../src/kitchens/Controls';
 import { useProviderLanguage } from '../../src/kitchens/providerControls';
 import { useSession } from '../../src/store/session';
 import { ThemedStatusBar, useThemeColors } from '../../src/themeProvider';
+import { ChefHoursEditor } from '../../src/kitchens/ChefHoursEditor';
 
 type Workspace = Awaited<ReturnType<typeof kitchens.workspace>>;
 
@@ -28,14 +30,14 @@ export default function KitchenProviderScreen() {
   const [data, setData] = useState<Workspace | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
-  const [mutationError, setMutationError] = useState<'save' | 'auth' | null>(null);
+  const [mutationError, setMutationError] = useState<'save' | 'auth' | 'taken' | null>(null);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now());
   const sequence = useRef(0);
   const locked = useRef(false);
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (silent = false) => {
     const token = ++sequence.current;
-    setLoading(true);
+    if (!silent) setLoading(true);
     setFailed(false);
     try {
       const current = await kitchens.workspace();
@@ -44,7 +46,10 @@ export default function KitchenProviderScreen() {
         setNow(Date.now());
       }
     } catch {
-      if (token === sequence.current) setFailed(true);
+      if (token === sequence.current) {
+        setData(null);
+        setFailed(true);
+      }
     } finally {
       if (token === sequence.current) setLoading(false);
     }
@@ -53,8 +58,24 @@ export default function KitchenProviderScreen() {
     setData(null);
     setFailed(false);
     setMutationError(null);
-    if (hydrated && signedIn) void refresh();
-    return () => { sequence.current += 1; };
+    if (!hydrated || !signedIn) return;
+    void refresh();
+    const listener = AppState.addEventListener('change', state => {
+      if (state === 'active') void refresh();
+      else if (state === 'background') {
+        sequence.current += 1;
+        setData(current => current ? { ...current, bookings: [] } : null);
+      }
+    });
+    // Revalidate a dashboard left open during an account block.
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active' && !locked.current) void refresh(true);
+    }, 60_000);
+    return () => {
+      clearInterval(timer);
+      sequence.current += 1;
+      listener.remove();
+    };
   }, [refresh, hydrated, signedIn, identity]));
 
   useEffect(() => {
@@ -73,7 +94,8 @@ export default function KitchenProviderScreen() {
       onSuccess?.();
     } catch (error) {
       const message = typeof error === 'object' && error && 'message' in error ? String(error.message) : '';
-      setMutationError(/DURABLE_ACCOUNT_REQUIRED|AUTH_REQUIRED|JWT expired/i.test(message) ? 'auth' : 'save');
+      setMutationError(chefTimeUnavailable(error) ? 'taken' :
+        /DURABLE_ACCOUNT_REQUIRED|AUTH_REQUIRED|JWT expired/i.test(message) ? 'auth' : 'save');
     } finally {
       await refresh();
       locked.current = false;
@@ -93,16 +115,19 @@ export default function KitchenProviderScreen() {
       {!hydrated || (signedIn && loading && !data) ? <ActivityIndicator color={colors.ink} /> :
         !signedIn ? <PrimaryButton icon="signIn" label={word('signin')} onPress={signIn} /> :
         failed ? <View style={styles.stack}><KitchenText>{word('error')}</KitchenText>
-          <PrimaryButton icon="refresh" label={word('retry')} onPress={refresh} />
+          <PrimaryButton icon="refresh" label={word('retry')} onPress={() => void refresh()} />
           <PrimaryButton variant="secondary" icon="signIn" label={word('signin')} onPress={signIn} />
         </View> : null}
-      {hydrated && signedIn && data && <>
+      {hydrated && signedIn && data?.access_blocked && <KitchenText kind="error">{word('blocked')}</KitchenText>}
+      {hydrated && signedIn && data && !data.access_blocked && <>
         {provider && <View style={styles.stack}><KitchenText kind="heading">{provider.name}</KitchenText><KitchenText>{word(provider.status)}</KitchenText></View>}
         {mutationError === 'save' && <KitchenText kind="error">{word('saveError')}</KitchenText>}
+        {mutationError === 'taken' && <KitchenText kind="error">{word('timeTaken')}</KitchenText>}
         {mutationError === 'auth' && <PrimaryButton icon="signIn" label={word('signin')} onPress={signIn} />}
         {(!provider || provider.status === 'rejected') &&
           <ProviderApplicationForm key={provider?.id ?? 'new'} existing={provider} busy={disabled} perform={perform} />}
         {provider?.status === 'approved' && <>
+          {provider.offers_chef && <ChefHoursEditor key={provider.id} disabled={disabled} />}
           <KitchenText kind="heading">{word('requests')}</KitchenText>
           {data.bookings.length === 0 && <KitchenText>{word('noRequests')}</KitchenText>}
           {data.bookings.map(booking => <ProviderRequest key={booking.id} booking={booking} busy={disabled} perform={perform} now={now} />)}
@@ -113,6 +138,8 @@ export default function KitchenProviderScreen() {
               <KitchenText>{word('ready')} · {formatKitchenTime(batch.ready_at, locale)}</KitchenText>
               <KitchenText>{word('cutoff')} · {formatKitchenTime(batch.cutoff_at, locale)}</KitchenText>
               <KitchenText>{word('qty')} · {batch.portions_left} · {word('price')} · {batch.price_egp.toLocaleString(locale)}</KitchenText>
+              {batch.max_per_customer != null &&
+                <KitchenText>{word('customerLimit')} · {batch.max_per_customer.toLocaleString(locale)}</KitchenText>}
               {batch.closed || Date.parse(batch.cutoff_at) <= now ? <KitchenText>{word('closed')}</KitchenText> :
                 <PrimaryButton icon="close" label={word('close')} variant="secondary" disabled={disabled} onPress={() => Alert.alert(word('close'), batch.title, [
                   { text: word('keep'), style: 'cancel' },
@@ -122,7 +149,7 @@ export default function KitchenProviderScreen() {
             <ProviderBatchForm busy={disabled} perform={perform} />
           </>}
         </>}
-        <PrimaryButton variant="secondary" icon="refresh" label={word('refresh')} disabled={busy || loading} onPress={refresh} />
+        <PrimaryButton variant="secondary" icon="refresh" label={word('refresh')} disabled={busy || loading} onPress={() => void refresh()} />
       </>}
     </ScrollView>
   </KeyboardAvoidingView>;

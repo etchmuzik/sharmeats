@@ -50,6 +50,14 @@ export const ESSENTIAL_EVENTS = new Set<string>([
   'credit_issued',
   'new_offer',
   'order_placed_merchant',
+  // Booking actions requiring a reply or changing a commitment.
+  // Routine meal confirmation follows the optional order_accepted rule.
+  'kitchen_requested',
+  'kitchen_quoted',
+  'kitchen_declined',
+  'kitchen_customer_cancelled',
+  'kitchen_provider_cancelled',
+  'kitchen_quote_accepted',
   'settlement_paid',
   'settlement_finalized',
   'kyc_approved',

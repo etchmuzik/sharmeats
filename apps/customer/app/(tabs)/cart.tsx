@@ -45,6 +45,7 @@ export default function CartTab() {
   const locale = useSession((s) => s.locale);
   const dir = useDirection();
   const lines = useCart((s) => s.lines);
+  const checkoutKey = useCart(s => s.checkoutKey);
   const restaurantId = useCart((s) => s.restaurantId);
   const restaurantName = useCart((s) => s.restaurantName);
   const subtotal = useCart((s) => s.subtotal());
@@ -268,6 +269,13 @@ export default function CartTab() {
     };
   }, [restaurantId, lines.length > 0]);
 
+  // An older local basket can predate the prescription restriction. Leave
+  // deletion to the shopper and keep a pending checkout receipt reachable.
+  const prescriptionIds = useMemo(() => new Set(menuItems
+    .filter(item => item.restaurantId === restaurantId && item.requiresPrescription && cartItemIds.has(item.id))
+    .map(item => item.id)), [menuItems, restaurantId, cartItemIds]);
+  const hasPrescription = prescriptionIds.size > 0;
+
   const suggestions = useMemo(
     () =>
       menuItems
@@ -379,6 +387,7 @@ export default function CartTab() {
               <CartLineRow
                 key={l.lineId}
                 line={l}
+                prescription={prescriptionIds.has(l.itemId)}
                 onTapEdit={() => {
                   tap();
                   router.push(`/item/${l.itemId}?lineId=${l.lineId}`);
@@ -476,12 +485,15 @@ export default function CartTab() {
         style={[styles.bottom, floatAction && styles.floating, { paddingBottom: tabsClearance }]}>
         <PrimaryButton
           variant="floating"
-          icon={current?.quote.belowMinimum ? 'add' : 'orderReceipt'}
+          icon={hasPrescription ? 'warning' : current?.quote.belowMinimum ? 'add' : 'orderReceipt'}
+          disabled={hasPrescription && !checkoutKey}
           testID="cart-checkout"
-          label={current && !current.inRange ? t('address.chooseAddress') : current?.quote.belowMinimum
+          label={hasPrescription ? t(checkoutKey ? 'orders.reorderReviewCheckout' : 'cart.removePrescription')
+            : current && !current.inRange ? t('address.chooseAddress') : current?.quote.belowMinimum
             ? t('checkout.minOrderShort', { amount: formatEgp(shortBy, locale) })
             : current ? t('cart.checkout', { amount: formatEgp(current.quote.totalEgp, locale) }) : t('cart.continueCheckout')}
-          onPress={current && !current.inRange ? chooseAddress : current?.quote.belowMinimum ? openMenu : () => router.push('/checkout')}
+          onPress={hasPrescription ? () => { if (checkoutKey) router.push('/checkout'); }
+            : current && !current.inRange ? chooseAddress : current?.quote.belowMinimum ? openMenu : () => router.push('/checkout')}
         />
       </View>
     </View>
@@ -490,6 +502,7 @@ export default function CartTab() {
 
 interface RowProps {
   line: CartItem;
+  prescription: boolean;
   onTapEdit: () => void;
   onChangeQty: (n: number) => void;
   onRemove: () => void;
@@ -502,6 +515,7 @@ interface RowProps {
 
 function CartLineRow({
   line,
+  prescription,
   onTapEdit,
   onChangeQty,
   onRemove,
@@ -525,7 +539,7 @@ function CartLineRow({
   const description = [line.name, choices, note, allergyWarning && !note.includes(allergyWarning) ? allergyWarning : '']
     .filter(Boolean).join(', ');
   const lineTotal = formatEgp(priceForLine(line), locale);
-  const spokenLine = [description, t('item.quantity') + ' ' + formatNumber(line.quantity, locale),
+  const spokenLine = [prescription ? description + ', ' + t('item.rxNote') : description, t('item.quantity') + ' ' + formatNumber(line.quantity, locale),
     t('checkout.total') + ' ' + lineTotal].join(', ');
   const removeLineLabel = removeLabel + ' · ' + description;
 
@@ -553,9 +567,10 @@ function CartLineRow({
       <View style={styles.line}>
         <Pressable
           onPress={onTapEdit}
+          disabled={prescription}
           accessibilityRole="button"
           accessibilityLabel={spokenLine}
-          accessibilityHint={t('cart.tapToEdit')}
+          accessibilityHint={prescription ? undefined : t('cart.tapToEdit')}
           style={({ pressed }) => [styles.lineEditBody, dir.row, pressed && { opacity: 0.85 }]}>
           <MenuPhoto uri={line.image} style={styles.ph} size={34} />
           <View style={styles.lineContent}>
@@ -575,7 +590,9 @@ function CartLineRow({
             {allergyWarning ? (
               <IconLabel icon="warning" size={14} style={styles.allergens}>{allergyWarning}</IconLabel>
             ) : null}
-            <IconLabel icon="edit" size={13} style={styles.nearbySub}>{t('cart.tapToEdit')}</IconLabel>
+            {prescription
+              ? <IconLabel icon="warning" size={14} style={styles.allergens}>{t('item.rxNote')}</IconLabel>
+              : <IconLabel icon="edit" size={13} style={styles.nearbySub}>{t('cart.tapToEdit')}</IconLabel>}
           </View>
         </Pressable>
         <Pressable
@@ -588,7 +605,9 @@ function CartLineRow({
           <Icon name="trash" size={19} color={colors.red} />
         </Pressable>
         <View style={[styles.row, dir.row]}>
-          <QuantityStepper value={line.quantity} onChange={onChangeQty} min={1} label={description} size="sm" />
+          {prescription
+            ? <Text style={styles.notes}>{t('item.quantity')} · {formatNumber(line.quantity, locale)}</Text>
+            : <QuantityStepper value={line.quantity} onChange={onChangeQty} min={1} label={description} size="sm" />}
           <Text style={styles.linePrice}>{lineTotal}</Text>
         </View>
       </View>

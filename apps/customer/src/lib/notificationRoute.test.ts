@@ -24,6 +24,8 @@ describe('routes that must be reachable', () => {
     `/item/${UUID}`,
     `/restaurant/${UUID}`,
     '/support',
+    '/kitchens/provider',
+    '/kitchens/bookings',
     '/saved',
     '/invite',
     '/help',
@@ -47,6 +49,9 @@ describe('routes that must be reachable', () => {
 
 describe('routes that must NOT be reachable', () => {
   const denied: Array<[string, string]> = [
+    ['/kitchens?view=bookings', 'only a fixed booking landing is reachable'],
+    ['/kitchens/provider?accept=true', 'a tap cannot accept a booking'],
+    [`/kitchens/bookings/${UUID}`, 'never forward booking data'],
     ['/signin', 'a push that opens a sign-in prompt is a credential-phishing shape'],
     ['/otp', 'same reason as /signin'],
     ['/delete-account', 'destructive, never push-initiated'],
