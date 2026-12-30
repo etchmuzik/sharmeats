@@ -11,6 +11,7 @@ vi.mock('@/lib/supabase/client', () => ({
     auth: { signOut: vi.fn() },
   }),
 }));
+vi.mock('./MenuFiles', () => ({ MenuFiles: () => <p>Menu files box</p>, MenuSummary: () => <>Menu still to add</> }));
 vi.mock('@/lib/onboarding', () => ({ applyAsRestaurant: apply }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }));
 
@@ -43,6 +44,9 @@ it('recovers a failed zone query, shows Arabic zone names and reaches review bef
   fireEvent.change(screen.getByLabelText('Wallet number (+20…)'), { target: { value: '01000000000' } });
   fireEvent.change(screen.getByLabelText('Account holder name'), { target: { value: 'Fixture' } });
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  // The menu step can be passed without sending anything.
+  expect(screen.getByText('Menu files box')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }));
   expect(screen.getByRole('button', { name: 'Submit application' })).toBeVisible();
   expect(apply).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Submit application' }));
@@ -71,6 +75,7 @@ it('keeps a pasted Google Maps position through to the application', async () =>
   fireEvent.change(screen.getByLabelText('Wallet number (+20…)'), { target: { value: '01000000000' } });
   fireEvent.change(screen.getByLabelText('Account holder name'), { target: { value: 'Fixture' } });
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }));
   expect(screen.getByText('Map pin set')).toBeVisible();
   fireEvent.click(screen.getByRole('checkbox'));
   apply.mockResolvedValueOnce('fixture-id');
@@ -93,6 +98,7 @@ it('sends the application now and leaves the payout details for later', async ()
   fireEvent.click(screen.getByRole('button', { name: 'Add later' }));
   expect(screen.queryByLabelText('Account holder name')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }));
   fireEvent.click(screen.getByRole('checkbox'));
   apply.mockResolvedValueOnce('fixture-id');
   fireEvent.click(screen.getByRole('button', { name: 'Submit application' }));

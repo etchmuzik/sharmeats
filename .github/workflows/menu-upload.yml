@@ -1,0 +1,62 @@
+name: Menu upload on local Supabase
+# Real storage rules, the real menu-files function and both dashboards, with
+# made-up restaurants on a database that is thrown away.
+on:
+  pull_request:
+    paths:
+      - 'packages/menu-upload/**'
+      - 'supabase/functions/menu-files/**'
+      - 'supabase/migrations/**'
+      - 'apps/merchant-web/src/app/onboarding/**'
+      - 'apps/admin-web/src/app/menu-files/**'
+      - 'scripts/qa/menu-upload-stack.mjs'
+      - 'scripts/staging-local-up.sh'
+      - '.github/workflows/menu-upload.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: menu-upload-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  menu-upload:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.99.0
+      - name: Boot the disposable database, storage and functions
+        run: |
+          # This runner pins CLI v2. The project's v3 config renamed the mail catcher.
+          sed -i 's/^\[local_smtp\]$/[inbucket]/' supabase/config.toml
+          mkdir -p "$RUNNER_TEMP/menu/supabase/functions"
+          cp supabase/config.toml "$RUNNER_TEMP/menu/supabase/"
+          cp -R supabase/functions/menu-files "$RUNNER_TEMP/menu/supabase/functions/"
+          # Let the made-up admin enroll and verify a local authenticator.
+          sed -i '/^\[auth.mfa.totp\]$/,/^$/s/^\(enroll_enabled\|verify_enabled\) = false$/\1 = true/' "$RUNNER_TEMP/menu/supabase/config.toml"
+          supabase start --workdir "$RUNNER_TEMP/menu" --exclude studio,imgproxy,logflare,vector,supavisor,inbucket > "$RUNNER_TEMP/menu/start.log" 2>&1 || { tail -40 "$RUNNER_TEMP/menu/start.log"; exit 1; }
+      - name: Apply the ordered migrations and staging fixtures
+        run: bash scripts/staging-local-up.sh
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+      - name: Install both dashboards and a browser
+        run: |
+          for app in merchant-web admin-web; do (cd "apps/$app" && npm ci --no-audit --no-fund); done
+          npm install --prefix "$RUNNER_TEMP/menu-browser" --no-audit --no-fund playwright@1.58.2
+          "$RUNNER_TEMP/menu-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Send a menu, turn it into dishes
+        env:
+          STACK_DIR: ${{ runner.temp }}/menu
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/menu-browser/node_modules/playwright
+          MENU_SCREENS: ${{ runner.temp }}/menu-screens
+        run: node scripts/qa/menu-upload-stack.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: menu-upload-screens
+          path: ${{ runner.temp }}/menu-screens
+          if-no-files-found: ignore
+          retention-days: 7

@@ -1,0 +1,99 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import MenuFilesPage from './page';
+
+const state = vi.hoisted(() => ({ files: [] as Record<string, unknown>[], rpc: vi.fn(), refuse: null as string | null }));
+const router = vi.hoisted(() => ({ replace: vi.fn() }));
+const toast = vi.hoisted(() => ({ toast: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => router }));
+vi.mock('../Toast', () => ({ useToast: () => toast }));
+vi.mock('../SignOutButton', () => ({ SignOutButton: () => null }));
+vi.mock('@/lib/supabase/client', () => ({
+  createSupabaseBrowserClient: () => ({
+    auth: { getSession: async () => ({ data: { session: { user: { id: 'admin' } } } }) },
+    rpc: state.rpc,
+    storage: { from: () => ({ createSignedUrls: async (paths: string[]) => ({ data: paths.map(path => ({ path, signedUrl: `https://files.invalid/${path}` })) }) }) },
+    from: () => ({ select: () => ({ eq: () => ({ single: async () => ({ data: { role: 'admin' } }) }) }) }),
+  }),
+}));
+
+const file = (id: string, over: Record<string, unknown> = {}) => ({
+  id, restaurant_id: 'r1', restaurant_name: 'Fixture Grill', visible: false, stage: 'submitted', sender: 'u1', file_name: `${id}.jpg`, kind: 'photo',
+  storage_path: `u1/r1/${id}.jpg`, bytes: 2048, created_at: '2026-12-30T10:00:00Z', used_at: null, ...over,
+});
+
+beforeEach(() => {
+  localStorage.clear();
+  window.history.replaceState(null, '', '/menu-files');
+  state.refuse = null;
+  state.files = [file('front'), file('back')];
+  toast.toast.mockReset();
+  state.rpc.mockReset();
+  state.rpc.mockImplementation(async (name: string, args: Record<string, unknown>) => {
+    if (name === 'admin_menu_files') return { data: state.files, error: null };
+    if (name === 'admin_mark_menu_files') {
+      state.files = state.files.map(entry => ((args.p_ids as string[]).includes(entry.id as string) ? { ...entry, used_at: args.p_used ? 'now' : null } : entry));
+      return { data: 1, error: null };
+    }
+    if (name === 'import_merchant_menu') return { data: null, error: state.refuse ? { message: state.refuse } : null };
+    return { data: null, error: { message: `unexpected ${name}` } };
+  });
+});
+afterEach(cleanup);
+
+const imports = () => state.rpc.mock.calls.filter(([name]) => name === 'import_merchant_menu');
+async function open() {
+  window.history.replaceState(null, '', '/menu-files?restaurant=r1');
+  render(<MenuFilesPage />);
+  return screen.findByLabelText(/One dish per line/);
+}
+
+it('lists who sent a menu, and has nothing to add for someone still signing up', async () => {
+  state.files = [file('front'), file('new', { restaurant_id: null, restaurant_name: null, stage: 'not_applied', sender: 'u2' })];
+  render(<MenuFilesPage />);
+  expect(await screen.findByText('Fixture Grill')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: /Someone still signing up/ }));
+  expect(await screen.findByText(/has not sent an application yet/)).toBeTruthy();
+  expect(screen.queryByLabelText(/One dish per line/)).toBeNull();
+});
+
+it('adds dishes only after the prices were compared, and again after any change', async () => {
+  const box = await open();
+  fireEvent.change(box, { target: { value: 'Grills:\nKofta 120\nMixed grill market price' } });
+  expect(screen.getByText('120 EGP')).toBeTruthy();
+  expect(screen.getByText('Mixed grill market price')).toBeTruthy();
+  const add = () => screen.getByRole('button', { name: /^Add 1 dish$/ }) as HTMLButtonElement;
+  const compared = () => screen.getByLabelText('I compared every price with the menu') as HTMLInputElement;
+  expect(add().disabled).toBe(true);
+  fireEvent.click(compared());
+  expect(add().disabled).toBe(false);
+  fireEvent.change(box, { target: { value: 'Grills:\nKofta 130' } });
+  expect(compared().checked).toBe(false);
+  expect(add().disabled).toBe(true);
+  expect(imports()).toHaveLength(0);
+
+  fireEvent.click(compared());
+  fireEvent.click(add());
+  await waitFor(() => expect(state.files.map(entry => entry.used_at)).toEqual(['now', null]));
+  expect(imports()).toEqual([['import_merchant_menu', { p_restaurant_id: 'r1', p_rows: [
+    { section_name: 'Grills', item_name: 'Kofta', description: '', price_egp: 130, image: '', flags: [], is_available: true }] }]]);
+  expect((box as HTMLTextAreaElement).value).toBe('');
+});
+
+it('keeps the draft on this device and says when nothing was saved', async () => {
+  state.refuse = 'CSV_IMPORT_INVALID: row 2 item already exists in section "Grills"';
+  fireEvent.change(await open(), { target: { value: 'Grills:\nKofta 120' } });
+  cleanup();
+  expect(((await open()) as HTMLTextAreaElement).value).toBe('Grills:\nKofta 120');
+  fireEvent.click(screen.getByLabelText('I compared every price with the menu'));
+  fireEvent.click(screen.getByRole('button', { name: 'Add 1 dish' }));
+  expect(await screen.findByText(/Nothing was saved. row 2 item already exists/)).toBeTruthy();
+  expect(state.files.every(entry => entry.used_at === null)).toBe(true);
+});
+
+it('warns when customers would see the dishes at once', async () => {
+  state.files = [file('front', { visible: true, stage: 'live' })];
+  fireEvent.change(await open(), { target: { value: 'Kofta 120' } });
+  expect(screen.getByText(/already visible, so customers see these dishes as soon as you add them/)).toBeTruthy();
+});

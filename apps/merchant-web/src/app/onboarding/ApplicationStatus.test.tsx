@@ -24,6 +24,14 @@ vi.mock('@/lib/kyc', () => ({
   listMyKycDocuments: async () => papers.list, uploadKycDocument: vi.fn(),
   refusalReason: (note: string | null, ar: boolean) => note?.split('\n')[ar ? 0 : 1] ?? null,
 }));
+const menu = vi.hoisted(() => ({ received: 0 }));
+vi.mock('./MenuFiles', async () => {
+  const { useEffect } = await import('react');
+  return { MenuFiles: ({ onWaiting }: { onWaiting: (received: number, onTheWay: number) => void }) => {
+    useEffect(() => { onWaiting(menu.received, 0); }, [onWaiting]);
+    return <p>Menu files box</p>;
+  } };
+});
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }));
 
 const staff = {
@@ -38,6 +46,7 @@ beforeEach(() => {
   payoutReady = false;
   pricedItems = 0;
   papers.list = [];
+  menu.received = 0;
   locationSet = undefined;
   role.value = 'owner';
   rpc.mockReset();
@@ -87,8 +96,8 @@ it('lets the owner add the pin they left for later', async () => {
 it('lists what the owner still has to do, and links to the menu before approval', async () => {
   view();
   expect(await screen.findByText('Your next steps')).toBeVisible();
-  expect(screen.getByText('add your payout details, send 1 document photo, add your dishes and prices.')).toBeVisible();
-  expect(screen.getByRole('link', { name: 'Add your dishes' })).toHaveAttribute('href', '/menu?brand=r1');
+  expect(screen.getByText('add your payout details, send 1 document photo, send your menu.')).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Add dishes yourself' })).toHaveAttribute('href', '/menu?brand=r1');
 });
 
 it('says it is our turn once the owner has sent everything', async () => {
@@ -105,4 +114,13 @@ it('gives the reason for a refused document in the reader’s language', async (
   view();
   expect(await screen.findByText(/The photo is not clear/)).toBeVisible();
   expect(screen.queryByText(/الصورة مش واضحة/)).toBeNull();
+});
+
+it('leaves the dishes to the team once the menu file is here', async () => {
+  payoutReady = true;
+  menu.received = 2;
+  papers.list = [{ id: 'd1', doc_type: 'tax_card', status: 'pending', review_note: null, created_at: '2026-12-30T10:00:00Z' }];
+  view();
+  expect(await screen.findByText('Everything is in. It is our turn now.')).toBeVisible();
+  expect(screen.getByText('We have your menu')).toBeVisible();
 });
