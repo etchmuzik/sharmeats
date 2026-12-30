@@ -42,6 +42,8 @@ it('never takes the starting map position as the answer until the owner says so'
   expect(seen).toHaveBeenCalledTimes(1);
   expect(seen.mock.calls[0][0].lng).toBeGreaterThan(start.lng);
   expect(screen.getByText(/Pin set/)).toBeVisible();
+  // Setting the pin zooms in, so new tiles have to arrive before it can move again.
+  drawMap();
   fireEvent.keyDown(screen.getByTestId('pin-map'), { key: 'ArrowDown' });
   expect(seen.mock.lastCall?.[0].lat).toBeLessThan(start.lat);
 });
