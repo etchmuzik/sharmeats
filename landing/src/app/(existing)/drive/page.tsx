@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { driverAndroidRelease } from '@/data/driverAndroidRelease';
 import RiderApplication from './RiderApplication';
 
 export const metadata: Metadata = {
@@ -13,4 +14,4 @@ export const metadata: Metadata = {
   twitter: { card: 'summary_large_image', title: 'Drive with Sharm Eats', description: 'Apply to deliver in Sharm El Sheikh.', images: ['/brand/og.jpg'] },
 };
 
-export default function DrivePage() { return <RiderApplication />; }
+export default function DrivePage() { return <RiderApplication android={driverAndroidRelease} />; }

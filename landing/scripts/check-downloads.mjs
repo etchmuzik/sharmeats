@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 
 const local = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
 const { release } = JSON.parse(await local('src/data/android-release.json'));
+const { release: driverRelease } = JSON.parse(await local('src/data/driver-android-release.json'));
 const live = process.argv.includes('--live');
 const apk = release && `/app/sharm-eats-${release.version}-${release.build}.apk`;
 
@@ -79,13 +80,20 @@ assert.match(drive, /id="driver-downloads"/);
 assert.match(drive, /href="#driver-downloads"/);
 const driverIos = drive.match(/<a\b[^>]*data-driver-download="ios"[^>]*>/)?.[0] ?? '';
 assert.match(driverIos, /href="https:\/\/apps\.apple\.com\/eg\/app\/sharm-eats-driver\/id6777379638"/);
-const androidHelp = drive.match(/<a\b[^>]*data-driver-download="android-help"[^>]*>/)?.[0] ?? '';
-assert.match(androidHelp, /href="https:\/\/wa\.me\/201116331112\?text=/);
-assert.doesNotMatch(drive, /href="[^"]*(?:\.apk|play\.google\.com|testflight\.apple\.com|6776864451)/i);
-console.log('Driver app download: exact iOS listing, Android assistance, no customer or test artifact links OK');
+const driverApk = driverRelease && `/app/sharm-eats-driver-${driverRelease.version}-${driverRelease.build}.apk`;
+const driverApks = Array.from(drive.matchAll(/href="([^"]+\.apk[^"]*)"/g), match => match[1]);
+assert.deepEqual(driverApks, driverApk ? [driverApk] : [], 'driver APK');
+assert.equal(/data-driver-download="android-help"/.test(drive), !driverRelease, 'WhatsApp only while no driver APK is offered');
+if (driverRelease) for (const text of [driverRelease.sha256, driverRelease.signerSha256, driverRelease.packageId]) {
+  assert.ok(drive.includes(text), 'driver page missing ' + text);
+}
+assert.match(drive, /Installing the Driver app does not give you delivery access/);
+assert.doesNotMatch(drive, /href="[^"]*(?:expo\.dev|play\.google\.com|testflight\.apple\.com|6776864451)/i);
+console.log(`Driver app download: exact iOS listing, ${driverApk ?? 'Android assistance'}, no customer or test artifact links OK`);
 
-if (live && apk) {
-  const response = await get(apk);
+for (const [path, expected] of live ? [[apk, release], [driverApk, driverRelease]] : []) {
+  if (!path) continue;
+  const response = await get(path);
   assert.match(response.headers.get('content-type') ?? '', /^application\/vnd\.android\.package-archive\b/i);
   assert.match(response.headers.get('content-disposition') ?? '', /^attachment\b/i);
   const digest = createHash('sha256');
@@ -94,7 +102,7 @@ if (live && apk) {
     bytes += chunk.length;
     digest.update(chunk);
   }
-  assert.equal(bytes, release.bytes);
-  assert.equal(digest.digest('hex'), release.sha256);
-  console.log(`${apk} · MIME type, attachment, ${bytes} bytes and SHA-256 verified`);
+  assert.equal(bytes, expected.bytes);
+  assert.equal(digest.digest('hex'), expected.sha256);
+  console.log(`${path} · MIME type, attachment, ${bytes} bytes and SHA-256 verified`);
 }

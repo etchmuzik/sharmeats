@@ -85,6 +85,12 @@ jobs:
         working-directory: landing
         run: npm test
 
+      # The driver APK is uploaded on its own, not by this workflow. Never publish
+      # a page that links a missing, replaced or wrongly signed file.
+      - name: The hosted driver APK is the one the page describes
+        working-directory: landing
+        run: node scripts/verify-driver-apk.mjs
+
       - name: Build static export
         working-directory: landing
         run: bash scripts/build-hostinger.sh
@@ -218,3 +224,8 @@ jobs:
       - name: Verify live redirect parity across public hosts
         if: steps.creds.outputs.configured == 'true'
         run: bash landing/scripts/check-live-route-parity.sh
+
+      - name: Verify the live pages and app downloads
+        if: steps.creds.outputs.configured == 'true'
+        working-directory: landing
+        run: node scripts/check-downloads.mjs --live
