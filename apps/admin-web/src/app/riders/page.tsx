@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { safeDisplayError } from '@/lib/displayError';
@@ -70,7 +70,10 @@ export default function RidersPage() {
   const [rider, setRider] = useState({ name: '', phone: '', email: '', vehicle: 'motorbike', plate: '' });
   const [application, setApplication] = useState<RiderApplication | null>(null);
   const [applicationRefresh, setApplicationRefresh] = useState(0);
-
+  // The login and the ready message appear at the top. On a phone that is out of
+  // sight when the button pressed was further down.
+  const outcome = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (issued || result) outcome.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }); }, [issued, result]);
 
   const load = useCallback(async () => {
     const supabase = createSupabaseBrowserClient();
@@ -212,6 +215,31 @@ export default function RidersPage() {
   }
 
   const input = 'w-full rounded-lg border border-line px-3 py-2 text-sm';
+  const clearApplication = () => { setApplication(null); setRider({ name: '', phone: '', email: '', vehicle: 'motorbike', plate: '' }); };
+  const loginForm = (
+    <form
+      className="mt-3 grid gap-3 sm:grid-cols-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!busy) void addRider();
+      }}
+    >
+      <input className={input} placeholder="Full name" value={rider.name} onChange={(e) => setRider({ ...rider, name: e.target.value })} required />
+      <input className={input} type="tel" aria-label="Egyptian mobile number" placeholder="Egyptian mobile number" value={rider.phone} onChange={(e) => setRider({ ...rider, phone: e.target.value })} required />
+      <input className={input} placeholder="Email (optional)" type="email" value={rider.email} onChange={(e) => setRider({ ...rider, email: e.target.value })} />
+      <select className={input} value={rider.vehicle} onChange={(e) => setRider({ ...rider, vehicle: e.target.value })} aria-label="Vehicle">
+        {VEHICLES.map((v) => (
+          <option key={v.value} value={v.value}>
+            {v.label}
+          </option>
+        ))}
+      </select>
+      <input className={input} placeholder="Plate number (optional)" value={rider.plate} onChange={(e) => setRider({ ...rider, plate: e.target.value })} />
+      <button disabled={busy || loadFailed} className="rounded-lg bg-accent px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
+        {application ? 'Make login' : 'Add rider'}
+      </button>
+    </form>
+  );
 
   return (
     <main className="min-h-screen bg-bg">
@@ -223,6 +251,7 @@ export default function RidersPage() {
       </header>
 
       <div className="mx-auto max-w-4xl space-y-6 p-6">
+        <div ref={outcome} className="scroll-mt-28 space-y-6 empty:hidden">
         {issued && (
           <div role="status" className="rounded-2xl border-2 border-green-300 bg-green-50 p-4">
             <div className="font-bold">Login for {issued.who}</div>
@@ -245,44 +274,29 @@ export default function RidersPage() {
         )}
 
         {result && <ResultMessageBar result={result} onClose={() => setResult(null)} />}
+        </div>
 
         <RiderApplicationQueue refreshToken={applicationRefresh} disabled={busy || loadFailed} onResult={setResult} onProvision={app => {
           setApplication(app); setRider({ name:app.full_name,phone:app.phone,vehicle:app.vehicle,email:'',plate:'' });
-          document.getElementById('add-rider')?.scrollIntoView({ behavior:'smooth', block:'start' });
-        }} />
+        }} loginForm={app => app.application_id !== application?.application_id ? null : (
+          <div className="rounded-lg border border-line p-3">
+            <p className="text-sm font-semibold">Accepted. Next: make {app.full_name}’s login.</p>
+            <p className="mt-1 text-xs text-ink2">Check the details, then press Make login. The email and password show once at the top, ready to copy.</p>
+            {loginForm}
+            <button type="button" disabled={busy} className="mt-3 text-sm underline" onClick={clearApplication}>Not now</button>
+          </div>
+        )} />
 
-        <section id="add-rider" className="rounded-2xl border border-line bg-white p-4 scroll-mt-28">
+        {!application && <section className="rounded-2xl border border-line bg-white p-4">
           <h2 className="font-bold">Add a rider</h2>
-          {application && <div className="mt-2 rounded-lg bg-green-100 p-2 text-sm">Preparing the login for accepted applicant {application.full_name}. Verify contact and vehicle before creating it. <button type="button" disabled={busy} className="underline" onClick={() => { setApplication(null); setRider({ name:'',phone:'',email:'',vehicle:'motorbike',plate:'' }); }}>Clear application</button></div>}
           <p className="mt-1 text-xs text-ink3">
             Confirm the applicant’s WhatsApp number, vehicle and access to the Driver app. Check existing riders first.
             Leave email blank to issue a login based on the Egyptian mobile number. Give the rider their email and password privately.
             Have them sign in, upload all three documents in the app and wait for dispatch approval.
             Before their first shift, check background location and test delivery alerts on their phone.
           </p>
-          <form
-            className="mt-3 grid gap-3 sm:grid-cols-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!busy) void addRider();
-            }}
-          >
-            <input className={input} placeholder="Full name" value={rider.name} onChange={(e) => setRider({ ...rider, name: e.target.value })} required />
-            <input className={input} type="tel" aria-label="Egyptian mobile number" placeholder="Egyptian mobile number" value={rider.phone} onChange={(e) => setRider({ ...rider, phone: e.target.value })} required />
-            <input className={input} placeholder="Email (optional)" type="email" value={rider.email} onChange={(e) => setRider({ ...rider, email: e.target.value })} />
-            <select className={input} value={rider.vehicle} onChange={(e) => setRider({ ...rider, vehicle: e.target.value })} aria-label="Vehicle">
-              {VEHICLES.map((v) => (
-                <option key={v.value} value={v.value}>
-                  {v.label}
-                </option>
-              ))}
-            </select>
-            <input className={input} placeholder="Plate number (optional)" value={rider.plate} onChange={(e) => setRider({ ...rider, plate: e.target.value })} />
-            <button disabled={busy || loadFailed} className="rounded-lg bg-accent px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
-              Add rider
-            </button>
-          </form>
-        </section>
+          {loginForm}
+        </section>}
 
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
