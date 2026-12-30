@@ -89,7 +89,7 @@ async function stubApi(context, state) {
       }
       default:
         if (url.pathname.startsWith('/storage/v1/object/kyc/')) {
-          state.uploaded = { path: url.pathname, bytes: request.postDataBuffer()?.length ?? 0 };
+          state.uploaded = { path: url.pathname };
           return reply({ Key: url.pathname, Id: 'o1' });
         }
         state.unknown.push(url.pathname); return reply({ message: 'not stubbed' }, 404);
@@ -131,6 +131,21 @@ async function journey(engine, device, name, locale, pinLater) {
   try {
     const context = await browser.newContext({ ...devices[device], locale: locale === 'ar' ? 'ar-EG' : 'en-GB' });
     await stubApi(context, state);
+    // WebKit leaves file contents out of what a test can read from a request,
+    // so note the photo as the page hands it over, and check that it opens.
+    await context.addInitScript(() => {
+      const send = window.fetch;
+      window.fetch = async (url, options) => {
+        if (options?.body instanceof FormData) {
+          for (const part of options.body.values()) {
+            if (!(part instanceof Blob)) continue;
+            const picture = await createImageBitmap(part);
+            window.sentPhoto = { bytes: part.size, type: part.type, width: picture.width, height: picture.height };
+          }
+        }
+        return send(url, options);
+      };
+    });
     const page = await context.newPage();
     page.on('pageerror', error => problems.push(error.message));
     const shot = async label => { if (screens) await page.screenshot({ path: join(screens, `${name}-${locale}-${label}.png`), fullPage: true }); };
@@ -252,7 +267,9 @@ async function journey(engine, device, name, locale, pinLater) {
     await taxCard.locator('input[type=file]').setInputFiles({ name: 'IMG_1.png', mimeType: 'image/png', buffer: await largePhoto(page) });
     await taxCard.getByText(t.reviewing).waitFor();
     assert.match(state.uploaded.path, /restaurant-tax_card-[0-9]+\.jpg$/);
-    assert.ok(state.uploaded.bytes > 1000 && state.uploaded.bytes < 5 * 1024 * 1024, `uploaded ${state.uploaded.bytes} bytes`);
+    const sent = await page.evaluate(() => window.sentPhoto);
+    assert.ok(sent.bytes > 100_000 && sent.bytes < 5 * 1024 * 1024, `uploaded ${sent.bytes} bytes`);
+    assert.deepEqual([sent.type, sent.width, sent.height], ['image/jpeg', 1600, 1600]);
     await shot('6-status');
 
     const { p_lat: lat, p_lng: lng, p_address: address, p_zone: zone } = state.applied;
