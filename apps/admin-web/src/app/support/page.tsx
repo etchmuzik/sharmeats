@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { resolveAdminOnlyAccess, realtimeStatusAction, uniqueRealtimeChannelName } from '@/lib/webState';
 import { CaseConversation } from './CaseConversation';
-import { label, queueKey, type InboxView, type SupportCase } from './caseLabels';
+import { label, queueKey, waitingFor, type InboxView, type SupportCase } from './caseLabels';
 
 const secondary = 'min-h-10 rounded-lg border border-line bg-white px-3 py-2 text-sm font-semibold';
 type Access = { state: 'loading' | 'unauthorized' | 'error' } | { state: 'ready'; id: string; name: string };
@@ -59,9 +59,10 @@ export default function SupportInboxPage() {
 }
 
 function CaseInbox({ actor, ar }: { actor: string; ar: boolean }) {
-  const [view, setView] = useState<InboxView>('active');
+  const [view, setView] = useState<InboxView>('waiting');
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
+  const [held, setHeld] = useState<SupportCase | null>(null);
   const [snapshot, setSnapshot] = useState<{ view: InboxView; page: number; rows: SupportCase[] } | null>(null);
   const [revision, setRevision] = useState(0);
   const [failed, setFailed] = useState(false);
@@ -91,22 +92,30 @@ function CaseInbox({ actor, ar }: { actor: string; ar: boolean }) {
     let active = true;
     async function load() {
       try {
-        const { data, error } = await createSupabaseBrowserClient().rpc('support_operator_queue', { p_view: view, p_offset: page * 25 });
+        const { data, error } = view === 'waiting'
+          ? await createSupabaseBrowserClient().rpc('support_waiting_queue', { p_offset: page * 25 })
+          : await createSupabaseBrowserClient().rpc('support_operator_queue', { p_view: view, p_offset: page * 25 });
         if (error) throw error;
         if (!active) return;
-        setSnapshot({ view, page, rows: data ?? [] }); setFailed(false);
+        const rows = (data ?? []) as SupportCase[];
+        setSnapshot({ view, page, rows }); setFailed(false);
+        setHeld(open => rows.find(item => open && queueKey(item) === queueKey(open)) ?? open);
       } catch { if (active) setFailed(true); }
     }
     void load();
     return () => { active = false; };
   }, [view, page, revision]);
   const current = snapshot?.view === view && snapshot.page === page ? snapshot.rows : null;
-  const row = current?.slice(0,25).find(item => queueKey(item) === selected);
+  const listed = current?.slice(0,25).find(item => queueKey(item) === selected);
+  // An answered chat leaves the waiting list. Keep it open so the admin can read
+  // their reply and finish the case instead of losing the page under them.
+  const row = listed ?? (view === 'waiting' && current && held && queueKey(held) === selected
+    ? { ...held, waiting_since: undefined, reply_due_at: undefined } : undefined);
   function changePage(next: number) { setSelected(null); setFailed(false); setPage(next); }
   const refresh = useCallback(() => setRevision(n => n + 1), []);
   return <div className="mx-auto max-w-6xl space-y-4 px-4 py-5 sm:px-6">
     <nav aria-label={ar ? 'نوع المحادثة' : 'Inbox views'} className="flex flex-wrap gap-2">
-      {(['active','general','closed'] as const).map(v => <button key={v} aria-pressed={view === v}
+      {(['waiting','active','general','closed'] as const).map(v => <button key={v} aria-pressed={view === v}
         className={view === v ? 'min-h-10 rounded-lg bg-ink px-3 py-2 text-sm font-bold text-white' : secondary}
         onClick={() => { setView(v); changePage(0); }}>{label(v === 'closed' ? 'archive' : v, ar)}</button>)}
     </nav>
@@ -118,14 +127,18 @@ function CaseInbox({ actor, ar }: { actor: string; ar: boolean }) {
     <div className="grid gap-4 md:grid-cols-[minmax(230px,1fr)_2fr]">
       <aside className="min-w-0 space-y-2">
         {current === null ? <p role="status">{failed ? (ar ? 'القائمة غير متاحة.' : 'Inbox unavailable.') : (ar ? 'جارٍ التحميل…' : 'Loading…')}</p> :
-          current.length === 0 ? <p className="rounded-xl border border-dashed border-line bg-white p-5">{ar ? 'لا توجد محادثات هنا.' : 'No conversations here.'}</p> :
+          current.length === 0 ? <p className="rounded-xl border border-dashed border-line bg-white p-5">{view === 'waiting'
+            ? (ar ? 'لا أحد بانتظار رد.' : 'Nobody is waiting for a reply.') : (ar ? 'لا توجد محادثات هنا.' : 'No conversations here.')}</p> :
           current.slice(0,25).map(item => <button key={queueKey(item)} aria-pressed={selected === queueKey(item)}
             className={'w-full rounded-xl border bg-white p-3 text-start ' + (selected === queueKey(item) ? 'border-accent' : 'border-line')}
-            onClick={() => setSelected(queueKey(item))}>
+            onClick={() => { setSelected(queueKey(item)); setHeld(item); }}>
             <span className="flex flex-wrap items-center justify-between gap-1"><strong>{label(item.reason_code,ar) || item.customer_name || (ar ? 'عميل' : 'Customer')}</strong>
               {item.priority && <span className={'rounded-lg px-2 py-1 text-xs font-bold ' + (item.priority === 'urgent' ? 'bg-redsoft text-red' : 'bg-sand text-ink2')}>{label(item.priority,ar)}</span>}</span>
             <span className="mt-1 flex flex-wrap gap-2 text-sm text-ink2">{item.case_id && <span>{item.customer_name}</span>}{item.order_code && <bdi>#{item.order_code}</bdi>}
               {item.unread > 0 && <span className="font-bold text-ink">{item.unread} {ar ? 'غير مقروءة' : 'unread'}</span>}</span>
+            {item.waiting_since && <span className="mt-1 block text-sm font-semibold">
+              {ar ? 'ينتظر منذ' : 'Waiting'} {waitingFor(item.waiting_since, ar)}
+              {item.reply_due_at && Date.parse(item.reply_due_at) < Date.now() && <strong className="ms-2 text-red">{ar ? 'متأخر' : 'Overdue'}</strong>}</span>}
             <span dir="auto" className="block truncate text-sm text-ink2">{item.last_body}</span>
           </button>)}
         {(page > 0 || (current?.length ?? 0)>25) && <div className="flex gap-2">
