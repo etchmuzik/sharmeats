@@ -3,7 +3,7 @@ import { rewardLabel } from '../src/lib/rewardCodes';
 import { IconLabel } from '../src/components/IconLabel';
 import { useOrderAlert } from '../src/components/OrderAlert';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { AppState, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useKeyboardVisible } from '../src/lib/useKeyboardVisible';
 import { useFocusEffect, useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
@@ -29,6 +29,7 @@ import { useDirection } from '../src/lib/direction';
 import { priceForLine, useCart } from '../src/store/cart';
 import { basketQuantitiesValid } from '../src/lib/cartQuantity';
 import { checkoutSnapshot, lookupCheckoutReceipt, type CheckoutSnapshot } from '../src/lib/checkoutRecovery';
+import { readWithDeadline } from '../src/lib/readWithDeadline';
 import { serviceDestination } from '../src/lib/homeServices';
 import { useSession } from '../src/store/session';
 import { db } from '../src/data';
@@ -37,7 +38,7 @@ import { formatEgp, formatNumber } from '../src/lib/format';
 import { prepareReorder } from '../src/lib/prepareCart';
 import { describeReorderChanges } from '../src/lib/reorderCheck';
 import { formatCurrencyAtRate, fxRateLineAtRate, ALL_CURRENCIES } from '../src/currency/fx';
-import { resolveCheckoutRate } from '../src/currency/rates';
+import { resolveCheckoutRate, watchCheckoutRate } from '../src/currency/rates';
 import { success, selection } from '../src/haptics';
 import { CARD_PAYMENTS_ENABLED, CASH_ON_DELIVERY_METHOD, isTrustedPaymobCheckoutUrl, localizedPayment } from '../src/lib/payments';
 import { captureError, track } from '../src/lib/analytics';
@@ -86,6 +87,20 @@ export default function Checkout() {
   const sessionPhone = useSession((s) => s.phone);
   const isSignedIn = useSession((s) => s.isSignedIn);
   const currency = useSession((s) => s.currency);
+  const [, invalidateRate] = useState(0);
+  useFocusEffect(useCallback(() => {
+    if (currency === 'EGP') return;
+    const watch = () => watchCheckoutRate(currency, () => invalidateRate(n => n + 1));
+    let stop = watch();
+    const subscription = AppState.addEventListener('change', state => {
+      stop();
+      if (state === 'active') stop = watch();
+    });
+    return () => {
+      subscription.remove();
+      stop();
+    };
+  }, [currency]));
   const setCurrency = useSession((s) => s.setCurrency);
   const locale = useSession((s) => s.locale);
   // Hide the FX/currency picker for locals on the default rail (AR + EGP).
@@ -131,7 +146,7 @@ export default function Checkout() {
   const allergyReviewRequired = useCart(s => s.allergyReviewRequired);
   const setKitchenDraft = useCart(s => s.setKitchenDraft);
   // Drop-off chip and free-text driver note (gate code, "ring twice"), threaded to
-  // db.orders.create(). Both belong to the address they were written for, so
+  // db.orders.submitCheckout(). Both belong to the address they were written for, so
   // switching addresses starts them empty instead of sending the old ones along.
   const [dropoffDraft, setDropoffDraft] = useState<DropoffDraft>(EMPTY_DROPOFF_DRAFT);
   const dropoffAddressId = address?.id ?? null;
@@ -176,12 +191,12 @@ export default function Checkout() {
   const promoRequest = useRef(0);
   const [applied, setPromoApplied] = useState<{ code: string; discount: number; owner: typeof walletOwner } | null>(null);
   const promoApplied = applied?.owner === walletOwner ? applied : null;
-  const [promoError, setPromoError] = useState(false);
+  const [promoError, setPromoError] = useState<'invalid' | 'unavailable' | null>(null);
   const [promoChecking, setPromoChecking] = useState(false);
   useEffect(() => {
     setPromoInput('');
     setPromoApplied(null);
-    setPromoError(false);
+    setPromoError(null);
     setPromoChecking(false);
     return () => { promoRequest.current++; };
   }, [walletOwner]);
@@ -222,16 +237,16 @@ export default function Checkout() {
   const itemAllergens = useMemo(() => checkoutAllergens(lines, [], kitchenNoteTranslations), [lines]);
 
   useFocusEffect(useCallback(() => {
-    let active = true;
+    const request = new AbortController();
     setAddressRead(null);
     if (selectedAddressId) {
-      db.user.listAddresses().then(all => {
-        if (active) setAddressRead({ id: selectedAddressId, value: all.find(a => a.id === selectedAddressId) ?? null, failed: false });
+      readWithDeadline(() => db.user.listAddresses(), request.signal).then(all => {
+        if (!request.signal.aborted) setAddressRead({ id: selectedAddressId, value: all.find(a => a.id === selectedAddressId) ?? null, failed: false });
       }).catch(() => {
-        if (active) setAddressRead({ id: selectedAddressId, value: null, failed: true });
+        if (!request.signal.aborted) setAddressRead({ id: selectedAddressId, value: null, failed: true });
       });
     }
-    return () => { active = false; };
+    return () => request.abort();
   }, [selectedAddressId, addressRevision]));
 
   // Only read saved methods when the customer
@@ -241,7 +256,7 @@ export default function Checkout() {
     let active = true;
     setPayment(null);
     setMethodFailed(false);
-    db.user.listPaymentMethods().then(methods => {
+    readWithDeadline(() => db.user.listPaymentMethods()).then(methods => {
       if (!active) return;
       setCanPickPayment(methods.length > 1);
       setPayment(methods.find(m => m.isDefault) ?? methods[0] ?? CASH_ON_DELIVERY_METHOD);
@@ -254,19 +269,19 @@ export default function Checkout() {
   // Re-quote every input that contributes to the amount the customer accepts.
   useEffect(() => {
     if (!restaurantId || !address) return;
-    let cancelled = false;
+    const request = new AbortController();
     setQuoteState('loading');
     // A priced basket and a deliverable address are independent checks.
-    Promise.all([
+    readWithDeadline(() => Promise.all([
       db.orders.quoteCheckout(restaurantId, address.id, subtotal, tipEgp, promoCode),
       db.orders.checkDeliveryFeasibility(restaurantId, address.id),
-    ])
+    ]), request.signal)
       .then(([fresh, feasibility]) => {
-        if (cancelled) return;
+        if (request.signal.aborted) return;
         setQuote({ ...fresh, key: quoteKey, etaMinutes: feasibility.inRange ? feasibility.etaMinutes : null });
         if (promoCode && fresh.discountEgp === 0) {
           setPromoApplied(null);
-          setPromoError(true);
+          setPromoError('invalid');
         }
         setQuoteState('ok');
         setOutOfRange(!feasibility.inRange);
@@ -275,20 +290,15 @@ export default function Checkout() {
         });
       })
       .catch(() => {
-        if (cancelled) return;
+        if (request.signal.aborted) return;
         setQuote(null);
         setQuoteState('failed');
-        // Do NOT set outOfRange here. 'failed', not 'out_of_area': a network
-        // error is indistinguishable from a radius rejection at this layer,
-        // and telling someone in Naama Bay that we don't deliver to them
-        // because their signal dropped is worse than letting place_order
-        // decide. Blocking is reserved for an explicit in_range = false.
+        // A connectivity failure must prompt a retry. Only a verified radius
+        // rejection should tell a customer their address is outside the area.
         setOutOfRange(false);
         track('service_area_checked', { result: 'failed' });
       });
-    return () => {
-      cancelled = true;
-    };
+    return () => request.abort();
   }, [restaurantId, address, subtotal, tipEgp, promoCode, quoteKey]);
 
   const deliveryFee = currentQuote?.deliveryFeeEgp ?? restaurant?.deliveryFeeEgp ?? 0;
@@ -376,9 +386,9 @@ export default function Checkout() {
     const active = () => request === promoRequest.current && walletOwner.current();
     setShowPromo(true);
     setPromoChecking(true);
-    setPromoError(false);
+    setPromoError(null);
     try {
-      const value = await db.orders.validatePromo(code, subtotal);
+      const value = await readWithDeadline(() => db.orders.validatePromo(code, subtotal));
       if (!active()) return;
       if (value > 0) {
         success();
@@ -386,11 +396,11 @@ export default function Checkout() {
         setPromoInput('');
         track('promo_applied', { discount: value });
       } else {
-        setPromoError(true);
+        setPromoError('invalid');
         track('promo_rejected');
       }
     } catch {
-      if (active()) setPromoError(true);
+      if (active()) setPromoError('unavailable');
     } finally {
       if (active()) setPromoChecking(false);
     }
@@ -402,7 +412,9 @@ export default function Checkout() {
     if (!restaurant || reviewing) return;
     setReviewing(true);
     try {
-      const prepared = await prepareReorder(restaurant.id, lines, async () => (await db.menus.forRestaurant(restaurant.id)).items);
+      const prepared = await readWithDeadline(() => prepareReorder(
+        restaurant.id, lines, async () => (await db.menus.forRestaurant(restaurant.id)).items,
+      ));
       if (useCart.getState().lines !== lines) return;
       if (prepared.allGone) {
         showAlert(t('orders.reorderChangesTitle'), t('orders.reorderAllGone'), [
@@ -480,7 +492,7 @@ export default function Checkout() {
         throw new Error('CART_CHANGED');
       }
       const alerts = checkoutAllergens(lines, draft.aggregateAllergens, kitchenNoteTranslations);
-      const order = await db.orders.create({
+      const order = await db.orders.submitCheckout({
         restaurantId: restaurant.id,
         restaurantName: restaurant.name,
         items: lines,
@@ -1017,7 +1029,7 @@ export default function Checkout() {
                   editable={!promoChecking && !placing}
                   onChangeText={(v) => {
                     setPromoInput(v);
-                    setPromoError(false);
+                    setPromoError(null);
                   }}
                   placeholder={t('checkout.promoPlaceholder')}
                   placeholderTextColor={colors.ink3}
@@ -1042,7 +1054,11 @@ export default function Checkout() {
                   </IconLabel>
                 </Pressable>
               </View>
-              {promoError && <Text style={styles.promoErr}>{t('checkout.promoInvalid')}</Text>}
+              {promoError && (
+                <Text accessibilityLiveRegion="polite" style={styles.promoErr}>
+                  {t(promoError === 'invalid' ? 'checkout.promoInvalid' : 'checkout.promoUnavailable')}
+                </Text>
+              )}
             </>
           )}
         </View>

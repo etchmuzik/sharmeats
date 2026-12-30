@@ -689,6 +689,8 @@ export interface ServerFxRate {
   rate: number;
   source: string;
   effectiveAt: string;
+  /** Absolute server deadline. Missing in legacy cached observations. */
+  staleAfter: string;
   /** Server-computed: past stale_after. A stale rate must be LABELED stale. */
   stale: boolean;
 }

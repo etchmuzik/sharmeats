@@ -40,11 +40,20 @@ describe('catalog language', () => {
     expect(restaurantMatchesQuery(restaurant, 'burgers', 'ar')).toBe(false);
   });
 
-  it('finds a cuisine in English or Arabic regardless of the current interface language', () => {
+  it('matches common spelling variations without changing displayed merchant text', () => {
+    const shop = { ...kitchen, name: 'Caffè البحر ١٢', cuisineLabel: 'Sea-food' };
+    for (const query of ['caffe', 'الـبَحْر 12', 'اسماك', 'sea food']) {
+      expect(restaurantMatchesQuery(shop, query, 'it')).toBe(true);
+    }
+    expect(restaurantMatchesQuery(shop, 'ــَ', 'ar')).toBe(false);
+    expect(restaurantCuisineLabel(shop, 'ar')).toBe('Sea-food');
+  });
+  it('finds a cuisine across all five languages regardless of the current interface language', () => {
     const restaurant = { ...kitchen, cuisineLabel: 'Wood-fire kitchen' };
     for (const locale of ALL_LOCALES) {
-      expect(restaurantMatchesQuery(restaurant, 'Seafood', locale)).toBe(true);
-      expect(restaurantMatchesQuery(restaurant, translateForLocale('ar', 'cuisine.seafood'), locale)).toBe(true);
+      for (const language of ALL_LOCALES) {
+        expect(restaurantMatchesQuery(restaurant, translateForLocale(language, 'cuisine.seafood'), locale)).toBe(true);
+      }
     }
   });
 
