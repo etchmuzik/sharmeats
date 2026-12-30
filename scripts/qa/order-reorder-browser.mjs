@@ -15,7 +15,7 @@ function basketPrice(cart) {
     (line.basePriceEgp + line.modifierChoices.reduce((extra, option) => extra + option.priceDeltaEgp, 0)), 0);
 }
 
-export async function verifyReorder({ page, metro, row, output, api, receiptKey }) {
+export async function verifyReorder({ page, metro, row, output, api, buyer, receiptKey }) {
   const id = row.browserCheckoutOrderId, locale = row.customerLocale;
   const labels = JSON.parse(readFileSync(new URL('../../apps/customer/src/i18n/locales/' + locale + '.json', import.meta.url)));
   assert.match(receiptKey, /^[0-9a-f-]{36}$/i, 'The staged receipt has a real checkout key');
@@ -37,13 +37,33 @@ export async function verifyReorder({ page, metro, row, output, api, receiptKey 
 
     report.stage = 'history to empty cart';
     await visit('/orders');
+    // A new browser isolates local storage, but the earlier cancellation exercise
+    // can leave a one-line draft on this account if its debounced sync completed.
+    const [saved] = await buyer('customer_carts', { select: 'restaurant_id,items' });
+    report.savedLines = saved?.items.length ?? 0;
     const reorder = page.getByTestId('reorder-' + id);
     await reorder.click();
     await page.waitForURL(url => url.pathname === '/cart');
     const original = await cartWith(page, 2);
     assert.equal(basketPrice(original), row.subtotalEgp);
+    if (report.savedLines === 1) {
+      report.stage = 'keep reordered cart over saved cancellation draft';
+      assert.equal(saved.restaurant_id, original.restaurantId);
+      assert.equal(saved.items[0].item_id, original.lines[0].itemId);
+      assert.equal(saved.items[0].quantity, 2);
+      const title = page.getByText(labels['cart.conflictTitle'], { exact: true });
+      await title.waitFor();
+      await page.getByText(labels['cart.conflictSameRestaurant'].replace('{name}', original.restaurantName), { exact: true }).waitFor();
+      await action('cart.conflictUseSaved').waitFor();
+      await action('cart.conflictKeepThis').click();
+      await title.waitFor({ state: 'hidden' });
+      assert.deepEqual(await cartWith(page, 2), original, 'Keeping this device must preserve the full reordered cart');
+      report.keptThisDevice = true;
+    }
+    report.stage = 'remove first reordered line';
     await page.getByTestId('cart-remove-' + original.lines[0].lineId).click();
     const edited = await cartWith(page, 1);
+    assert.deepEqual(edited.lines, original.lines.slice(1), 'Only the selected line may be removed');
 
     report.stage = 'keep edited cart';
     await visit('/orders');
