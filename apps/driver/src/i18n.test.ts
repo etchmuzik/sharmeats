@@ -66,6 +66,53 @@ describe('driver localization', () => {
     ).toBe('اسمح للموقع بالعمل طوال الوقت من الإعدادات لبدء التوصيل.');
   });
 
+  it.each([
+    'ALREADY_RESPONDED', 'ORDER_NO_LONGER_AVAILABLE', 'OFFER_EXPIRED',
+    'NOT_YOUR_ASSIGNMENT', 'OFFER_CHANGED',
+  ])('stops suggesting a retry for unavailable offer %s', message => {
+    for (const locale of ['en', 'ar'] as const) {
+      for (const action of ['offerAccept', 'offerDecline'] as const) {
+        expect(localizedOperationalError(locale, action, { code: '23514', message }))
+          .toBe(translate(locale, 'offer.noLongerAvailable'));
+      }
+    }
+  });
+
+  it('explains a scheduled dispatch window and checks shift eligibility without guessing a suspension', () => {
+    for (const locale of ['en', 'ar'] as const) {
+      expect(localizedOperationalError(locale, 'offerAccept', { message: 'SCHEDULED_DISPATCH_NOT_DUE' }))
+        .toBe(translate(locale, 'offer.notDue'));
+      for (const action of ['online', 'offerAccept'] as const) {
+        expect(localizedOperationalError(locale, action, { code: '23514', message: 'DRIVER_NOT_ELIGIBLE' }))
+          .toBe(translate(locale, 'offer.checkShift'));
+      }
+    }
+  });
+
+  it('distinguishes stale location, disabled services and actual permission failures before a shift', () => {
+    for (const locale of ['en', 'ar'] as const) {
+      expect(localizedOperationalError(locale, 'online', new Error('A fresh location is required to go online')))
+        .toBe(translate(locale, 'presence.freshFix'));
+      expect(localizedOperationalError(locale, 'online', new Error('Location services disabled')))
+        .toBe(translate(locale, 'job.locationServices'));
+      expect(localizedOperationalError(locale, 'online', new Error('Background location is required while online')))
+        .toBe(translate(locale, 'presence.locationPermission'));
+    }
+  });
+
+  it('keeps uncertain offer acknowledgements distinct from an expired session or failed status update', () => {
+    for (const locale of ['en', 'ar'] as const) {
+      for (const action of ['offerAccept', 'offerDecline'] as const) {
+        expect(localizedOperationalError(locale, action, new Error('Network request failed')))
+          .toBe(translate(locale, 'offer.responseUnknown'));
+        expect(localizedOperationalError(locale, action, { message: 'JWT expired' }))
+          .toBe(translate(locale, 'common.sessionExpired'));
+      }
+      expect(localizedOperationalError(locale, 'online', new Error('Failed to fetch')))
+        .toBe(translate(locale, 'common.connectionRetry'));
+    }
+  });
+
   it('maps COD settlement errors to a cash-retry message, not the generic one', () => {
     // mig 202 F-06 codes must reach the driver as a retry prompt, not a raw
     // Postgres string or the catch-all "something went wrong".
