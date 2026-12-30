@@ -36,8 +36,11 @@ export function checkSigner(output, release) {
 // Never prints a match: this runs in public logs.
 export function checkText(text) {
   if (/-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----\s*[A-Za-z0-9+/=]{20}/.test(text)) fail('Private key inside');
-  const secret = /sb_secret_[\w-]{16,40}|sk_live_\w{16,40}|\bsbp_[a-f\d]{40}/.exec(text)?.[0];
-  // Shape only: letters become a or A and digits 9, so a real key never reaches the log.
+  // supabase-js itself holds the bare prefix 'sb_secret_', and the compiled app
+  // packs its strings together, so plain words can follow it. A real key is
+  // random: it has a digit, or the 22 + 8 characters Supabase issues.
+  const secret = [...text.matchAll(/sb_secret_[\w-]{16,40}|sk_live_\w{16,40}|\bsbp_[a-f\d]{40}/g)].map(m => m[0])
+    .find(found => !found.startsWith('sb_secret_') || /\d/.test(found) || /^sb_secret_[\w-]{22}_[\w-]{8}/.test(found));
   if (secret) fail('Secret API key inside, shaped ' + secret.replace(/^(sb_secret_|sk_live_|sbp_)(.*)$/, (_, prefix, rest) =>
     prefix + rest.replace(/[a-z]/g, 'a').replace(/[A-Z]/g, 'A').replace(/\d/g, '9')));
   if (/"private_key_id"\s*:/.test(text)) fail('Service account inside');

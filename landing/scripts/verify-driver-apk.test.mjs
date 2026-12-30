@@ -10,6 +10,9 @@ const ref = 'ilqpsebcfbaoaogimhud';
 const jwt = claims => ['{"alg":"HS256","typ":"JWT"}', JSON.stringify(claims), 'x'.repeat(32)].map(p => Buffer.from(p).toString('base64url')).join('.');
 const code = `x https://${ref}.supabase.co y ${jwt({ iss: 'supabase', ref, role: 'anon' })} z`;
 
+test('the bare key prefix in supabase-js is not a key', () => {
+  assert.equal(checkText(code + ' sb_secret_connectAnimatedNodeToView').live, true);
+});
 test('the described driver release passes', () => {
   checkBadging(badging, release);
   checkSigner(certs, release);
@@ -33,6 +36,8 @@ for (const [name, text] of [
   ['staging', code + ' https://pyrncwbdavitwbmnnfds.supabase.co'],
   ['a staging key', jwt({ iss: 'supabase', ref: 'pyrncwbdavitwbmnnfds', role: 'anon' })],
   ['a privileged key', jwt({ iss: 'supabase', ref, role: 'service_role' })],
-  ['a secret key', 'sb_secret_' + 'Q'.repeat(24)],
+  ['a secret key', 'sb_secret_' + 'Qa7'.repeat(8)],
+  ['a secret key without digits', 'sb_secret_' + 'Qa'.repeat(11) + '_' + 'Zb'.repeat(4)],
+  ['a secret key after the bare prefix', 'sb_secret_setSessionFromStorage ' + 'sb_secret_' + 'Qa7'.repeat(8)],
   ['a private key', '-----BEGIN ' + 'PRIVATE KEY-----\n' + 'Q'.repeat(40)],
 ]) test('rejects ' + name, () => assert.throws(() => checkText(text)));
