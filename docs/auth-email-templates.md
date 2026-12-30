@@ -1,7 +1,7 @@
 # Supabase auth email templates — Sharm Eats
 
 Paste each block into **Authentication → Emails → Templates** in the Supabase
-dashboard, one per template. Subject lines are given alongside each.
+dashboard, one per template. Subject lines are given alongside each. Paste the HTML inside the code block only: do not include Markdown fences or the subject’s surrounding backticks.
 
 ## Brand values these use
 
@@ -42,7 +42,7 @@ Logo: `https://sharmeats.online/brand/icon-192.png` (verified live, `image/png`)
 **Subject:** `Confirm your Sharm Eats account`
 
 ```html
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;">Confirm your email to start ordering.</div>
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">Confirm your email to continue with Sharm Eats.</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#F6F5F2;margin:0;padding:32px 12px;font-family:'Urbanist',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
   <tr><td align="center">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background:#FFFFFF;border:1px solid #EAE8E3;border-radius:20px;">
@@ -51,12 +51,13 @@ Logo: `https://sharmeats.online/brand/icon-192.png` (verified live, `image/png`)
       </td></tr>
       <tr><td style="padding:24px 36px 0;">
         <h1 style="margin:0;font-size:26px;line-height:1.2;font-weight:800;letter-spacing:-0.02em;color:#161616;">Confirm your email</h1>
-        <p style="margin:14px 0 0;font-size:15px;line-height:1.6;color:#8B8984;">One tap and your Sharm Eats account is ready — then Naama Bay to Nabq is a few minutes away.</p>
+        <p style="margin:14px 0 0;font-size:15px;line-height:1.6;color:#8B8984;">Confirm your email to continue with Sharm Eats. Restaurant partners can then sign in to claim their listing or submit a new restaurant application.</p>
+        <p dir="rtl" lang="ar" style="margin:14px 0 0;font-size:15px;line-height:1.6;color:#555;">أكّد بريدك الإلكتروني للمتابعة مع شرم إيتس. يمكن لشركاء المطاعم تسجيل الدخول بعد التأكيد وطلب إدارة مطعم مسجّل أو تقديم طلب لإضافة مطعم جديد.</p>
       </td></tr>
       <tr><td style="padding:28px 36px 0;">
         <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
           <td style="border-radius:999px;background:#F05A1F;">
-            <a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:14px 30px;font-size:15px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:999px;">Confirm my email</a>
+            <a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:14px 30px;font-size:15px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:999px;">Confirm my email / أكّد بريدي</a>
           </td>
         </tr></table>
       </td></tr>

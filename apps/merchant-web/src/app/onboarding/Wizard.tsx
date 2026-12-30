@@ -27,7 +27,7 @@ const cuisineAr: Record<string, string> = {
   asian: 'آسيوي', pizza: 'بيتزا', breakfast: 'فطور', late_night: 'وجبات ليلية', street_food: 'أكل شعبي', sweets: 'حلويات',
 };
 
-interface Zone { id: string; name_en: string }
+interface Zone { id: string; name_en: string; name_ar: string | null }
 
 export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
   const { text } = useMerchantLanguage();
@@ -38,7 +38,9 @@ export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
   // touched in a useState initializer.
   const [draft, setDraft] = useState<WizardDraft>(emptyDraft);
   const [hydrated, setHydrated] = useState(false);
-  const [zones, setZones] = useState<Zone[]>([]);
+  const [zones, setZones] = useState<Zone[] | null>(null);
+  const [zonesFailed, setZonesFailed] = useState(false);
+  const [zoneAttempt, setZoneAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [locating, setLocating] = useState(false);
@@ -55,13 +57,32 @@ export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
   }, [draft, hydrated]);
 
   useEffect(() => {
-    supabase.from('zones').select('id,name_en').eq('is_active', true)
-      .then(({ data }) => setZones((data as Zone[]) ?? []));
-  }, [supabase]);
+    let cancelled = false;
+    setZones(null);
+    setZonesFailed(false);
+    async function loadZones() {
+      try {
+        const { data, error } = await supabase.from('zones').select('id,name_en,name_ar').eq('is_active', true);
+        if (cancelled) return;
+        if (error || !Array.isArray(data)) { setZonesFailed(true); return; }
+        setZones((data as Zone[]).sort((a, b) => a.name_en.localeCompare(b.name_en)));
+      } catch {
+        if (!cancelled) setZonesFailed(true);
+      }
+    }
+    void loadZones();
+    return () => { cancelled = true; };
+  }, [supabase, zoneAttempt]);
+
+  const zoneAvailable = zones?.some(zone => zone.id === draft.zone) === true;
 
   const set = (patch: Partial<WizardDraft>) => setDraft((d) => ({ ...d, ...patch }));
 
   function next() {
+    if (step === 2 && !zoneAvailable) {
+      setError(text('Pick an available delivery zone first.', 'اختر منطقة توصيل متاحة أولًا.'));
+      return;
+    }
     const problem = validateStep(step, draft);
     if (problem) return setError(text(problem, [
       '', 'أدخل اسم المطعم ورقم الهاتف.', 'حدّد منطقة التوصيل وموقع المطعم داخل شرم الشيخ.',
@@ -92,8 +113,15 @@ export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
   }
 
   async function submit() {
-    const problem = validateStep(4, draft);
-    if (problem) return setError(text(problem, 'وافق على شروط الشركاء لإرسال الطلب.'));
+    const invalidStep = ([1, 2, 3, 4] as const).find(s => validateStep(s, draft));
+    if (invalidStep !== undefined) {
+      setStep(invalidStep);
+      return setError(text('Check the required details before submitting.', 'راجع البيانات المطلوبة قبل إرسال الطلب.'));
+    }
+    if (!zoneAvailable) {
+      setStep(2);
+      return setError(text('Pick an available delivery zone first.', 'اختر منطقة توصيل متاحة أولًا.'));
+    }
     setBusy(true);
     setError(null);
     try {
@@ -140,7 +168,7 @@ export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
               </button>
             ))}
           </div>
-          <input className="rounded-xl border border-line px-4 py-3 outline-none focus:border-accent" placeholder={text('Contact phone (+20…)', 'رقم التواصل (‎+20…)')} aria-label={text('Contact phone (+20…)', 'رقم التواصل (‎+20…)')}
+          <input type="tel" autoComplete="tel" className="rounded-xl border border-line px-4 py-3 outline-none focus:border-accent" placeholder={text('Contact phone (+20…)', 'رقم التواصل (‎+20…)')} aria-label={text('Contact phone (+20…)', 'رقم التواصل (‎+20…)')}
             value={draft.phone} onChange={(e) => set({ phone: e.target.value })} />
           <input className="rounded-xl border border-line px-4 py-3 outline-none focus:border-accent" placeholder={text('Street address', 'عنوان المطعم')} aria-label={text('Street address', 'عنوان المطعم')}
             value={draft.address} onChange={(e) => set({ address: e.target.value })} />
@@ -154,11 +182,22 @@ export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
 
       {step === 2 && (
         <section className="flex flex-col gap-3">
-          <select className="rounded-xl border border-line px-4 py-3 outline-none focus:border-accent" value={draft.zone}
+          <label htmlFor="delivery-zone" className="text-sm font-medium text-ink2">{text('Delivery zone', 'منطقة التوصيل')}</label>
+          <select id="delivery-zone" className="rounded-xl border border-line px-4 py-3 outline-none focus:border-accent"
+            value={zoneAvailable ? draft.zone : ''} disabled={zones === null || zones.length === 0}
             onChange={(e) => set({ zone: e.target.value })}>
-            <option value="">{text('Delivery zone…', 'منطقة التوصيل…')}</option>
-            {zones.map((z) => <option key={z.id} value={z.id}>{z.name_en}</option>)}
+            <option value="">{text('Choose a zone…', 'اختر المنطقة…')}</option>
+            {(zones ?? []).map((z) => <option key={z.id} value={z.id}>{text(z.name_en, z.name_ar || z.name_en)}</option>)}
           </select>
+          {zones === null && !zonesFailed && <p role="status" className="text-sm text-ink2">{text('Loading delivery zones…', 'جارٍ تحميل مناطق التوصيل…')}</p>}
+          {(zonesFailed || zones?.length === 0) && (
+            <div role="alert" className="rounded-lg bg-redsoft px-3 py-2 text-sm text-red">
+              <p>{text('No delivery zones could be loaded. Please retry before continuing.', 'تعذّر تحميل مناطق التوصيل. حاول مجددًا قبل المتابعة.')}</p>
+              <button type="button" className="mt-2 font-semibold underline" onClick={() => setZoneAttempt(n => n + 1)}>
+                {text('Reload delivery zones', 'إعادة تحميل المناطق')}
+              </button>
+            </div>
+          )}
           <button type="button" className="rounded-xl border border-line px-4 py-3 font-semibold text-ink disabled:opacity-50"
             onClick={useMyLocation} disabled={locating}>
             {locating ? text('Locating…', 'جارٍ تحديد الموقع…') : text('📍 Use my current location', 'استخدم موقعي الحالي')}
