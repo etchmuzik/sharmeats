@@ -5,8 +5,8 @@ export function PartnerOverview() {
   return (
     <div className="space-y-2 text-sm leading-relaxed text-ink2">
       <p>{text(
-        'Prepare your commercial registration, tax card and food licence, plus a menu with prices in EGP and payout details.',
-        'جهّز السجل التجاري والبطاقة الضريبية ورخصة تشغيل المطعم، وقائمة الطعام بالأسعار بالجنيه المصري وبيانات استلام مستحقاتك.',
+        'Have your menu with prices in EGP and your payout details ready. Our team checks each restaurant before it goes live.',
+        'جهّز قائمة الطعام بالأسعار بالجنيه المصري وبيانات استلام مستحقاتك. يراجع فريقنا كل مطعم قبل ظهوره للعملاء.',
       )}</p>
       <p>{text(
         'Commission is 15% of food sales on delivered orders. Founding partners pay 12% for the first three months from launch only by prior written agreement. No signup or monthly fees.',

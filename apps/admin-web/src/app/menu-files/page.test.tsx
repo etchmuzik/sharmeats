@@ -85,7 +85,8 @@ it('keeps the draft on this device and says when nothing was saved', async () =>
   state.refuse = 'CSV_IMPORT_INVALID: row 2 item already exists in section "Grills"';
   fireEvent.change(await open(), { target: { value: 'Grills:\nKofta 120' } });
   cleanup();
-  expect(((await open()) as HTMLTextAreaElement).value).toBe('Grills:\nKofta 120');
+  const kept = await open() as HTMLTextAreaElement;
+  await waitFor(() => expect(kept.value).toBe('Grills:\nKofta 120')); // Read back just after the box appears.
   fireEvent.click(screen.getByLabelText('I compared every price with the menu'));
   fireEvent.click(screen.getByRole('button', { name: 'Add 1 dish' }));
   expect(await screen.findByText(/Nothing was saved. row 2 item already exists/)).toBeTruthy();

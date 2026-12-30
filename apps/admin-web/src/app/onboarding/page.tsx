@@ -9,6 +9,7 @@ import { loadOnboardingQueue, missingForApproval, type OnboardingQueueRow, type 
 import { thinMenuWarning } from '@/lib/documentReview';
 import { signInProblem, type LoginStatus } from '@/lib/loginLinks';
 import { InviteLinks } from '@/components/InviteLinks';
+import { applicantLine, approvalQuestion, checkAdvice, type PartnerApplicant } from '@/lib/partnerApplicant';
 import { MenuFilesLink } from '@/components/MenuFilesLink';
 import { SignOutButton } from '../SignOutButton';
 import { type ReadyResult, ResultMessageBar } from '../ResultMessageBar';
@@ -30,7 +31,12 @@ interface QueueRow extends OnboardingQueueRow {
   founding: boolean;
   /** What stops the owner from signing in, or null. */
   login: string | null;
+  /** null when it could not be read. */
+  applicant: PartnerApplicant | null;
 }
+
+/** An open restaurant whose papers are still to come. Listed only; nothing is blocked. */
+interface MissingPapers { restaurant_id: string; name: string; zone: string; phone: string | null; approved: number; waiting: number }
 
 type Phase =
   | { state: 'loading' }
@@ -54,6 +60,10 @@ export default function OnboardingQueuePage() {
   const [rows, setRows] = useState<QueueRow[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [result, setResult] = useState<ReadyResult | null>(null);
+  // null until the setting is read, so the switch never guesses.
+  const [papersNeeded, setPapersNeeded] = useState<boolean | null>(null);
+  const [savingPapers, setSavingPapers] = useState(false);
+  const [later, setLater] = useState<MissingPapers[]>([]);
 
   const load = useCallback(async () => {
     const supabase = createSupabaseBrowserClient();
@@ -62,11 +72,15 @@ export default function OnboardingQueuePage() {
       toast('Could not load queue', 'error');
       return;
     }
-    const [agreements, removed, signIns] = await Promise.all([
+    const [agreements, removed, setting, owing, signIns] = await Promise.all([
       supabase.rpc('admin_founding_recorded'),
       supabase.rpc('admin_removed_partners', { p_kind: 'restaurant' }),
+      supabase.from('platform_settings').select('value').eq('key', 'restaurant_papers_required').maybeSingle(),
+      supabase.rpc('admin_restaurants_missing_papers'),
       supabase.rpc('admin_login_status', { p_kind: 'restaurant' }),
     ]);
+    setLater(owing.error ? [] : (owing.data ?? []) as MissingPapers[]);
+    setPapersNeeded(setting.error ? null : (setting.data as { value: unknown } | null)?.value !== false);
     if (agreements.error || removed.error || signIns.error) {
       setRows([]);
       toast('Could not verify the queue. Retry before approving.', 'error');
@@ -83,10 +97,16 @@ export default function OnboardingQueuePage() {
     const ids = list.map((r) => r.id);
 
     const checks = await Promise.all(ids.map(async (id) => {
-      const { data, error: checkError } = await supabase.rpc('partner_onboarding_checklist', { p_restaurant_id: id });
-      return [id, checkError || !data ? null : missingForApproval(data as PartnerChecklist)] as const;
+      const [check, who] = await Promise.all([
+        supabase.rpc('partner_onboarding_checklist', { p_restaurant_id: id }),
+        supabase.rpc('admin_partner_applicant', { p_restaurant_id: id }),
+      ]);
+      return [id, {
+        missing: check.error || !check.data ? null : missingForApproval(check.data as PartnerChecklist),
+        applicant: who.error ? null : (who.data as PartnerApplicant | null),
+      }] as const;
     }));
-    const missing = new Map(checks);
+    const checked = new Map(checks);
 
     const [docsRes, itemsRes] = ids.length
       ? await Promise.all([
@@ -128,7 +148,7 @@ export default function OnboardingQueuePage() {
         const menuItems = ((itemsRes.data ?? []) as { restaurant_id: string }[]).filter(
           (m) => m.restaurant_id === r.id,
         ).length;
-        return { ...r, docs, menuItems, missing: missing.get(r.id) ?? null, founding: founding.has(r.id), login: problem(r.id) };
+        return { ...r, docs, menuItems, missing: checked.get(r.id)?.missing ?? null, applicant: checked.get(r.id)?.applicant ?? null, founding: founding.has(r.id), login: problem(r.id) };
       }),
     );
   }, [filter, toast]);
@@ -180,6 +200,20 @@ export default function OnboardingQueuePage() {
     };
   }, [router]);
 
+  async function changePapers(needed: boolean) {
+    if (!window.confirm(needed
+      ? 'Ask restaurants for the commercial register, tax card and food licence again?\n\nFrom now on a restaurant without all three approved can’t be approved. One that customers already see stays open for orders, and stays on your list below until you approve its papers.'
+      : 'Stop asking restaurants for business papers?\n\nPapers already sent are kept. You still approve each restaurant yourself.')) return;
+    setSavingPapers(true);
+    const { error } = await createSupabaseBrowserClient().rpc('admin_set_restaurant_papers_required', { p_required: needed });
+    if (error) toast(safeDisplayError(error, { fallback: 'Could not change this. Please try again.', known: {
+      MFA_REQUIRED: 'Sign in again with your authenticator code to change this.',
+    } }), 'error');
+    else toast(needed ? 'Restaurants need the three papers again.' : 'Restaurants join without papers.', 'success');
+    await load();
+    setSavingPapers(false);
+  }
+
   useEffect(() => {
     if (phase.state === 'ready') load();
   }, [phase.state, load]);
@@ -192,7 +226,7 @@ export default function OnboardingQueuePage() {
       if (!reason?.trim()) return;
     } else if (
       !window.confirm(
-        `${thinMenuWarning(row.menuItems) ? thinMenuWarning(row.menuItems) + '\n\n' : ''}Approve ${row.name} after checking business authority, payout details and any written rate agreement? It will be visible and closed until the kitchen opens.`,
+        `${thinMenuWarning(row.menuItems) ? thinMenuWarning(row.menuItems) + '\n\n' : ''}${approvalQuestion(row.name, row.applicant)}`,
       )
     ) {
       return;
@@ -299,6 +333,21 @@ export default function OnboardingQueuePage() {
           </button>
         </div>
 
+        {papersNeeded !== null && (
+          <section aria-label="Business papers" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-white p-4 text-sm">
+            <p className="min-w-0 flex-1 basis-64">
+              <strong>{papersNeeded ? 'Restaurants need three approved papers.' : 'Restaurants join without business papers.'}</strong>{' '}
+              <span className="text-ink2">{papersNeeded
+                ? 'Commercial register, tax card and food licence.'
+                : 'Your approval is the check, so call the restaurant first.'}</span>
+            </p>
+            <button type="button" disabled={savingPapers} onClick={() => void changePapers(!papersNeeded)}
+              className="rounded-lg border border-line px-3 py-1.5 text-xs font-bold hover:border-accent hover:text-accent disabled:opacity-40">
+              {savingPapers ? 'Saving…' : papersNeeded ? 'Stop asking for papers' : 'Ask for papers again'}
+            </button>
+          </section>
+        )}
+
         {result && <ResultMessageBar result={result} onClose={() => setResult(null)} />}
 
         {rows.length === 0 ? (
@@ -308,7 +357,7 @@ export default function OnboardingQueuePage() {
         ) : (
           <ul className="flex flex-col gap-3">
             {rows.map((row) => {
-              const canApprove = row.missing !== null && row.missing.length === 0;
+              const canApprove = row.missing !== null && row.missing.length === 0 && row.applicant !== null;
               return (
                 <li key={row.id} className="rounded-2xl border border-line bg-white p-4 text-sm">
                   <div className="flex items-center justify-between">
@@ -320,6 +369,14 @@ export default function OnboardingQueuePage() {
                   </p>
                   {row.login && <p className="mt-1 font-semibold">{row.login}{' '}
                     <Link className="underline" href={`/menu?restaurant=${row.id}`}>Open its logins</Link></p>}
+                  <div className="mt-2 rounded-xl bg-bg p-3">
+                    {row.applicant ? (
+                      <>
+                        <p><span className="font-semibold">Asking:</span> <bdi>{applicantLine(row.applicant)}</bdi></p>
+                        <p className="mt-1 text-ink2">{checkAdvice(row.applicant)}</p>
+                      </>
+                    ) : <p className="text-amber-800">Could not load who is asking. Reload before approving.</p>}
+                  </div>
                   {row.onboarding_rejection_reason && (
                     <p className="mt-1 text-red-600">
                       Rejected: {row.onboarding_rejection_reason}
@@ -327,7 +384,7 @@ export default function OnboardingQueuePage() {
                   )}
 
                   <div className="mt-2 flex flex-wrap items-center gap-2">
-                    {REQUIRED_DOCS.map((t) => (
+                    {REQUIRED_DOCS.filter((t) => papersNeeded !== false || row.docs[t] !== 'missing').map((t) => (
                       <span
                         key={t}
                         className={`rounded-full border px-2 py-0.5 text-xs ${
@@ -358,7 +415,7 @@ export default function OnboardingQueuePage() {
                   </div>
 
                   <p className={`mt-3 ${canApprove ? 'text-green-700' : 'text-amber-800'}`}>
-                    {row.missing === null
+                    {row.missing === null || (row.missing.length === 0 && !row.applicant)
                       ? 'Could not check what is missing. Reload the page before approving.'
                       : canApprove ? 'Everything is in. Ready to approve.' : `Still missing: ${row.missing.join(', ')}.`}
                   </p>
@@ -367,12 +424,12 @@ export default function OnboardingQueuePage() {
                   {thinMenuWarning(row.menuItems) && row.menuItems > 0 && <p className="mt-1 text-amber-800">{thinMenuWarning(row.menuItems)}</p>}
 
                   <div className="mt-3 flex flex-wrap gap-2">
-                    <Link
+                    {(papersNeeded !== false || REQUIRED_DOCS.some((t) => row.docs[t] !== 'missing')) && <Link
                       className="rounded-lg border border-line px-3 py-1.5 text-xs font-bold hover:border-accent hover:text-accent"
                       href="/kyc"
                     >
                       Review docs
-                    </Link>
+                    </Link>}
                     <Link
                       className="rounded-lg border border-line px-3 py-1.5 text-xs font-bold hover:border-accent hover:text-accent"
                       href={`/menu?restaurant=${row.id}`}
@@ -399,6 +456,23 @@ export default function OnboardingQueuePage() {
               );
             })}
           </ul>
+        )}
+
+        {later.length > 0 && (
+          <section aria-label="Open without all papers" className="rounded-2xl border border-line bg-white p-4 text-sm">
+            <h2 className="font-extrabold">Open without all papers ({later.length})</h2>
+            <p className="text-ink2">Customers see these restaurants. Owners can add papers in their dashboard or the Restaurant app, and you approve them later.</p>
+            <ul className="mt-3 flex flex-col gap-2">
+              {later.map((r) => (
+                <li key={r.restaurant_id} className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2">
+                  <span><strong>{r.name}</strong> · {r.zone} · {r.phone ?? 'no phone'}</span>
+                  <span className="text-ink2">{r.approved} of 3 approved{r.waiting > 0 && (
+                    <> · <Link href="/kyc" className="font-bold text-accent underline">{r.waiting} to review</Link></>
+                  )}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
       </div>
     </main>

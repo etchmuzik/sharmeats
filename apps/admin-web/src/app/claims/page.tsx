@@ -87,7 +87,7 @@ export default function RestaurantClaimsPage() {
   }, [phase.state, load]);
 
   async function verify(row: RestaurantClaimRow) {
-    const ref = window.prompt(`Confirm ${row.contact_name} is authorized by ${row.restaurant_name} using independent business records. Enter the verification case reference only (6–160 characters). This allows submission of evidence without granting access.`);
+    const ref = window.prompt(`Call ${row.restaurant_name} on a number you found yourself${row.listing_phone ? ` (the listing has ${row.listing_phone})` : ''}, not only the one ${row.contact_name} typed. Did they confirm this person runs it?\n\nWrite how you checked (6–160 characters). This does not give access yet.`);
     if (!ref?.trim()) return;
     setBusyId(row.claim_id);
     const { error } = await createSupabaseBrowserClient().rpc('admin_verify_claim_authority', {
@@ -95,7 +95,7 @@ export default function RestaurantClaimsPage() {
     });
     setBusyId(null);
     if (error) { toast(decideErrorCopy(error.message), 'error'); return; }
-    toast('Authority recorded. The applicant can submit documents and payout details.', 'success');
+    toast('Check recorded. The applicant can add payout details now.', 'success');
     void load();
   }
 
@@ -104,7 +104,7 @@ export default function RestaurantClaimsPage() {
     if (approve) {
       if (!window.confirm(
         `Give ${row.contact_name} (${reviews[row.claim_id]?.email ?? row.claimant_email ?? 'no email'}) ${row.claimant_role} access to ${row.restaurant_name}?\n\n`
-        + 'Confirm you checked the documents and payout holder against the authorization. The restaurant stays hidden and closed.',
+        + 'Confirm you checked this person with the restaurant, and that the payout name fits. The restaurant stays hidden and closed.',
       )) return;
     } else {
       reason = window.prompt(`Why are you turning down this claim for ${row.restaurant_name}? The claimant will see this.`);
@@ -163,8 +163,8 @@ export default function RestaurantClaimsPage() {
 
       <div className="mx-auto max-w-4xl space-y-5 p-6">
         <p className="rounded-xl border border-line bg-white p-4 text-sm text-ink2">
-          Verify signing authority against independent business records. A matching phone alone is insufficient.
-          Record a case reference to unlock uploads, then review the documents, payout and priced menu.
+          Before you give anyone access, call the restaurant on a number you found yourself and ask if this person runs it.
+          Record how you checked. They then add payout details, and you check those and the priced menu.
           Approval grants dashboard access only. Publish the listing closed in Menu when ready. The kitchen then opens for orders.
           <button className="ms-2 underline" onClick={() => void load()}>Refresh checks</button>
         </p>
@@ -222,11 +222,11 @@ export default function RestaurantClaimsPage() {
                       <p className="w-full text-ink2">
                         {row.restaurant_is_active ? 'Visible listing. Resolve with operations before access changes.' :
                           !review ? 'Readiness unavailable. Refresh checks.' : !review.account_ready ? 'Account or terms need review.' :
-                          review.verified ? `Authority checked · ${Object.values(review.docs).filter(s => s === 'approved').length}/3 documents approved · ${review.payout_ready ? 'Payout ' + review.method + ' · ' + review.holder + ' ••••' + review.last4 : 'Payout missing'} · ${review.priced_menu ? 'Priced menu ready' : 'Add priced menu'}` :
-                          'Verify independent evidence before requesting uploads.'}
+                          review.verified ? `Authority checked · ${review.docs_required === false ? '' : `${Object.values(review.docs).filter(s => s === 'approved').length}/3 documents approved · `}${review.payout_ready ? 'Payout ' + review.method + ' · ' + review.holder + ' ••••' + review.last4 : 'Payout missing'} · ${review.priced_menu ? 'Priced menu ready' : 'Add priced menu'}` :
+                          'Call the restaurant and record how you checked.'}
                       </p>
                       <Link href={`/menu?restaurant=${row.restaurant_id}`} className="underline">Menu and visibility</Link>
-                      <Link href="/kyc" className="underline">Review documents</Link>
+                      {(review?.docs_required !== false || Object.keys(review.docs).length > 0) && <Link href="/kyc" className="underline">Review documents</Link>}
                       {!review?.verified && <button type="button" className="rounded-lg border border-line px-3 py-1.5 text-xs font-bold disabled:opacity-40"
                         disabled={!!busyId || row.restaurant_has_staff || row.restaurant_is_active || !review?.account_ready}
                         onClick={() => void verify(row)}>Record authority check</button>}

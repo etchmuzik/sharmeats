@@ -52,5 +52,9 @@ it('requires independent authority, account, payout, priced menu and each latest
     expect(claimReady({ ...good, [key]: false })).toBe(false);
   }
   expect(claimReady({ ...good, docs: { ...good.docs, food_license: 'pending' } })).toBe(false);
+  // Without the paper rule, everything else is still needed.
+  expect(claimReady({ ...good, docs: {}, docs_required: true })).toBe(false);
+  expect(claimReady({ ...good, docs: {}, docs_required: false })).toBe(true);
+  expect(claimReady({ ...good, docs: {}, docs_required: false, verified: false })).toBe(false);
   expect(claimReady()).toBe(false);
 });

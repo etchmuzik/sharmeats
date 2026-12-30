@@ -8,6 +8,7 @@ import { readyForApproval, type RiderReadiness } from '@/lib/adminAccounts';
 import { groupApplicants, thinMenuWarning, type Applicant, type DocumentRow } from '@/lib/documentReview';
 import { safeDisplayError } from '@/lib/displayError';
 import { missingForApproval, type PartnerChecklist } from '@/lib/onboardingQueue';
+import { applicantLine, approvalQuestion, checkAdvice, type PartnerApplicant } from '@/lib/partnerApplicant';
 import { loadRestaurantClaims, type RestaurantClaimRow } from '@/lib/restaurantClaims';
 import { SignOutButton } from '../SignOutButton';
 import { type ReadyResult, ResultMessageBar } from '../ResultMessageBar';
@@ -24,7 +25,7 @@ interface RiderRow { id: string; name: string; phone: string | null; vehicle: st
 interface VenueRow { id: string; name: string; zone: string | null; address: string | null; phone: string | null; onboarding_status: string; is_active: boolean }
 
 /** A view plus what the actions need, so a press never has to look anything up again. */
-interface Entry extends ApplicantView { phone: string | null; finished: boolean }
+interface Entry extends ApplicantView { phone: string | null; finished: boolean; asking?: PartnerApplicant | null }
 
 /** Signed links last five minutes; reuse one for four so approving a photo does not reload the others. */
 const LINK_SECONDS = 300;
@@ -110,11 +111,17 @@ export default function DocumentReviewPage() {
         const claim = claimByVenue.get(venue.id);
         const applied = venue.onboarding_status === 'submitted' || venue.onboarding_status === 'rejected';
         let last: LastStep;
+        let asking: PartnerApplicant | null = null;
         if (venue.is_active) last = { kind: 'done', text: 'This restaurant is approved and visible to customers.' };
         else if (applied) {
-          const { data: checklist, error: checkError } = await supabase.rpc('partner_onboarding_checklist', { p_restaurant_id: venue.id });
-          last = checkError || !checklist ? { kind: 'unknown' } : {
-            kind: 'decide', missing: missingForApproval(checklist as PartnerChecklist),
+          const [{ data: checklist, error: checkError }, who] = await Promise.all([
+            supabase.rpc('partner_onboarding_checklist', { p_restaurant_id: venue.id }),
+            supabase.rpc('admin_partner_applicant', { p_restaurant_id: venue.id }),
+          ]);
+          asking = who.error ? null : (who.data as PartnerApplicant | null);
+          last = checkError || !checklist || !asking ? { kind: 'unknown' } : {
+            kind: 'decide', papersNeeded: (checklist as PartnerChecklist).docs_required !== false,
+            advice: `Asking: ${applicantLine(asking)}. ${checkAdvice(asking)}`, missing: missingForApproval(checklist as PartnerChecklist),
             warning: thinMenuWarning((checklist as PartnerChecklist).priced_items), label: 'Approve and publish closed',
           };
         } else if (claim) last = { kind: 'claim' };
@@ -123,7 +130,7 @@ export default function DocumentReviewPage() {
             ? 'The owner is linked. Publish it closed in Menu when it is ready.' : 'No application or claim is open for this restaurant.',
         };
         return {
-          applicant, name: venue.name, phone: claim?.contact_phone ?? null, last,
+          applicant, name: venue.name, phone: claim?.contact_phone ?? null, last, asking,
           finished: last.kind === 'done',
           details: known([claim && `${claim.contact_name} (${claim.claimant_role}) ${claim.contact_phone}`, plain(venue.zone), venue.address, venue.phone]),
         };
@@ -212,7 +219,7 @@ export default function DocumentReviewPage() {
     const rider = entry.applicant.type === 'driver';
     if (!window.confirm(rider
       ? `${entry.last.warning ? entry.last.warning + '\n\n' : ''}Approve ${entry.name} to deliver? They can go online as soon as you do.`
-      : `${entry.last.warning ? entry.last.warning + '\n\n' : ''}Approve ${entry.name} after checking business authority, payout details and any written rate agreement? It will be visible and closed until the kitchen opens.`)) return;
+      : `${entry.last.warning ? entry.last.warning + '\n\n' : ''}${approvalQuestion(entry.name, entry.asking ?? null)}`)) return;
     setBusy(true);
     setResult(null);
     const supabase = createSupabaseBrowserClient();

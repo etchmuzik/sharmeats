@@ -18,7 +18,13 @@ export type LastStep =
   | { kind: 'done'; text: string }
   | { kind: 'claim' }
   | { kind: 'unknown' }
-  | { kind: 'decide'; missing: string[]; warning: string | null; label: string };
+  | {
+    kind: 'decide'; missing: string[]; warning: string | null; label: string;
+    /** False while restaurants join without papers; what they sent is then extra. */
+    papersNeeded?: boolean;
+    /** Who is asking and how to check them. */
+    advice?: string;
+  };
 
 export interface ApplicantView {
   applicant: Applicant;
@@ -82,7 +88,8 @@ export function ApplicantCard({ view, urls, photoAttempt, busy, onReview, onFini
     return result?.attempt === photoAttempt && result.url === urls[doc.storage_path] ? result.ok : undefined;
   };
   const failed = applicant.documents.some(doc => !urls[doc.storage_path] || opened(doc) === false);
-  const photosReady = applicant.allApproved && applicant.documents.every(doc => opened(doc) === true);
+  const papersNeeded = last.kind !== 'decide' || last.papersNeeded !== false;
+  const photosReady = !papersNeeded || (applicant.allApproved && applicant.documents.every(doc => opened(doc) === true));
   const photoHelp = failed || !applicant.allApproved
     ? 'Refresh to check all three current photos before approving.'
     : 'Waiting for all three photos to open. Select Refresh if a photo is stuck.';
@@ -137,7 +144,7 @@ export function ApplicantCard({ view, urls, photoAttempt, busy, onReview, onFini
         })}
         {applicant.missing.map(type => (
           <section key={type} className="rounded-xl border border-dashed border-line p-3 text-sm text-ink3">
-            {DOC_LABEL[type] ?? type}: not sent yet
+            {DOC_LABEL[type] ?? type}: {papersNeeded ? 'not sent yet' : 'not sent, and not needed'}
           </section>
         ))}
       </div>
@@ -155,6 +162,7 @@ export function ApplicantCard({ view, urls, photoAttempt, busy, onReview, onFini
                 {last.missing.length ? `Still missing: ${last.missing.join(', ')}.` : photosReady ? 'Everything is in. Ready for the last step.' : photoHelp}
               </p>
               {last.warning && <p className="text-amber-800">{last.warning}</p>}
+              {last.advice && <p className="text-ink2">{last.advice}</p>}
               {applicant.type === 'restaurant' && (
                 <p className="text-ink3">Commission starts at the standard 15%. Record a signed rate on <Link className="underline" href="/onboarding">Onboarding</Link> before this step.</p>
               )}
