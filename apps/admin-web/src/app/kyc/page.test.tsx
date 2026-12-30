@@ -7,7 +7,7 @@ import DocumentReviewPage from './page';
 type Doc = Record<string, unknown> & { id: string; status: string };
 const state = vi.hoisted(() => ({
   docs: [] as unknown[], riders: [] as unknown[], venues: [] as unknown[], checklist: {} as Record<string, unknown>,
-  signed: [] as string[][], failDocs: false, rpc: vi.fn(),
+  signed: [] as string[][], unsigned: '', reuseUrl: false, failDocs: false, rpc: vi.fn(),
 }));
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 const toast = vi.hoisted(() => ({ toast: vi.fn() }));
@@ -18,7 +18,7 @@ vi.mock('@/lib/supabase/client', () => ({
   createSupabaseBrowserClient: () => ({
     auth: { getSession: async () => ({ data: { session: { user: { id: 'admin' } } } }) },
     rpc: state.rpc,
-    storage: { from: () => ({ createSignedUrls: async (paths: string[]) => { state.signed.push(paths); return { data: paths.map(path => ({ path, signedUrl: `https://files.invalid/${path}?n=${state.signed.length}` })) }; } }) },
+    storage: { from: () => ({ createSignedUrls: async (paths: string[]) => { state.signed.push(paths); return { data: paths.map(path => ({ path, signedUrl: path === state.unsigned ? null : `https://files.invalid/${path}?n=${state.reuseUrl ? 1 : state.signed.length}` })) }; } }) },
     from: (table: string) => {
       const answer = () => table === 'kyc_documents'
         ? { data: state.failDocs ? null : state.docs, error: state.failDocs ? { message: 'denied' } : null }
@@ -39,7 +39,7 @@ const paper = (type: 'driver' | 'restaurant', subject: string, doc: string, over
 const openPhotos = () => screen.getAllByRole('img').forEach(photo => fireEvent.load(photo));
 
 beforeEach(() => {
-  Object.assign(state, { docs: [], riders: [], venues: [], checklist: {}, signed: [], failDocs: false });
+  Object.assign(state, { docs: [], riders: [], venues: [], checklist: {}, signed: [], unsigned: '', reuseUrl: false, failDocs: false });
   state.rpc.mockReset();
   state.rpc.mockImplementation(async (name: string, args: Record<string, unknown>) => {
     const docs = state.docs as Doc[];
@@ -121,4 +121,52 @@ it('never reports an empty queue when the documents could not be read', async ()
   render(<DocumentReviewPage />);
   expect((await screen.findByRole('alert')).textContent).toContain('Nothing was approved');
   expect(screen.queryByText('Nothing is waiting for you.')).toBeNull();
+});
+
+function approvedVenue() {
+  state.docs = ['commercial_reg', 'tax_card', 'food_license'].map(d => paper('restaurant', 'shop', d, { status: 'approved' }));
+  state.venues = [{ id: 'shop', name: 'Fixture Grill', onboarding_status: 'submitted', is_active: false }];
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
+  render(<DocumentReviewPage />);
+}
+
+it('holds publication until all current approved photos open and retries even an identical signed URL', async () => {
+  state.reuseUrl = true;
+  approvedVenue();
+  const publish = await screen.findByRole('button', { name: 'Approve and publish closed' }) as HTMLButtonElement;
+  const tax = screen.getByRole('img', { name: 'Tax card' });
+  expect(publish.disabled).toBe(true);
+  openPhotos();
+  expect(publish.disabled).toBe(false);
+  fireEvent.error(tax);
+  expect(publish.disabled).toBe(true);
+  expect(screen.queryByText(/Everything is in/)).toBeNull();
+  expect(screen.getByText(/Refresh.*photo/i)).toBeTruthy();
+  fireEvent.click(publish);
+  expect(window.confirm).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+  await waitFor(() => expect(screen.getByRole('img', { name: 'Tax card' })).not.toBe(tax));
+  expect(publish.disabled).toBe(true);
+  openPhotos();
+  expect(publish.disabled).toBe(false);
+  fireEvent.click(publish);
+  await waitFor(() => expect(state.rpc).toHaveBeenCalledWith('approve_restaurant', { p_restaurant_id: 'shop', p_decision: 'approve', p_reason: null }));
+});
+
+it('requires a signed link for the current photo only and ignores a superseded file', async () => {
+  state.unsigned = 'shop/tax_card.jpg';
+  approvedVenue();
+  const publish = await screen.findByRole('button', { name: 'Approve and publish closed' }) as HTMLButtonElement;
+  openPhotos();
+  expect(publish.disabled).toBe(true);
+  expect(screen.getByText(/Refresh.*photo/i)).toBeTruthy();
+  state.docs.push(paper('restaurant', 'shop', 'tax_card', {
+    id: 'replacement', status: 'approved', storage_path: 'shop/replacement.jpg', created_at: '2026-12-30T12:00:00Z',
+  }));
+  fireEvent.click(screen.getByRole('button', { name: /Photo did not open/ }));
+  await screen.findByRole('img', { name: 'Tax card' });
+  expect(state.signed.at(-1)).not.toContain(state.unsigned);
+  expect(publish.disabled).toBe(true);
+  openPhotos();
+  expect(publish.disabled).toBe(false);
 });

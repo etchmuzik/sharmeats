@@ -9,7 +9,7 @@ import { SignOutButton } from '../SignOutButton';
 import { useToast } from '../Toast';
 import { Skeleton } from '../Skeleton';
 import {
-  campaignResult, destinationName, destinations, excludedCount, exclusions, languages,
+  campaignResult, destinationName, destinations, emptyAudienceReason, excludedCount, exclusions, languages,
   type CampaignResult, type Restaurant,
 } from './targeting';
 
@@ -79,13 +79,15 @@ const errors = {
 };
 
 function Breakdown({ audience }: { audience: CampaignResult }) {
+  const reason = emptyAudienceReason(audience);
   return (
     <div role="status" className="rounded-xl border border-line bg-bg p-4 text-sm">
       <div className="font-bold text-ink">
         {audience.segment_size === 0
           ? 'No customers match this audience.'
-          : `${audience.recipients} of ${audience.segment_size} customers eligible`}
+          : `${audience.recipients} of ${audience.segment_size} ${audience.segment_size === 1 ? 'customer' : 'customers'} eligible`}
       </div>
+      {reason && <p className="mt-1 text-ink2">{reason}</p>}
       <dl className="my-3 grid gap-x-6 gap-y-1 text-ink2 sm:grid-cols-2">
         {exclusions.map(([key, description]) => (
           <div key={key} className="flex items-baseline justify-between gap-3">
@@ -94,8 +96,22 @@ function Breakdown({ audience }: { audience: CampaignResult }) {
           </div>
         ))}
       </dl>
+      {reason && audience.suppressed_no_token > 0 && (
+        <details className="mb-3 text-ink2">
+          <summary className="cursor-pointer font-semibold">Which devices qualify?</summary>
+          <p className="mt-1">
+            A valid notification registration must belong to the same account that opted in.
+            For a restaurant link, that customer must also be able to view the restaurant.
+            Driver and restaurant apps cannot receive customer offers. Older registrations without an app label
+            can still qualify for customers with no driver or restaurant staff profile and no registered
+            driver or restaurant app.
+          </p>
+        </details>
+      )}
       <p className="text-xs text-ink3">
-        {audience.dry_run ? 'Preview only. Eligibility is checked again when you send.' : 'No push was queued.'}
+        {audience.dry_run && audience.recipients > 0
+          ? 'Preview only. Eligibility is checked again when you send.'
+          : audience.dry_run ? 'Preview only. No push was queued.' : 'No push was queued.'}
       </p>
     </div>
   );
@@ -225,10 +241,22 @@ export default function CampaignsPage() {
       if (preview || !reach?.dry_run) {
         setPending('preview');
         setAudience(null);
-        const { data, error } = await supabase.rpc('send_push_campaign', {
+        // Bound the read-only preview, including the initial check on Send.
+        // A late preview must never reach confirmation or replace a retry.
+        const check = supabase.rpc('send_push_campaign', {
           ...params, p_dry_run: true, p_idempotency_key: null,
         });
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const deadline = new Promise<null>(resolve => {
+          timer = setTimeout(() => resolve(null), 15_000);
+        });
+        const response = await Promise.race([check, deadline]).finally(() => clearTimeout(timer));
         if (version !== draftVersion.current) return;
+        if (response === null) {
+          toast('Audience preview timed out. No push was queued. Try previewing again.', 'error');
+          return;
+        }
+        const { data, error } = response;
         if (error) throw error;
         reach = campaignResult(data, true);
         setAudience(reach);

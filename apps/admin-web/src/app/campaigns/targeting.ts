@@ -43,6 +43,29 @@ export function excludedCount(result: CampaignResult) {
   return exclusions.reduce((total, [key]) => total + result[key], 0);
 }
 
+// The campaign RPC checks consent first and assigns one exclusion per customer
+// (migrations 176 and 281). A quiet-hours exclusion says nothing about the
+// account's devices. Only infer zero overlap when all opt-ins fail that check.
+export function emptyAudienceReason(result: CampaignResult): string | null {
+  if (result.recipients || excludedCount(result) !== result.segment_size) return null;
+  if (!result.segment_size) return 'Check the audience and language filters, then preview again.';
+
+  const optedIn = result.segment_size - result.suppressed_no_consent;
+  if (!optedIn) {
+    return 'Nobody in this audience opted in to offers. Customers choose Promotions separately from device notifications.';
+  }
+
+  const summary = `${optedIn} ${optedIn === 1 ? 'customer' : 'customers'} opted in to offers.`;
+  if (result.suppressed_no_token === optedIn) {
+    return `${summary} No account in this audience has both consent and an eligible device for this destination.`;
+  }
+  if (result.suppressed_quiet_hours === optedIn) return `${summary} Check quiet hours and time zones before previewing again.`;
+  if (result.suppressed_active_order === optedIn) return `${summary} Preview again after their active orders finish.`;
+  if (result.suppressed_cap === optedIn) return `${summary} Each has reached a weekly limit.`;
+  if (result.suppressed_holdout === optedIn) return `${summary} The control group excludes them from this campaign.`;
+  return `${summary} Each customer is counted under the first check that excluded them.`;
+}
+
 /** Never treat an empty, stale or partially upgraded RPC response as a
  * successful send. Unconfigured transport can return zero despite eligibility. */
 export function campaignResult(data: unknown, preview: boolean): CampaignResult {
