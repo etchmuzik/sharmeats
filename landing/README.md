@@ -129,8 +129,9 @@ in the same shape. With `"release": null` the page falls back to WhatsApp help.
    downloads both apps from the live site and compares their hashes.
 
 The driver APK gets no over-the-air updates. A new one installs over it only
-with the same signing certificate. Google Play may sign its copy with another
-certificate, and then a rider has to uninstall this one first.
+with the same signing certificate (`5b7dc7c2…`). Google Play signs its copy with
+another one (`26c91711…`), so this install cannot update from Play. Plan that
+move before telling riders to switch.
 
 ## What's NOT here yet
 

@@ -234,7 +234,7 @@ export default function RiderApplication({ android }: { android: DriverAndroidRe
               </a>
               <p className="drive-download-version" dir="ltr">{android.version} ({android.build}) · Android {android.minAndroid}+</p>
               <ol className="drive-install">{INSTALL_STEPS[lang].map(step => <li key={step}>{step}</li>)}</ol>
-              <p>{t('This app does not update by itself. Get new versions here and install them over this one. If you installed it from Google Play, update it there.', 'التطبيق ده مش بيتحدّث لوحده. نزّل الإصدار الجديد من هنا وثبّته فوق القديم. لو منزّله من Google Play، حدّثه من هناك.')}</p>
+              <p>{t('For now, updates to this version come from this page, not from Google Play. Install each new version over the old one.', 'تحديثات النسخة دي دلوقتي بتنزل من الصفحة دي، مش من Google Play. ثبّت كل إصدار جديد فوق القديم.')}</p>
               <details className="drive-integrity">
                 <summary>{t('Check the file', 'مراجعة الملف')}</summary>
                 <dl>
