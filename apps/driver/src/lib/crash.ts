@@ -65,7 +65,7 @@ export function resetCrashUser(): void {
  * messages, stacks, `details`, and `hint` must never cross it. We keep only a
  * bounded error name/code for useful grouping.
  */
-export function normaliseError(error: unknown): {
+export function normaliseError(error: unknown, where?: unknown): {
   error: Error;
   extra?: Record<string, unknown>;
 } {
@@ -78,14 +78,20 @@ export function normaliseError(error: unknown): {
       ? safeErrorName(error.name)
       : 'Error';
 
-  const normalised = new Error('Operation failed');
+  // Our own step name and the HTTP status say what broke without a word of the
+  // raw message: "signin.sendOtp failed (502)" instead of "Operation failed".
+  const status = safeStatus(rec?.status);
+  const step = typeof where === 'string' && SAFE_STEP.test(where) ? where : 'Operation';
+  const normalised = new Error(`${step} failed${status ? ` (${status})` : ''}`);
   normalised.name = name;
   // Do not copy source.stack: its first line normally contains the raw message.
   // A fresh Error gives Sentry the capture site without reproducing user input.
-  return code ? { error: normalised, extra: { code } } : { error: normalised };
+  const extra = { ...(code ? { code } : {}), ...(status ? { status } : {}) };
+  return Object.keys(extra).length > 0 ? { error: normalised, extra } : { error: normalised };
 }
 
 const SAFE_ERROR_CODE = /^[A-Za-z0-9_.:-]{1,64}$/;
+const SAFE_STEP = /^[A-Za-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)*$/;
 const SAFE_ERROR_NAME = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
 const BANNED_CONTEXT_PROPERTY_FRAGMENTS = [
   'phone', 'email', 'address', 'room', 'note', 'token', 'password', 'message',
@@ -94,6 +100,10 @@ const BANNED_CONTEXT_PROPERTY_FRAGMENTS = [
 
 function safeErrorCode(value: unknown): string | null {
   return typeof value === 'string' && SAFE_ERROR_CODE.test(value) ? value : null;
+}
+
+function safeStatus(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 100 && value <= 599 ? value : null;
 }
 
 function safeErrorName(value: unknown): string {
@@ -117,10 +127,13 @@ function isDev(): boolean {
 }
 
 export function captureError(error: unknown, context?: Record<string, unknown>): void {
-  const { error: normalised, extra } = normaliseError(error);
+  const { error: normalised, extra } = normaliseError(error, context?.where);
   const merged = { ...extra, ...telemetryContext(context) };
   const hasExtra = Object.keys(merged).length > 0;
 
-  if (SENTRY_DSN) Sentry.captureException(normalised, hasExtra ? { extra: merged } : undefined);
-  else if (isDev()) console.warn('[crash] error (Sentry off):', normalised.message, merged);
+  if (SENTRY_DSN) {
+    // Without this, every step whose bundle position looks alike is one problem.
+    const fingerprint = [normalised.name, normalised.message, String(merged.code ?? '')];
+    Sentry.captureException(normalised, hasExtra ? { extra: merged, fingerprint } : { fingerprint });
+  } else if (isDev()) console.warn('[crash] error (Sentry off):', normalised.message, merged);
 }

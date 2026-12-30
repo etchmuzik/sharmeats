@@ -33,6 +33,7 @@ export function resolveOnboardingPhase(
 const ERROR_COPY: Record<string, string> = {
   ZONE_NOT_SERVED: "We don't deliver in that area yet — pick the closest served zone, or contact us and we'll keep your details.",
   GEO_OUT_OF_AREA: "That location looks outside Sharm el-Sheikh. Please set your restaurant's actual position.",
+  LOCATION_REQUIRED: 'Add your address, or put the pin on the map.',
   NOT_ELIGIBLE: "This account type can't apply as a restaurant. Sign up with a fresh email for your business.",
   INVALID_NAME: "Please enter your restaurant name (2–120 characters).",
   INVALID_PHONE: "Please enter a valid contact phone number.",
@@ -54,12 +55,14 @@ export interface RestaurantApplication {
   phone: string;
   address: string;
   zone: string;
-  lat: number;
-  lng: number;
+  /** Both null when the owner gave a written address and will add the pin later. */
+  lat: number | null;
+  lng: number | null;
   isOpen24h: boolean;
   prepLow: number;
   prepHigh: number;
-  payoutMethod: 'bank' | 'wallet';
+  /** Empty when the owner will add payout details later. */
+  payoutMethod: 'bank' | 'wallet' | '';
   payoutBankName: string;
   payoutIban: string;
   payoutWallet: string;

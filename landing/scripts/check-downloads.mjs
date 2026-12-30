@@ -40,7 +40,8 @@ for (const lang of ['en', 'ar', 'ru', 'it', 'de']) {
   assert.match(home, /href="mailto:support@sharmeats\.online"/, lang + ' support email fallback');
   const partnersPanel = home.match(/<dialog\b[^>]*\bid="partners"[^>]*>[\s\S]*?<\/dialog>/)?.[0] ?? '';
   const infoPanel = home.match(/<dialog\b[^>]*\bid="info"[^>]*>[\s\S]*?<\/dialog>/)?.[0] ?? '';
-  assert.match(partnersPanel, /data-whatsapp-intent="rider"/, lang + ' rider link in partners dialog');
+  assert.ok(partnersPanel.includes(`href="/drive/?lang=${lang === 'ar' ? 'ar' : 'en'}"`), lang + ' rider application link');
+  assert.match(partnersPanel, /data-whatsapp-intent="rider"/, lang + ' rider help link in partners dialog');
   assert.match(infoPanel, /data-whatsapp-intent="order"/, lang + ' order link in info dialog');
   assert.match(infoPanel, /data-whatsapp-intent="signin"/, lang + ' sign-in link in info dialog');
   const waLinks = [...home.matchAll(/<a\b[^>]*\bdata-whatsapp-intent="([^"]+)"[^>]*>/g)];
@@ -72,6 +73,16 @@ for (const lang of ['en', 'ar', 'ru', 'it', 'de']) {
   }
   console.log(`${lang} · iPhone, WhatsApp, partners and ${apk ?? 'menu fallback'} OK`);
 }
+
+const drive = await page('/drive/');
+assert.match(drive, /id="driver-downloads"/);
+assert.match(drive, /href="#driver-downloads"/);
+const driverIos = drive.match(/<a\b[^>]*data-driver-download="ios"[^>]*>/)?.[0] ?? '';
+assert.match(driverIos, /href="https:\/\/apps\.apple\.com\/eg\/app\/sharm-eats-driver\/id6777379638"/);
+const androidHelp = drive.match(/<a\b[^>]*data-driver-download="android-help"[^>]*>/)?.[0] ?? '';
+assert.match(androidHelp, /href="https:\/\/wa\.me\/201116331112\?text=/);
+assert.doesNotMatch(drive, /href="[^"]*(?:\.apk|play\.google\.com|testflight\.apple\.com|6776864451)/i);
+console.log('Driver app download: exact iOS listing, Android assistance, no customer or test artifact links OK');
 
 if (live && apk) {
   const response = await get(apk);

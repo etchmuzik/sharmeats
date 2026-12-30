@@ -26,6 +26,15 @@ describe('draft persistence', () => {
     expect(loadDraft(storage)).toEqual(emptyDraft());
     expect(storage.getItem('sharmeats-merchant-onboarding-draft')).not.toContain('Private');
   });
+  it('drops half-typed or faraway coordinates from an older draft', () => {
+    const s = memStorage();
+    saveDraft(s, { ...emptyDraft(), name: 'Koshary King', lat: 27.9 });
+    expect(loadDraft(s)).toMatchObject({ name: 'Koshary King', lat: null, lng: null });
+    saveDraft(s, { ...emptyDraft(), lat: 30, lng: 31 });
+    expect(loadDraft(s)).toMatchObject({ lat: null, lng: null });
+    saveDraft(s, { ...emptyDraft(), lat: 27.9, lng: 34.3 });
+    expect(loadDraft(s)).toMatchObject({ lat: 27.9, lng: 34.3 });
+  });
   it('corrupt storage yields a fresh draft', () => {
     const s = memStorage();
     s.setItem('sharmeats-merchant-onboarding-draft', '{not json');
@@ -51,11 +60,13 @@ describe('validateStep', () => {
     expect(validateStep(1, named)).toMatch(/phone/i);
     expect(validateStep(1, { ...named, phone: '+201234567890' })).toBeNull();
   });
-  it('step 2 requires zone and in-box coordinates', () => {
+  it('step 2 requires an area and either a written address or a pin in Sharm', () => {
     const base = { ...emptyDraft(), name: 'K', phone: '+201234567890' };
-    expect(validateStep(2, base)).toMatch(/zone/i);
+    expect(validateStep(2, base)).toMatch(/area/i);
     const zoned = { ...base, zone: 'naama' };
-    expect(validateStep(2, zoned)).toMatch(/location/i);
+    expect(validateStep(2, zoned)).toMatch(/address/i);
+    expect(validateStep(2, { ...zoned, address: '12 King Street' })).toBeNull();
+    expect(validateStep(2, { ...zoned, address: '12 King Street', lat: 30.0, lng: 31.2 })).toMatch(/Sharm/i);
     expect(validateStep(2, { ...zoned, lat: 27.91, lng: 34.33 })).toBeNull();
     expect(validateStep(2, { ...zoned, lat: 30.0, lng: 31.2 })).toMatch(/Sharm/i);
   });
@@ -64,6 +75,7 @@ describe('validateStep', () => {
     expect(validateStep(3, d)).toMatch(/IBAN|bank/i);
     expect(validateStep(3, { ...d, payoutBankName: 'CIB', payoutIban: 'EG00', payoutHolder: 'Me' })).toMatch(/IBAN/);
     expect(validateStep(3, { ...d, payoutBankName: 'CIB', payoutIban: 'EG' + '1'.repeat(27), payoutHolder: 'Me' })).toBeNull();
+    expect(validateStep(3, { ...d, payoutMethod: 'later' as const })).toBeNull();
     const w = { ...emptyDraft(), payoutMethod: 'wallet' as const };
     expect(validateStep(3, w)).toMatch(/wallet/i);
     expect(validateStep(3, { ...w, payoutWallet: '+2010', payoutHolder: 'Me' })).toMatch(/wallet/);

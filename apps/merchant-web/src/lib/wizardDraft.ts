@@ -2,6 +2,7 @@
  * Onboarding wizard draft: localStorage persistence + per-step validation.
  * Pure functions (storage injected) so vitest covers them without a DOM.
  */
+import { inSharm } from './mapLocation';
 import type { RestaurantApplication } from './onboarding';
 
 const KEY = 'sharmeats-merchant-onboarding-draft';
@@ -27,7 +28,7 @@ function isDraftShaped(v: unknown): v is Partial<WizardDraft> {
       if (!val.every((item) => typeof item === 'string')) return false;
     }
     if ((key === 'lat' || key === 'lng') && val !== null && (typeof val !== 'number' || !Number.isFinite(val))) return false;
-    if (key === 'payoutMethod' && val !== 'bank' && val !== 'wallet') return false;
+    if (key === 'payoutMethod' && val !== 'bank' && val !== 'wallet' && val !== 'later') return false;
   }
 
   return true;
@@ -45,7 +46,8 @@ export interface WizardDraft {
   zone: string;
   lat: number | null;
   lng: number | null;
-  payoutMethod: 'bank' | 'wallet';
+  /** 'later' sends the application without payout details; the owner adds them before approval. */
+  payoutMethod: 'bank' | 'wallet' | 'later';
   payoutBankName: string;
   payoutIban: string;
   payoutWallet: string;
@@ -58,7 +60,7 @@ export function emptyDraft(): WizardDraft {
     name: '', description: '', cuisines: [], phone: '', address: '',
     isOpen24h: false, prepLow: 15, prepHigh: 30,
     zone: '', lat: null, lng: null,
-    payoutMethod: 'bank', payoutBankName: '', payoutIban: '', payoutWallet: '',
+    payoutMethod: 'wallet', payoutBankName: '', payoutIban: '', payoutWallet: '',
     payoutHolder: '', termsAccepted: false,
   };
 }
@@ -74,7 +76,13 @@ export function loadDraft(storage: Pick<Storage, 'getItem'>): WizardDraft {
     if (!raw) return emptyDraft();
     const parsed = JSON.parse(raw);
     if (!isDraftShaped(parsed)) return emptyDraft();
-    return { ...emptyDraft(), ...parsed, ...privateFields };
+    const draft: WizardDraft = { ...emptyDraft(), ...parsed, ...privateFields };
+    // Older drafts could hold half-typed coordinates; the map starts fresh instead.
+    if (draft.lat === null || draft.lng === null || !inSharm({ lat: draft.lat, lng: draft.lng })) {
+      draft.lat = null;
+      draft.lng = null;
+    }
+    return draft;
   } catch {
     return emptyDraft();
   }
@@ -88,16 +96,6 @@ export function clearDraft(storage: Pick<Storage, 'removeItem'>): void {
   storage.removeItem(KEY);
 }
 
-// ADVISORY COPY ONLY — pre-submit UX validation so applicants get instant
-// feedback. The AUTHORITATIVE service-area gate is Postgres:
-// is_within_service_area() reading the service_area_bbox platform_settings
-// row (mig 129); apply_as_restaurant re-checks server-side and raises
-// GEO_OUT_OF_AREA regardless of what this constant says. If the service area
-// ever changes (city #2), update the settings row first — this constant only
-// needs to follow for cosmetic accuracy.
-const IN_SHARM = (lat: number, lng: number) =>
-  lat >= 27.7 && lat <= 28.35 && lng >= 34.2 && lng <= 34.7;
-
 function normalizeMobile(value: string) {
   return value.replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) % 16)).replace(/[\s().-]/g, '');
 }
@@ -110,12 +108,16 @@ export function validateStep(step: 1 | 2 | 3 | 4, d: WizardDraft): string | null
       return null;
     }
     case 2: {
-      if (!d.zone) return 'Pick your delivery zone.';
-      if (d.lat == null || d.lng == null) return 'Set your restaurant location.';
-      if (!IN_SHARM(d.lat, d.lng)) return 'That location looks outside Sharm el-Sheikh.';
+      if (!d.zone) return 'Pick your area.';
+      // A written address is enough to apply; the pin is required before publication (mig 316).
+      if (d.lat == null || d.lng == null) {
+        return d.address.trim().length >= 5 ? null : 'Add your address, or put the pin on the map.';
+      }
+      if (!inSharm({ lat: d.lat, lng: d.lng })) return 'That location looks outside Sharm el-Sheikh.';
       return null;
     }
     case 3: {
+      if (d.payoutMethod === 'later') return null;
       if (d.payoutHolder.trim() === '') {
         return d.payoutMethod === 'bank'
           ? 'Enter the bank account holder, bank name and IBAN.'
@@ -140,15 +142,15 @@ export function draftToApplication(d: WizardDraft): RestaurantApplication {
     phone: d.phone.trim(),
     address: d.address.trim(),
     zone: d.zone,
-    lat: d.lat as number,
-    lng: d.lng as number,
+    lat: d.lat,
+    lng: d.lng,
     isOpen24h: d.isOpen24h,
     prepLow: d.prepLow,
     prepHigh: d.prepHigh,
-    payoutMethod: d.payoutMethod,
+    payoutMethod: d.payoutMethod === 'later' ? '' : d.payoutMethod,
     payoutBankName: d.payoutMethod === 'bank' ? d.payoutBankName.trim() : '',
     payoutIban: d.payoutMethod === 'bank' ? d.payoutIban.replace(/\s/g, '').toUpperCase() : '',
     payoutWallet: d.payoutMethod === 'wallet' ? normalizeMobile(d.payoutWallet) : '',
-    payoutHolder: d.payoutHolder.trim(),
+    payoutHolder: d.payoutMethod === 'later' ? '' : d.payoutHolder.trim(),
   };
 }

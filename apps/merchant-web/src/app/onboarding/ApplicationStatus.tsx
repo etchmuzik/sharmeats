@@ -4,18 +4,23 @@ import { safeDisplayError } from '@/lib/displayError';
 
 /**
  * The merchant's home while their application is under review (submitted) or
- * after a rejection. Checklist: submitted ✓ → 3 KYC docs → menu (ops-seeded) →
- * go-live. Doc statuses refetch on upload and every 30s (cheap poll — the page
+ * after a rejection. Checklist: submitted ✓ → terms → payout → 3 KYC docs → menu
+ * (ops-seeded) → go-live. Doc statuses refetch on upload and every 30s (cheap poll — the page
  * is only ever open pre-launch, realtime channel not worth it here).
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { MERCHANT_TERMS_VERSION, type StaffOnboardingRow } from '@/lib/onboarding';
 import {
-  type KycDocument, RESTAURANT_DOC_TYPES, listMyKycDocuments, uploadKycDocument,
+  type KycDocument, RESTAURANT_DOC_TYPES, UnusablePhotoError, listMyKycDocuments, uploadKycDocument,
 } from '@/lib/kyc';
 import { useMerchantLanguage } from '../MerchantLanguage';
 import { MerchantApplication } from '../MerchantShell';
+import { inSharm, type MapPoint } from '@/lib/mapLocation';
+import { LocationPicker } from './LocationPicker';
+import { type PayoutArgs, PayoutForm } from './PayoutForm';
+
+interface Checklist { terms_accepted?: boolean; payout_ready?: boolean; priced_items?: number; location_set?: boolean }
 
 export function ApplicationStatus({
   staff, phase,
@@ -29,12 +34,22 @@ export function ApplicationStatus({
   const [termsAccepted, setTermsAccepted] = useState<boolean | null>(null);
   const [termsTicked, setTermsTicked] = useState(false);
   const [accepting, setAccepting] = useState(false);
+  // null until the checklist loads, so no step is shown as missing by mistake.
+  const [checklist, setChecklist] = useState<Checklist | null>(null);
+  const [isOwner, setIsOwner] = useState<boolean | null>(null);
+  const [savingPayout, setSavingPayout] = useState(false);
+  const [pin, setPin] = useState<MapPoint | null>(null);
+  const [savingPin, setSavingPin] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
       setDocs(await listMyKycDocuments(supabase, staff.restaurant_id));
-      const checklist = await supabase.rpc('partner_onboarding_checklist', { p_restaurant_id: staff.restaurant_id });
-      if (!checklist.error) setTermsAccepted((checklist.data as { terms_accepted?: boolean } | null)?.terms_accepted === true);
+      const steps = await supabase.rpc('partner_onboarding_checklist', { p_restaurant_id: staff.restaurant_id });
+      if (!steps.error) {
+        const next = (steps.data ?? {}) as Checklist;
+        setChecklist(next);
+        setTermsAccepted(next.terms_accepted === true);
+      }
       // Auto-advance: when admin approves (or the status otherwise leaves
       // submitted/rejected), reload so the root page re-routes to the dashboard.
       const { data } = await supabase
@@ -55,6 +70,18 @@ export function ApplicationStatus({
     return () => clearInterval(t);
   }, [refresh]);
 
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) return;
+      const { data } = await supabase.from('merchant_staff').select('staff_role')
+        .eq('restaurant_id', staff.restaurant_id).eq('profile_id', session.user.id).maybeSingle();
+      if (!cancelled && data) setIsOwner((data as { staff_role: string }).staff_role === 'owner');
+    })();
+    return () => { cancelled = true; };
+  }, [supabase, staff.restaurant_id]);
+
   // Latest doc per type wins (re-uploads supersede).
   const latestByType = new Map<string, KycDocument>();
   for (const d of docs ?? []) {
@@ -72,7 +99,9 @@ export function ApplicationStatus({
       await uploadKycDocument(supabase, staff.restaurant_id, docType, file);
       await refresh();
     } catch (e: unknown) {
-      setError(safeDisplayError(e, { fallback: text('Upload failed — try again.', 'تعذّر الرفع. حاول مرة أخرى.') }));
+      setError(e instanceof UnusablePhotoError
+        ? text('That file cannot be used. Take a photo of the document, or choose a JPG or PNG picture.', 'لا يمكن استخدام هذا الملف. صوّر المستند أو اختر صورة JPG أو PNG.')
+        : safeDisplayError(e, { fallback: text('The photo did not upload. Check your connection and try again.', 'لم تُرفع الصورة. راجع الاتصال وحاول مرة أخرى.') }));
     } finally {
       setUploading(null);
     }
@@ -91,6 +120,36 @@ export function ApplicationStatus({
       return;
     }
     setTermsAccepted(true);
+  }
+
+  async function sendPayout(payout: PayoutArgs): Promise<boolean> {
+    setSavingPayout(true);
+    setError(null);
+    const { error: e } = await supabase.rpc('submit_partner_payout', { p_restaurant_id: staff.restaurant_id, ...payout });
+    setSavingPayout(false);
+    if (e) {
+      setError(e.message.includes('PAYOUT_REQUIRED')
+        ? text('Check the account holder and the wallet number or IBAN, then try again.', 'راجع اسم صاحب الحساب ورقم المحفظة أو الحساب الدولي ثم حاول مرة أخرى.')
+        : text('Could not save the payout details. Refresh the page and try again.', 'تعذّر حفظ بيانات الاستلام. حدّث الصفحة وحاول مرة أخرى.'));
+      return false;
+    }
+    await refresh();
+    return true;
+  }
+
+  async function savePin() {
+    if (!pin || !inSharm(pin)) return;
+    setSavingPin(true);
+    setError(null);
+    const { error: e } = await supabase.rpc('set_restaurant_location', {
+      p_restaurant_id: staff.restaurant_id, p_lat: pin.lat, p_lng: pin.lng,
+    });
+    setSavingPin(false);
+    if (e) {
+      setError(text('Could not save the location. Check your connection and try again.', 'تعذّر حفظ الموقع. راجع الاتصال وحاول مرة أخرى.'));
+      return;
+    }
+    await refresh();
   }
 
   return (
@@ -129,10 +188,44 @@ export function ApplicationStatus({
           </li>
         )}
 
+        {checklist?.location_set === false && (
+          <li className="rounded-xl border border-accent p-4 text-sm">
+            <p className="font-bold">{text('Put your restaurant on the map', 'ضع مطعمك على الخريطة')}</p>
+            <p className="mt-1 text-ink2">{text('Riders go to this pin. We need it before your restaurant can be approved.', 'يصل المندوب إلى هذا الدبوس، ونحتاجه قبل الموافقة على مطعمك.')}</p>
+            <div className="mt-3 flex flex-col gap-3">
+              <LocationPicker value={pin} onChange={setPin} />
+              <button type="button" disabled={!pin || savingPin} onClick={() => void savePin()}
+                className="min-h-12 rounded-xl bg-accent px-4 py-3 font-semibold text-white disabled:opacity-50">
+                {savingPin ? text('Saving…', 'جارٍ الحفظ…') : text('Save the location', 'حفظ الموقع')}
+              </button>
+            </div>
+          </li>
+        )}
+        {checklist?.location_set === true && (
+          <li className="rounded-xl border border-line p-4 text-sm">
+            <span className="font-bold">{text('Location saved.', 'تم حفظ الموقع.')}</span>
+          </li>
+        )}
+
+        {checklist?.payout_ready === false && (
+          <li className="rounded-xl border border-accent p-4 text-sm">
+            <p className="font-bold">{text('Add your payout details', 'أضف بيانات استلام مستحقاتك')}</p>
+            <p className="mt-1 text-ink2">{text('We need them before your restaurant can be approved.', 'نحتاجها قبل الموافقة على مطعمك.')}</p>
+            {isOwner === true && <div className="mt-3"><PayoutForm busy={savingPayout} onSubmit={sendPayout} /></div>}
+            {isOwner === false && <p className="mt-2">{text('Only the owner can add these. Ask the owner to sign in here.', 'المالك فقط يمكنه إضافتها. اطلب من المالك تسجيل الدخول هنا.')}</p>}
+          </li>
+        )}
+        {checklist?.payout_ready === true && (
+          <li className="rounded-xl border border-line p-4 text-sm">
+            <span className="font-bold">{text('Payout details received.', 'تم استلام بيانات صرف المستحقات.')}</span>
+          </li>
+        )}
+
         <li className="rounded-xl border border-line p-4 text-sm">
           <p className="font-bold">
             {text(`Business documents (${approvedCount}/3 approved)`, `مستندات المطعم (تمت الموافقة على ${approvedCount} من ٣)`)}
           </p>
+          <p className="mt-1 text-ink2">{text('A clear phone photo of each one is enough.', 'تكفي صورة واضحة بالهاتف لكل مستند.')}</p>
           {docs === null ? (
             <p className="mt-2 text-ink2">{text('Loading…', 'جارٍ التحميل…')}</p>
           ) : (
@@ -165,7 +258,12 @@ export function ApplicationStatus({
         </li>
 
         <li className="rounded-xl border border-line p-4 text-sm">
-          {text('After review, our team helps build your menu. Prepare a list of dishes and prices in EGP.', 'بعد المراجعة يساعدك فريقنا في تجهيز قائمة الطعام. جهّز الأصناف بالأسعار بالجنيه المصري.')}
+          {(checklist?.priced_items ?? 0) > 0
+            ? <span className="font-bold">{text(`Menu ready: ${checklist?.priced_items} dishes with prices.`, `قائمة الطعام جاهزة: عدد الأصناف بالأسعار ${checklist?.priced_items}.`)}</span>
+            : <>
+              <p className="font-bold">{text('Menu still needed', 'قائمة الطعام مطلوبة')}</p>
+              <p className="mt-1 text-ink2">{text('Our team builds it with you. Prepare a list of dishes and prices in EGP.', 'فريقنا يجهّزها معك. جهّز قائمة بالأصناف والأسعار بالجنيه المصري.')}</p>
+            </>}
         </li>
 
         <li className="rounded-xl border border-line p-4 text-sm">

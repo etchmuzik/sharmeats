@@ -5,8 +5,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { hasErrorMarker, safeDisplayError } from '@/lib/displayError';
-import { loadOnboardingQueue, type OnboardingQueueRow } from '@/lib/onboardingQueue';
+import { loadOnboardingQueue, missingForApproval, type OnboardingQueueRow, type PartnerChecklist } from '@/lib/onboardingQueue';
 import { SignOutButton } from '../SignOutButton';
+import { type ReadyResult, ResultMessageBar } from '../ResultMessageBar';
 import { useToast } from '../Toast';
 import { Skeleton } from '../Skeleton';
 
@@ -19,6 +20,8 @@ const DOC_LABEL: Record<string, string> = {
 
 interface QueueRow extends OnboardingQueueRow {
   docs: Record<string, 'pending' | 'approved' | 'rejected' | 'missing'>;
+  /** null when the check could not be read; approval stays disabled then. */
+  missing: string[] | null;
   menuItems: number;
   founding: boolean;
 }
@@ -44,6 +47,7 @@ export default function OnboardingQueuePage() {
   const [filter, setFilter] = useState<'submitted' | 'rejected'>('submitted');
   const [rows, setRows] = useState<QueueRow[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [result, setResult] = useState<ReadyResult | null>(null);
 
   const load = useCallback(async () => {
     const supabase = createSupabaseBrowserClient();
@@ -61,6 +65,12 @@ export default function OnboardingQueuePage() {
     const founding = new Set<string>(agreements.data ?? []);
     const list = restaurants;
     const ids = list.map((r) => r.id);
+
+    const checks = await Promise.all(ids.map(async (id) => {
+      const { data, error: checkError } = await supabase.rpc('partner_onboarding_checklist', { p_restaurant_id: id });
+      return [id, checkError || !data ? null : missingForApproval(data as PartnerChecklist)] as const;
+    }));
+    const missing = new Map(checks);
 
     const [docsRes, itemsRes] = ids.length
       ? await Promise.all([
@@ -102,7 +112,7 @@ export default function OnboardingQueuePage() {
         const menuItems = ((itemsRes.data ?? []) as { restaurant_id: string }[]).filter(
           (m) => m.restaurant_id === r.id,
         ).length;
-        return { ...r, docs, menuItems, founding: founding.has(r.id) };
+        return { ...r, docs, menuItems, missing: missing.get(r.id) ?? null, founding: founding.has(r.id) };
       }),
     );
   }, [filter, toast]);
@@ -172,6 +182,7 @@ export default function OnboardingQueuePage() {
       return;
     }
     setBusyId(row.id);
+    setResult(null);
     const { error } = await supabase.rpc('approve_restaurant', {
       p_restaurant_id: row.id,
       p_decision: decision,
@@ -182,6 +193,7 @@ export default function OnboardingQueuePage() {
       const m = safeDisplayError(error, { fallback: 'Could not update this application. Please try again.', known: {
         PAYOUT_REQUIRED: 'A valid payout account and holder are required.',
         TERMS_REQUIRED: 'Partner terms must be accepted.',
+        LOCATION_REQUIRED: 'The restaurant still has no pin on the map. The owner adds it on their application page.',
         MERCHANT_LOGIN_REQUIRED: 'An eligible owner or manager with confirmed email is required.',
       } });
       toast(
@@ -197,6 +209,12 @@ export default function OnboardingQueuePage() {
       return;
     }
     toast(decision === 'approve' ? `${row.name} is visible and closed. The kitchen opens when ready.` : `${row.name} rejected`, 'success');
+    const contact = await supabase.rpc('admin_partner_contact', { p_restaurant_id: row.id });
+    setResult({
+      who: row.name,
+      phone: contact.error ? null : (contact.data as string | null),
+      message: decision === 'approve' ? { kind: 'restaurant_live' } : { kind: 'restaurant_rejected', reason },
+    });
     load();
   }
 
@@ -263,6 +281,8 @@ export default function OnboardingQueuePage() {
           </button>
         </div>
 
+        {result && <ResultMessageBar result={result} onClose={() => setResult(null)} />}
+
         {rows.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-line bg-white p-10 text-center text-ink3">
             Queue is empty.
@@ -270,8 +290,7 @@ export default function OnboardingQueuePage() {
         ) : (
           <ul className="flex flex-col gap-3">
             {rows.map((row) => {
-              const docsOk = REQUIRED_DOCS.every((t) => row.docs[t] === 'approved');
-              const canApprove = docsOk && row.menuItems > 0;
+              const canApprove = row.missing !== null && row.missing.length === 0;
               return (
                 <li key={row.id} className="rounded-2xl border border-line bg-white p-4 text-sm">
                   <div className="flex items-center justify-between">
@@ -318,6 +337,12 @@ export default function OnboardingQueuePage() {
                       </button>}
                   </div>
 
+                  <p className={`mt-3 ${canApprove ? 'text-green-700' : 'text-amber-800'}`}>
+                    {row.missing === null
+                      ? 'Could not check what is missing. Reload the page before approving.'
+                      : canApprove ? 'Everything is in. Ready to approve.' : `Still missing: ${row.missing.join(', ')}.`}
+                  </p>
+
                   <div className="mt-3 flex flex-wrap gap-2">
                     <Link
                       className="rounded-lg border border-line px-3 py-1.5 text-xs font-bold hover:border-accent hover:text-accent"
@@ -334,7 +359,7 @@ export default function OnboardingQueuePage() {
                     <button
                       className="rounded-lg bg-ink px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40"
                       disabled={!canApprove || busyId === row.id}
-                      title={canApprove ? '' : 'Needs 3 approved docs and an available priced menu item'}
+                      title={canApprove ? '' : 'Finish the missing steps first'}
                       onClick={() => decide(row, 'approve')}
                     >
                       {busyId === row.id ? '…' : 'Approve and publish closed'}

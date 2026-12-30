@@ -225,6 +225,46 @@ jobs:
           fi
           exit 1
 
+  # A restaurant joins from a phone, in Arabic and English, on Chromium and
+  # WebKit. Stubbed API: this checks the pages, not the database.
+  merchant-signup-phone:
+    name: restaurant sign-up on a phone
+    # Pinned: this Playwright release has no browsers for newer Ubuntu images.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: apps/merchant-web/package-lock.json
+      - name: Build the dashboard that ships
+        working-directory: apps/merchant-web
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
+          NEXT_PUBLIC_SENTRY_DSN: ''
+        run: |
+          npm ci --no-audit --no-fund
+          ./scripts/build-hostinger.sh
+      - name: Install the phone browsers
+        run: |
+          npm install --prefix "$RUNNER_TEMP/signup-browser" --no-audit --no-fund playwright@1.58.2
+          "$RUNNER_TEMP/signup-browser/node_modules/.bin/playwright" install --with-deps chromium webkit
+      - name: Join as a restaurant
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/signup-browser/node_modules/playwright
+          SIGNUP_SCREENS: ${{ runner.temp }}/signup-screens
+        run: node scripts/qa/merchant-signup-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: restaurant-signup-screens
+          path: ${{ runner.temp }}/signup-screens
+          if-no-files-found: ignore
+          retention-days: 7
+
   # Edge functions run on Deno, not Node — test them separately.
   edge-functions:
     name: edge-functions (deno)
@@ -285,6 +325,9 @@ jobs:
 
       - name: Web runtime, headers, and artifact contracts
         run: node scripts/test-web-platform-contracts.mjs
+
+      - name: Outside check
+        run: node --test scripts/outside-watch.test.mjs
 
       # The backup scripts are the only recovery path for production, and they
       # run unattended under launchd — nothing else exercises their pagination,

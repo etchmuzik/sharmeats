@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { safeDisplayError } from '@/lib/displayError';
 import { SignOutButton } from '../SignOutButton';
+import { type ReadyResult, ResultMessageBar } from '../ResultMessageBar';
 import { useToast } from '../Toast';
 import { Skeleton } from '../Skeleton';
 
@@ -43,6 +44,7 @@ export default function KycReviewPage() {
   const [filter, setFilter] = useState<'pending' | 'all'>('pending');
   const [loaded, setLoaded] = useState<Record<string, boolean>>({});
   const [docs, setDocs] = useState<KycDoc[]>([]);
+  const [result, setResult] = useState<ReadyResult | null>(null);
 
   const loadDocs = useCallback(async () => {
     const supabase = createSupabaseBrowserClient();
@@ -100,9 +102,22 @@ export default function KycReviewPage() {
     };
   }, [router, loadDocs]);
 
-  const review = async (id: string, approve: boolean) => {
+  /** The rider's own mobile, or the owner's; never the restaurant's public line. */
+  const contactFor = async (doc: KycDoc): Promise<string | null> => {
+    const supabase = createSupabaseBrowserClient();
+    if (doc.subject_type === 'driver') {
+      const { data } = await supabase.from('drivers').select('phone').eq('id', doc.subject_id).single();
+      return data?.phone ?? null;
+    }
+    const { data, error } = await supabase.rpc('admin_partner_contact', { p_restaurant_id: doc.subject_id });
+    return error ? null : (data as string | null);
+  };
+
+  const review = async (doc: KycDoc, approve: boolean) => {
+    const id = doc.id;
     const note = approve ? null : window.prompt('Reason for rejection (shown to the applicant):') ?? '';
     if (!approve && note === '') return; // cancelled the prompt
+    setResult(null);
     const supabase = createSupabaseBrowserClient();
     const { error } = await supabase.rpc('review_kyc_document', {
       p_document_id: id,
@@ -114,6 +129,12 @@ export default function KycReviewPage() {
       return;
     }
     toast(approve ? 'Approved' : 'Rejected', 'success');
+    if (!approve) {
+      setResult({
+        who: doc.subject_name, phone: await contactFor(doc),
+        message: { kind: 'document_rejected', subject: doc.subject_type, document: doc.doc_type, reason: note },
+      });
+    }
     await loadDocs();
   };
 
@@ -181,6 +202,8 @@ export default function KycReviewPage() {
           </button>
         </div>
 
+        {result && <ResultMessageBar result={result} onClose={() => setResult(null)} />}
+
         {docs.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-line bg-white p-10 text-center text-ink3">
             {filter === 'pending' ? 'No documents awaiting review. 🎉' : 'No documents yet.'}
@@ -232,13 +255,13 @@ export default function KycReviewPage() {
                   <div className="mt-3 flex gap-2">
                     <button
                       disabled={!d.signed_url || !loaded[d.id]}
-                      onClick={() => review(d.id, true)}
+                      onClick={() => review(d, true)}
                       className="rounded-lg bg-green-600 disabled:opacity-40 px-4 py-2 text-sm font-bold text-white"
                     >
                       Approve
                     </button>
                     <button
-                      onClick={() => review(d.id, false)}
+                      onClick={() => review(d, false)}
                       className="rounded-lg border border-red-300 px-4 py-2 text-sm font-bold text-red-600"
                     >
                       Reject
