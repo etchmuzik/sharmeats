@@ -3,9 +3,11 @@
  * and the restaurant site has none, so the admin gets a WhatsApp chat with the
  * message already written. Nothing is sent until a person presses Send there.
  */
+import { reasonIn } from './documentReview';
+
 export type ResultKind =
   | 'restaurant_live' | 'restaurant_rejected' | 'claim_approved' | 'claim_rejected'
-  | 'rider_approved' | 'rider_login' | 'document_rejected';
+  | 'rider_approved' | 'rider_login' | 'rider_needs_info' | 'rider_not_accepted' | 'document_rejected';
 
 export interface ResultMessage {
   kind: ResultKind;
@@ -36,7 +38,7 @@ export function whatsAppDigits(phone: string | null | undefined): string | null 
 }
 
 export function resultText(message: ResultMessage, ar: boolean): string {
-  const reason = message.reason?.trim();
+  const reason = reasonIn(message.reason, ar);
   const why = reason ? (ar ? ` السبب: ${reason}.` : ` Reason: ${reason}.`) : '';
   const doc = DOCUMENTS[message.document ?? '']?.[ar ? 1 : 0] ?? (ar ? 'المستند' : 'document');
   const text: Record<ResultKind, [string, string]> = {
@@ -63,6 +65,14 @@ export function resultText(message: ResultMessage, ar: boolean): string {
     rider_login: [
       `Hello, this is Sharm Eats. Your rider login is ready and we will give it to you privately. On iPhone, install the Driver app here: ${DRIVER_IPHONE} On Android, reply here and we will help you install it. Then sign in and add photos of your national ID, driving licence and vehicle registration.`,
       `أهلاً، معاك شرم إيتس. حساب المندوب جاهز وهنسلمك بيانات الدخول بشكل خاص. لو موبايلك آيفون نزّل تطبيق المندوب من هنا: ${DRIVER_IPHONE} لو أندرويد رد علينا هنا ونساعدك في التثبيت. بعدها سجّل الدخول وارفع صور البطاقة ورخصة القيادة ورخصة المركبة.`,
+    ],
+    rider_needs_info: [
+      'Hello, this is Sharm Eats. Thank you for applying as a rider. To continue, reply here with your vehicle plate number, whether your driving licence and vehicle registration are valid today, and whether your phone is iPhone or Android. Please do not send photos of your documents here.',
+      'أهلاً، معاك شرم إيتس. شكراً على تقديمك كمندوب. عشان نكمل، رد علينا هنا برقم لوحة المركبة، وهل رخصة القيادة ورخصة المركبة ساريين النهارده، وموبايلك آيفون ولا أندرويد. من فضلك ما تبعتش صور المستندات هنا.',
+    ],
+    rider_not_accepted: [
+      'Hello, this is Sharm Eats. Thank you for applying as a rider. We cannot accept your application right now. Reply here if you think there is a mistake.',
+      'أهلاً، معاك شرم إيتس. شكراً على تقديمك كمندوب. مش هنقدر نقبل طلبك دلوقتي. لو شايف إن فيه خطأ رد علينا هنا.',
     ],
     document_rejected: message.subject === 'driver' ? [
       `Hello, this is Sharm Eats. Please upload a new photo of your ${doc} in the Driver app.${why}`,

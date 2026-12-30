@@ -30,14 +30,14 @@ const copy = {
     noTiles: /map picture did not load/, blind: /map picture is not showing/, dragFirst: /Drag the map until the pin is on your restaurant first/, wallet: 'Mobile wallet', walletNo: 'Wallet number (+20…)', holder: 'Account holder name',
     submit: 'Submit application', later: 'Map pin still to add', set: 'Map pin set', addPin: 'Put your restaurant on the map', create: 'Create account', confirm: /Confirm your email using the link/, goSignIn: 'Continue to sign in',
     payLater: 'Add later', taxCard: 'Tax card', upload: 'Upload', badFile: /cannot be used/, reviewing: /under review/,
-    save: 'Save the location', saved: 'Location saved.', needed: /Add your address/ },
+    save: 'Save the location', saved: 'Location saved.', needed: /Add your address/, steps: 'Your next steps', dishes: 'Add your dishes', section: 'Add section', back: 'Back to your application' },
   ar: { signIn: 'تسجيل الدخول', notListed: 'مطعمي غير موجود', name: 'اسم المطعم', phone: 'رقم التواصل (‎+20…)',
     next: 'متابعة', area: 'المنطقة', address: 'العنوان', here: /استخدم موقعي/, find: 'عرض', box: /الصق رابط خرائط جوجل/,
     pinHere: 'ضع الدبوس هنا', pinSet: /تم وضع الدبوس\. اسحب/, blocked: /يمنع هذه الصفحة/, outside: /خارج شرم الشيخ/, close: /هذا المكان قريب/, notLink: /ليس رابط خرائط جوجل/,
     noTiles: /لم تظهر صورة الخريطة/, blind: /صورة الخريطة لا تظهر/, dragFirst: /اسحب الخريطة أولًا/, wallet: 'محفظة موبايل', walletNo: 'رقم المحفظة (‎+20…)', holder: 'اسم صاحب الحساب',
     submit: 'إرسال الطلب', later: 'الدبوس على الخريطة لم يُضف بعد', set: 'تم وضع الدبوس على الخريطة', addPin: 'ضع مطعمك على الخريطة', create: 'إنشاء حساب', confirm: /افتح رابط تأكيد البريد/, goSignIn: 'متابعة لتسجيل الدخول',
     payLater: 'أضفها لاحقًا', taxCard: 'البطاقة الضريبية', upload: 'رفع', badFile: /لا يمكن استخدام هذا الملف/, reviewing: /قيد المراجعة/,
-    save: 'حفظ الموقع', saved: 'تم حفظ الموقع.', needed: /اكتب عنوان المطعم/ },
+    save: 'حفظ الموقع', saved: 'تم حفظ الموقع.', needed: /اكتب عنوان المطعم/, steps: 'خطواتك التالية', dishes: 'أضف الأصناف', section: 'إضافة قسم', back: 'الرجوع إلى طلبك' },
 };
 
 function zoneRow(id, name_en, name_ar, lat, lng) {
@@ -80,6 +80,7 @@ async function stubApi(context, state) {
       case '/rest/v1/rpc/apply_as_restaurant': state.applied = body(); return reply('00000000-0000-4000-8000-0000000000aa');
       case '/rest/v1/rpc/partner_onboarding_checklist': return reply({ terms_accepted: true, payout_ready: !pinLaterFixture(state), priced_items: 0, location_set: state.pinned });
       case '/rest/v1/rpc/set_restaurant_location': state.saved = body(); state.pinned = true; return reply(null);
+      case '/rest/v1/menu_sections': case '/rest/v1/menu_items': return reply([]);
       case '/rest/v1/restaurants': return reply({ onboarding_status: 'submitted' });
       case '/rest/v1/merchant_staff': {
         if (!state.applied) return reply([]);
@@ -271,6 +272,15 @@ async function journey(engine, device, name, locale, pinLater) {
     assert.ok(sent.bytes > 100_000 && sent.bytes < 5 * 1024 * 1024, `uploaded ${sent.bytes} bytes`);
     assert.deepEqual([sent.type, sent.width, sent.height], ['image/jpeg', 1600, 1600]);
     await shot('6-status');
+
+    // The menu is needed for approval, so the owner can write it before approval.
+    await page.getByText(t.steps, { exact: true }).waitFor();
+    await page.getByRole('link', { name: t.dishes, exact: true }).click();
+    await page.getByRole('button', { name: t.section }).waitFor();
+    await checkLayout(page, 'menu before approval');
+    await shot('7-menu');
+    await page.getByRole('link', { name: t.back, exact: true }).click();
+    await page.getByText(t.steps, { exact: true }).waitFor();
 
     const { p_lat: lat, p_lng: lng, p_address: address, p_zone: zone } = state.applied;
     assert.equal(zone, 'hadaba');

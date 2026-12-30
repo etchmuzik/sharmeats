@@ -5,6 +5,7 @@ import { ApplicationStatus } from './ApplicationStatus';
 
 const rpc = vi.hoisted(() => vi.fn());
 const role = vi.hoisted(() => ({ value: 'owner' }));
+const papers = vi.hoisted(() => ({ list: [] as unknown[] }));
 vi.mock('@/lib/supabase/client', () => ({
   createSupabaseBrowserClient: () => {
     const rows = (table: string) => {
@@ -20,7 +21,8 @@ vi.mock('@/lib/supabase/client', () => ({
 }));
 vi.mock('@/lib/kyc', () => ({
   RESTAURANT_DOC_TYPES: [{ key: 'tax_card', label: 'Tax card', hint: 'البطاقة الضريبية' }],
-  listMyKycDocuments: async () => [], uploadKycDocument: vi.fn(),
+  listMyKycDocuments: async () => papers.list, uploadKycDocument: vi.fn(),
+  refusalReason: (note: string | null, ar: boolean) => note?.split('\n')[ar ? 0 : 1] ?? null,
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }));
 
@@ -29,16 +31,19 @@ const staff = {
   restaurants: { onboarding_status: 'submitted', onboarding_rejection_reason: null, name: 'Fixture' },
 };
 let payoutReady = false;
+let pricedItems = 0;
 let locationSet: boolean | undefined;
 beforeEach(() => {
   localStorage.clear();
   payoutReady = false;
+  pricedItems = 0;
+  papers.list = [];
   locationSet = undefined;
   role.value = 'owner';
   rpc.mockReset();
   rpc.mockImplementation(async (name: string) => {
     if (name === 'partner_onboarding_checklist') {
-      return { data: { terms_accepted: true, payout_ready: payoutReady, priced_items: 0, location_set: locationSet }, error: null };
+      return { data: { terms_accepted: true, payout_ready: payoutReady, priced_items: pricedItems, location_set: locationSet }, error: null };
     }
     if (name === 'submit_partner_payout') { payoutReady = true; return { data: null, error: null }; }
     if (name === 'set_restaurant_location') { locationSet = true; return { data: null, error: null }; }
@@ -77,4 +82,27 @@ it('lets the owner add the pin they left for later', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Save the location' }));
   expect(await screen.findByText('Location saved.')).toBeVisible();
   expect(rpc).toHaveBeenCalledWith('set_restaurant_location', { p_restaurant_id: 'r1', p_lat: 27.861, p_lng: 34.301 });
+});
+
+it('lists what the owner still has to do, and links to the menu before approval', async () => {
+  view();
+  expect(await screen.findByText('Your next steps')).toBeVisible();
+  expect(screen.getByText('add your payout details, send 1 document photo, add your dishes and prices.')).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Add your dishes' })).toHaveAttribute('href', '/menu?brand=r1');
+});
+
+it('says it is our turn once the owner has sent everything', async () => {
+  payoutReady = true;
+  pricedItems = 12;
+  papers.list = [{ id: 'd1', doc_type: 'tax_card', status: 'pending', review_note: null, created_at: '2026-12-30T10:00:00Z' }];
+  view();
+  expect(await screen.findByText('Everything is in. It is our turn now.')).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Edit the menu' })).toBeVisible();
+});
+
+it('gives the reason for a refused document in the reader’s language', async () => {
+  papers.list = [{ id: 'd1', doc_type: 'tax_card', status: 'rejected', review_note: 'الصورة مش واضحة\nThe photo is not clear', created_at: '2026-12-30T10:00:00Z' }];
+  view();
+  expect(await screen.findByText(/The photo is not clear/)).toBeVisible();
+  expect(screen.queryByText(/الصورة مش واضحة/)).toBeNull();
 });
