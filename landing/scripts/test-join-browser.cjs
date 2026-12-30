@@ -41,7 +41,8 @@ const STORAGE = 'sharmeats.partner-inquiry.receipt.v1';
     page.on('pageerror', error => errors.push(error.message));
     return page;
   };
-  const open = async (page, path) => { await page.goto(host + path, { waitUntil: 'networkidle' }); await page.waitForSelector('[data-join=grocery]:not([disabled])'); };
+  const open = async (page, path) => { await page.goto(host + path, { waitUntil: 'networkidle' }); await page.waitForSelector('[data-join=grocery]:not([disabled]), [data-join=all]'); };
+  const list = page => page.locator('[data-join=all]').click();
   const fits = page => page.evaluate(() => innerWidth === document.documentElement.scrollWidth);
   const shot = async (page, name) => { if (process.env.JOIN_SCREENS) await page.screenshot({ path: `${process.env.JOIN_SCREENS}/${name}.png`, fullPage: true }); };
   const fill = async page => {
@@ -72,6 +73,9 @@ const STORAGE = 'sharmeats.partner-inquiry.receipt.v1';
     const cook = await phone({ locale: 'ar-EG' }); records.clear();
     await open(cook, '/join/?lang=ar&for=home-cook'); await cook.getByRole('heading', { name: 'طباخ أكل بيتي' }).waitFor();
     assert.equal(await cook.locator('.drive-card :is(input,select)').count(), 4);
+    // Their form is what they see first, with no list to scroll past.
+    assert.equal(await cook.locator('[data-join=grocery]').count(), 0);
+    assert.ok(await cook.locator('#join-name').evaluate(el => el.getBoundingClientRect().bottom < innerHeight));
     assert.equal(await cook.locator('.drive-card a[href="/ar/cook/"]').count(), 1);
     assert.equal((await cook.request.get(host + '/ar/cook/')).status(), 200);
     await shot(cook, 'ar-home-cook');
@@ -119,6 +123,7 @@ const STORAGE = 'sharmeats.partner-inquiry.receipt.v1';
     records.clear(); await open(ar, '/join/?lang=ar&for=grocery'); await fill(ar);
     mode = 'lost'; await ar.locator('button[type=submit]').click(); await ar.locator('.drive-error').waitFor();
     // While nobody can say what happened to it, nothing new starts.
+    await list(ar);
     mode = 'down'; await ar.locator('[data-join=meal-plan]').click(); await ar.getByText('فما بدأناش طلب جديد').waitFor();
     assert.equal(await ar.locator('#join-card').innerText(), 'سوبر ماركت أو بقالة');
     mode = 'ok'; await ar.locator('[data-join=meal-plan]').click(); await ar.getByText('بياناتك وصلتنا').waitFor();
@@ -138,7 +143,7 @@ const STORAGE = 'sharmeats.partner-inquiry.receipt.v1';
     // The first try never arrived: choosing again starts clean, with one request of the new kind.
     const lost = await phone(); records.clear(); await open(lost, '/join/?lang=en&for=grocery'); await fill(lost);
     mode = 'gone'; await lost.locator('button[type=submit]').click(); await lost.locator('.drive-error').waitFor();
-    await lost.locator('[data-join=shop]').click(); await lost.getByRole('heading', { name: 'Shop', exact: true }).waitFor();
+    await list(lost); await lost.locator('[data-join=shop]').click(); await lost.getByRole('heading', { name: 'Shop', exact: true }).waitFor();
     await fill(lost); await lost.locator('button[type=submit]').click(); await lost.getByRole('heading', { name: 'We have your details' }).waitFor();
     assert.equal(await lost.locator('.join-kind').innerText(), 'Shop'); assert.deepEqual(kinds(), ['shop']);
     await lost.context().close();

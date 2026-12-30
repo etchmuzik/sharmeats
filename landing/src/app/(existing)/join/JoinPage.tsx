@@ -17,6 +17,8 @@ export default function JoinPage() {
   const [ready, setReady] = useState(false);
   const [kind, setKind] = useState<InquiryKind | null>(null);
   const [receipt, setReceipt] = useState('');
+  // A shared link shows its own form first; the full list is one press away.
+  const [direct, setDirect] = useState(false);
   // What the server confirmed for this receipt. Never set from what was typed or chosen.
   const [saved, setSaved] = useState<Inquiry | null>(null);
   const [leftOut, setLeftOut] = useState(false);
@@ -57,8 +59,10 @@ export default function JoinPage() {
     started.current = true;
     const url = new URL(window.location.href);
     setLang(url.searchParams.get('lang') === 'ar' ? 'ar' : 'en');
-    setKind(kindFrom(url.searchParams.get('for')));
+    const wanted = kindFrom(url.searchParams.get('for'));
+    setKind(wanted);
     const shared = url.hash.includes('receipt=') ? receiptFrom(url.href) : null;
+    setDirect(wanted !== null || shared !== null);
     let stored: string | null = null;
     try { stored = window.localStorage.getItem(INQUIRY_STORAGE); } catch { /* optional */ }
     // The private part never stays in the address bar.
@@ -149,9 +153,9 @@ export default function JoinPage() {
       <div className="drive-intro">
         <span className="drive-tag">{t('SHARM EL SHEIKH', 'شرم الشيخ')}</span>
         <h1>{t('Join Sharm Eats.', 'انضم لشرم إيتس.')}</h1>
-        <p>{t('Choose what you do. Our team reviews everyone before customers see them.', 'اختار شغلك. فريقنا بيراجع كل الطلبات قبل ما تظهر للعملاء.')}</p>
+        {!direct && <p>{t('Choose what you do. Our team reviews everyone before customers see them.', 'اختار شغلك. فريقنا بيراجع كل الطلبات قبل ما تظهر للعملاء.')}</p>}
       </div>
-      <section className="join-open" aria-labelledby="join-now">
+      {!direct && <><section className="join-open" aria-labelledby="join-now">
         <h2 id="join-now">{t('Apply now', 'قدّم دلوقتي')}</h2>
         <ul className="join-list">{open.map(item => <li key={item.id}><a href={item.href} data-join={item.id}><strong>{item.name}</strong><span>{item.note}</span></a></li>)}{START_KINDS.map(choice)}</ul>
       </section>
@@ -159,7 +163,7 @@ export default function JoinPage() {
         <h2 id="join-later">{t('Not open yet', 'لسه مش متاح')}</h2>
         <p>{t('Leave your number and we will talk to you first.', 'سيب رقمك وهنكلمك الأول.')}</p>
         <ul className="join-list">{LATER_KINDS.map(choice)}</ul>
-      </section>
+      </section></>}
       {ready && (kind || saved || error) && <section className="drive-card" ref={card} tabIndex={-1} aria-busy={busy} aria-labelledby="join-card">
         {saved ? <>
           <div role="status" aria-live="polite"><h2 id="join-card">{inquiryStatus[saved.status][lang][0]}</h2>
@@ -197,6 +201,7 @@ export default function JoinPage() {
           : t('No request was found with that private link.', 'مفيش طلب بالرابط الخاص ده.')}</p>}
         {error === 'lookup' && !saved && <button className="drive-link" type="button" disabled={busy} onClick={() => void check(receipt, false)}>{t('Try again', 'جرّب تاني')}</button>}
       </section>}
+      {direct && <p className="join-all"><button className="drive-link" type="button" data-join="all" onClick={() => setDirect(false)}>{t('See every way to join', 'شوف كل طرق الانضمام')}</button></p>}
       <aside className="drive-help"><h2>{t('Already started?', 'بدأت قبل كده؟')}</h2>
         <p>{t('Restaurants sign in to their dashboard. Drivers open their private link. Everyone else opens the private link they saved here.', 'المطاعم تسجّل الدخول للوحة التحكم. المناديب يفتحوا رابط المتابعة. والباقي يفتح الرابط الخاص اللي حفظه من هنا.')}</p>
         <a href={help(lang)} target="_blank" rel="noopener noreferrer">{t('Ask us on WhatsApp ↗', 'اسألنا على واتساب ↗')}</a>
