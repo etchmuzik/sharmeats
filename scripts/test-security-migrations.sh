@@ -146,6 +146,7 @@ test_files=(
   "supabase/tests/320_error_watch.test.sql"
   "supabase/tests/321_document_review.test.sql"
   "supabase/tests/322_edit_delete_drivers.test.sql"
+  "supabase/tests/324_edit_delete_restaurants.test.sql"
   "supabase/tests/326_restaurant_menu_files.test.sql"
 )
 

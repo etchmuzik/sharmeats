@@ -58,14 +58,18 @@ export default function OnboardingQueuePage() {
       toast('Could not load queue', 'error');
       return;
     }
-    const agreements = await supabase.rpc('admin_founding_recorded');
-    if (agreements.error) {
+    const [agreements, removed] = await Promise.all([
+      supabase.rpc('admin_founding_recorded'),
+      supabase.rpc('admin_removed_partners', { p_kind: 'restaurant' }),
+    ]);
+    if (agreements.error || removed.error) {
       setRows([]);
-      toast('Could not verify the agreed rates. Retry before approving.', 'error');
+      toast('Could not verify the queue. Retry before approving.', 'error');
       return;
     }
     const founding = new Set<string>(agreements.data ?? []);
-    const list = restaurants;
+    const deleted = new Set((removed.data ?? []) as string[]);
+    const list = restaurants.filter((r) => !deleted.has(r.id));
     const ids = list.map((r) => r.id);
 
     const checks = await Promise.all(ids.map(async (id) => {

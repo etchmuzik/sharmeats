@@ -76,6 +76,11 @@ create table private.feed_lines(line text,page text);
 create function private.feed(p_line text,p_page text default '',p_urgent boolean default false) returns void language sql as
   $$insert into private.feed_lines values(p_line,p_page)$$;
 create function private.feed_shop(p uuid) returns text language sql as $$select name from public.restaurants where id=p$$;
+-- The one line of 324 that 326 adds to.
+create function private.restaurant_delete_facts(p_id uuid) returns jsonb language sql stable security definer set search_path='' as $$
+  select jsonb_build_object('keeps_records', false
+      or exists(select from public.menu_items where restaurant_id=p_id))
+$$;
 
 \ir ../migrations/326_restaurant_menu_files.sql
 
@@ -171,6 +176,7 @@ begin
   insert into public.merchant_staff values(owner,r,'owner');
   update public.users set role='merchant_staff' where id=owner;
   assert (select restaurant_id=r from private.menu_files where id=id1);
+  assert (private.restaurant_delete_facts(r)->>'keeps_records')::boolean and not (private.restaurant_delete_facts(r2)->>'keeps_records')::boolean;
   assert exists(select from private.feed_lines where line='📎 Fixture Grill: menu came with the sign-up (1 file)');
   two:=owner||'/new/'||gen_random_uuid()||'.pdf';
   assert pg_temp.send(owner,two);

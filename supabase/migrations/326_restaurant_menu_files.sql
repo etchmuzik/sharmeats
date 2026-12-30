@@ -282,4 +282,16 @@ revoke all on function private.menu_file_feed() from public, anon, authenticated
 create trigger menu_file_feed after insert on private.menu_files
   for each row execute function private.menu_file_feed();
 
+-- A listing with a menu file is not an empty one: Delete hides it, so the files
+-- keep their restaurant. The rest of migration 324's function stays as it was.
+do $migration$
+declare
+  src text := pg_get_functiondef('private.restaurant_delete_facts(uuid)'::regprocedure);
+  anchor text := $a$or exists(select from public.menu_items where restaurant_id=p_id)$a$;
+begin
+  if (length(src) - length(replace(src, anchor, ''))) / length(anchor) <> 1 then raise exception 'Unexpected delete check'; end if;
+  execute replace(src, anchor, anchor || $b$
+      or exists(select from private.menu_files where restaurant_id=p_id)$b$);
+end $migration$;
+
 notify pgrst, 'reload schema';
