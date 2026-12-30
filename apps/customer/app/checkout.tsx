@@ -29,6 +29,7 @@ import { useDirection } from '../src/lib/direction';
 import { priceForLine, useCart } from '../src/store/cart';
 import { basketQuantitiesValid } from '../src/lib/cartQuantity';
 import { checkoutSnapshot, lookupCheckoutReceipt, type CheckoutSnapshot } from '../src/lib/checkoutRecovery';
+import { checkoutRead } from '../src/lib/checkoutRead';
 import { serviceDestination } from '../src/lib/homeServices';
 import { useSession } from '../src/store/session';
 import { db } from '../src/data';
@@ -236,16 +237,16 @@ export default function Checkout() {
   const itemAllergens = useMemo(() => checkoutAllergens(lines, [], kitchenNoteTranslations), [lines]);
 
   useFocusEffect(useCallback(() => {
-    let active = true;
+    const request = new AbortController();
     setAddressRead(null);
     if (selectedAddressId) {
-      db.user.listAddresses().then(all => {
-        if (active) setAddressRead({ id: selectedAddressId, value: all.find(a => a.id === selectedAddressId) ?? null, failed: false });
+      checkoutRead(() => db.user.listAddresses(), request.signal).then(all => {
+        if (!request.signal.aborted) setAddressRead({ id: selectedAddressId, value: all.find(a => a.id === selectedAddressId) ?? null, failed: false });
       }).catch(() => {
-        if (active) setAddressRead({ id: selectedAddressId, value: null, failed: true });
+        if (!request.signal.aborted) setAddressRead({ id: selectedAddressId, value: null, failed: true });
       });
     }
-    return () => { active = false; };
+    return () => request.abort();
   }, [selectedAddressId, addressRevision]));
 
   // Only read saved methods when the customer
@@ -268,15 +269,15 @@ export default function Checkout() {
   // Re-quote every input that contributes to the amount the customer accepts.
   useEffect(() => {
     if (!restaurantId || !address) return;
-    let cancelled = false;
+    const request = new AbortController();
     setQuoteState('loading');
     // A priced basket and a deliverable address are independent checks.
-    Promise.all([
+    checkoutRead(() => Promise.all([
       db.orders.quoteCheckout(restaurantId, address.id, subtotal, tipEgp, promoCode),
       db.orders.checkDeliveryFeasibility(restaurantId, address.id),
-    ])
+    ]), request.signal)
       .then(([fresh, feasibility]) => {
-        if (cancelled) return;
+        if (request.signal.aborted) return;
         setQuote({ ...fresh, key: quoteKey, etaMinutes: feasibility.inRange ? feasibility.etaMinutes : null });
         if (promoCode && fresh.discountEgp === 0) {
           setPromoApplied(null);
@@ -289,20 +290,15 @@ export default function Checkout() {
         });
       })
       .catch(() => {
-        if (cancelled) return;
+        if (request.signal.aborted) return;
         setQuote(null);
         setQuoteState('failed');
-        // Do NOT set outOfRange here. 'failed', not 'out_of_area': a network
-        // error is indistinguishable from a radius rejection at this layer,
-        // and telling someone in Naama Bay that we don't deliver to them
-        // because their signal dropped is worse than letting place_order
-        // decide. Blocking is reserved for an explicit in_range = false.
+        // A connectivity failure must prompt a retry. Only a verified radius
+        // rejection should tell a customer their address is outside the area.
         setOutOfRange(false);
         track('service_area_checked', { result: 'failed' });
       });
-    return () => {
-      cancelled = true;
-    };
+    return () => request.abort();
   }, [restaurantId, address, subtotal, tipEgp, promoCode, quoteKey]);
 
   const deliveryFee = currentQuote?.deliveryFeeEgp ?? restaurant?.deliveryFeeEgp ?? 0;

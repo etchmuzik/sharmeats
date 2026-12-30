@@ -4,6 +4,7 @@ import { useFocusEffect } from 'expo-router';
 import { db } from '../data';
 import type { CheckoutDeliverySlot, Restaurant } from '../data/types';
 import { upcomingSlots } from './openHours';
+import { checkoutRead } from './checkoutRead';
 
 interface Snapshot {
   id: string;
@@ -19,15 +20,15 @@ export function useCheckoutAvailability(id: string | null, addressId: string | n
   const [revision, setRevision] = useState(0);
   useFocusEffect(useCallback(() => {
     if (!id) return;
-    let active = true;
+    const request = new AbortController();
     let busy = false;
     let cutoff: ReturnType<typeof setTimeout> | undefined;
     async function refresh(restaurantId: string) {
       if (busy) return;
       busy = true;
       try {
-        const restaurant = await db.restaurants.get(restaurantId);
-        if (!active) return;
+        const restaurant = await checkoutRead(() => db.restaurants.get(restaurantId), request.signal);
+        if (request.signal.aborted) return;
         const canCheckSlots = canSchedule && !!addressId && !!restaurant && restaurant.availability !== null;
         const state = { id: restaurantId, addressId, restaurant };
         const now = restaurant?.availability?.evaluatedAt ?? Date.now();
@@ -39,8 +40,10 @@ export function useCheckoutAvailability(id: string | null, addressId: string | n
         if (!canCheckSlots || !restaurant || !addressId) return;
         const started = performance.now();
         const times = upcomingSlots(now);
-        const slots = await db.orders.checkoutDeliverySlots(restaurantId, addressId, times).catch(() => null);
-        if (!active) return;
+        const slots = await checkoutRead(
+          () => db.orders.checkoutDeliverySlots(restaurantId, addressId, times), request.signal,
+        ).catch(() => null);
+        if (request.signal.aborted) return;
         setSnapshot({ ...state, slots, slotsComplete: slots?.length === times.length, slotsPending: false });
         clearTimeout(cutoff);
         // A quoted time stops being feasible when the kitchen would have to start in the past.
@@ -49,13 +52,13 @@ export function useCheckoutAvailability(id: string | null, addressId: string | n
         const wait = firstCutoff - now - (performance.now() - started);
         if (Number.isFinite(wait) && wait < 60_000) {
           cutoff = setTimeout(() => {
-            if (!active) return;
+            if (request.signal.aborted) return;
             setSnapshot(previous => previous && { ...previous, slots: previous.slots?.filter(row => row.prepStartAt !== firstCutoff) ?? null });
             void refresh(restaurantId);
           }, Math.max(0, wait) + 1);
         }
       } catch {
-        if (active) setSnapshot(previous => ({
+        if (!request.signal.aborted) setSnapshot(previous => ({
           id: restaurantId, addressId,
           restaurant: previous?.id === restaurantId && previous.restaurant ? { ...previous.restaurant, availability: null } : null,
           slots: null, slotsComplete: false, slotsPending: false,
@@ -67,7 +70,7 @@ export function useCheckoutAvailability(id: string | null, addressId: string | n
     void refresh(id);
     const timer = setInterval(() => { void refresh(id); }, 60_000);
     const resume = AppState.addEventListener('change', state => { if (state === 'active') void refresh(id); });
-    return () => { active = false; clearTimeout(cutoff); clearInterval(timer); resume.remove(); };
+    return () => { request.abort(); clearTimeout(cutoff); clearInterval(timer); resume.remove(); };
   }, [id, addressId, canSchedule, revision]));
   const current = snapshot?.id === id ? snapshot : null;
   const delivery = current?.addressId === addressId && canSchedule ? current : null;
