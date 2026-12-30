@@ -7,13 +7,12 @@
  * landing/src/app/{terms,privacy}/page.tsx.
  */
 import * as WebBrowser from 'expo-web-browser';
-
-const LEGAL_BASE = 'https://sharmeats.online';
+import { PUBLIC_SITE } from './lib/publicSite';
 
 export const LEGAL_URLS = {
-  terms: `${LEGAL_BASE}/terms`,
+  terms: `${PUBLIC_SITE}/terms/`,
   // Customer-facing privacy policy (driver/restaurant apps use their own variants).
-  privacy: `${LEGAL_BASE}/privacy`,
+  privacy: `${PUBLIC_SITE}/privacy/`,
 } as const;
 
 /**

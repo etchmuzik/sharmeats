@@ -1,3 +1,4 @@
+import { catalogPages, groupedReads } from './catalogPages';
 import { getSupabase } from './client';
 import { rowToMenuItem, rowToMenuSection } from './mappers';
 import type { ItemFlag, MenuItem, MenuSection, Modifier } from '../types';
@@ -11,29 +12,20 @@ import {
  *
  * The item modal needs each item's `modifiers` (with nested `options`) to render
  * choices, and place_order validates selected option ids against the item. The
- * base mapper returns modifiers: [] — we hydrate them here in two batched reads.
+ * base mapper returns modifiers: [] — hydrate both levels in bounded groups.
  */
 async function attachModifiers(items: MenuItem[]): Promise<MenuItem[]> {
   if (items.length === 0) return items;
   const sb = getSupabase();
   const itemIds = items.map((i) => i.id);
 
-  const { data: modRows, error: modErr } = await sb
-    .from('modifiers')
-    .select('*')
-    .in('item_id', itemIds)
-    .order('sort_order');
-  if (modErr) throw modErr;
-
-  const modifierIds = (modRows ?? []).map((m: { id: string }) => m.id);
-  const { data: optRows, error: optErr } = modifierIds.length
-    ? await sb
-        .from('modifier_options')
-        .select('*,option_in_stock')
-        .in('modifier_id', modifierIds)
-        .order('sort_order')
-    : { data: [], error: null };
-  if (optErr) throw optErr;
+  const modRows = await groupedReads(itemIds, group => catalogPages<any>((start, end) =>
+    sb.from('modifiers').select('*').in('item_id', group)
+      .order('sort_order').order('id').range(start, end)));
+  const modifierIds = modRows.map(m => m.id as string);
+  const optRows = await groupedReads(modifierIds, group => catalogPages<any>((start, end) =>
+    sb.from('modifier_options').select('*,option_in_stock').in('modifier_id', group)
+      .order('sort_order').order('id').range(start, end)));
 
   // Group options by modifier, modifiers by item.
   const optsByModifier = new Map<string, Modifier['options']>();
@@ -91,7 +83,8 @@ export const menusRepoSupabase = {
     for (;;) {
       let query = getSupabase()
         .from('menu_items')
-        .select('id,restaurant_id')
+        .select('id,restaurant_id,restaurants!inner(vertical_id)')
+        .eq('restaurants.vertical_id', 'food')
         .eq('item_in_stock', true)
         .contains('flags', flags);
       if (afterId) query = query.gt('id', afterId);
@@ -169,19 +162,15 @@ export const menusRepoSupabase = {
     restaurantId: string,
   ): Promise<{ sections: MenuSection[]; items: MenuItem[] }> {
     const sb = getSupabase();
-    const [sectionsRes, itemsRes] = await Promise.all([
-      sb.from('menu_sections').select('*').eq('restaurant_id', restaurantId).order('sort_order'),
-      sb
-        .from('menu_items')
-        .select('*,item_in_stock')
-        .eq('restaurant_id', restaurantId)
-        .eq('item_in_stock', true)
-        .order('sort_order'),
+    const [sectionRows, itemRows] = await Promise.all([
+      catalogPages<Parameters<typeof rowToMenuSection>[0]>((start, end) =>
+        sb.from('menu_sections').select('*').eq('restaurant_id', restaurantId)
+          .order('sort_order').order('id').range(start, end)),
+      catalogPages<Parameters<typeof rowToMenuItem>[0]>((start, end) =>
+        sb.from('menu_items').select('*,item_in_stock').eq('restaurant_id', restaurantId)
+          .eq('item_in_stock', true).order('sort_order').order('id').range(start, end)),
     ]);
-    if (sectionsRes.error) throw sectionsRes.error;
-    if (itemsRes.error) throw itemsRes.error;
-
-    const items = await attachModifiers((itemsRes.data ?? []).map(rowToMenuItem));
+    const items = await attachModifiers(itemRows.map(rowToMenuItem));
 
     // Drop sections that have no available items. menu_items is filtered to
     // item_in_stock=true above but menu_sections is not, so a section whose
@@ -189,7 +178,7 @@ export const menusRepoSupabase = {
     // dead nav tab). Filtering here keeps the section list and the items in
     // sync for both the menu body and the sticky section tabs.
     const sectionIdsWithItems = new Set(items.map((i) => i.sectionId));
-    const sections = (sectionsRes.data ?? [])
+    const sections = sectionRows
       .map(rowToMenuSection)
       .filter((s) => sectionIdsWithItems.has(s.id));
 

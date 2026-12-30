@@ -130,29 +130,18 @@ crash can be pinned to a specific binary *and* a specific OTA update.
 Every read is wrapped: `expo-updates` throws in Expo Go and in dev clients with
 updates disabled. Unknown fields render as omitted, never `undefined`.
 
-### The commit SHA is not wired yet (owner)
+### Customer commit attribution
 
-`release.ts` reads `EXPO_PUBLIC_GIT_SHA` and reports `commit: null` when it is
-absent — which is the state today, so the Build block currently shows version,
-build, channel and update but no SHA. It degrades honestly rather than guessing.
+For Customer 1.2.5, [app.config.js](../apps/customer/app.config.js) uses
+`EAS_BUILD_GIT_COMMIT_HASH` or, if absent, `EXPO_PUBLIC_GIT_SHA`. It writes a
+full 40-character hexadecimal revision to `expo.extra.releaseCommit` when
+the input is valid. At runtime [release.ts](../apps/customer/src/lib/release.ts)
+checks `EXPO_PUBLIC_GIT_SHA` first and falls back to the embedded value. Keep
+any explicit override consistent with the build source. Unknown revisions are
+omitted from the displayed build information.
 
-Wiring it needs a **dynamic** config, because `eas.json` `env` values are static
-strings and cannot interpolate a build-time variable. EAS exposes the commit as
-`EAS_BUILD_GIT_COMMIT_HASH` during the build. The change is to convert each
-app's static `app.json` to an `app.config.js` that re-exports it and adds:
-
-```js
-extra: { gitSha: process.env.EAS_BUILD_GIT_COMMIT_HASH ?? null }
-```
-
-then read it via `Constants.expoConfig.extra.gitSha` alongside the existing env
-lookup.
-
-This is deliberately **not** done here: converting `app.json` to
-`app.config.js` across three apps is a native-config change that cannot be
-verified without a real EAS build, and a broken app config breaks every build.
-It belongs with the next binary release, tested one app at a time.
-
-Do not replace it with a hand-maintained constant. A version string someone must
-remember to bump is a version string that eventually lies, which is the exact
-failure this whole section exists to prevent.
+Compare Settings → Build with the [customer build record](releases/customer-1.2.5/README.md#build-record).
+Check the package, channel, runtime and any active update before attributing
+behavior to the embedded build. The Direct candidate was built from a separate
+configuration commit. A later PR or merge revision is not the source of those
+archives. Check other apps independently.

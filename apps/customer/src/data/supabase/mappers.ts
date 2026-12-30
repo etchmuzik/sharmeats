@@ -94,6 +94,7 @@ export interface RestaurantRow {
   distance_meters: number;
   tourist_safe: boolean;
   is_open: boolean;
+  accepts_cash?: boolean;
   is_open_24h: boolean | null;
   promo: string | null;
   featured: boolean | null;
@@ -128,6 +129,7 @@ export function rowToRestaurant(r: RestaurantRow): Restaurant {
     distanceMeters: r.distance_meters,
     touristSafe: r.tourist_safe,
     isOpen: r.is_open,
+    acceptsCash: r.accepts_cash,
     availability: null,
     isOpen24h: r.is_open_24h ?? undefined,
     promo: r.promo ?? undefined,

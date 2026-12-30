@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Alert, Linking, Platform, Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { Linking, Platform, Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,10 +16,7 @@ import { selection, tap } from '../src/haptics';
 import { ALL_CURRENCIES } from '../src/currency/fx';
 import { db } from '../src/data';
 import type { NotificationPrefs, NotificationPrefsPatch } from '../src/data/types';
-import {
-  DEFAULT_NOTIFICATION_PREFS as DEFAULT_PREFS,
-  formatQuietWindow,
-} from '../src/lib/notificationPrefs';
+import { formatQuietWindow } from '../src/lib/notificationPrefs';
 import { syncLocaleToProfile } from '../src/lib/localeSync';
 import { getReleaseInfo, formatReleaseLine } from '../src/lib/release';
 import { usePushSettings } from '../src/hooks/usePushSettings';
@@ -39,6 +36,10 @@ const THEME_MODES: { key: ThemeMode; tKey: string }[] = [
 ];
 
 export default function Settings() {
+  return <AccountSettings key={useSession(s => s.favoriteIdentityVersion)} />;
+}
+
+function AccountSettings() {
   const colors = useThemeColors();
   const styles = useStyles();
   const router = useRouter();
@@ -54,9 +55,11 @@ export default function Settings() {
   // Turning this on never prompts: Home only reuses an existing OS grant.
   const nearbySuggestions = useSession((s) => s.nearbySuggestionsEnabled);
   const setNearbySuggestions = useSession((s) => s.setNearbySuggestions);
-  const [allergyCount, setAllergyCount] = useState(0);
-  const [prefs, setPrefs] = useState<NotificationPrefs>(DEFAULT_PREFS);
+  const [allergyCount, setAllergyCount] = useState<number>();
+  const [prefs, setPrefs] = useState<NotificationPrefs | null>();
+  const [prefsRevision, setPrefsRevision] = useState(0);
   const [prefsBusy, setPrefsBusy] = useState(false);
+  const [writeFailed, setWriteFailed] = useState(false);
   const [copied, setCopied] = useState(false);
   const push = usePushSettings();
 
@@ -84,53 +87,42 @@ export default function Settings() {
 
   useFocusEffect(
     useCallback(() => {
-      db.user.getMe().then((u) => setAllergyCount(u.allergyProfile?.length ?? 0));
+      let active = true;
+      setAllergyCount(undefined);
+      db.user.getMe().then((u) => { if (active) setAllergyCount(u.allergyProfile?.length ?? 0); })
+        .catch(() => { if (active) setAllergyCount(undefined); });
+      return () => { active = false; };
     }, []),
   );
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     let cancelled = false;
+    setPrefs(undefined);
+    setWriteFailed(false);
     db.user
       .getNotificationPrefs()
       .then((p) => {
         if (!cancelled) setPrefs(p);
       })
-      // Read failures leave the server-side defaults on screen. They are the
-      // safe direction (marketing shown OFF), and the switch below always
-      // re-reads the server's answer rather than trusting local state.
-      .catch(() => {});
+      .catch(() => { if (!cancelled) setPrefs(null); });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [prefsRevision]));
 
-  /**
-   * Optimistically flip the switch, then reconcile with what the server
-   * actually stored. On failure we restore the SERVER's value rather than our
-   * guess: leaving a switch showing "promotions off" when the opt-out never
-   * persisted is exactly the lie this whole change exists to remove.
-   */
   const savePrefs = async (patch: NotificationPrefsPatch) => {
-    const previous = prefs;
-    setPrefs((p) => ({
-      ...p,
-      ...(patch.transactional !== undefined ? { transactional: patch.transactional } : {}),
-      ...(patch.marketing !== undefined ? { marketing: patch.marketing } : {}),
-      ...(patch.clearQuietHours
-        ? { quietHoursStart: null, quietHoursEnd: null }
-        : {
-            ...(patch.quietHoursStart !== undefined ? { quietHoursStart: patch.quietHoursStart } : {}),
-            ...(patch.quietHoursEnd !== undefined ? { quietHoursEnd: patch.quietHoursEnd } : {}),
-          }),
-    }));
+    if (!prefs || prefsBusy) return;
+    setWriteFailed(false);
     setPrefsBusy(true);
     selection();
     try {
       const saved = await db.user.setNotificationPrefs(patch);
       setPrefs(saved);
     } catch {
-      setPrefs(previous);
-      Alert.alert(t('profile.notifications'), t('profile.notificationsSaveFailed'));
+      // A network failure may also mean the write succeeded but its response
+      // was lost. Ask for a fresh read before showing any preference value.
+      setWriteFailed(true);
+      setPrefs(null);
     } finally {
       setPrefsBusy(false);
     }
@@ -240,7 +232,7 @@ export default function Settings() {
           style={styles.card}>
           <View style={[styles.allergyRow, dir.row]}>
             <IconLabel icon="warning" size={20} style={styles.cardTitle}>{t('profile.allergies')}</IconLabel>
-            {allergyCount > 0
+            {allergyCount === undefined ? <Icon name={dir.isRtl ? 'chevronBack' : 'chevronForward'} size={18} /> : allergyCount > 0
               ? <Text style={styles.allergyCount}>{t('allergy.savedCount', { n: allergyCount })}</Text>
               : <Icon name="add" size={20} color={colors.accent} />}
           </View>
@@ -317,6 +309,17 @@ export default function Settings() {
               )}
             </View>
           )}
+          {prefs === undefined ? (
+            <Text style={[styles.prefHint, dir.text]}>{t('common.loading')}</Text>
+          ) : !prefs ? (
+            <View style={{ gap: 10 }}>
+              <Text accessibilityRole="alert" style={[styles.prefHint, dir.text]}>
+                {t(writeFailed ? 'profile.notificationsSaveFailed' : 'common.error')}
+              </Text>
+              <PrimaryButton icon="refresh" variant="secondary" label={t('common.retry')}
+                onPress={() => setPrefsRevision(revision => revision + 1)} />
+            </View>
+          ) : <>
           <View style={[styles.prefRow, dir.row, { marginTop: 10 }]}>
             <View style={styles.prefLabel}>
               <Text style={[styles.rowText, dir.text]}>{t('profile.notificationsOrderUpdates')}</Text>
@@ -372,6 +375,7 @@ export default function Settings() {
           {prefs.marketing && formatQuietWindow(prefs, locale) ? (
             <Text style={[styles.quietWindow, dir.text]}>{formatQuietWindow(prefs, locale)}</Text>
           ) : null}
+          </>}
         </View>
 
         {/* Build diagnostics (package 01 §3).

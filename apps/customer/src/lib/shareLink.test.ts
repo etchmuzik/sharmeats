@@ -14,7 +14,7 @@ describe('shareUrlFor', () => {
   it('builds an absolute https link on the marketing site', () => {
     const url = shareUrlFor(TOKEN);
     expect(url.startsWith('https://')).toBe(true);
-    expect(new URL(url).protocol).toBe('https:');
+    expect(new URL(url).origin).toBe('https://sharmeats.com');
   });
 
   /**
@@ -45,19 +45,19 @@ describe('shareUrlFor', () => {
 
 describe('tokenFromShareUrl', () => {
   it('rejects anything that is not a share link', () => {
-    expect(tokenFromShareUrl('https://sharmeats.online/')).toBeNull();
-    expect(tokenFromShareUrl('https://sharmeats.online/privacy')).toBeNull();
+    expect(tokenFromShareUrl('https://sharmeats.com/')).toBeNull();
+    expect(tokenFromShareUrl('https://sharmeats.com/privacy')).toBeNull();
     expect(tokenFromShareUrl('not a url')).toBeNull();
     expect(tokenFromShareUrl('')).toBeNull();
   });
 
   it('rejects a share link with no token', () => {
-    expect(tokenFromShareUrl('https://sharmeats.online/track')).toBeNull();
-    expect(tokenFromShareUrl('https://sharmeats.online/track?t=')).toBeNull();
+    expect(tokenFromShareUrl('https://sharmeats.com/track')).toBeNull();
+    expect(tokenFromShareUrl('https://sharmeats.com/track?t=')).toBeNull();
   });
 
   it('tolerates a trailing slash, which the static export adds', () => {
-    expect(tokenFromShareUrl(`https://sharmeats.online/track/?t=${TOKEN}`)).toBe(TOKEN);
+    expect(tokenFromShareUrl(`https://sharmeats.com/track/?t=${TOKEN}`)).toBe(TOKEN);
   });
 });
 
@@ -68,7 +68,7 @@ describe('tokenFromShareUrl', () => {
  * app's interpolator (src/i18n/index.ts) is single-brace `replace('{url}', …)`.
  * String.replace matched the INNER braces, so every shared message rendered as
  *
- *     Follow my Sharm Eats delivery: {https://sharmeats.online/track?t=…}
+ *     Follow my Sharm Eats delivery: {https://sharmeats.com/track/?t=…}
  *
  * and WhatsApp/iMessage linkify greedily — the trailing `}` was pulled into the
  * href, producing a token that does not resolve. The feature was broken end to

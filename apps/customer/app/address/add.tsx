@@ -20,6 +20,7 @@ import { PrimaryButton } from '../../src/components/PrimaryButton';
 import { MapPinPicker, type LatLng } from '../../src/components/MapPinPicker';
 import { useDeliveryLocation, useNearbyArea } from '../../src/hooks/useDeliveryLocation';
 import { useStreetSuggestion } from '../../src/hooks/useStreetSuggestion';
+import { hotelNameSuggestions } from '../../src/lib/hotelSuggestions';
 import { suggestedHotels } from '../../src/lib/deliveryArea';
 import { font, radius } from '../../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../../src/themeProvider';
@@ -81,6 +82,8 @@ function AddressForm() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
+  const nameHints = !manualHotel && !pickedHotel && (hotelState === 'failed' || (hotelState === 'ready' && !hotels.length))
+    ? hotelNameSuggestions(hotelQuery) : [];
   const shownHotels = suggestedHotels(hotels, area, hotelQuery);
 
   useEffect(() => {
@@ -233,9 +236,23 @@ function AddressForm() {
                   <PrimaryButton variant="secondary" icon="refresh" label={t('common.retry')} onPress={() => setHotelRevision(n => n + 1)} />
                 </View>
               )}
-              {!manualHotel && !pickedHotel && hotelState === 'ready' && !hotels.length && (
+              {!manualHotel && !pickedHotel && hotelState === 'ready' && !hotels.length && !nameHints.length && (
                 <Text style={[styles.hotelMeta, dir.text]}>{t('address.noHotels')}</Text>
               )}
+              {nameHints.length > 0 && <Text style={[styles.hotelMeta, dir.text]}>{t('address.nameSuggestions')}</Text>}
+              {nameHints.map(name => (
+                <Pressable key={name} accessibilityRole="button" accessibilityLabel={name}
+                  style={[styles.hotelRow, dir.row]} onPress={() => {
+                    selection();
+                    setPickedHotel(null);
+                    setHotelQuery(name);
+                    setManualHotel(true);
+                    location.placePin(null);
+                  }}>
+                  <Icon name="hotel" size={20} color={colors.sea} />
+                  <Text style={[styles.hotelName, dir.text, { flex: 1 }]}>{name}</Text>
+                </Pressable>
+              ))}
               {!manualHotel && !pickedHotel && hotelState === 'ready' && !hotelQuery.trim() && areaName &&
                 shownHotels[0]?.zone === area && (
                 <Text style={[styles.hotelMeta, dir.text]}>{t('address.areaHotels', { area: areaName })}</Text>
