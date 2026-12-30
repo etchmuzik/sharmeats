@@ -5,11 +5,11 @@ import { allRestaurantsClosed } from '@/lib/restaurantStatus';
 import type { Lang } from './search/routes';
 
 const messages: Record<Lang, { check: string; closed: string }> = {
-  en: { check: 'Check delivery to your address in the app.', closed: 'No restaurants are taking orders right now.' },
-  ar: { check: 'اتأكّد من التوصيل لعنوانك في التطبيق.', closed: 'مفيش مطاعم بتستقبل طلبات دلوقتي.' },
-  ru: { check: 'Проверьте доставку по адресу в приложении.', closed: 'Сейчас рестораны не принимают заказы.' },
-  it: { check: 'Verifica la consegna al tuo indirizzo nell’app.', closed: 'Al momento i ristoranti non accettano ordini.' },
-  de: { check: 'Prüfe in der App, ob an deine Adresse geliefert wird.', closed: 'Zurzeit nimmt kein Restaurant Bestellungen an.' },
+  en: { check: 'Check delivery to your address in the app.', closed: 'No restaurants are open right now.' },
+  ar: { check: 'اتأكّد من التوصيل لعنوانك في التطبيق.', closed: 'مفيش مطاعم مفتوحة دلوقتي.' },
+  ru: { check: 'Проверьте доставку по адресу в приложении.', closed: 'Сейчас все рестораны закрыты.' },
+  it: { check: 'Verifica la consegna al tuo indirizzo nell’app.', closed: 'Al momento tutti i ristoranti sono chiusi.' },
+  de: { check: 'Prüfe in der App, ob an deine Adresse geliefert wird.', closed: 'Zurzeit sind alle Restaurants geschlossen.' },
 };
 
 const Closed = createContext(false);

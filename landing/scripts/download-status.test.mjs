@@ -26,8 +26,11 @@ async function check({ data = restaurants, count = data?.length, error, hours = 
   return allRestaurantsClosed(client, signal);
 }
 
-test('confirms only an exact empty catalog or a closed result for every active food restaurant', async () => {
-  assert.equal(await check({ data: [] }), true);
+test('an empty public catalog cannot prove that restaurants are closed', async () => {
+  assert.equal(await check({ data: [], count: 0 }), false);
+});
+
+test('confirms closure only when every visible restaurant is closed', async () => {
   assert.equal(await check(), true);
   assert.equal(await check({ hours: [{ ...closed[0], reason: 'manual_closed' }, closed[1]] }), true);
 });

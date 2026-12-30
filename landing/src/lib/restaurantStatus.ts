@@ -9,7 +9,8 @@ export async function allRestaurantsClosed(client: SupabaseClient, signal: Abort
     .select('id', { count: 'exact' }).eq('vertical_id', 'food').eq('is_active', true)
     .limit(100).abortSignal(signal);
   if (error || !Array.isArray(data) || count !== data.length || count > 100) return false;
-  if (count === 0) return true;
+  // An empty anonymous read can also mean the catalog isn't visible.
+  if (count === 0) return false;
 
   const ids = new Set(data.map(row => row?.id));
   if (ids.size !== count || [...ids].some(id => typeof id !== 'string' || !id.trim())) return false;
