@@ -172,6 +172,13 @@ export default function RidersPage() {
     setBusy(false);
   };
 
+  const copyLogin = async (login: Issued) => {
+    try {
+      await navigator.clipboard.writeText(`Email: ${login.email}\nPassword: ${login.password}`);
+      toast('Copied. Send it to the rider only, then close this box.', 'success');
+    } catch { toast('Could not copy. Select the text instead.', 'error'); }
+  };
+
   if (phase.state === 'loading') {
     return (
       <main className="min-h-screen bg-bg">
@@ -228,6 +235,9 @@ export default function RidersPage() {
             <p className="mt-2 text-xs text-ink2">
               Verify the rider’s identity before handing over the login privately. This password is shown once. No invitation was sent.
             </p>
+            <button onClick={() => void copyLogin(issued)} className="me-2 mt-3 rounded-lg border border-line bg-white px-3 py-1.5 text-sm font-semibold">
+              Copy both
+            </button>
             <button onClick={() => setIssued(null)} className="mt-3 rounded-lg border border-line bg-white px-3 py-1.5 text-sm font-semibold">
               Close
             </button>
@@ -236,7 +246,7 @@ export default function RidersPage() {
 
         {result && <ResultMessageBar result={result} onClose={() => setResult(null)} />}
 
-        <RiderApplicationQueue refreshToken={applicationRefresh} disabled={busy || loadFailed} onProvision={app => {
+        <RiderApplicationQueue refreshToken={applicationRefresh} disabled={busy || loadFailed} onResult={setResult} onProvision={app => {
           setApplication(app); setRider({ name:app.full_name,phone:app.phone,vehicle:app.vehicle,email:'',plate:'' });
           document.getElementById('add-rider')?.scrollIntoView({ behavior:'smooth', block:'start' });
         }} />

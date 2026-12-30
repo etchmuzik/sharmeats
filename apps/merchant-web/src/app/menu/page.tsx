@@ -18,12 +18,15 @@ import { MenuManager } from './MenuManager';
 import { MenyoConnection } from './MenyoConnection';
 import { menyoVisible } from '@/lib/features';
 import { useMerchantLanguage } from '../MerchantLanguage';
-import { MerchantShell } from '../MerchantShell';
+import { MerchantApplication, MerchantShell } from '../MerchantShell';
+import { resolveOnboardingPhase } from '@/lib/onboarding';
 import { Skeleton } from '../Skeleton';
 
 type Phase =
   | { state: 'loading' }
   | { state: 'blocked' }
+  // Applied and waiting for approval: approval needs a priced menu, so the owner can already write it.
+  | { state: 'applying'; restaurantId: string; name: string; staffRole: string }
   | { state: 'error' } // [M2] transient fetch failure — retry, not "not approved"
   | { state: 'ready'; brands: MerchantContext[] };
 
@@ -42,10 +45,13 @@ export default function MerchantMenuPage() {
     (async () => {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) { router.replace('/login'); return; }
-      const { brands } = await loadBrands(supabase, session.user.id);
+      const { brands, first } = await loadBrands(supabase, session.user.id);
       if (cancelled) return;
       setSelected(new URLSearchParams(window.location.search).get('brand') ?? '');
-      setPhase(brands.length ? { state: 'ready', brands } : { state: 'blocked' });
+      const applying = first && ['submitted', 'rejected'].includes(resolveOnboardingPhase(first));
+      setPhase(brands.length ? { state: 'ready', brands }
+        : applying ? { state: 'applying', restaurantId: first.restaurant_id, name: first.restaurants.name, staffRole: first.staff_role }
+          : { state: 'blocked' });
     })().catch(() => { if (!cancelled) setPhase({ state: 'error' }); });
     return () => {
       cancelled = true;
@@ -79,6 +85,16 @@ export default function MerchantMenuPage() {
         <p className="text-sm">Menu editing unlocks once your restaurant is approved.</p>
         <Link className="underline" href="/">Back to dashboard</Link>
       </main>
+    );
+  }
+  if (phase.state === 'applying') {
+    return (
+      <MerchantApplication signOut>
+        <Link className="underline" href="/">{text('Back to your application', 'الرجوع إلى طلبك')}</Link>
+        <h1 className="text-2xl font-extrabold" dir="auto">{phase.name}</h1>
+        <p className="text-sm text-ink2">{text('Customers see this menu only after your restaurant is approved.', 'يرى العملاء هذه القائمة بعد الموافقة على مطعمك فقط.')}</p>
+        <MenuManager restaurantId={phase.restaurantId} editable={canEditMenu(phase.staffRole)} />
+      </MerchantApplication>
     );
   }
   const { brands } = phase;

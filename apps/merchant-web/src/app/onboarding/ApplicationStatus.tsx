@@ -8,11 +8,12 @@ import { safeDisplayError } from '@/lib/displayError';
  * (ops-seeded) → go-live. Doc statuses refetch on upload and every 30s (cheap poll — the page
  * is only ever open pre-launch, realtime channel not worth it here).
  */
+import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { MERCHANT_TERMS_VERSION, type StaffOnboardingRow } from '@/lib/onboarding';
 import {
-  type KycDocument, RESTAURANT_DOC_TYPES, UnusablePhotoError, listMyKycDocuments, uploadKycDocument,
+  type KycDocument, RESTAURANT_DOC_TYPES, UnusablePhotoError, listMyKycDocuments, refusalReason, uploadKycDocument,
 } from '@/lib/kyc';
 import { useMerchantLanguage } from '../MerchantLanguage';
 import { MerchantApplication } from '../MerchantShell';
@@ -25,7 +26,7 @@ interface Checklist { terms_accepted?: boolean; payout_ready?: boolean; priced_i
 export function ApplicationStatus({
   staff, phase,
 }: { staff: StaffOnboardingRow; phase: 'submitted' | 'rejected' }) {
-  const { text } = useMerchantLanguage();
+  const { text, language } = useMerchantLanguage();
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const [docs, setDocs] = useState<KycDocument[] | null>(null);
   const [uploading, setUploading] = useState<string | null>(null);
@@ -90,6 +91,15 @@ export function ApplicationStatus({
   }
   const approvedCount = RESTAURANT_DOC_TYPES
     .filter((t) => latestByType.get(t.key)?.status === 'approved').length;
+
+  // What only the owner can do, in the order of the page. Empty once it is all with the team.
+  const yours: string[] = [];
+  if (termsAccepted === false) yours.push(text('accept the partner terms', 'الموافقة على شروط الشركاء'));
+  if (checklist?.location_set === false) yours.push(text('put the pin on the map', 'وضع الدبوس على الخريطة'));
+  if (checklist?.payout_ready === false) yours.push(text('add your payout details', 'إضافة بيانات استلام المستحقات'));
+  const docsToSend = RESTAURANT_DOC_TYPES.filter((t) => { const d = latestByType.get(t.key); return !d || d.status === 'rejected'; }).length;
+  if (docs !== null && docsToSend > 0) yours.push(text(`send ${docsToSend} document ${docsToSend === 1 ? 'photo' : 'photos'}`, `إرسال صور المستندات (المتبقي ${docsToSend})`));
+  if (checklist && (checklist.priced_items ?? 0) < 1) yours.push(text('add your dishes and prices', 'إضافة الأصناف والأسعار'));
 
   async function onPick(docType: string, file: File | undefined) {
     if (!file) return;
@@ -166,6 +176,17 @@ export function ApplicationStatus({
         </div>
       )}
 
+      {checklist && docs !== null && (phase === 'submitted' || yours.length > 0) && (
+        <div role="status" className="rounded-xl border border-line bg-white p-4 text-sm">
+          <p className="font-bold">{yours.length
+            ? text('Your next steps', 'خطواتك التالية')
+            : text('Everything is in. It is our turn now.', 'وصلنا كل شيء. الدور علينا الآن.')}</p>
+          <p className="mt-1 text-ink2">{yours.length
+            ? yours.join(text(', ', '، ')) + '.'
+            : text('We check your documents and menu, then your restaurant appears as closed. This page updates by itself.', 'نراجع المستندات والقائمة، ثم يظهر مطعمك مغلقًا. هذه الصفحة تتحدّث تلقائيًا.')}</p>
+        </div>
+      )}
+
       <ol className="flex flex-col gap-3">
         <li className="rounded-xl border border-line p-4 text-sm">
           <span className="font-bold">{text('Application submitted.', 'تم تقديم الطلب.')}</span>
@@ -239,7 +260,7 @@ export function ApplicationStatus({
                       {doc?.status === 'approved' && text(' · approved', ' · مقبول')}
                       {doc?.status === 'pending' && text(' · under review', ' · قيد المراجعة')}
                       {doc?.status === 'rejected' && (
-                        <span className="text-red"> · {doc.review_note ?? text('rejected — re-upload', 'مرفوض، أعد الرفع')}</span>
+                        <span className="text-red"> · {refusalReason(doc.review_note, language === 'ar') ?? text('rejected — re-upload', 'مرفوض، أعد الرفع')}</span>
                       )}
                     </span>
                     {doc?.status !== 'approved' && (
@@ -262,8 +283,11 @@ export function ApplicationStatus({
             ? <span className="font-bold">{text(`Menu ready: ${checklist?.priced_items} dishes with prices.`, `قائمة الطعام جاهزة: عدد الأصناف بالأسعار ${checklist?.priced_items}.`)}</span>
             : <>
               <p className="font-bold">{text('Menu still needed', 'قائمة الطعام مطلوبة')}</p>
-              <p className="mt-1 text-ink2">{text('Our team builds it with you. Prepare a list of dishes and prices in EGP.', 'فريقنا يجهّزها معك. جهّز قائمة بالأصناف والأسعار بالجنيه المصري.')}</p>
+              <p className="mt-1 text-ink2">{text('Add your dishes with prices in EGP now, or send us your menu and we add it with you.', 'أضف الأصناف بأسعارها بالجنيه المصري الآن، أو أرسل لنا القائمة ونضيفها معك.')}</p>
             </>}
+          <Link href={`/menu?brand=${encodeURIComponent(staff.restaurant_id)}`} className="mt-3 inline-block rounded-lg border border-line px-4 py-3 font-bold">
+            {(checklist?.priced_items ?? 0) > 0 ? text('Edit the menu', 'تعديل القائمة') : text('Add your dishes', 'أضف الأصناف')}
+          </Link>
         </li>
 
         <li className="rounded-xl border border-line p-4 text-sm">
