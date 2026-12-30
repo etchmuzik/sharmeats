@@ -1,0 +1,49 @@
+# Temporary: pictures of the draft pages, from the build that would ship,
+# against a stand-in API. Nothing is deployed.
+name: tmp papers pictures
+on:
+  push:
+    branches: [deploy/papers-pictures-build]
+permissions:
+  contents: write
+jobs:
+  pictures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      SHA: d0c8531088c27a703150472c1ba15ddee3a2b666
+      NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
+      NEXT_PUBLIC_SENTRY_DSN: ''
+    steps:
+      - uses: actions/checkout@v5
+        with: { path: ask, persist-credentials: false }
+      - uses: actions/checkout@v5
+        with: { ref: "${{ env.SHA }}", path: src, persist-credentials: false }
+      - uses: actions/setup-node@v5
+        with: { node-version-file: src/.nvmrc }
+      - name: Build and install, side by side
+        run: |
+          (cd src/apps/merchant-web && npm ci --no-audit --no-fund && ./scripts/build-hostinger.sh) & a=$!
+          (cd src/apps/admin-web && npm ci --no-audit --no-fund && ./scripts/build-hostinger.sh) & b=$!
+          npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund playwright@1.58.2
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium webkit
+          wait $a && wait $b
+      - name: Pictures
+        id: test
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/browser/node_modules/playwright
+          SIGNUP_SCREENS: /tmp/o
+        run: |
+          mkdir -p /tmp/o
+          python3 -m http.server 48932 --bind 127.0.0.1 --directory src/apps/admin-web/out >/dev/null 2>&1 &
+          sleep 1
+          node ask/admin.cjs 2>&1 | tee /tmp/o/admin.txt
+          set -o pipefail
+          (cd src && node scripts/qa/merchant-signup-browser.mjs 2>&1) | tee /tmp/o/result.txt
+      - name: Hand over
+        if: always() && steps.test.outcome != 'skipped'
+        run: |
+          cd /tmp/o && git init -q -b tmp && git add -A
+          git -c user.name=ci -c user.email=ci@example.invalid commit -qm "Pictures from ${SHA:0:7}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "tmp:deploy/papers-pictures"
