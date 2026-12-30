@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inSharm, placeNameInLink, project, readMapInput, readZoneCentre, tilesFor, unproject } from './mapLocation';
+import { inSharm, project, readMapInput, readZoneCentre, tilesFor, unproject } from './mapLocation';
 
 const door = { lat: 27.915817, lng: 34.32995 };
 
@@ -32,19 +32,12 @@ describe('readMapInput', () => {
       .toEqual({ kind: 'point', point: door, exact: false });
   });
 
-  it('keeps a short link to be resolved, and plain words to be searched', () => {
+  it('keeps a short link to be opened, and never reads plain words as a point', () => {
     expect(readMapInput('Fish Grill https://maps.app.goo.gl/AbC123')).toEqual({ kind: 'link', url: 'https://maps.app.goo.gl/AbC123' });
-    expect(readMapInput('  شارع الملك بهلول  ')).toEqual({ kind: 'text', query: 'شارع الملك بهلول' });
-    expect(readMapInput('12 King Street')).toEqual({ kind: 'text', query: '12 King Street' });
+    expect(readMapInput('شارع الملك')).toEqual({ kind: 'text' });
+    expect(readMapInput('12 King Street')).toEqual({ kind: 'text' });
     expect(readMapInput('   ')).toBeNull();
   });
-});
-
-it('finds the place name when a link has no point', () => {
-  expect(placeNameInLink('https://www.google.com/maps/place/Fish+Grill,+Old+Market,+Sharm/data=!4m2!3m1!1s0x1:0x2')).toBe('Fish Grill');
-  expect(placeNameInLink('https://www.google.com/maps/place/%D8%A7%D9%84%D8%B3%D9%88%D9%82/data=x')).toBe('السوق');
-  expect(placeNameInLink('https://maps.app.goo.gl/AbC123')).toBeNull();
-  expect(placeNameInLink('nonsense')).toBeNull();
 });
 
 it('reads a zone centre and refuses anything else', () => {

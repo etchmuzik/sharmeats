@@ -20,8 +20,8 @@ const phone = (locate?: Locate) => Object.defineProperty(window.navigator, 'geol
 });
 const fix = (latitude: number, longitude: number, accuracy: number) => ({ coords: { latitude, longitude, accuracy } }) as GeolocationPosition;
 const paste = (value: string) => {
-  fireEvent.change(screen.getByLabelText('Or search, or paste a Google Maps link'), { target: { value } });
-  fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+  fireEvent.change(screen.getByLabelText('Or paste a Google Maps link'), { target: { value } });
+  fireEvent.click(screen.getByRole('button', { name: 'Show' }));
 };
 const useLocation = () => fireEvent.click(screen.getByRole('button', { name: /use my location/ }));
 
@@ -92,28 +92,18 @@ it('opens a short Google link', async () => {
   expect(invoke).toHaveBeenCalledWith('find-place', { body: { link: 'https://maps.app.goo.gl/AbC123' } });
 });
 
-it('searches by the name when a link has no point, and lets the owner choose', async () => {
-  invoke.mockResolvedValueOnce({ data: { url: 'https://www.google.com/maps/place/Fish+Grill,+Sharm/data=!4m2' }, error: null })
-    .mockResolvedValueOnce({ data: { places: [{ label: 'Fish Grill, Old Market', lat: 27.866, lng: 34.295 }] }, error: null });
+it('says what to do when a link has no point or the words are not a link', async () => {
+  invoke.mockResolvedValueOnce({ data: { url: 'https://www.google.com/maps/place/Fish+Grill/data=!4m2' }, error: null })
+    .mockResolvedValueOnce({ data: null, error: { message: 'offline' } });
   render(<Harness />);
-  paste('https://maps.app.goo.gl/AbC123');
-  fireEvent.click(await screen.findByRole('button', { name: 'Fish Grill, Old Market' }));
-  expect(invoke).toHaveBeenLastCalledWith('find-place', { body: { query: 'Fish Grill', language: 'en' } });
-  expect(seen).toHaveBeenLastCalledWith(null);
-  fireEvent.click(screen.getByRole('button', { name: 'Put the pin here' }));
-  expect(seen.mock.lastCall?.[0].lat).toBeCloseTo(27.866, 4);
-});
-
-it('says what to do when a link or a search finds nothing', async () => {
-  invoke.mockResolvedValue({ data: null, error: { message: 'offline' } });
-  render(<Harness />);
-  paste('https://maps.app.goo.gl/AbC123');
-  expect(await screen.findByRole('alert')).toHaveTextContent('does not show an exact spot');
-  paste('King Street');
-  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Search is not working'));
-  invoke.mockResolvedValue({ data: { places: [] }, error: null });
-  paste('Nowhere');
-  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Nothing in Sharm matches'));
+  for (let i = 0; i < 2; i++) {
+    paste(`https://maps.app.goo.gl/AbC12${i}`);
+    expect(await screen.findByRole('alert')).toHaveTextContent('does not show an exact spot');
+  }
+  paste('12 King Street');
+  expect(screen.getByRole('alert')).toHaveTextContent('not a Google Maps link');
+  expect(invoke).toHaveBeenCalledTimes(2);
+  expect(seen).not.toHaveBeenCalled();
 });
 
 it('says so when the map picture cannot load, and can load it again', () => {

@@ -8,7 +8,7 @@ export interface MapPoint { lat: number; lng: number }
 export type MapInput =
   | { kind: 'point'; point: MapPoint; exact: boolean }
   | { kind: 'link'; url: string }
-  | { kind: 'text'; query: string };
+  | { kind: 'text' };
 
 export const SHARM_CENTRE: MapPoint = { lat: 27.9133, lng: 34.3267 };
 
@@ -47,19 +47,6 @@ function pointInLink(url: string): { point: MapPoint; exact: boolean } | null {
   return point ? { point, exact: false } : null;
 }
 
-/** The place's name in a full Google Maps address, used when it carries no point. */
-export function placeNameInLink(url: string): string | null {
-  try {
-    const parsed = new URL(url);
-    const name = parsed.pathname.match(/\/maps\/place\/([^/@]+)/)?.[1] ?? parsed.searchParams.get('q');
-    if (!name) return null;
-    // Only the first part: a full postal address rarely matches a place search.
-    return decodeURIComponent(name.replace(/\+/g, ' ')).split(/[,،]/)[0].trim() || null;
-  } catch {
-    return null;
-  }
-}
-
 export function readMapInput(raw: string): MapInput | null {
   const value = latinDigits(raw).trim();
   if (!value) return null;
@@ -83,7 +70,7 @@ export function readMapInput(raw: string): MapInput | null {
     const fromDms = toPoint(lat, lng);
     if (fromDms) return { kind: 'point', point: fromDms, exact: true };
   }
-  return { kind: 'text', query: raw.trim() };
+  return { kind: 'text' };
 }
 
 /** Zone centres arrive as the hex form of a PostGIS point (SRID 4326, little-endian). */
