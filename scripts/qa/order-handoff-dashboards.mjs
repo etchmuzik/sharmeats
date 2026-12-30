@@ -111,6 +111,30 @@ async function checkOrder(browser, sites, row) {
         expectedNamePresent: Array.isArray(order?.items) ? order.items.some(item => item.name === 'Handoff meal') : null };
     })());
   };
+  // Keep a bounded set of response handles. Inspect orders only on failure,
+  // without exporting response content, URLs, headers or session material.
+  const dispatchReads = [];
+  const accessReads = [];
+  let failedScripts = 0;
+  const countFailedScript = request => {
+    if (request.resourceType() === 'script' && new URL(request.url()).origin === sites.ops.origin) {
+      failedScripts = Math.min(100, failedScripts + 1);
+    }
+  };
+  const dispatchListener = response => {
+    const request = response.request();
+    if (response.status() >= 400) countFailedScript(request);
+    if (request.method() === 'GET' && accessReads.length < 12) {
+      const { origin, pathname } = new URL(response.url());
+      if (origin === api.origin && ['/rest/v1/users', '/rest/v1/drivers'].includes(pathname)) {
+        accessReads.push({ resource: pathname.split('/').at(-1), httpStatus: response.status() });
+      }
+    }
+    if (dispatchReads.length < 12 && request.method() === 'GET'
+      && response.url().split('?')[0] === api.origin + '/rest/v1/orders') dispatchReads.push(response);
+  };
+  ops.page.on('response', dispatchListener);
+  ops.page.on('requestfailed', countFailedScript);
   merchant.page.on('response', queueListener);
   try {
     await Promise.all([
@@ -163,12 +187,28 @@ async function checkOrder(browser, sites, row) {
     });
     const diagnostics = await Promise.allSettled([
       (async () => {
+        const dispatchOrderReads = await Promise.all(dispatchReads.map(async response => {
+          const data = await Promise.race([response.json().catch(() => null), delay(2000, null)]);
+          return {
+            httpStatus: response.status(),
+            targetPresent: Array.isArray(data) ? data.some(order => order?.id === id) : null,
+          };
+        }));
         const snapshot = {
           locale, orderId: id, merchantQueueReads: await Promise.race([Promise.all(queueReads), delay(2000, null)]),
           merchantQueue: await observe(merchant.page.locator('.merchant-queue')),
           merchantTicket: await observe(ticket),
           merchantDish: await observe(dish),
           dispatchTicket: await observe(opsTicket),
+          dispatchBoard: await observe(board),
+          dispatchTicketById: await observe(board.locator('#order-' + id)),
+          dispatchExactCodeCount: await board.getByText(row.shortCode, { exact: true }).count().catch(() => null),
+          dispatchLoginPage: /^\/login\/?$/.test(new URL(ops.page.url()).pathname),
+          dispatchUnauthorized: await ops.page.getByRole('heading', { name: 'Not authorized', exact: true }).isVisible().catch(() => null),
+          dispatchLoadError: await ops.page.getByRole('heading', { name: "Couldn't load dispatch", exact: true }).isVisible().catch(() => null),
+          dispatchAccessReads: accessReads,
+          dispatchOrderReads,
+          dispatchFailedScriptCount: failedScripts,
         };
         writeFileSync(join(output, 'dashboard-failure-' + locale + '.json'), JSON.stringify(snapshot, null, 2));
       })(),
@@ -178,6 +218,8 @@ async function checkOrder(browser, sites, row) {
     throw error;
   } finally {
     merchant.page.off('response', queueListener);
+    ops.page.off('response', dispatchListener);
+    ops.page.off('requestfailed', countFailedScript);
     await Promise.all([merchant.ctx.close(), ops.ctx.close()]);
   }
 }
