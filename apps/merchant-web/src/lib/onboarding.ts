@@ -61,7 +61,8 @@ export interface RestaurantApplication {
   isOpen24h: boolean;
   prepLow: number;
   prepHigh: number;
-  payoutMethod: 'bank' | 'wallet';
+  /** Empty when the owner will add payout details later. */
+  payoutMethod: 'bank' | 'wallet' | '';
   payoutBankName: string;
   payoutIban: string;
   payoutWallet: string;

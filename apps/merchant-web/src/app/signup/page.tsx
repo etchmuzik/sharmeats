@@ -116,8 +116,6 @@ export default function SignupPage() {
       <p className="mb-4 text-sm text-ink2">
         {text('Confirm your email, then claim an existing listing or apply for a new restaurant.', 'أكّد بريدك، ثم اطلب إدارة مطعمك المسجّل أو قدّم طلبًا لإضافة مطعم جديد.')}
       </p>
-      <div className="mb-5"><PartnerOverview /></div>
-
       {!notice && <form className="merchant-fields" onSubmit={(event) => { event.preventDefault(); if (!busy) void signUp(); }}>
         <label htmlFor="email" className="block text-sm font-medium text-ink2">{text('Email', 'البريد الإلكتروني')}</label>
         <input
@@ -183,6 +181,10 @@ export default function SignupPage() {
           {text('Need help registering? Contact us on WhatsApp', 'تحتاج مساعدة في تسجيل مطعمك؟ تواصل معنا على واتساب')}
         </a>
       </p>
+      <section className="mt-6 border-t border-line pt-5">
+        <h2 className="mb-2 text-sm font-bold text-ink">{text('What you need and what it costs', 'المطلوب والتكلفة')}</h2>
+        <PartnerOverview />
+      </section>
       <LegalLinks className="mt-6" />
     </MerchantAuth>
   );

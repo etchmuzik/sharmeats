@@ -30,6 +30,38 @@ const KYC_IMAGE_TYPES: Record<string, string> = {
 };
 const FRIENDLY_TYPE_ERROR = 'Please upload a JPG, PNG or WebP image (max 5 MB).';
 
+/** The owner can fix this one by choosing another photo; everything else is a failed upload. */
+export class UnusablePhotoError extends Error {}
+
+/** Long edge of a shrunk photo: small print on a licence stays readable. */
+const SHRUNK_EDGE = 2400;
+
+/**
+ * Phone cameras write files past the 5 MB limit. Redraw those as a smaller
+ * JPEG here, so the owner never has to find out how to compress a photo.
+ */
+export async function fitKycPhoto(file: File): Promise<File> {
+  if (file.size <= MAX_KYC_FILE_BYTES || !file.type.startsWith('image/')) return file;
+  let bitmap: ImageBitmap;
+  try { bitmap = await createImageBitmap(file); } catch { return file; }
+  try {
+    const scale = Math.min(1, SHRUNK_EDGE / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    const pen = canvas.getContext('2d');
+    if (!pen) return file;
+    // A transparent screenshot would otherwise turn black as a JPEG.
+    pen.fillStyle = '#fff';
+    pen.fillRect(0, 0, canvas.width, canvas.height);
+    pen.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>(done => canvas.toBlob(done, 'image/jpeg', 0.85));
+    return blob ? new File([blob], 'document.jpg', { type: 'image/jpeg' }) : file;
+  } finally {
+    bitmap.close();
+  }
+}
+
 export interface ResolvedKycImage {
   ext: 'jpg' | 'png' | 'webp';
   contentType: 'image/jpeg' | 'image/png' | 'image/webp';
@@ -44,7 +76,7 @@ export interface ResolvedKycImage {
  * report an empty/generic type on <input type="file">.
  */
 export function resolveKycImage(file: { name: string; type: string; size: number }): ResolvedKycImage {
-  if (file.size > MAX_KYC_FILE_BYTES) throw new Error(FRIENDLY_TYPE_ERROR);
+  if (file.size > MAX_KYC_FILE_BYTES) throw new UnusablePhotoError(FRIENDLY_TYPE_ERROR);
 
   const normalizedMime = (file.type || '').trim().toLowerCase();
   let ext = KYC_IMAGE_TYPES[normalizedMime];
@@ -53,7 +85,7 @@ export function resolveKycImage(file: { name: string; type: string; size: number
     const candidate = nameExt === 'jpeg' ? 'jpg' : nameExt;
     if (candidate === 'jpg' || candidate === 'png' || candidate === 'webp') ext = candidate;
   }
-  if (!ext) throw new Error(FRIENDLY_TYPE_ERROR);
+  if (!ext) throw new UnusablePhotoError(FRIENDLY_TYPE_ERROR);
 
   const contentType = ext === 'jpg' ? 'image/jpeg' : ext === 'png' ? 'image/png' : 'image/webp';
   return { ext: ext as 'jpg' | 'png' | 'webp', contentType };
@@ -75,9 +107,10 @@ export async function uploadKycDocument(
   supabase: SupabaseClient,
   restaurantId: string,
   docType: string,
-  file: File,
+  original: File,
   claimId?: string,
 ): Promise<void> {
+  const file = await fitKycPhoto(original);
   const { ext, contentType } = resolveKycImage(file);
 
   const { data: { user } } = await supabase.auth.getUser();

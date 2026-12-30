@@ -12,7 +12,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { MERCHANT_TERMS_VERSION, type StaffOnboardingRow } from '@/lib/onboarding';
 import {
-  type KycDocument, RESTAURANT_DOC_TYPES, listMyKycDocuments, uploadKycDocument,
+  type KycDocument, RESTAURANT_DOC_TYPES, UnusablePhotoError, listMyKycDocuments, uploadKycDocument,
 } from '@/lib/kyc';
 import { useMerchantLanguage } from '../MerchantLanguage';
 import { MerchantApplication } from '../MerchantShell';
@@ -99,7 +99,9 @@ export function ApplicationStatus({
       await uploadKycDocument(supabase, staff.restaurant_id, docType, file);
       await refresh();
     } catch (e: unknown) {
-      setError(safeDisplayError(e, { fallback: text('Upload failed — try again.', 'تعذّر الرفع. حاول مرة أخرى.') }));
+      setError(e instanceof UnusablePhotoError
+        ? text('That file cannot be used. Take a photo of the document, or choose a JPG or PNG picture.', 'لا يمكن استخدام هذا الملف. صوّر المستند أو اختر صورة JPG أو PNG.')
+        : safeDisplayError(e, { fallback: text('The photo did not upload. Check your connection and try again.', 'لم تُرفع الصورة. راجع الاتصال وحاول مرة أخرى.') }));
     } finally {
       setUploading(null);
     }
@@ -223,6 +225,7 @@ export function ApplicationStatus({
           <p className="font-bold">
             {text(`Business documents (${approvedCount}/3 approved)`, `مستندات المطعم (تمت الموافقة على ${approvedCount} من ٣)`)}
           </p>
+          <p className="mt-1 text-ink2">{text('A clear phone photo of each one is enough.', 'تكفي صورة واضحة بالهاتف لكل مستند.')}</p>
           {docs === null ? (
             <p className="mt-2 text-ink2">{text('Loading…', 'جارٍ التحميل…')}</p>
           ) : (
