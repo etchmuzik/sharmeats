@@ -1,6 +1,6 @@
-// Join as a restaurant on a phone, the way an owner would: sign in, say the
-// restaurant is not listed, fill in the form and set the location every way
-// the page offers. Runs the production export of merchant-web against a
+// Join as a restaurant on a phone, the way an owner would: create the account,
+// sign in, say the restaurant is not listed, set the location every way the
+// page offers, apply, and send a document. Runs the production export of merchant-web against a
 // stubbed API, so it needs no database and touches no real account.
 //
 //   node scripts/qa/merchant-signup-browser.mjs   (after merchant-web's build:export)
@@ -28,13 +28,15 @@ const copy = {
     next: 'Continue', area: 'Area', address: 'Address', here: /use my location/, find: 'Find', box: /paste a Google Maps link/,
     pinHere: 'Put the pin here', pinSet: /Pin set/, blocked: /not sharing its location/, outside: /outside Sharm/, close: /This is close/,
     noTiles: /map picture did not load/, wallet: 'Mobile wallet', walletNo: 'Wallet number (+20…)', holder: 'Account holder name',
-    submit: 'Submit application', later: 'Map pin still to add', set: 'Map pin set', addPin: 'Put your restaurant on the map',
+    submit: 'Submit application', later: 'Map pin still to add', set: 'Map pin set', addPin: 'Put your restaurant on the map', create: 'Create account', confirm: /Confirm your email/, goSignIn: 'Continue to sign in',
+    payLater: 'Add later', taxCard: 'Tax card', upload: 'Upload', badFile: /cannot be used/, reviewing: /under review/,
     save: 'Save the location', saved: 'Location saved.', needed: /Add your address/ },
   ar: { signIn: 'تسجيل الدخول', notListed: 'مطعمي غير موجود', name: 'اسم المطعم', phone: 'رقم التواصل (‎+20…)',
     next: 'متابعة', area: 'المنطقة', address: 'العنوان', here: /استخدم موقعي/, find: 'بحث', box: /الصق رابط خرائط جوجل/,
     pinHere: 'ضع الدبوس هنا', pinSet: /تم وضع الدبوس\. اسحب/, blocked: /يمنع هذه الصفحة/, outside: /خارج شرم الشيخ/, close: /هذا المكان قريب/,
     noTiles: /لم تظهر صورة الخريطة/, wallet: 'محفظة موبايل', walletNo: 'رقم المحفظة (‎+20…)', holder: 'اسم صاحب الحساب',
-    submit: 'إرسال الطلب', later: 'الدبوس على الخريطة لم يُضف بعد', set: 'تم وضع الدبوس على الخريطة', addPin: 'ضع مطعمك على الخريطة',
+    submit: 'إرسال الطلب', later: 'الدبوس على الخريطة لم يُضف بعد', set: 'تم وضع الدبوس على الخريطة', addPin: 'ضع مطعمك على الخريطة', create: 'إنشاء حساب', confirm: /افتح رابط تأكيد البريد/, goSignIn: 'متابعة لتسجيل الدخول',
+    payLater: 'أضفها لاحقًا', taxCard: 'البطاقة الضريبية', upload: 'رفع', badFile: /لا يمكن استخدام هذا الملف/, reviewing: /قيد المراجعة/,
     save: 'حفظ الموقع', saved: 'تم حفظ الموقع.', needed: /اكتب عنوان المطعم/ },
 };
 
@@ -44,6 +46,8 @@ function zoneRow(id, name_en, name_ar, lat, lng) {
   point.writeDoubleLE(lat, 8);
   return { id, name_en, name_ar, centroid: '0101000020E6100000' + point.toString('hex').toUpperCase() };
 }
+
+const pinLaterFixture = state => state.applied?.p_payout_method === '';
 
 /** The few API answers this journey needs, and a record of what the page sent. */
 async function stubApi(context, state) {
@@ -61,7 +65,12 @@ async function stubApi(context, state) {
     switch (url.pathname) {
       case '/auth/v1/token': return reply(session);
       case '/auth/v1/user': return reply(user);
-      case '/rest/v1/rpc/my_restaurant_claim': case '/rest/v1/rpc/list_claimable_restaurants': case '/rest/v1/rpc/my_kyc_documents': return reply([]);
+      case '/rest/v1/rpc/my_restaurant_claim': case '/rest/v1/rpc/list_claimable_restaurants': return reply([]);
+      case '/auth/v1/signup': state.signedUp = body(); return reply({ ...user, confirmation_sent_at: new Date().toISOString(), identities: [{ id: user.id }] });
+      case '/rest/v1/rpc/my_kyc_documents': return reply(state.documents);
+      case '/rest/v1/kyc_documents':
+        state.documents.push({ id: 'd1', doc_type: body().doc_type, status: 'pending', review_note: null, created_at: new Date().toISOString() });
+        return reply(null, 201);
       case '/rest/v1/zones': return reply([zoneRow('hadaba', 'Hadaba', 'الهضبة', 27.856, 34.305), zoneRow('naama', 'Naama Bay', 'خليج نعمة', 27.9133, 34.3267)]);
       case '/functions/v1/find-place': {
         const ask = body();
@@ -70,7 +79,7 @@ async function stubApi(context, state) {
         return reply({ places: [{ label: 'King Street, Hadaba', lat: 27.859, lng: 34.303 }] });
       }
       case '/rest/v1/rpc/apply_as_restaurant': state.applied = body(); return reply('00000000-0000-4000-8000-0000000000aa');
-      case '/rest/v1/rpc/partner_onboarding_checklist': return reply({ terms_accepted: true, payout_ready: true, priced_items: 0, location_set: state.pinned });
+      case '/rest/v1/rpc/partner_onboarding_checklist': return reply({ terms_accepted: true, payout_ready: !pinLaterFixture(state), priced_items: 0, location_set: state.pinned });
       case '/rest/v1/rpc/set_restaurant_location': state.saved = body(); state.pinned = true; return reply(null);
       case '/rest/v1/restaurants': return reply({ onboarding_status: 'submitted' });
       case '/rest/v1/merchant_staff': {
@@ -79,13 +88,35 @@ async function stubApi(context, state) {
           restaurants: { name: 'Fixture Grill', is_open: false, is_active: false, onboarding_status: 'submitted', onboarding_rejection_reason: null } };
         return reply(request.headers().accept?.includes('vnd.pgrst.object') ? row : [row]);
       }
-      default: state.unknown.push(url.pathname); return reply({ message: 'not stubbed' }, 404);
+      default:
+        if (url.pathname.startsWith('/storage/v1/object/kyc/')) {
+          state.uploaded = { path: url.pathname, bytes: request.postDataBuffer()?.length ?? 0 };
+          return reply({ Key: url.pathname, Id: 'o1' });
+        }
+        state.unknown.push(url.pathname); return reply({ message: 'not stubbed' }, 404);
     }
   });
   if (!process.env.REAL_TILES) {
     await context.route(url => url.hostname === 'tile.openstreetmap.org', route =>
       state.tiles ? route.fulfill({ contentType: 'image/png', body: tile }) : route.abort('failed'));
   }
+}
+
+/** Noise does not compress, so this PNG is a real picture well past 5 MB. */
+async function largePhoto(page) {
+  const encoded = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1600;
+    const pen = canvas.getContext('2d');
+    const pixels = pen.createImageData(1600, 1600);
+    for (let i = 0; i < pixels.data.length; i += 65536) crypto.getRandomValues(pixels.data.subarray(i, i + 65536));
+    for (let i = 3; i < pixels.data.length; i += 4) pixels.data[i] = 255;
+    pen.putImageData(pixels, 0, 0);
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  const photo = Buffer.from(encoded, 'base64');
+  assert.ok(photo.length > 5 * 1024 * 1024, 'the test photo is not over the limit');
+  return photo;
 }
 
 async function checkLayout(page, where) {
@@ -96,7 +127,7 @@ async function checkLayout(page, where) {
 async function journey(engine, device, name, locale, pinLater) {
   const t = copy[locale];
   const browser = await engine.launch();
-  const state = { applied: null, saved: null, pinned: !pinLater, asked: [], unknown: [], tiles: !pinLater };
+  const state = { applied: null, saved: null, pinned: !pinLater, asked: [], unknown: [], documents: [], uploaded: null, signedUp: null, tiles: !pinLater };
   const problems = [];
   try {
     const context = await browser.newContext({ ...devices[device], locale: locale === 'ar' ? 'ar-EG' : 'en-GB' });
@@ -107,7 +138,20 @@ async function journey(engine, device, name, locale, pinLater) {
     const press = label => page.getByRole('button', { name: label, exact: typeof label === 'string' }).click();
     const find = async value => { await page.getByLabel(t.box).fill(value); await press(t.find); };
 
-    await page.goto(`${origin}/login/`);
+    await page.goto(`${origin}/signup/`);
+    await page.getByRole('button', { name: t.create, exact: true }).waitFor();
+    // The form comes before the terms, so nobody has to scroll to start.
+    const start = await page.getByRole('button', { name: t.create, exact: true }).boundingBox();
+    assert.ok(start.y + start.height < 900, `the sign-up button sits ${Math.round(start.y)}px down`);
+    await checkLayout(page, 'sign-up page');
+    await shot('0-signup');
+    await page.locator('#email').fill('owner@example.invalid');
+    await page.locator('#password').fill('fixture-password');
+    await press(t.create);
+    await page.getByText(t.confirm).waitFor();
+    assert.equal(state.signedUp.email, 'owner@example.invalid');
+    await page.getByRole('link', { name: t.goSignIn, exact: true }).click();
+    await page.waitForURL('**/login/');
     // An Arabic phone gets Arabic without touching the language button.
     await page.getByRole('button', { name: t.signIn, exact: true }).waitFor();
     await page.locator('#email').fill('owner@example.invalid');
@@ -166,9 +210,12 @@ async function journey(engine, device, name, locale, pinLater) {
     assert.equal(await page.getByText(t.needed).count(), 0, 'the warning stayed after the owner fixed it');
     await press(t.next);
 
-    await press(t.wallet);
-    await page.getByLabel(t.walletNo, { exact: true }).fill('01000000000');
-    await page.getByLabel(t.holder, { exact: true }).fill('Fixture Owner');
+    if (pinLater) await press(t.payLater);
+    else {
+      await press(t.wallet);
+      await page.getByLabel(t.walletNo, { exact: true }).fill('01000000000');
+      await page.getByLabel(t.holder, { exact: true }).fill('Fixture Owner');
+    }
     await press(t.next);
     await page.getByText(pinLater ? t.later : t.set, { exact: true }).waitFor();
     await checkLayout(page, 'review step');
@@ -184,12 +231,22 @@ async function journey(engine, device, name, locale, pinLater) {
     }
     await page.getByText(t.saved, { exact: true }).waitFor();
     await checkLayout(page, 'status page');
+
+    // A PDF is explained; a phone photo over the 5 MB limit simply goes through.
+    const taxCard = page.locator('li', { hasText: t.taxCard }).last();
+    await taxCard.locator('input[type=file]').setInputFiles({ name: 'card.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
+    await page.getByText(t.badFile).waitFor();
+    await taxCard.locator('input[type=file]').setInputFiles({ name: 'IMG_1.png', mimeType: 'image/png', buffer: await largePhoto(page) });
+    await taxCard.getByText(t.reviewing).waitFor();
+    assert.match(state.uploaded.path, /restaurant-tax_card-[0-9]+\.jpg$/);
+    assert.ok(state.uploaded.bytes > 1000 && state.uploaded.bytes < 5 * 1024 * 1024, `uploaded ${state.uploaded.bytes} bytes`);
     await shot('6-status');
 
     const { p_lat: lat, p_lng: lng, p_address: address, p_zone: zone } = state.applied;
     assert.equal(zone, 'hadaba');
     if (pinLater) {
       assert.deepEqual([lat, lng, address], [null, null, '12 King Street']);
+      assert.equal(state.applied.p_payout_method, '');
       assert.deepEqual([state.saved.p_lat, state.saved.p_lng], [door.lat, door.lng]);
     } else {
       assert.ok(lat > door.lat && lat < door.lat + 0.001, `drag moved the pin to ${lat}`);

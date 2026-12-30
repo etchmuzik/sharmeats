@@ -68,6 +68,9 @@ Deno.test('parseOnboard needs name, zone and location for a new restaurant', () 
   assertEquals(parseOnboard({ ...base, zone: 'naama', lat: 27.9, lng: 34.3 }), { ok: false, error: 'invalid_restaurant_name' });
   assertEquals(parseOnboard({ ...base, name: 'Koshary', lat: 27.9, lng: 34.3 }), { ok: false, error: 'zone_required' });
   assertEquals(parseOnboard({ ...base, name: 'Koshary', zone: 'naama' }), { ok: false, error: 'location_required' });
+  assertEquals(parseOnboard({ ...base, name: 'Koshary', zone: 'naama', address: '12 King Street', lat: 27.9 }), { ok: false, error: 'location_required' });
+  const addressOnly = parseOnboard({ ...base, name: 'Koshary', zone: 'naama', address: '12 King Street' });
+  assertEquals(addressOnly.ok && [addressOnly.value.address, addressOnly.value.lat, addressOnly.value.lng], ['12 King Street', null, null]);
   const r = parseOnboard({ ...base, name: 'Koshary', zone: 'naama', lat: 27.9, lng: 34.3 });
   assert(r.ok);
   if (r.ok) assertEquals(r.value.phone, '+201001234567');
