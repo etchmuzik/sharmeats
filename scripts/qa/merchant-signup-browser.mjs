@@ -121,6 +121,20 @@ async function largePhoto(page) {
   return photo;
 }
 
+/** A picture under the limit goes up as it is. */
+async function smallPhoto(page) {
+  const encoded = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 320;
+    canvas.height = 240;
+    const pen = canvas.getContext('2d');
+    pen.fillStyle = '#c96';
+    pen.fillRect(0, 0, 320, 240);
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  return Buffer.from(encoded, 'base64');
+}
+
 async function checkLayout(page, where) {
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   assert.ok(wide <= 1, `${where} scrolls sideways by ${wide}px`);
@@ -142,8 +156,9 @@ async function journey(engine, device, name, locale, pinLater) {
         if (options?.body instanceof FormData) {
           for (const part of options.body.values()) {
             if (!(part instanceof Blob)) continue;
-            const picture = await createImageBitmap(part);
-            window.sentPhoto = { bytes: part.size, type: part.type, width: picture.width, height: picture.height };
+            // A picture that does not open is a finding to report, not a reason to stop the upload.
+            const picture = await createImageBitmap(part).catch(error => ({ width: 0, height: 0, why: String(error) }));
+            window.sentPhoto = { bytes: part.size, type: part.type, width: picture.width, height: picture.height, why: picture.why };
           }
         }
         return send(url, options);
@@ -306,9 +321,11 @@ async function journey(engine, device, name, locale, pinLater) {
       const papers = page.getByRole('group', { name: t.papersCard, exact: true });
       await papers.scrollIntoViewIfNeeded();
       const licence = papers.locator('li', { hasText: t.licence });
-      await licence.locator('input[type=file]').setInputFiles({ name: 'licence.png', mimeType: 'image/png', buffer: tile });
+      await licence.locator('input[type=file]').setInputFiles({ name: 'licence.png', mimeType: 'image/png', buffer: await smallPhoto(page) });
       await licence.getByText(t.reviewing).waitFor();
       assert.match(state.uploaded.path, /restaurant-food_license-[0-9]+\.png$/);
+      const small = await page.evaluate(() => window.sentPhoto);
+      assert.deepEqual([small.type, small.width, small.height], ['image/png', 320, 240], small.why);
       await checkLayout(page, 'open dashboard');
       await shot('8-papers-later');
     }
@@ -316,6 +333,8 @@ async function journey(engine, device, name, locale, pinLater) {
     assert.deepEqual(state.unknown, []);
     console.log(`PASS ${name} ${locale} ${pinLater ? 'address now, pin later, papers needed' : 'pin now, papers later'}`);
   } catch (error) {
+    const alerts = await browser.contexts()[0]?.pages()[0]?.getByRole('alert').allInnerTexts().catch(() => []);
+    console.error(`FAILED ${name} ${locale}`, { alerts, problems, unknown: state.unknown, uploaded: state.uploaded });
     if (screens) await browser.contexts()[0]?.pages()[0]?.screenshot({ path: join(screens, `${name}-${locale}-FAILED.png`), fullPage: true }).catch(() => {});
     throw error;
   } finally {
