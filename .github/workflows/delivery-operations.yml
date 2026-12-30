@@ -46,7 +46,7 @@ jobs:
             -f supabase/tests/application_intake_staging.sql \
             -f supabase/tests/224_home_kitchens_and_private_chefs.test.sql \
             -f supabase/tests/302_kitchen_booking_alerts.test.sql \
-            -f supabase/tests/322_kitchen_application_notice.test.sql \
+            -f supabase/tests/323_kitchen_application_notice.test.sql \
             -f supabase/tests/224_kitchen_concurrency.test.sql
       - name: Verify COD, historical card recovery and completed-week statements
         run: PGPASSWORD=postgres psql -X -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/money_path_assertions.sql

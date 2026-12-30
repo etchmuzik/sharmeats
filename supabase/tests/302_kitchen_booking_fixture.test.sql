@@ -80,9 +80,9 @@ end $$;
 rollback;
 
 begin;
-\ir ../migrations/322_kitchen_application_notice.sql
+\ir ../migrations/323_kitchen_application_notice.sql
 commit;
-\ir 322_kitchen_application_notice.test.sql
+\ir 323_kitchen_application_notice.test.sql
 \ir 302_kitchen_booking_alerts.test.sql
 
 -- Exercise the review trigger through the real outbox dispatcher. The local
