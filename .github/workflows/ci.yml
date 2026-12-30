@@ -229,7 +229,8 @@ jobs:
   # WebKit. Stubbed API: this checks the pages, not the database.
   merchant-signup-phone:
     name: restaurant sign-up on a phone
-    runs-on: ubuntu-latest
+    # Pinned: this Playwright release has no browsers for newer Ubuntu images.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
