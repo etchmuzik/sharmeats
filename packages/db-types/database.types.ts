@@ -4838,6 +4838,7 @@ export type Database = {
       support_messages: {
         Row: {
           author_id: string | null
+          automatic: boolean
           body: string
           case_id: string | null
           client_request_id: string | null
@@ -4850,6 +4851,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           author_id?: string | null
+          automatic?: boolean
           body: string
           case_id?: string | null
           client_request_id?: string | null
@@ -4861,6 +4863,7 @@ export type Database = {
         }
         Update: {
           author_id?: string | null
+          automatic?: boolean
           body?: string
           case_id?: string | null
           client_request_id?: string | null
