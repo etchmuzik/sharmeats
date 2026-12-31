@@ -69,4 +69,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const [code, signal] = await once(child, 'close');
     assert.equal(code, 0, 'Signed browser acceptance failed (' + (signal || code) + ')');
   });
+  // Exercise the 1.2.7 backport on the same disposable local stack as the handoff.
+  if (process.env.GITHUB_ACTIONS === 'true') {
+    const check = spawn(process.execPath, ['scripts/qa/order-tracking-live.mjs'], { stdio: 'inherit' });
+    const [code, signal] = await once(check, 'close');
+    assert.equal(code, 0, 'Cold-start tracking failed (' + (signal || code) + ')');
+  }
 }
