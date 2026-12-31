@@ -329,7 +329,7 @@ try {
     const result = await response.json();
     assert.ok(response.ok(), `menu confirmation HTTP ${response.status()} ${result?.code ?? ''} ${result?.message ?? ''}`);
     assert.equal(result, right.length);
-    assert.equal(items(), right.length, 'all dishes saved exactly once');
+    assert.equal(items(), String(right.length), 'all dishes saved exactly once');
   };
   const yes = reader.getByRole('button', { name: `Confirm ${right.length} dishes`, exact: true });
   await yes.click();
