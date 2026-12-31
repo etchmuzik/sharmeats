@@ -1,0 +1,32 @@
+{
+"menu-arabic-photo.jpg": [
+  {"section": "كشري", "name": "كشري صغير", "prices": [["", 35]]},
+  {"section": "كشري", "name": "كشري وسط", "prices": [["", 45]]},
+  {"section": "كشري", "name": "كشري كبير", "prices": [["", 60]]},
+  {"section": "كشري", "name": "كشري باللحمة", "prices": [["", 90]]},
+  {"section": "ساندويتشات", "name": "فول بالزيت الحار", "prices": [["", 18]]},
+  {"section": "ساندويتشات", "name": "طعمية", "prices": [["", 15]]},
+  {"section": "ساندويتشات", "name": "بطاطس", "prices": [["", 20]]},
+  {"section": "ساندويتشات", "name": "كبدة اسكندراني", "prices": [["", 55]]},
+  {"section": "ساندويتشات", "name": "سجق", "prices": [["", 55]]},
+  {"section": "ساندويتشات", "name": "شاورما فراخ", "prices": [["", 95]]},
+  {"section": "ساندويتشات", "name": "شاورما لحمة", "prices": [["", 120]]},
+  {"section": "أطباق", "name": "رز معمر", "prices": [["", 80]]},
+  {"section": "أطباق", "name": "محشي ورق عنب", "prices": [["", 130]]},
+  {"section": "أطباق", "name": "ملوخية بالأرانب", "prices": [["", 280]]},
+  {"section": "أطباق", "name": "فتة موزة", "prices": [["", 310]]},
+  {"section": "حلويات", "name": "أم علي", "prices": [["", 70]]},
+  {"section": "حلويات", "name": "رز بلبن", "prices": [["", 40]]},
+  {"section": "حلويات", "name": "كنافة بالمانجو", "prices": [["", 95]]}
+],
+"menu-sizes.pdf": [
+  {"section": "Pizza", "name": "Margherita", "prices": [["S", 120], ["M", 160], ["L", 200]]},
+  {"section": "Pizza", "name": "Pepperoni", "prices": [["S", 150], ["M", 195], ["L", 245]]},
+  {"section": "Pizza", "name": "Four cheese", "prices": [["S", 165], ["M", 210], ["L", 260]]},
+  {"section": "Pizza", "name": "Vegetarian", "prices": [["S", 135], ["M", 175], ["L", 220]]},
+  {"section": "Pizza", "name": "Seafood", "prices": [["S", 190], ["M", 250], ["L", 310]]},
+  {"section": "Pizza", "name": "Chicken ranch", "prices": [["S", 155], ["M", 205], ["L", 255]]},
+  {"section": "Calzone", "name": "Calzone classico", "prices": [["S", 130], ["M", 170], ["L", 215]]},
+  {"section": "Calzone", "name": "Calzone tuna", "prices": [["S", 145], ["M", 185], ["L", 235]]}
+]
+}

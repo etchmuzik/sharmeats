@@ -19,6 +19,8 @@ expo-env.d.ts
 /apps/*/ios/
 /apps/*/android/
 .previews/
+# Copied before each build by scripts/menu-read/copy-assets.mjs
+/apps/*/public/menu-read/
 .maestro/artifacts/
 # Supabase CLI scratch
 supabase/.temp/

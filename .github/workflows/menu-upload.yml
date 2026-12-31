@@ -5,6 +5,9 @@ on:
   pull_request:
     paths:
       - 'packages/menu-upload/**'
+      - 'packages/menu-read/**'
+      - 'scripts/menu-read/**'
+      - 'scripts/qa/fixtures/menu-*'
       - 'supabase/functions/menu-files/**'
       - 'supabase/migrations/**'
       - 'apps/merchant-web/src/app/onboarding/**'

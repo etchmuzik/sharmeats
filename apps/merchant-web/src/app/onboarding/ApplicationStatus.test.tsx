@@ -36,6 +36,14 @@ vi.mock('./MenuFiles', async () => {
     return <p>Menu files box</p>;
   } };
 });
+const reading = vi.hoisted(() => ({ toConfirm: 0 }));
+vi.mock('./MenuReading', async () => {
+  const { useEffect } = await import('react');
+  return { MenuReading: ({ onToConfirm }: { onToConfirm: (dishes: number) => void }) => {
+    useEffect(() => { onToConfirm(reading.toConfirm); }, [onToConfirm]);
+    return null;
+  } };
+});
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }));
 
 const staff = {
@@ -53,6 +61,7 @@ beforeEach(() => {
   pricedItems = 0;
   papers.list = [];
   menu.received = 0;
+  reading.toConfirm = 0;
   locationSet = undefined;
   docsRequired = undefined;
   opening = {};
@@ -184,4 +193,25 @@ it('says it is our turn when a person looks first', async () => {
   payoutReady = true; pricedItems = 5; locationSet = true; docsRequired = false; opening = { opens_itself: false, dishes_needed: 5 };
   view();
   expect(await screen.findByText('Everything is in. It is our turn now.')).toBeVisible();
+});
+
+it('asks the owner to check dishes that were read from their menu, and does not call them a menu yet', async () => {
+  payoutReady = true;
+  menu.received = 2;
+  reading.toConfirm = 26;
+  view();
+  expect(await screen.findByText('Check your dishes')).toBeVisible();
+  expect(screen.getByText(/They count once you confirm the prices/)).toBeVisible();
+  expect(screen.getAllByText(/check the prices of your dishes and confirm them/).length).toBeGreaterThan(0);
+  expect(screen.queryByText(/Menu ready/)).toBeNull();
+});
+
+it('keeps unconfirmed prices separate from the automatic listing threshold', async () => {
+  payoutReady = true; pricedItems = 3; locationSet = true; docsRequired = false;
+  opening = { opens_itself: true, dishes_needed: 5 };
+  menu.received = 1; reading.toConfirm = 2;
+  view();
+  expect(await screen.findByText('Check your dishes')).toBeVisible();
+  expect(screen.getByText('check the prices of your dishes and confirm them.')).toBeVisible();
+  expect(screen.queryByText(/Menu ready|Your restaurant opens by itself/)).toBeNull();
 });

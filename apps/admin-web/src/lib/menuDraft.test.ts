@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type AdminMenuFile, dishRows, groupMenuFiles } from './menuDraft';
+import { type AdminMenuFile, dishRows, groupMenuFiles, readingLines } from './menuDraft';
 import { parseQuickMenu } from './quickMenu';
 
 describe('dishRows', () => {
@@ -35,4 +35,15 @@ describe('groupMenuFiles', () => {
       ['Someone still signing up', 1, 1], ['One', 2, 1], ['Someone still signing up', 1, 1], ['Done', 1, 0],
     ]);
   });
+});
+
+describe('readingLines', () => {
+  const dish = (name: string, prices: [string, number | null, boolean][], nameSure = true) => ({ name, description: '', nameSure, area: { left: 0, top: 0, right: 1, bottom: 1 }, picture: null, prices: prices.map(([label, value, sure]) => ({ label, value, sure })) });
+  it('gives lines the draft box understands, with every unsure price left out', () => {
+    const { lines, unsure } = readingLines([{ name: 'Pizza :', dishes: [dish('Margherita', [['S', 120, true], ['L', 200, true]]), dish('Tuna', [['', 24, false]]), dish('شاي', [['', null, false]])] }]);
+    expect(lines).toBe('Pizza:\nMargherita (S) 120\nMargherita (L) 200\nTuna ?\nشاي ?');
+    expect(unsure.map(d => d.name)).toEqual(['Tuna', 'شاي']);
+    expect(dishRows(parseQuickMenu(lines)).rows.map(row => [row.item_name, row.price_egp])).toEqual([['Margherita (S)', 120], ['Margherita (L)', 200]]);
+  });
+  it('gives nothing when no dish was found', () => { expect(readingLines([{ name: 'Pizza', dishes: [] }]).lines).toBe(''); });
 });
