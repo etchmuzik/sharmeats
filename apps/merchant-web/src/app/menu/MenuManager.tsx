@@ -3,6 +3,7 @@
 import { useMerchantLanguage } from '../MerchantLanguage';
 import { ItemChoices } from './ItemChoices';
 import { DishStock, type RefreshMenu } from './DishStock';
+import { ShopStockNote } from './ShopStockNote';
 import { safeDisplayError } from '@/lib/displayError';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -128,6 +129,8 @@ export function MenuManager({
           onImported={async () => (await load()) !== null}
         />
       )}
+
+      {!loading && <ShopStockNote restaurantId={restaurantId} items={items} />}
 
       {readFailed && <div role="alert" className="rounded-lg border border-line p-3">
         {text('Could not verify the menu. Reconnecting automatically.', 'تعذّر التحقق من القائمة. جارٍ إعادة الاتصال تلقائيًا.')}

@@ -48,3 +48,12 @@ it('points out a menu that looks like a test', () => {
   expect(thinMenuWarning(1)).toContain('Only 1 dish has a price');
   expect(thinMenuWarning(5)).toBeNull();
 });
+
+it('shows a pharmacy licence for review without asking restaurants for one', () => {
+  const papers = ['commercial_reg', 'tax_card', 'food_license'].map(doc_type => doc({ doc_type, status: 'approved' }));
+  expect(groupApplicants(papers)[0]).toMatchObject({ missing: [], allApproved: true });
+  const [shop] = groupApplicants([doc({ doc_type: 'pharmacy_license' })]);
+  expect(shop.documents.map(d => d.doc_type)).toEqual(['pharmacy_license']);
+  expect(shop.waiting).toBe(1);
+  expect(shop.missing).toEqual(['commercial_reg', 'tax_card', 'food_license']);
+});

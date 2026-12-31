@@ -3,6 +3,7 @@
  * for each refusal. Kept apart from the page so the wording is testable.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { ShopService } from './onboardingQueue';
 
 export type AccountResult =
   | { ok: true; email: string; linkToken?: string; password?: string; driverId?: string }
@@ -85,6 +86,7 @@ export function readyForApproval(row?: RiderReadiness): boolean {
 }
 
 const ONBOARD_MESSAGES: Record<string, string> = {
+  invalid_service: 'Pick restaurant, grocery or pharmacy.',
   proof_required: 'Write how you checked the owner (6 to 160 characters), for example what document you saw.',
   invalid_role: 'Pick owner or manager.',
   invalid_restaurant_name: 'Enter the restaurant name.',
@@ -108,6 +110,8 @@ export type OnboardResult =
   | { ok: false; message: string };
 
 export interface OnboardRequest {
+  /** Left out for a restaurant. */
+  service?: ShopService;
   owner_name: string;
   owner_phone: string;
   owner_role: 'owner' | 'manager';

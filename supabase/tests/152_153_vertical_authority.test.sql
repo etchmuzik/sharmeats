@@ -103,11 +103,19 @@ begin
     v_fail := v_fail || 'client roles have USAGE on schema private'::text;
   end if;
 
-  -- FAIL-CLOSED BOOTSTRAP: platform_owners must be EMPTY. The spec forbids
-  -- inferring the owner from the first admin, and no UUID is recorded.
-  select count(*) into v_n from private.platform_owners;
+  -- NO INFERRED OWNER. The spec forbids inferring the owner from the first admin.
+  -- The table was empty until 187 recorded the one explicit release input, so an
+  -- owner is legitimate only with its own append-only grant, not revoked since.
+  select count(*) into v_n from private.platform_owners o
+   where o.status = 'active' and (
+     select e.action from private.platform_owner_events e
+      where e.owner_user_id = o.user_id order by e.occurred_at desc, e.id desc limit 1) is distinct from 'granted';
   if v_n <> 0 then
-    v_fail := v_fail || format('platform_owners has %s rows -- an owner was inferred', v_n);
+    v_fail := v_fail || format('%s active owner(s) have no recorded grant -- an owner was inferred', v_n);
+  end if;
+  select count(*) into v_n from private.platform_owners where status = 'active';
+  if v_n > 1 then
+    v_fail := v_fail || format('%s active owners, one was released', v_n);
   end if;
 
   -- One overload each (house rule 1).
@@ -184,9 +192,28 @@ begin
   insert into public.restaurants (id, slug, name, cover_image, zone, vertical_id,
                                   is_active, is_open, min_order_egp)
   values (v_gro, '_t152-grocery', '_t152 Grocery', '', 'naama', 'grocery', true, true, 0);
+  -- Private by default: 333 files a new shop hidden and closed whatever the insert
+  -- says. What follows needs one that is on, so the guard steps aside here only.
+  if exists (select from public.restaurants where id = v_gro and (is_active or is_open)) then
+    v_fail := v_fail || 'a new grocery was visible without an approval'::text;
+  end if;
+  alter table public.restaurants disable trigger partner_publication_guard;
+  update public.restaurants set is_active = true, is_open = true where id = v_gro;
+  alter table public.restaurants enable trigger partner_publication_guard;
   insert into public.menu_sections (id, restaurant_id, name) values (v_sect, v_gro, 'Pantry');
   insert into public.menu_items (id, restaurant_id, section_id, name, price_egp, is_available)
   values (v_item, v_gro, v_sect, 'Rice 1kg', 60, true);
+  -- Nor is its product on sale before an admin has reviewed it (333). Reviewed
+  -- here, so that what follows still looks for a product that is really there.
+  if exists (select from public.menu_items where id = v_item and is_available) then
+    v_fail := v_fail || 'a new grocery product was on sale without a review'::text;
+  end if;
+  insert into private.product_reviews (item_id, restaurant_id, category, reviewed_name, reviewed_version, reviewed_by)
+    select id, restaurant_id, 'food_drink', name, private.product_version(id), gen_random_uuid() from public.menu_items where id = v_item;
+  update public.menu_items set is_available = true where id = v_item;
+  if not exists (select from public.menu_items where id = v_item and is_available) then
+    v_fail := v_fail || 'the reviewed grocery product is not on sale'::text;
+  end if;
 
   select id into v_food_rest from public.restaurants where vertical_id='food' and is_active limit 1;
 
@@ -387,7 +414,14 @@ begin
   if v_n <> 0 then v_fail := v_fail || 'CROSS-USER: categories of a private vertical leaked'::text; end if;
   reset role;
 
-  -- #4 LIFECYCLE AUTHORITY FAILS CLOSED while platform_owners is empty.
+  -- An admin is not an owner by being an admin, with the released owner in place.
+  if public.is_platform_owner(v_other) then
+    v_fail := v_fail || 'an admin was taken for the platform owner'::text;
+  end if;
+
+  -- #4 LIFECYCLE AUTHORITY FAILS CLOSED while platform_owners is empty. 187 seeds
+  -- the released owner, so this transaction empties the table to test exactly that.
+  delete from private.platform_owners;
   perform set_config('request.jwt.claims', json_build_object('sub', v_other)::text, true);
   begin
     perform public.set_vertical_launch_stage('grocery','public',true,'trying it on');
@@ -405,7 +439,7 @@ begin
   exception when sqlstate '23514' then null;
   end;
 
-  -- The bootstrap really is absent.
+  -- None of those attempts made an owner.
   select count(*) into v_n from private.platform_owners;
   if v_n <> 0 then v_fail := v_fail || 'platform_owners is not empty -- an owner was inferred'::text; end if;
 
@@ -574,9 +608,28 @@ begin
 
   insert into public.restaurants (id,slug,name,cover_image,zone,vertical_id,is_active,is_open,min_order_egp)
   values (v_gro,'_t157-g','_t157 G','','naama','grocery',true,true,0);
+  -- Private by default: 333 files a new shop hidden and closed whatever the insert
+  -- says. What follows needs one that is on, so the guard steps aside here only.
+  if exists (select from public.restaurants where id = v_gro and (is_active or is_open)) then
+    v_fail := v_fail || 'a new grocery was visible without an approval'::text;
+  end if;
+  alter table public.restaurants disable trigger partner_publication_guard;
+  update public.restaurants set is_active = true, is_open = true where id = v_gro;
+  alter table public.restaurants enable trigger partner_publication_guard;
   insert into public.menu_sections (id,restaurant_id,name) values (v_sect,v_gro,'S');
   insert into public.menu_items (id,restaurant_id,section_id,name,price_egp,is_available)
   values (v_item,v_gro,v_sect,'Rice',60,true);
+  -- Nor is its product on sale before an admin has reviewed it (333). Reviewed
+  -- here, so that what follows still looks for a product that is really there.
+  if exists (select from public.menu_items where id = v_item and is_available) then
+    v_fail := v_fail || 'a new grocery product was on sale without a review'::text;
+  end if;
+  insert into private.product_reviews (item_id, restaurant_id, category, reviewed_name, reviewed_version, reviewed_by)
+    select id, restaurant_id, 'food_drink', name, private.product_version(id), gen_random_uuid() from public.menu_items where id = v_item;
+  update public.menu_items set is_available = true where id = v_item;
+  if not exists (select from public.menu_items where id = v_item and is_available) then
+    v_fail := v_fail || 'the reviewed grocery product is not on sale'::text;
+  end if;
 
   -- A delivered, RATED order on the hidden grocery merchant.
   insert into public.orders (id,short_code,user_id,restaurant_id,restaurant_name,
@@ -889,12 +942,23 @@ begin
   -- #6 FEE FUNCTIONS MUST NOT LEAK HIDDEN GEOGRAPHY.
   declare
     v_hidden uuid := gen_random_uuid();
-    v_dist numeric; v_inrange boolean;
+    v_dist numeric; v_inrange boolean; v_claims text;
   begin
     insert into public.restaurants (id,slug,name,cover_image,zone,vertical_id,
                                     is_active,is_open,min_order_egp,geo)
     values (v_hidden,'_t159-h','_t159 H','','naama','grocery',true,true,0,
             st_point(34.33,27.91)::geography);
+    -- Private by default: 333 files a new shop hidden and closed whatever the insert
+    -- says. What follows needs one that is on, so the guard steps aside here only.
+    if exists (select from public.restaurants where id = v_hidden and (is_active or is_open)) then
+      v_fail := v_fail || 'a new grocery was visible without an approval'::text;
+    end if;
+    v_claims := current_setting('request.jwt.claims', true);
+    perform set_config('request.jwt.claims', '', true);
+    alter table public.restaurants disable trigger partner_publication_guard;
+    update public.restaurants set is_active = true, is_open = true where id = v_hidden;
+    alter table public.restaurants enable trigger partner_publication_guard;
+    perform set_config('request.jwt.claims', coalesce(v_claims, ''), true);
     update public.verticals set launch_stage='disabled', is_active=false where id='grocery';
 
     select f.distance_m, f.in_range into v_dist, v_inrange
@@ -933,9 +997,28 @@ begin
 
   insert into public.restaurants (id,slug,name,cover_image,zone,vertical_id,is_active,is_open,min_order_egp)
   values (v_rest,'_t160-g','_t160 G','','naama','grocery',true,true,0);
+  -- Private by default: 333 files a new shop hidden and closed whatever the insert
+  -- says. What follows needs one that is on, so the guard steps aside here only.
+  if exists (select from public.restaurants where id = v_rest and (is_active or is_open)) then
+    v_fail := v_fail || 'a new grocery was visible without an approval'::text;
+  end if;
+  alter table public.restaurants disable trigger partner_publication_guard;
+  update public.restaurants set is_active = true, is_open = true where id = v_rest;
+  alter table public.restaurants enable trigger partner_publication_guard;
   insert into public.menu_sections (id,restaurant_id,name) values (v_sect,v_rest,'S');
   insert into public.menu_items (id,restaurant_id,section_id,name,price_egp,is_available)
   values (v_item,v_rest,v_sect,'Rice',60,true);
+  -- Nor is its product on sale before an admin has reviewed it (333). Reviewed
+  -- here, so that what follows still looks for a product that is really there.
+  if exists (select from public.menu_items where id = v_item and is_available) then
+    v_fail := v_fail || 'a new grocery product was on sale without a review'::text;
+  end if;
+  insert into private.product_reviews (item_id, restaurant_id, category, reviewed_name, reviewed_version, reviewed_by)
+    select id, restaurant_id, 'food_drink', name, private.product_version(id), gen_random_uuid() from public.menu_items where id = v_item;
+  update public.menu_items set is_available = true where id = v_item;
+  if not exists (select from public.menu_items where id = v_item and is_available) then
+    v_fail := v_fail || 'the reviewed grocery product is not on sale'::text;
+  end if;
 
   update public.verticals set launch_stage='private', is_active=true where id='grocery';
   insert into public.vertical_private_access (vertical_id,user_id,status,cohort,reason)
@@ -1082,10 +1165,20 @@ begin
     insert into public.menu_items (id,restaurant_id,section_id,name,price_egp,is_available,requires_prescription)
     values (v_rx_item,v_rx_rest,v_rx_sect,'Rx Thing',10,true,true);
 
+    -- Rewriting restaurant_id alone now stops one step earlier: the section
+    -- would belong to another shop (20260730162500).
     begin
       update public.menu_items set restaurant_id = v_rest where id = v_rx_item;
       v_fail := v_fail || 'an Rx item was MOVED into food by rewriting restaurant_id'::text;
-    exception when sqlstate '23514' then null;
+    exception when sqlstate '22023' then
+      if sqlerrm not like 'CSV_IMPORT_INVALID: section does not belong%' then raise; end if;
+    end;
+    -- With a section of the new shop only the prescription rule is left to stop it.
+    begin
+      update public.menu_items set restaurant_id = v_rest, section_id = v_sect where id = v_rx_item;
+      v_fail := v_fail || 'an Rx item was MOVED into food together with its section'::text;
+    exception when sqlstate '23514' then
+      if sqlerrm not like 'VERTICAL_CAPABILITY_REQUIRED%' then raise; end if;
     end;
   end;
 

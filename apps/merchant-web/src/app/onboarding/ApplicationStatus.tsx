@@ -13,7 +13,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { MERCHANT_TERMS_VERSION, type StaffOnboardingRow } from '@/lib/onboarding';
-import { type KycDocument, RESTAURANT_DOC_TYPES, listMyKycDocuments } from '@/lib/kyc';
+import { type KycDocument, listMyKycDocuments, papersFor } from '@/lib/kyc';
 import { useMerchantLanguage } from '../MerchantLanguage';
 import { MerchantApplication } from '../MerchantShell';
 import { inSharm, type MapPoint } from '@/lib/mapLocation';
@@ -22,7 +22,7 @@ import { MenuFiles } from './MenuFiles';
 import { type PayoutArgs, PayoutForm } from './PayoutForm';
 import { PaperRows, latestPapers, usePaperUpload } from './BusinessPapers';
 
-interface Checklist { terms_accepted?: boolean; payout_ready?: boolean; priced_items?: number; location_set?: boolean; docs_required?: boolean }
+interface Checklist { terms_accepted?: boolean; payout_ready?: boolean; priced_items?: number; location_set?: boolean; docs_required?: boolean; service?: string; docs_decided?: boolean; required_docs?: string[]; unreviewed_products?: number; reviewed_off_sale?: number; options_sold_out?: number }
 
 export function ApplicationStatus({
   staff, phase,
@@ -88,7 +88,8 @@ export function ApplicationStatus({
   const latestByType = latestPapers(docs ?? []);
   // Only the database can say that papers are not needed.
   const papersNeeded = checklist?.docs_required !== false;
-  const approvedCount = RESTAURANT_DOC_TYPES
+  const paperTypes = papersFor(checklist);
+  const approvedCount = paperTypes
     .filter((t) => latestByType.get(t.key)?.status === 'approved').length;
 
   // What only the owner can do, in the order of the page. Empty once it is all with the team.
@@ -96,10 +97,15 @@ export function ApplicationStatus({
   if (termsAccepted === false) yours.push(text('accept the partner terms', 'الموافقة على شروط الشركاء'));
   if (checklist?.location_set === false) yours.push(text('put the pin on the map', 'وضع الدبوس على الخريطة'));
   if (checklist?.payout_ready === false) yours.push(text('add your payout details', 'إضافة بيانات استلام المستحقات'));
-  const docsToSend = RESTAURANT_DOC_TYPES.filter((t) => { const d = latestByType.get(t.key); return !d || d.status === 'rejected'; }).length;
+  const docsToSend = paperTypes.filter((t) => { const d = latestByType.get(t.key); return !d || d.status === 'rejected'; }).length;
   if (papersNeeded && docs !== null && docsToSend > 0) yours.push(text(`send ${docsToSend} document ${docsToSend === 1 ? 'photo' : 'photos'}`, `إرسال صور المستندات (المتبقي ${docsToSend})`));
   // Once the menu file is here, making the dishes is the team's turn.
-  if (checklist && (checklist.priced_items ?? 0) < 1 && menuFiles === 0) yours.push(text('send your menu', 'إرسال قائمة الطعام'));
+  const toSell = checklist?.reviewed_off_sale ?? 0, toRestock = checklist?.options_sold_out ?? 0;
+  if (toSell > 0) yours.push(text(`put ${toSell} reviewed ${toSell === 1 ? 'product' : 'products'} on sale`, `عرض المنتجات التي راجعناها للبيع (العدد ${toSell.toLocaleString('ar-EG')})`));
+  if (toRestock > 0) yours.push(text(`restock the required choices of ${toRestock} ${toRestock === 1 ? 'product' : 'products'}`, `إتاحة الاختيارات المطلوبة للمنتجات (العدد ${toRestock.toLocaleString('ar-EG')})`));
+  // Products that wait for our review are not the owner's to do.
+  const written = toSell + toRestock + (checklist?.unreviewed_products ?? 0) > 0;
+  if (checklist && (checklist.priced_items ?? 0) < 1 && menuFiles === 0 && !written) yours.push(text('send your menu', 'إرسال قائمة الطعام'));
 
   async function acceptTerms() {
     if (!termsTicked) return;
@@ -230,10 +236,20 @@ export function ApplicationStatus({
           </li>
         )}
 
-        <li className="rounded-xl border border-line p-4 text-sm">
+        {checklist?.service && paperTypes.length === 0 && !checklist.docs_decided && <li className="rounded-xl border border-line p-4 text-sm">
+          {text('We will tell you here which papers your shop needs.', 'سنخبرك هنا بالمستندات المطلوبة لمتجرك.')}
+        </li>}
+        {checklist?.service && <li className="rounded-xl border border-line p-4 text-sm">
+          {checklist.service === 'pharmacy'
+            ? text('Personal care and hygiene only, no medicine.', 'منتجات العناية الشخصية والنظافة فقط، بدون أدوية.')
+            : text('No medicine, alcohol, tobacco or vapes.', 'بدون أدوية أو كحول أو تبغ أو سجائر إلكترونية.')}{' '}
+          {text('We review each product before it can go on sale, and again after a change. After each review, open it in your menu and choose Mark available now.', 'نراجع كل منتج قبل عرضه للبيع، ومرة أخرى بعد أي تعديل. بعد كل مراجعة افتح المنتج في قائمتك واختر «إتاحة الصنف الآن».')}{' '}
+          {text('If your shop was open before, your products and reviews are kept. Once we approve it again, choose Open for orders.', 'إذا كان متجرك مفتوحًا من قبل، فمنتجاتك ومراجعاتها محفوظة. بعد موافقتنا مرة أخرى اختر «افتح لاستقبال الطلبات».')}
+        </li>}
+        {paperTypes.length > 0 && <li className="rounded-xl border border-line p-4 text-sm">
           {!papersNeeded && <p className="font-bold">{text('Business papers can come later', 'مستندات المطعم يمكن إضافتها لاحقًا')}</p>}
           {papersNeeded && <p className="font-bold">
-            {text(`Business documents (${approvedCount}/3 approved)`, `مستندات المطعم (تمت الموافقة على ${approvedCount} من ٣)`)}
+            {text(`Business documents (${approvedCount}/${paperTypes.length} approved)`, `مستندات المطعم (تمت الموافقة على ${approvedCount} من ${paperTypes.length.toLocaleString('ar-EG')})`)}
           </p>}
           <p className="mt-1 text-ink2">{papersNeeded
             ? text('A clear phone photo of each one is enough.', 'تكفي صورة واضحة بالهاتف لكل مستند.')
@@ -241,9 +257,9 @@ export function ApplicationStatus({
           {docs === null ? (
             <p className="mt-2 text-ink2">{text('Loading…', 'جارٍ التحميل…')}</p>
           ) : (
-            <PaperRows docs={docs} uploading={uploading} onPick={(type, file) => void onPick(type, file)} />
+            <PaperRows types={paperTypes} docs={docs} uploading={uploading} onPick={(type, file) => void onPick(type, file)} />
           )}
-        </li>
+        </li>}
 
         <li className="rounded-xl border border-line p-4 text-sm">
           {(checklist?.priced_items ?? 0) > 0

@@ -32,7 +32,9 @@ const LINK_SECONDS = 300;
 const REUSE_MS = 240_000;
 
 const DECISION_COPY = {
-  KYC_INCOMPLETE: 'All three current documents must be approved first.',
+  KYC_INCOMPLETE: 'Every required document must be approved first.',
+  PAPERS_DECISION_REQUIRED: 'Decide on the Onboarding page which papers this service must show.',
+  DELIVERY_FEES_MISSING: 'Some areas have no delivery fee for this service.',
   DOCUMENT_SUPERSEDED: 'They sent a newer photo of this document. Refresh to see it.',
   REASON_REQUIRED: 'Write a reason they can act on.',
   PAYOUT_REQUIRED: 'A valid payout account and holder are required.',
@@ -112,6 +114,7 @@ export default function DocumentReviewPage() {
         const applied = venue.onboarding_status === 'submitted' || venue.onboarding_status === 'rejected';
         let last: LastStep;
         let asking: PartnerApplicant | null = null;
+        let shown = applicant;
         if (venue.is_active) last = { kind: 'done', text: 'This restaurant is approved and visible to customers.' };
         else if (applied) {
           const [{ data: checklist, error: checkError }, who] = await Promise.all([
@@ -119,6 +122,10 @@ export default function DocumentReviewPage() {
             supabase.rpc('admin_partner_applicant', { p_restaurant_id: venue.id }),
           ]);
           asking = who.error ? null : (who.data as PartnerApplicant | null);
+          // A grocery or pharmacy has its own list of papers (migration 333).
+          const own = checklist as PartnerChecklist | null;
+          if (own?.service) shown = { ...applicant, allApproved: own.docs_decided === true && !own.missing_docs?.length,
+            missing: (own.missing_docs ?? []).filter(type => !applicant.documents.some(d => d.doc_type === type)) };
           last = checkError || !checklist || !asking ? { kind: 'unknown' } : {
             kind: 'decide', papersNeeded: (checklist as PartnerChecklist).docs_required !== false,
             advice: `Asking: ${applicantLine(asking)}. ${checkAdvice(asking)}`, missing: missingForApproval(checklist as PartnerChecklist),
@@ -130,7 +137,7 @@ export default function DocumentReviewPage() {
             ? 'The owner is linked. Publish it closed in Menu when it is ready.' : 'No application or claim is open for this restaurant.',
         };
         return {
-          applicant, name: venue.name, phone: claim?.contact_phone ?? null, last, asking,
+          applicant: shown, name: venue.name, phone: claim?.contact_phone ?? null, last, asking,
           finished: last.kind === 'done',
           details: known([claim && `${claim.contact_name} (${claim.claimant_role}) ${claim.contact_phone}`, plain(venue.zone), venue.address, venue.phone]),
         };

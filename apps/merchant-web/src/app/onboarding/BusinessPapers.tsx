@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { safeDisplayError } from '@/lib/displayError';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import {
-  type KycDocument, RESTAURANT_DOC_TYPES, UnusablePhotoError, listMyKycDocuments, refusalReason, uploadKycDocument,
+  type KycDocument, RESTAURANT_DOC_TYPES, UnusablePhotoError, papersFor, listMyKycDocuments, refusalReason, uploadKycDocument,
 } from '@/lib/kyc';
 import { useMerchantLanguage } from '../MerchantLanguage';
 
@@ -45,14 +45,15 @@ export function usePaperUpload(restaurantId: string, done: () => Promise<void>, 
   return { uploading, pick };
 }
 
-export function PaperRows({ docs, uploading, onPick }: {
+export function PaperRows({ docs, uploading, onPick, types = RESTAURANT_DOC_TYPES }: {
+  types?: typeof RESTAURANT_DOC_TYPES;
   docs: readonly KycDocument[]; uploading: string | null; onPick: (docType: string, file: File | undefined) => void;
 }) {
   const { text, language } = useMerchantLanguage();
   const latest = latestPapers(docs);
   return (
     <ul className="mt-2 flex flex-col gap-2">
-      {RESTAURANT_DOC_TYPES.map((t) => {
+      {types.map((t) => {
         const doc = latest.get(t.key);
         return (
           <li key={t.key} className="flex items-center justify-between gap-2">
@@ -89,6 +90,7 @@ export function PapersCard({ restaurantId }: { restaurantId: string }) {
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const [docs, setDocs] = useState<KycDocument[] | null>(null);
   const [needed, setNeeded] = useState(false);
+  const [types, setTypes] = useState(RESTAURANT_DOC_TYPES);
   const [failed, setFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -98,7 +100,9 @@ export function PapersCard({ restaurantId }: { restaurantId: string }) {
         listMyKycDocuments(supabase, restaurantId),
         supabase.rpc('partner_onboarding_checklist', { p_restaurant_id: restaurantId }),
       ]);
-      setNeeded((steps.data as { docs_required?: boolean } | null)?.docs_required === true);
+      const own = steps.data as { docs_required?: boolean; service?: string; required_docs?: string[] } | null;
+      setNeeded(own?.docs_required === true);
+      setTypes(papersFor(own));
       setDocs(list);
       setFailed(false);
     } catch { setFailed(true); }
@@ -112,14 +116,17 @@ export function PapersCard({ restaurantId }: { restaurantId: string }) {
       <button type="button" className="underline" onClick={() => void load()}>{text('Try again', 'حاول مرة أخرى')}</button></div>;
   }
   const latest = latestPapers(docs);
-  const approved = RESTAURANT_DOC_TYPES.filter((t) => latest.get(t.key)?.status === 'approved').length;
+  if (types.length === 0) return null;
+  const approved = types.filter((t) => latest.get(t.key)?.status === 'approved').length;
   return (
     <div role="group" aria-label={text('Business papers', 'مستندات المطعم')} className="rounded-2xl border border-line text-sm">
-      <h2>{text(`Business papers (${approved}/3 approved)`, `مستندات المطعم (تمت الموافقة على ${approved} من ٣)`)}</h2>
-      {approved < RESTAURANT_DOC_TYPES.length && <p className="mt-1 text-ink2">{needed
-        ? text('We need all three. A clear phone photo of each one is enough.', 'نحتاج المستندات الثلاثة. تكفي صورة واضحة بالهاتف لكل مستند.')
+      <h2>{text(`Business papers (${approved}/${types.length} approved)`, `مستندات المطعم (تمت الموافقة على ${approved} من ${types.length.toLocaleString('ar-EG')})`)}</h2>
+      {approved < types.length && <p className="mt-1 text-ink2">{needed
+        ? types === RESTAURANT_DOC_TYPES
+          ? text('We need all three. A clear phone photo of each one is enough.', 'نحتاج المستندات الثلاثة. تكفي صورة واضحة بالهاتف لكل مستند.')
+          : text('We need all of these. A clear phone photo of each one is enough.', 'نحتاج كل هذه المستندات. تكفي صورة واضحة بالهاتف لكل مستند.')
         : text('Add a clear phone photo of each one when you have it. You can take orders in the meantime.', 'أضف صورة واضحة بالهاتف لكل مستند عندما يتوفر لديك. يمكنك استقبال الطلبات في هذه الأثناء.')}</p>}
-      <PaperRows docs={docs} uploading={uploading} onPick={(type, file) => void pick(type, file)} />
+      <PaperRows types={types} docs={docs} uploading={uploading} onPick={(type, file) => void pick(type, file)} />
       {error && <p role="alert" className="mt-2 rounded-lg bg-redsoft px-3 py-2 text-red">{error}</p>}
     </div>
   );

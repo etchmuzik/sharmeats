@@ -105,3 +105,13 @@ Deno.test('classifyOnboardError names the database refusal', () => {
   assertEquals(classifyOnboardError({ message: 'ALREADY_CLAIMED' }), { status: 409, error: 'already_claimed' });
   assertEquals(classifyOnboardError({ message: 'MFA_REQUIRED' }).error, 'mfa_required');
 });
+
+Deno.test('parseOnboard takes a grocery or pharmacy only as a new shop', () => {
+  const base = { owner_name: 'Hany', owner_phone: '01001234567', proof: 'Met at counter', name: 'Corner Shop', zone: 'naama', address: '12 King Street' };
+  const food = parseOnboard(base), shop = parseOnboard({ ...base, service: 'pharmacy' });
+  assert(food.ok && food.value.service === null);
+  assert(shop.ok && shop.value.service === 'pharmacy' && shop.value.name === 'Corner Shop');
+  for (const service of ['food', 'shop', '', 7]) assertEquals(parseOnboard({ ...base, service }), { ok: false, error: 'invalid_service' });
+  assertEquals(parseOnboard({ ...base, service: 'grocery', restaurant_id: '2b7e7f2e-1111-4111-8111-111111111111' }), { ok: false, error: 'invalid_service' });
+  assertEquals(classifyOnboardError({ message: 'INVALID_SERVICE' }), { status: 409, error: 'invalid_service' });
+});

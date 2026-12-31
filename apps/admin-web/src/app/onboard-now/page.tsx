@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { newLogin, onboardRestaurant, type OnboardRequest } from '@/lib/adminAccounts';
+import { SERVICE_LABEL, type ShopService } from '@/lib/onboardingQueue';
 import { InviteLinks } from '@/components/InviteLinks';
 import { LoginCard, type Issued as IssuedLogin } from '@/components/LoginCard';
 import { dishCount, parseQuickMenu } from '@/lib/quickMenu';
@@ -42,6 +43,8 @@ export default function OnboardNowPage() {
   const [results, setResults] = useState<Listing[]>([]);
   const [picked, setPicked] = useState<Listing | null>(null);
   const [isNew, setIsNew] = useState(false);
+  // null is a restaurant. Groceries and pharmacies have no listings to search.
+  const [service, setService] = useState<ShopService | null>(null);
   const [zones, setZones] = useState<Zone[]>([]);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -110,7 +113,7 @@ export default function OnboardNowPage() {
     const request: OnboardRequest = {
       owner_name: ownerName, owner_phone: ownerPhone, owner_role: ownerRole, proof,
       ...(picked ? { restaurant_id: picked.restaurant_id, phone: phone || undefined }
-        : { name, phone: phone || undefined, zone, lat: geo?.lat, lng: geo?.lng, address: address || undefined }),
+        : { service: service ?? undefined, name, phone: phone || undefined, zone, lat: geo?.lat, lng: geo?.lng, address: address || undefined }),
       ...(payoutMethod ? {
         payout_method: payoutMethod, payout_holder: holder,
         ...(payoutMethod === 'wallet' ? { payout_wallet: wallet } : { payout_bank_name: bankName, payout_iban: iban }),
@@ -195,7 +198,17 @@ export default function OnboardNowPage() {
           <>
             <InviteLinks kind="restaurant" />
             <section className="flex flex-col gap-3">
-              <h2 className="text-base font-bold">1. Which restaurant?</h2>
+              <h2 className="text-base font-bold">1. Which {service ? 'shop' : 'restaurant'}?</h2>
+              <div className="flex gap-2">
+                {([null, 'grocery', 'pharmacy'] as const).map((s) => (
+                  <button key={s ?? 'food'} type="button" aria-pressed={service === s}
+                    onClick={() => { setService(s); setPicked(null); setIsNew(s !== null); }}
+                    className={`flex-1 rounded-xl border border-line px-3 py-2 font-semibold ${service === s ? 'bg-ink text-white' : 'bg-white'}`}>
+                    {s ? SERVICE_LABEL[s] : 'Restaurant'}
+                  </button>
+                ))}
+              </div>
+              {service && <p className="text-sm text-ink2">It stays hidden. The Onboarding page shows what a {service} still needs before you can approve it.</p>}
               {picked ? (
                 <div className="flex items-center justify-between rounded-xl border border-accent bg-white p-4">
                   <div><p className="font-bold">{picked.name}</p><p className="text-sm text-ink2">{[picked.zone_name, picked.address].filter(Boolean).join(' · ')}</p></div>
@@ -203,7 +216,7 @@ export default function OnboardNowPage() {
                 </div>
               ) : isNew ? (
                 <>
-                  <label className={label} htmlFor="r-name">Restaurant name</label>
+                  <label className={label} htmlFor="r-name">{service ? 'Shop' : 'Restaurant'} name</label>
                   <input id="r-name" className={field} value={name} onChange={(e) => setName(e.target.value)} />
                   <label className={label} htmlFor="r-zone">Area</label>
                   <select id="r-zone" className={field} value={zone} onChange={(e) => setZone(e.target.value)}>
@@ -216,7 +229,7 @@ export default function OnboardNowPage() {
                   </button>
                   <label className={label} htmlFor="r-address">Street or landmark (needed if there is no location)</label>
                   <input id="r-address" className={field} value={address} onChange={(e) => setAddress(e.target.value)} />
-                  <button type="button" className="text-sm font-semibold text-ink2" onClick={() => setIsNew(false)}>Search listings instead</button>
+                  {!service && <button type="button" className="text-sm font-semibold text-ink2" onClick={() => setIsNew(false)}>Search listings instead</button>}
                 </>
               ) : (
                 <>

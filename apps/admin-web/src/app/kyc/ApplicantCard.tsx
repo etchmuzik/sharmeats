@@ -11,6 +11,8 @@ const DOC_LABEL: Record<string, string> = {
   commercial_reg: 'Commercial registration',
   tax_card: 'Tax card',
   food_license: 'Food licence',
+  pharmacy_license: 'Pharmacy licence',
+  pharmacist_license: 'Pharmacist’s licence',
 };
 
 /** What the last step needs, worked out by the page from the database's own checks. */
@@ -91,8 +93,8 @@ export function ApplicantCard({ view, urls, photoAttempt, busy, onReview, onFini
   const papersNeeded = last.kind !== 'decide' || last.papersNeeded !== false;
   const photosReady = !papersNeeded || (applicant.allApproved && applicant.documents.every(doc => opened(doc) === true));
   const photoHelp = failed || !applicant.allApproved
-    ? 'Refresh to check all three current photos before approving.'
-    : 'Waiting for all three photos to open. Select Refresh if a photo is stuck.';
+    ? 'Refresh to check every current photo before approving.'
+    : 'Waiting for every photo to open. Select Refresh if a photo is stuck.';
 
   return (
     <article aria-label={view.name} className="rounded-2xl border border-line bg-white p-4">
