@@ -12,7 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { sha: 764ced42fc47c80882cd50ac721409ad485cf30f, surface: admin }
+          - { sha: f4fbf4e8f14eecb583ea49e1f2c18ed3fa53aa20, surface: admin }
+          - { sha: f4fbf4e8f14eecb583ea49e1f2c18ed3fa53aa20, surface: merchant }
     steps:
       - uses: actions/checkout@v5
         with: { path: ask }
