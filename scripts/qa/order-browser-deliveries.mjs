@@ -256,7 +256,7 @@ export async function verifyBrowserDeliveries({ browser, fixture, orders, output
         console.log('PASS browser checkout to paid receipt', locale, row.shortCode);
         try {
           const checkout = one(await buyer('orders', { id: 'eq.' + id, select: 'idempotency_key' }), 'owned checkout receipt');
-          await verifyReorder({ page: current.page, metro: customerMetro, row, output, api, receiptKey: checkout.idempotency_key });
+          await verifyReorder({ page: current.page, metro: customerMetro, row, output, api, buyer, receiptKey: checkout.idempotency_key });
           record.reorder = 'passed';
         } catch (error) {
           record.reorder = 'failed';
