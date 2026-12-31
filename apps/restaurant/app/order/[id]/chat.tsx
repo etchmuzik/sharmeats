@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   AppState,
@@ -10,7 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../../src/auth';
 import { useToast } from '../../../src/components/Toast';
@@ -40,9 +40,14 @@ const chatRoleKey = {
  * Live via Realtime; the thread is marked read on open and on each new inbound.
  */
 export default function Chat() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  return <Thread key={id} id={id} />;
+}
+
+// Never carry a draft, retry key or history into another order.
+function Thread({ id }: { id: string }) {
   const colors = useThemeColors();
   const { t, locale, direction, isRtl } = useLocale();
-  const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const { session } = useAuth();
   const { toast } = useToast();
@@ -61,11 +66,9 @@ export default function Chat() {
     requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
   }, []);
 
-  // Read the thread, then keep it in step: live events, a slow re-read, and one
-  // more read when the tablet wakes up.
-  useEffect(() => {
+  // A notification can cover this mounted chat. Stop reads until it regains focus.
+  useFocusEffect(useCallback(() => {
     if (!id) return;
-    setLoading(true);
     setLoadFailed(false);
     const sync = chatSync({
       list: () => listMessages(id),
@@ -86,7 +89,7 @@ export default function Chat() {
       wake.remove();
       unsub();
     };
-  }, [id, myId, attemptKey]);
+  }, [id, myId, attemptKey]));
 
   const send = useCallback(async () => {
     const body = draft.trim();
@@ -128,7 +131,7 @@ export default function Chat() {
           >
             {loadFailed ? (
               <Pressable
-                onPress={() => setAttemptKey((key) => key + 1)}
+                onPress={() => { setLoading(true); setAttemptKey((key) => key + 1); }}
                 accessibilityRole="button"
                 style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center' }}
               >

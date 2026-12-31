@@ -29,6 +29,7 @@ export function chatSync<T extends { id: string }>(io: {
   };
 
   const refresh = () => {
+    if (!active) return; // A reconnect or wake callback may already be queued at blur.
     io.list().then(
       (messages) => { loaded = true; receive(messages); },
       () => { if (active && !loaded) io.onFirstReadFailed(); },

@@ -11,7 +11,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../../../src/components/Icon';
 import { font, radius } from '../../../src/theme';
@@ -75,8 +75,9 @@ function Thread({ orderId }: { orderId: string }) {
     });
   }, []);
 
-  useEffect(() => {
-    setLoading(true);
+  // A notification can cover a mounted chat with another order. Only the
+  // focused screen should read the thread, including when the app wakes up.
+  useFocusEffect(useCallback(() => {
     setReadFailed(false);
     const sync = chatSync({
       list: () => db.messages.list(orderId),
@@ -95,7 +96,7 @@ function Thread({ orderId }: { orderId: string }) {
       wake.remove();
       unsub();
     };
-  }, [orderId, revision]);
+  }, [orderId, revision]));
 
   useEffect(() => {
     if (messages.length > 0) {
@@ -137,7 +138,7 @@ function Thread({ orderId }: { orderId: string }) {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={insets.top + 44}>
         <Text style={[styles.context, dir.text]}>{t('chat.audience')}</Text>
-        {readFailed && <Pressable style={styles.retry} accessibilityRole="button" onPress={() => setRevision(r => r + 1)}>
+        {readFailed && <Pressable style={styles.retry} accessibilityRole="button" onPress={() => { setLoading(true); setRevision(r => r + 1); }}>
           <Text style={[styles.retryText, dir.text]}>{t('chat.loadFailed')} · {t('common.retry')}</Text>
         </Pressable>}
         {loading ? (
