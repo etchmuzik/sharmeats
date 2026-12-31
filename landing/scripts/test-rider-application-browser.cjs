@@ -26,7 +26,11 @@ const CORS={'access-control-allow-origin':'*','access-control-allow-headers':'*'
  const context=await browser.newContext({...devices['iPhone 13'], locale:'ar-EG'});
  await context.route('**/*',guarded);
  const page=await context.newPage();page.on('pageerror',error=>errs.push(error.message));page.on('request',req=>{if(!req.url().startsWith(host)&&!req.url().startsWith('https://sharmeats-tracking-ci.invalid/'))outbound.push(new URL(req.url()).origin)});
- await page.goto(host+'/drive/?lang=ar',{waitUntil:'networkidle'}); await page.waitForSelector('#rider-name');
+ await page.goto(host+'/drive/?lang=ar',{waitUntil:'networkidle'});
+ // Signing up is the first choice; leaving a number is for people without a WhatsApp code.
+ assert.equal(await page.locator('[data-drive=join]').getAttribute('href'),'/join/?lang=ar&for=driver');
+ assert.equal(await page.locator('#rider-name').count(),0);
+ await page.locator('[data-drive=number]').click(); await page.waitForSelector('#rider-name');
  assert.equal(await page.locator('main').getAttribute('dir'),'rtl');
  await page.getByRole('link',{name:'نزّل من آب ستور ↗'}).waitFor();
  assert.equal(await page.locator('[data-driver-download=ios]').getAttribute('href'),'https://apps.apple.com/eg/app/sharm-eats-driver/id6777379638');
@@ -51,15 +55,15 @@ const CORS={'access-control-allow-origin':'*','access-control-allow-headers':'*'
  await p.getByText('Accepted for onboarding',{exact:true}).waitFor();
  p.once('dialog',d=>d.accept());
  await p.getByRole('button',{name:'Start a different application'}).click();
- await p.waitForSelector('#rider-name');
+ await p.waitForSelector('[data-drive=join]');
  assert.equal(await p.evaluate(()=>localStorage.getItem('sharmeats.rider-application.receipt.v1')),null);
  assert.equal(errs.length,0,errs.join('\n'));
- const fresh=await browser.newContext({...devices['iPhone 13']});await fresh.route('**/*',guarded);const en=await fresh.newPage();await en.goto(host+'/drive/?lang=en#driver-downloads',{waitUntil:'networkidle'});assert.equal(new URL(en.url()).hash,'#driver-downloads');await en.waitForSelector('#rider-name');await en.getByRole('link',{name:'Download on the App Store ↗'}).waitFor();assert.equal(await en.locator('[data-driver-download=ios]').getAttribute('href'),'https://apps.apple.com/eg/app/sharm-eats-driver/id6777379638');assert.equal(await en.locator('main').getAttribute('dir'),'ltr');assert.equal(await en.evaluate(()=>innerWidth===document.documentElement.scrollWidth),true);
+ const fresh=await browser.newContext({...devices['iPhone 13']});await fresh.route('**/*',guarded);const en=await fresh.newPage();await en.goto(host+'/drive/?lang=en#driver-downloads',{waitUntil:'networkidle'});assert.equal(new URL(en.url()).hash,'#driver-downloads');await en.waitForSelector('[data-drive=join]');await en.getByRole('link',{name:'Download on the App Store ↗'}).waitFor();assert.equal(await en.locator('[data-driver-download=ios]').getAttribute('href'),'https://apps.apple.com/eg/app/sharm-eats-driver/id6777379638');assert.equal(await en.locator('main').getAttribute('dir'),'ltr');assert.equal(await en.evaluate(()=>innerWidth===document.documentElement.scrollWidth),true);
  // The Android step on real phone widths, in both languages. The workflow puts a stand-in file at the APK's address.
  for(const [lang,label] of [['ar','نزّل للأندرويد'],['en','Download for Android']]) for(const width of [320,360,412,820]) {
   const android=await browser.newContext({...devices['Pixel 7'],viewport:{width,height:800},acceptDownloads:true});await android.route('**/*',guarded);
   const phone=await android.newPage();phone.on('pageerror',error=>errs.push(error.message));
-  await phone.goto(host+`/drive/?lang=${lang}#driver-downloads`,{waitUntil:'networkidle'});await phone.waitForSelector('#rider-name');
+  await phone.goto(host+`/drive/?lang=${lang}#driver-downloads`,{waitUntil:'networkidle'});await phone.waitForSelector('[data-drive=join]');
   if(apk){
    const button=phone.locator('[data-driver-download=android]');assert.ok((await button.innerText()).includes(label));
    const box=await button.boundingBox();assert.ok(box.height>=44&&box.x>=0&&box.x+box.width<=width);

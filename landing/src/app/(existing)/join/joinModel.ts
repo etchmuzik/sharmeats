@@ -11,13 +11,28 @@ export type InquiryStatus = 'new' | 'contacted' | 'closed';
 export type Inquiry = { kind: InquiryKind; status: InquiryStatus };
 type Words = Record<RiderLanguage, string>;
 
+/** These end in a login, or for cooks and chefs in an application, in one sitting. */
+export const SIGNUP_KINDS = ['restaurant', 'driver', 'home_cook', 'private_chef', 'grocery', 'pharmacy'] as const;
+export type SignupKind = typeof SIGNUP_KINDS[number];
+export type JoinKind = SignupKind | InquiryKind;
+export const isSignup = (kind: JoinKind | null): kind is SignupKind => SIGNUP_KINDS.some(known => known === kind);
+export const isInquiry = (kind: JoinKind | null): kind is InquiryKind => INQUIRY_KINDS.some(known => known === kind);
+
 export function validInquiry(value: unknown): value is Inquiry {
   if (typeof value !== 'object' || value === null) return false;
   const { kind, status } = value as Record<string, unknown>;
   return INQUIRY_KINDS.some(known => known === kind) && (status === 'new' || status === 'contacted' || status === 'closed');
 }
 
-export const INQUIRY: Record<InquiryKind, { link: string; name: Words; note: Words }> = {
+type Choice = { link: string; name: Words; note: Words };
+export const SIGNUP: Record<'restaurant' | 'driver', Choice> = {
+  restaurant: { link: 'restaurant', name: { en: 'Restaurant or café', ar: 'مطعم أو كافيه' },
+    note: { en: 'Get your login now. No papers to sign up.', ar: 'استلم حسابك دلوقتي. من غير أوراق عشان تسجّل.' } },
+  driver: { link: 'driver', name: { en: 'Delivery driver', ar: 'مندوب توصيل' },
+    note: { en: 'Get your login now. No papers to sign up.', ar: 'استلم حسابك دلوقتي. من غير أوراق عشان تسجّل.' } },
+};
+
+export const INQUIRY: Record<InquiryKind, Choice> = {
   home_cook: { link: 'home-cook', name: { en: 'Home cook', ar: 'طباخ أكل بيتي' },
     note: { en: 'No papers to apply. You show them before your first meal.', ar: 'قدّم من غير أوراق. الأوراق مطلوبة قبل أول أكلة بس.' } },
   private_chef: { link: 'chef', name: { en: 'Private chef', ar: 'شيف خاص' },
@@ -25,17 +40,38 @@ export const INQUIRY: Record<InquiryKind, { link: string; name: Words; note: Wor
   hotel_group: { link: 'hotel-group', name: { en: 'Hotel with several outlets', ar: 'فندق فيه أكتر من مطعم' },
     note: { en: 'Each outlet can sign up on its own today. Leave your number if you want one login for all of them.', ar: 'كل مطعم أو كافيه يقدر يسجّل لوحده دلوقتي. سيب رقمك لو عايز حساب واحد ليهم كلهم.' } },
   grocery: { link: 'grocery', name: { en: 'Supermarket or grocery', ar: 'سوبر ماركت أو بقالة' },
-    note: { en: 'We don’t deliver groceries yet.', ar: 'لسه ما بنوصّلش بقالة.' } },
+    note: { en: 'We don’t deliver groceries yet. Get your login now and prepare your shop.', ar: 'لسه ما بنوصّلش بقالة. استلم حسابك دلوقتي وجهّز متجرك.' } },
   shop: { link: 'shop', name: { en: 'Shop', ar: 'محل' },
     note: { en: 'We don’t deliver from shops yet.', ar: 'لسه ما بنوصّلش من المحلات.' } },
   pharmacy: { link: 'pharmacy', name: { en: 'Pharmacy', ar: 'صيدلية' },
-    note: { en: 'We don’t deliver from pharmacies. We only talk to licensed ones about the future.', ar: 'ما بنوصّلش من الصيدليات. بنتكلم بس مع الصيدليات المرخّصة عن المستقبل.' } },
+    note: { en: 'We don’t deliver from pharmacies yet. A licensed pharmacy can get its login now and prepare personal care products.', ar: 'لسه ما بنوصّلش من الصيدليات. الصيدلية المرخّصة تقدر تستلم حسابها دلوقتي وتجهّز منتجات العناية الشخصية.' } },
   meal_plan: { link: 'meal-plan', name: { en: 'Meals for your staff', ar: 'وجبات لفريق شغلك' },
     note: { en: 'We don’t offer meal plans yet.', ar: 'لسه ما عندناش اشتراكات وجبات.' } },
 };
 
 /** `?for=grocery` opens that choice. The short links in public/.htaccess (/join/grocery, /ar/join/grocery) lead here. */
-export const kindFrom = (value: string | null): InquiryKind | null => INQUIRY_KINDS.find(kind => INQUIRY[kind].link === value) ?? null;
+export const choice = (kind: JoinKind): Choice => kind === 'restaurant' || kind === 'driver' ? SIGNUP[kind] : INQUIRY[kind];
+export const kindFrom = (value: string | null): JoinKind | null =>
+  [...SIGNUP_KINDS, ...INQUIRY_KINDS].find(kind => choice(kind).link === value) ?? null;
+
+export type JoinStart = { kind: 'driver' | 'restaurant'; token: string };
+/** Only the answer the start page can open. */
+export function startFrom(data: unknown): JoinStart | null {
+  const row = data as Partial<JoinStart> | null;
+  return (row?.kind === 'driver' || row?.kind === 'restaurant') && typeof row.token === 'string' && /^[0-9a-f]{40}$/.test(row.token)
+    ? { kind: row.kind, token: row.token } : null;
+}
+
+/** What the page says when the sign-up is refused. Anything else is "try again". */
+export const REFUSED: Record<string, Words> = {
+  join_invalid: { en: 'Check what you filled in, then try again.', ar: 'راجع البيانات اللي كتبتها وجرّب تاني.' },
+  location_required: { en: 'Write the street or a landmark.', ar: 'اكتب الشارع أو علامة مميزة.' },
+  already_listed: { en: 'This place is already on our list. Ask to manage it instead.', ar: 'المكان ده موجود عندنا. اطلب إدارته بدل ما تسجّله من جديد.' },
+  account_exists: { en: 'This number already has a login. Sign in with it, or ask us for a new link.', ar: 'الرقم ده ليه حساب عندنا. سجّل الدخول بيه، أو اطلب مننا رابط جديد.' },
+  join_unavailable: { en: 'Too many tries for today. Message us and we will help.', ar: 'محاولات كتير النهارده. كلّمنا وهنساعدك.' },
+  phone_not_confirmed: { en: 'Confirm your number again with a new code.', ar: 'أكّد رقمك تاني بكود جديد.' },
+  application_already_exists: { en: 'You already applied with this number. Open the Sharm Eats app to see it.', ar: 'قدّمت قبل كده بالرقم ده. افتح تطبيق شرم إيتس عشان تشوف طلبك.' },
+};
 
 /** Etch's rule: apply with no papers, show them before the first job. */
 export const papers: Words = {

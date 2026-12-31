@@ -12,3 +12,7 @@
 .join-left-out { padding:12px; background:#fff2e5; border:1px solid #e7ba89; color:#713e11; border-radius:11px; font-size:14px; margin:14px 0 0; }
 .join-all { margin:14px 0 0; text-align:center; }
 .join-papers { margin:10px 0 0; color:#425b4c; }
+.drive-card textarea { width:100%; border:1.5px solid var(--line); border-radius:11px; padding:11px; background:#fff; color:var(--ink); font:inherit; box-sizing:border-box; }
+#join-code { font-size:26px; letter-spacing:.3em; text-align:center; }
+.join-button { display:flex; align-items:center; justify-content:center; text-decoration:none; }
+.drive-error a { font-weight:800; text-decoration:underline; }
