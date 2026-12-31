@@ -6,9 +6,10 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, statSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { extname, join, normalize } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { signedDashboardAdmin } from './operator-support-browser.mjs';
@@ -142,14 +143,23 @@ async function dashboard(surface, port) {
   const build = spawn('npm', ['run', 'build:export'], { cwd, stdio: 'inherit', env: { ...process.env, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1',
     SENTRY_AUTH_TOKEN: '', NEXT_PUBLIC_SENTRY_DSN: '', NEXT_PUBLIC_SUPABASE_URL: API, NEXT_PUBLIC_SUPABASE_ANON_KEY: anon } });
   assert.equal((await once(build, 'exit'))[0], 0, `${surface} build`);
-  const child = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1', '--directory', join(cwd, 'out')], { stdio: 'ignore' });
-  const origin = `http://127.0.0.1:${port}`;
-  for (let tries = 0; tries < 50; tries++) {
-    if (await fetch(`${origin}/index.html`).then(answer => answer.ok).catch(() => false)) return { origin, stop: () => child.kill() };
-    await delay(200);
-  }
-  child.kill();
-  throw new Error(`${surface} did not start`);
+  // The page rules the live site sends, so that nothing passes here that a real browser would refuse there.
+  const rules = [...readFileSync(join(cwd, 'public/.htaccess'), 'utf8').matchAll(/Content-Security-Policy "([^"]+)"/g)].map(match => match[1]
+    .replace('; upgrade-insecure-requests', '').replace("connect-src 'self'", `connect-src 'self' ${API} ${API.replace('http', 'ws')}`).replace("img-src 'self'", `img-src 'self' ${API}`));
+  assert.equal(rules.length, 2, 'one rule for the pages and one for the menu reader');
+  assert.ok(!rules[0].includes('wasm') && rules[1].includes("'wasm-unsafe-eval'"));
+  const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.gz': 'application/gzip', '.txt': 'text/plain' };
+  const server = createServer((request, response) => {
+    let path = join(cwd, 'out', normalize(decodeURIComponent(new URL(request.url, 'http://x').pathname)));
+    let found = statSync(path, { throwIfNoEntry: false });
+    if (found?.isDirectory()) found = statSync(path = join(path, 'index.html'), { throwIfNoEntry: false });
+    response.setHeader('content-security-policy', /\/menu-engine\.[0-9a-f]+\.js$/.test(path) ? rules[1] : rules[0]);
+    if (!found) { response.writeHead(404).end(); return; }
+    response.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream' }).end(readFileSync(path));
+  });
+  server.listen(port, '127.0.0.1');
+  await once(server, 'listening');
+  return { origin: `http://127.0.0.1:${port}`, stop: () => { server.close(); server.closeAllConnections(); } };
 }
 async function visit(browser, origin, session, device) {
   const context = await browser.newContext({ ...device, serviceWorkers: 'block' });
@@ -198,6 +208,7 @@ try {
     { name: 'drinks.pdf', mimeType: 'application/pdf', buffer: pdf(7 * 1024 * 1024) }]);
   await phone.getByText(/No connection/).waitFor();
   await phone.getByText('6 received', { exact: true }).waitFor();
+  assert.equal(await phone.getByRole('button', { name: /dishes from these files/ }).count(), 0, 'reading is off until the team switches it on');
   await picture(phone, 'owner-files');
   await phone.getByRole('button', { name: 'Remove PDF 1', exact: true }).click();
   await phone.getByText('5 received', { exact: true }).waitFor();
@@ -249,6 +260,94 @@ try {
   assert.equal((await must(rpc(rival.token, 'my_menu_files', { p_restaurant_id: other }), 'the owner looks')).length, 1);
   assert.ok((await open(rival.token, counter)).ok, 'the owner sees what the team sent for them');
   step('a photo taken at the counter belongs to that restaurant');
+
+  // --- Reading by itself --------------------------------------------------------
+  const fixture = name => readFileSync(new URL(`./fixtures/${name}`, import.meta.url));
+  const truth = JSON.parse(fixture('menu-truth.json'));
+  const right = Object.values(truth).flat();
+  sql("update public.platform_settings set value='true' where key='menu_reading'");
+  const cook = await account('cook');
+  const koshary = await apply(cook, 'Made-up Koshary');
+  const sent = [];
+  for (const [name, type, ext] of [['menu-arabic-photo.jpg', 'image/jpeg', 'jpg'], ['menu-sizes.pdf', 'application/pdf', 'pdf']]) {
+    const path = file(cook, koshary, ext);
+    await must(send(cook.token, path, type, fixture(name)), `send ${name}`);
+    sent.push((await must(record(cook.token, path, name), `record ${name}`)).id);
+  }
+  const reader = await visit(browser, merchant.origin, (await signIn(cook)).session, devices['Pixel 7']);
+  const refusedByPage = [];
+  reader.on('console', message => { if (/Content.Security.Policy/i.test(message.text())) refusedByPage.push(message.text()); });
+  const began = Date.now();
+  await reader.goto(`${merchant.origin}/`);
+  await reader.getByText(/^We found \d+ dishes$/).waitFor({ timeout: 300_000 });
+  await reader.getByText(/^Reading file/).waitFor({ state: 'detached', timeout: 300_000 });
+  const took = Math.round((Date.now() - began) / 1000);
+  assert.deepEqual(refusedByPage, []);
+  const items = () => sql(`select count(*) from public.menu_items where restaurant_id='${koshary}'`);
+  assert.equal(items(), '0', 'nothing is on the menu before the owner confirms');
+  assert.equal(sql(`select count(*) from private.menu_files where restaurant_id='${koshary}' and used_at is not null`), '0');
+  // The list outlives a closed page.
+  await reader.reload();
+  await reader.getByText(`We found ${right.length} dishes`, { exact: true }).waitFor();
+  const rows = reader.locator('fieldset > div');
+  assert.equal(await rows.count(), right.length);
+  await picture(reader, 'owner-dishes');
+  let good = 0, all = 0, asked2 = 0;
+  for (const [i, dish] of right.entries()) {
+    const row = rows.nth(i), marked = await row.getAttribute('data-problem');
+    if (marked) asked2 += 1;
+    const prices = row.locator('input[inputmode=numeric]');
+    assert.equal(await prices.count(), dish.prices.length, `prices of dish ${i + 1}`);
+    for (const [j, [, price]] of dish.prices.entries()) {
+      all += 1;
+      if (await prices.nth(j).inputValue() === String(price)) good += 1;
+      else assert.ok(marked, `a wrong price of dish ${i + 1} is marked`);
+    }
+  }
+  assert.ok(good >= all * 0.9, `${good} of ${all} prices right`);
+  const agree = reader.getByLabel('I compared every price with my menu', { exact: true });
+  // What an owner does: correct what is wrong, say yes to what is right.
+  for (const [i, dish] of right.entries()) {
+    const row = rows.nth(i), name = row.getByLabel('Dish name', { exact: true });
+    if (await name.inputValue() !== dish.name) await name.fill(dish.name);
+    for (const [j, [, price]] of dish.prices.entries()) {
+      const field = row.locator('input[inputmode=numeric]').nth(j);
+      if (await field.inputValue() !== String(price)) await field.fill(String(price));
+    }
+    if (await row.getAttribute('data-problem')) await row.getByRole('button', { name: /is right$/ }).click();
+  }
+  await agree.check();
+  // The answer to the first try is lost on the way back. The second must not double the menu.
+  let lost = 0;
+  await reader.route('**/rest/v1/rpc/confirm_read_menu', async route => { if (route.request().method() === 'POST' && lost++ === 0) { await route.fetch(); await route.abort('connectionreset'); } else await route.fallback(); });
+  const yes = reader.getByRole('button', { name: `Confirm ${right.length} dishes`, exact: true });
+  await yes.click();
+  await reader.getByText(/Your list is still here/).waitFor();
+  await yes.click();
+  await reader.getByText(`Confirmed. ${right.length} dishes are on your menu.`, { exact: true }).waitFor();
+  await picture(reader, 'owner-confirmed');
+  assert.ok(lost >= 2);
+  const menu = JSON.parse(sql(`select json_agg(json_build_object('section', s.name, 'name', i.name, 'prices', coalesce((select json_agg(json_build_array(o.name, i.price_egp + o.price_delta_egp) order by o.price_delta_egp)
+    from public.modifiers m join public.modifier_options o on o.modifier_id=m.id where m.item_id=i.id), json_build_array(json_build_array('', i.price_egp)))))
+    from public.menu_items i join public.menu_sections s on s.id=i.section_id where i.restaurant_id='${koshary}'`));
+  const plain = list => list.map(dish => `${dish.name}: ${dish.prices.map(price => price.join(' ')).join(', ')}`).sort();
+  assert.deepEqual(plain(menu), plain(right));
+  assert.equal(sql(`select count(*) from private.menu_files where restaurant_id='${koshary}' and used_at is not null`), '2');
+  assert.deepEqual(await must(call(guest.token, `/rest/v1/menu_items?restaurant_id=eq.${koshary}&select=id`, undefined, { method: 'GET' }), 'a customer looks'), []);
+  assert.ok(!(await rpc(rival.token, 'confirm_read_menu', { p_request: randomUUID(), p_restaurant_id: koshary, p_file_ids: sent, p_dishes: [{ section: 'x', name: 'y', description: '', price: 1, sizes: [] }] })).ok, 'a rival confirms');
+  step(`an Arabic photo and a PDF with sizes became ${right.length} dishes in ${took} s on the phone page: ${good} of ${all} prices right, ${asked2} dishes marked, saved once after a lost answer`);
+
+  const list = file(rival, other, 'pdf');
+  await must(send(rival.token, list, 'application/pdf', fixture('menu-sizes.pdf')), 'the rival sends a PDF');
+  await must(record(rival.token, list, 'menu.pdf'), 'and it is recorded');
+  await desk.goto(`${team.origin}/menu-files/`);
+  await desk.getByRole('button', { name: /Made-up Rival/ }).click();
+  await desk.getByRole('group', { name: 'Files' }).getByRole('button', { name: '2', exact: true }).click();
+  await desk.getByRole('button', { name: 'Read this file', exact: true }).click();
+  await desk.waitForFunction(() => document.querySelector('#dish-draft')?.value.includes('Margherita (S) 120'), undefined, { timeout: 120_000 });
+  await picture(desk, 'admin-read');
+  assert.equal(sql(`select count(*) from public.menu_items where restaurant_id='${other}'`), '0');
+  step('the team can read a file into the draft box, and nothing is saved by that');
 } catch (error) {
   for (const [i, page] of browser.contexts().flatMap(context => context.pages()).entries()) await picture(page, `failed-${i}`).catch(() => undefined);
   throw error;

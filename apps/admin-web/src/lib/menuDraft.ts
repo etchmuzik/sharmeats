@@ -1,3 +1,4 @@
+import type { FoundDish, FoundSection } from '@sharmeats/menu-read';
 import type { QuickMenu } from './quickMenu';
 
 /** One row for import_merchant_menu. */
@@ -67,4 +68,20 @@ export function groupMenuFiles(files: readonly AdminMenuFile[]): MenuGroup[] {
     groups.set(key, group);
   }
   return [...groups.values()].sort((a, b) => Number(b.waiting > 0) - Number(a.waiting > 0) || a.since.localeCompare(b.since));
+}
+
+/** What a file gave, as lines for the draft box. A size becomes part of the name; an unsure price is left for a person. */
+export function readingLines(sections: readonly FoundSection[]): { lines: string; unsure: FoundDish[] } {
+  const lines: string[] = [];
+  const unsure: FoundDish[] = [];
+  for (const section of sections) {
+    if (section.name) lines.push(`${section.name.replace(/[:：\s]+$/, '')}:`);
+    for (const dish of section.dishes) {
+      if (!dish.nameSure || dish.prices.some(price => !price.sure || price.value === null)) unsure.push(dish);
+      for (const price of dish.prices) {
+        lines.push(`${dish.name}${price.label ? ` (${price.label})` : ''} ${price.sure && price.value !== null ? price.value : '?'}`);
+      }
+    }
+  }
+  return { lines: lines.some(line => !line.endsWith(':')) ? lines.join('\n') : '', unsure };
 }

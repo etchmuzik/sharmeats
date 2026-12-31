@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import MenuFilesPage from './page';
 
-const state = vi.hoisted(() => ({ files: [] as Record<string, unknown>[], rpc: vi.fn(), refuse: null as string | null }));
+const state = vi.hoisted(() => ({ files: [] as Record<string, unknown>[], rpc: vi.fn(), refuse: null as string | null, reading: false, read: vi.fn() }));
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 const toast = vi.hoisted(() => ({ toast: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
@@ -13,10 +13,15 @@ vi.mock('@/lib/supabase/client', () => ({
   createSupabaseBrowserClient: () => ({
     auth: { getSession: async () => ({ data: { session: { user: { id: 'admin' } } } }) },
     rpc: state.rpc,
-    storage: { from: () => ({ createSignedUrls: async (paths: string[]) => ({ data: paths.map(path => ({ path, signedUrl: `https://files.invalid/${path}` })) }) }) },
-    from: () => ({ select: () => ({ eq: () => ({ single: async () => ({ data: { role: 'admin' } }) }) }) }),
+    storage: { from: () => ({ download: async () => ({ data: new Blob(['x']), error: null }), createSignedUrls: async (paths: string[]) => ({ data: paths.map(path => ({ path, signedUrl: `https://files.invalid/${path}` })) }) }) },
+    from: () => ({ select: () => ({ eq: () => ({ single: async () => ({ data: { role: 'admin' } }), maybeSingle: async () => ({ data: { value: state.reading } }) }) }) }),
   }),
 }));
+
+vi.mock('@sharmeats/menu-read', () => {
+  class MenuReadError extends Error { constructor(readonly problem: string) { super(problem); } }
+  return { DOWNLOAD_MB: 10, MenuReadError, readMenuFile: state.read };
+});
 
 const file = (id: string, over: Record<string, unknown> = {}) => ({
   id, restaurant_id: 'r1', restaurant_name: 'Fixture Grill', visible: false, stage: 'submitted', sender: 'u1', file_name: `${id}.jpg`, kind: 'photo',
@@ -27,6 +32,8 @@ beforeEach(() => {
   localStorage.clear();
   window.history.replaceState(null, '', '/menu-files');
   state.refuse = null;
+  state.reading = false;
+  state.read.mockReset();
   state.files = [file('front'), file('back')];
   toast.toast.mockReset();
   state.rpc.mockReset();
@@ -97,4 +104,22 @@ it('warns when customers would see the dishes at once', async () => {
   state.files = [file('front', { visible: true, stage: 'live' })];
   fireEvent.change(await open(), { target: { value: 'Kofta 120' } });
   expect(screen.getByText(/already visible, so customers see these dishes as soon as you add them/)).toBeTruthy();
+});
+
+it('reads the file on screen into the draft, leaves unsure prices open, and saves nothing by itself', async () => {
+  expect((await open()) && screen.queryByRole('button', { name: 'Read this file' })).toBeNull();
+  cleanup();
+  state.reading = true;
+  const dish = (name: string, value: number | null, sure: boolean) => ({ name, description: '', nameSure: true, area: { left: 0, top: 0, right: 1, bottom: 1 }, picture: null, prices: [{ label: '', value, sure }] });
+  state.read.mockResolvedValue({ sections: [{ name: 'Grills', dishes: [dish('Kofta', 120, true), dish('Tawook', 24, false)] }], pagesLeftOut: 0 });
+  const box = await open() as HTMLTextAreaElement;
+  fireEvent.change(box, { target: { value: 'Tea 10' } });
+  fireEvent.click(await screen.findByRole('button', { name: 'Read this file' }));
+  await waitFor(() => expect(box.value).toBe('Tea 10\nGrills:\nKofta 120\nTawook ?'));
+  expect(screen.getByText(/Not sure about these/).parentElement!.textContent).toContain('Tawook: 24');
+  expect(screen.getByRole('button', { name: /^Add 2 dishes$/ })).toBeTruthy();
+  expect(imports()).toHaveLength(0);
+  state.read.mockRejectedValue(new Error('no memory'));
+  fireEvent.click(screen.getByRole('button', { name: 'Read this file' }));
+  expect(await screen.findByText(/could not be read here/)).toBeTruthy();
 });

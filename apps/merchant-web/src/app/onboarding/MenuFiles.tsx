@@ -28,7 +28,7 @@ export function menuProblem(problem: MenuProblem, text: Text): string {
 
 const button = 'flex min-h-12 cursor-pointer items-center justify-center rounded-xl px-4 py-3 text-center font-semibold focus-within:outline focus-within:outline-2 focus-within:outline-sea';
 
-function useQueue(restaurantId: string | null): MenuUploads {
+export function useMenuQueue(restaurantId: string | null): MenuUploads {
   return useMemo(() => menuUploads(createSupabaseBrowserClient(), process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, restaurantId), [restaurantId]);
 }
@@ -36,7 +36,7 @@ function useQueue(restaurantId: string | null): MenuUploads {
 /** One line for the review step; it keeps counting while files are still on their way. */
 export function MenuSummary() {
   const { text } = useMerchantLanguage();
-  const queue = useQueue(null);
+  const queue = useMenuQueue(null);
   const { files, sending } = useSyncExternalStore(queue.subscribe, queue.snapshot, queue.snapshot);
   const here = files?.length ?? 0;
   const coming = sending.filter(item => item.state !== 'failed').length;
@@ -51,10 +51,10 @@ export function MenuFiles({ restaurantId, onWaiting }: {
   onWaiting?: (received: number, onTheWay: number) => void;
 }) {
   const { text } = useMerchantLanguage();
-  const queue = useQueue(restaurantId);
+  const queue = useMenuQueue(restaurantId);
   const { files, loadFailed, sending: own } = useSyncExternalStore(queue.subscribe, queue.snapshot, queue.snapshot);
   // Files still on their way when the application was sent arrive at the new restaurant.
-  const early = useQueue(null);
+  const early = useMenuQueue(null);
   const earlyState = useSyncExternalStore(early.subscribe, early.snapshot, early.snapshot);
   const late = early === queue ? 0 : earlyState.sending.length;
   const sending = [

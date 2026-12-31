@@ -36,6 +36,14 @@ vi.mock('./MenuFiles', async () => {
     return <p>Menu files box</p>;
   } };
 });
+const reading = vi.hoisted(() => ({ toConfirm: 0 }));
+vi.mock('./MenuReading', async () => {
+  const { useEffect } = await import('react');
+  return { MenuReading: ({ onToConfirm }: { onToConfirm: (dishes: number) => void }) => {
+    useEffect(() => { onToConfirm(reading.toConfirm); }, [onToConfirm]);
+    return null;
+  } };
+});
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }));
 
 const staff = {
@@ -165,4 +173,16 @@ it('asks for no papers once the database says so, and still takes one', async ()
   upload.mockResolvedValueOnce(undefined);
   fireEvent.change(screen.getByLabelText('Upload'), { target: { files: [new File(['x'], 'tax.png', { type: 'image/png' })] } });
   await waitFor(() => expect(upload).toHaveBeenCalledWith(expect.anything(), 'r1', 'tax_card', expect.any(File)));
+});
+
+it('asks the owner to check dishes that were read from their menu, and does not call them a menu yet', async () => {
+  payoutReady = true;
+  menu.received = 2;
+  reading.toConfirm = 26;
+  view();
+  expect(await screen.findByText('Check your dishes')).toBeVisible();
+  expect(screen.getByText(/They count once you confirm the prices/)).toBeVisible();
+  expect(screen.getAllByText(/check the prices of your dishes and confirm them/).length).toBeGreaterThan(0);
+  expect(screen.queryByText(/Menu ready/)).toBeNull();
+  reading.toConfirm = 0;
 });

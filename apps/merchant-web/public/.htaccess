@@ -35,6 +35,14 @@
   <FilesMatch "\.(js|css|png|jpg|jpeg|gif|svg|ico|woff2?|ttf|eot|webp)$">
     Header set Cache-Control "public, max-age=31536000, immutable"
   </FilesMatch>
+  # Only the menu reader, a worker with no page of its own, may run WebAssembly.
+  <FilesMatch "^menu-engine\.[0-9a-f]+\.js$">
+    Header always set Content-Security-Policy "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.sentry.io; worker-src 'self' blob:; manifest-src 'self'; upgrade-insecure-requests"
+  </FilesMatch>
+  # The menu reading: big files that change name when they change.
+  <FilesMatch "\.(onnx|txt|wasm)\.gz$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
   <FilesMatch "\.html$">
     Header set Cache-Control "no-cache, must-revalidate"
   </FilesMatch>

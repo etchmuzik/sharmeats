@@ -37,7 +37,7 @@ const securityHeaders = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  transpilePackages: ['@sharmeats/menu-upload'],
+  transpilePackages: ['@sharmeats/menu-read', '@sharmeats/menu-upload'],
   // Static builds generate maps only as temporary Sentry upload inputs. The
   // finalizer removes maps and sourceMappingURL comments before deployment.
   // Server-hosted builds do not expose browser maps at all.
@@ -55,7 +55,11 @@ const nextConfig = {
           remotePatterns: [{ protocol: 'https', hostname: '**' }],
         },
         async headers() {
-          return [{ source: '/:path*', headers: securityHeaders }];
+          return [
+            { source: '/:path*', headers: securityHeaders },
+            // Only the menu reader, a worker with no page of its own, may run WebAssembly.
+            { source: '/_next/static/chunks/menu-engine.:hash.js', headers: [{ key: 'Content-Security-Policy', value: contentSecurityPolicy.replace("'unsafe-inline'", "'wasm-unsafe-eval'") }] },
+          ];
         },
       }),
 };
