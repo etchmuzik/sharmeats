@@ -42,6 +42,14 @@ it('goes on with a section over the page and keeps pictures out of storage', () 
   expect(loadMenuDraft(localStorage, 'r1')).toBeNull();
 });
 
+it('leaves a file that gave nothing to the team', () => {
+  const empty = addFound(null, 'f1', [], id);
+  expect(empty.draft.files).toEqual([]);
+  const next = addFound(empty.draft, 'f2', [found('', dish('Tea', [['', 20, true]]))], id);
+  expect(next.draft.files).toEqual(['f2']);
+  expect(next.draft.request).toBe(empty.draft.request);
+});
+
 it('takes whole pounds only', () => {
   expect(['20', ' ٢٠ ', '0', '20.5', '10001', '', 'abc'].map(priceOf)).toEqual([20, 20, null, null, null, null, null]);
 });

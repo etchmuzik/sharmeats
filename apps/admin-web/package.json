@@ -9,6 +9,7 @@
     "dev": "node ../../scripts/menu-read/copy-assets.mjs && next dev -p 3002",
     "prebuild": "node ../../scripts/write-version-manifest.mjs --surface admin-web && node ../../scripts/menu-read/copy-assets.mjs",
     "build": "next build",
+    "prebuild:export": "node ../../scripts/menu-read/copy-assets.mjs",
     "build:export": "STATIC_EXPORT=1 next build && npm run sentry:sourcemaps",
     "sentry:sourcemaps": "node ../../scripts/finalize-web-sourcemaps.mjs --dir out",
     "start": "next start -p 3002",

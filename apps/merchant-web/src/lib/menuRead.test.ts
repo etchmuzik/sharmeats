@@ -1,6 +1,6 @@
 /** @vitest-environment node */
 import { expect, it } from 'vitest';
-import { type Seen, arrange, nameAndPrice, priceOnly } from '@sharmeats/menu-read/arrange';
+import { type Seen, arrange, nameAndPrice, priceOnly, tooUnclear } from '@sharmeats/menu-read/arrange';
 import { readingOrder } from '@sharmeats/menu-read/letters';
 import { parseClasses } from '@sharmeats/menu-read/numbers';
 import { arrangePdfPage, pdfHasText, pdfLines } from '@sharmeats/menu-read/pdf';
@@ -47,6 +47,23 @@ it('never fills in a price: it looks again, and otherwise leaves the gap', async
   const seen = [line('Soup', 50, 0, 100), price(65, 800, 0), line('Hummus', 50, 60, 130), line('Bread', 50, 120, 110), price(null, 800, 120), line('Drinks', 50, 180, 120), line('Tea', 50, 240, 60), price(20, 800, 240)];
   expect(await brief(seen, async quad => (quad[0].y > 150 ? 'paper' : { value: 70 }))).toEqual([['', 'Soup 65', 'Hummus 70?', 'Bread null?'], ['Drinks', 'Tea 20']]);
   expect(await brief(seen, async quad => (quad[0].y > 150 ? 'paper' : 'ink'))).toEqual([['', 'Soup 65', 'Hummus null?', 'Bread null?'], ['Drinks', 'Tea 20']]);
+});
+
+it('keeps a dish whose name was not found, joins a split name, and follows the prices when letters slant', async () => {
+  const rows = ['Soup', 'Hummus', 'Bread', 'Salad'].flatMap((name, i) => [line(name, 50, i * 60, 150), price(50 + i * 5, 800, i * 60)]);
+  expect(await brief([...rows, price(90, 800, 240)])).toEqual([['', 'Soup 50', 'Hummus 55', 'Bread 60', 'Salad 65', ' 90']]);
+  expect(await brief([...rows, line('Mint', 50, 240, 70), line('tea', 130, 240, 50), price(20, 800, 240)])).toEqual([['', 'Soup 50', 'Hummus 55', 'Bread 60', 'Salad 65', 'Mint tea 20']]);
+  const slanted = ['Soup', 'Hummus', 'Bread', 'Salad', 'Pasta'].flatMap((name, i) => {
+    const y = i * 40;
+    return [{ ...line(name, 50, y, 150), quad: [{ x: 50, y: y + 8 }, { x: 200, y: y - 8 }, { x: 200, y: y + 22 }, { x: 50, y: y + 38 }] as Seen['quad'] }, price(50 + i * 5, 900, y)];
+  });
+  expect(await brief(slanted)).toEqual([['', 'Soup 50', 'Hummus 55', 'Bread 60', 'Salad 65', 'Pasta 70']]);
+});
+
+it('gives up on a page where most names are a guess', async () => {
+  const page = (sure: number) => arrange(Array.from({ length: 10 }, (_, i) => [line(`Dish number${'abcdefghij'[i]}`, 50, i * 60, 150, { sure: i < 7 ? sure : 1 }), price(50, 800, i * 60)]).flat());
+  expect(tooUnclear(await page(0.4))).toBe(true);
+  expect(tooUnclear(await page(0.9))).toBe(false);
 });
 
 it('doubts a price that lost a zero, and drops phone numbers and notes', async () => {

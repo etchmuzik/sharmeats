@@ -50,6 +50,23 @@ class Flat {
     if (Math.abs(this.b) > 2e-4) this.b = Math.sign(this.b) * 2e-4;
     this.a = ss / sw - (this.b * sy) / sw;
   }
+  /** Slanted letters tilt their boxes. Prices and names on one line show the real tilt. */
+  settle(prices: readonly Quad[], names: readonly Quad[]) {
+    if (prices.length < 4 || names.length < 4) return;
+    const middle = (q: Quad): Point => ({ x: (q[0].x + q[1].x + q[2].x + q[3].x) / 4, y: (q[0].y + q[1].y + q[2].y + q[3].y) / 4 });
+    const p = prices.map(middle), n = names.map(middle), high = median(prices.map(q => Math.hypot(q[3].x - q[0].x, q[3].y - q[0].y)));
+    const first = this.a;
+    let best = Infinity, at = first;
+    for (let step = -30; step <= 30; step++) {
+      this.a = first + step * 0.004;
+      const py = p.map(q => this.to(q).y), ny = n.map(q => this.to(q).y);
+      // Both ways: otherwise a list of even rows fits as well one row further down.
+      const off = (from: number[], to: number[]) => from.reduce((sum, y) => sum + Math.min(high, ...to.map(v => Math.abs(v - y))), 0) / (from.length * high);
+      const cost = off(py, ny) + off(ny, py) + Math.abs(step) * 0.002;
+      if (cost < best) { best = cost; at = this.a; }
+    }
+    this.a = at;
+  }
   to(p: Point): Point {
     const dx = p.x - this.x, dy = p.y - this.y;
     const y = (dy - this.a * dx) / (1 + this.b * dx);
@@ -93,6 +110,7 @@ export const SIZE = /^(?:x?s|m|x{0,3}l|small|medium|large|regular|single|double|
 export async function arrange(seen: readonly Seen[], look?: Look): Promise<ReadSection[]> {
   if (!seen.length) return [];
   const flat = new Flat(seen.map(s => s.quad));
+  flat.settle(seen.filter(s => s.price).map(s => s.quad), seen.filter(s => !s.price && letters(s.text) > 1).map(s => s.quad));
   const places: Place[] = seen.map(s => {
     const [tl, tr, br, bl] = s.quad.map(p => flat.to(p));
     return { ...s, left: Math.min(tl.x, bl.x), right: Math.max(tr.x, br.x), mid: (tl.y + tr.y + br.y + bl.y) / 4, high: (bl.y - tl.y + br.y - tr.y) / 2 };
@@ -106,6 +124,19 @@ export async function arrange(seen: readonly Seen[], look?: Look): Promise<ReadS
     else if ((letters(place.text) > 1 || SIZE.test(place.text.trim())) && !notMenu(place.text)) texts.push(place);
   }
   if (!prices.some(p => p.price!.value !== null) && !joined.length) return [];
+
+  // One name found as two boxes on the same line.
+  for (let i = 0; i < texts.length; i++) {
+    const a = texts[i];
+    if (joined.some(j => j.place === a) || SIZE.test(a.text.trim())) continue;
+    const b = texts.find(t => t !== a && !joined.some(j => j.place === t) && !SIZE.test(t.text.trim()) && isArabic(t.text) === isArabic(a.text)
+      && Math.abs(t.mid - a.mid) < 0.3 * a.high && Math.max(t.high, a.high) < 1.5 * Math.min(t.high, a.high)
+      && t.left >= a.right - 0.3 * a.high && t.left - a.right < 0.8 * a.high);
+    if (!b) continue;
+    texts[i] = { ...a, text: isArabic(a.text) ? `${b.text} ${a.text}` : `${a.text} ${b.text}`, sure: Math.min(a.sure, b.sure), quad: [a.quad[0], b.quad[1], b.quad[2], a.quad[3]], right: b.right, mid: (a.mid + b.mid) / 2, high: Math.max(a.high, b.high) };
+    texts.splice(texts.indexOf(b), 1);
+    i = -1;
+  }
 
   // Which side of the price is its dish on? The outermost prices tell.
   const row = (price: Place, text: Place) => Math.abs(price.mid - text.mid) < 0.55 * Math.max(price.high, Math.min(text.high, 1.4 * price.high));
@@ -152,6 +183,28 @@ export async function arrange(seen: readonly Seen[], look?: Look): Promise<ReadS
       && Math.abs(q.mid - r.name.mid) < Math.abs(p.mid - r.name.mid)));
   }
 
+  // A price in the price column with no name beside it: a dish whose name was not
+  // found. It keeps its place with an empty name for the owner to fill in.
+  const priced = [...rows.values()].filter(r => r.prices.length === 1 && !r.joined);
+  const side = (t: { left: number; right: number }, near: boolean) => (nameOnRight === near ? t.left : t.right);
+  for (const price of loose) {
+    if (price.price!.value === null) continue;
+    const close = priced.filter(r => Math.abs(side(r.prices[0], true) - side(price, true)) < 1.5 * price.high)
+      .sort((a, b) => Math.abs(a.prices[0].mid - price.mid) - Math.abs(b.prices[0].mid - price.mid)).slice(0, 4);
+    if (close.length < 2) continue;
+    const far = median(close.map(r => side(r.name, false))), tall = median(close.map(r => r.name.high)), mid = price.mid - median(close.map(r => r.prices[0].mid - r.name.mid));
+    const near = median(close.map(r => side(r.name, true)));
+    const [l, rr] = far < near ? [far, near] : [near, far];
+    // Fancy letters reach far above or below their line, so look a little further first.
+    const astray = texts.filter(t => !rows.has(t) && !SIZE.test(t.text.trim()) && t.left < rr && t.right > l && Math.abs(t.mid - mid) < 0.8 * Math.max(t.high, price.high))
+      .sort((a, b) => Math.abs(a.mid - mid) - Math.abs(b.mid - mid))[0];
+    if (astray) { rows.set(astray, { name: astray, prices: [price] }); continue; }
+    const corner = (x: number, y: number) => flat.from({ x, y });
+    const quad: Quad = [corner(l, mid - tall / 2), corner(rr, mid - tall / 2), corner(rr, mid + tall / 2), corner(l, mid + tall / 2)];
+    const name: Place = { text: '', sure: 0, quad, left: l, right: rr, mid, high: tall };
+    rows.set(name, { name, prices: [price] });
+  }
+
   const high = median([...rows.keys()].map(t => t.high));
   const edge = (t: Place) => (nameOnRight ? t.right : t.left);
   const used = new Set<Place>([...rows.values()].flatMap(r => (r.other ? [r.name, r.other] : [r.name])));
@@ -177,12 +230,15 @@ export async function arrange(seen: readonly Seen[], look?: Look): Promise<ReadS
     else headings.push({ place: t, name: text });
   }
 
+  // A line with S, M and L beside it is the heading of a table.
+  const named = (t: Place) => sizes.some(s => Math.abs(s.mid - t.mid) < 0.8 * t.high);
+
   // A price that was not seen is looked for where its neighbours have theirs.
   if (look) {
     const full = [...rows.values()].filter(r => r.prices.length);
     const most = Math.max(0, ...full.map(r => r.prices.length));
     for (const r of [...rows.values(), ...bare]) {
-      if (r.joined) continue;
+      if (r.joined || (!r.prices.length && named(r.name))) continue;
       const close = full.filter(f => f !== r && f.prices.length === most && Math.abs(edge(f.name) - edge(r.name)) < 3 * high)
         .sort((a, b) => Math.abs(a.name.mid - r.name.mid) - Math.abs(b.name.mid - r.name.mid)).slice(0, 4);
       if (!close.length || r.prices.length >= most) continue;
@@ -204,8 +260,12 @@ export async function arrange(seen: readonly Seen[], look?: Look): Promise<ReadS
     }
   }
   const lowest = Math.max(...[...rows.keys()].map(t => t.mid));
-  const named = (t: Place) => sizes.some(s => Math.abs(s.mid - t.mid) < 0.8 * t.high);
   const priceless = bare.filter(r => {
+    // On a bent photo the look can land on the price of the dish just above.
+    if (r.prices.length && r.prices.every(p => prices.some(q => q.price!.value === p.price!.value && q.mid < p.mid && p.mid - q.mid < 0.7 * step && q.left < p.right && q.right > p.left))) {
+      r.prices = [];
+      r.paper = true;
+    }
     if (!r.prices.length && (r.paper || named(r.name))) return true;
     if (r.prices.length || r.name.mid < lowest + 1.6 * step) rows.set(r.name, r);
     return false;
@@ -268,6 +328,9 @@ export async function arrange(seen: readonly Seen[], look?: Look): Promise<ReadS
       });
     }
   }
+  // A price without a name and a name without a price can mean that the list slipped by a row.
+  const nameless = [...rows.values()].some(r => !r.joined && !r.name.text), empty = [...rows.values()].some(r => !r.joined && !r.prices.length);
+  if (nameless && empty) for (const s of sections) for (const d of s.dishes) d.prices.forEach(p => { p.sure = false; });
   return doubt(sections);
 }
 
@@ -297,4 +360,11 @@ function doubt(sections: ReadSection[]): ReadSection[] {
     }
   }
   return sections.filter(s => s.dishes.length);
+}
+
+/** Handwriting and fancy lettering give a list that takes longer to repair than to type. */
+export function tooUnclear(sections: readonly ReadSection[]): boolean {
+  const dishes = sections.flatMap(section => section.dishes);
+  const lost = dishes.filter(dish => !dish.nameSure || dish.prices.every(price => price.value === null)).length;
+  return dishes.length > 7 && lost >= 0.6 * dishes.length;
 }

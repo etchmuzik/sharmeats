@@ -124,7 +124,8 @@ function Reading({ restaurantId, visible, hasMenu, onToConfirm, onConfirmed }: P
         next = added.draft;
         keep(next);
         setPictures(old => ({ ...old, ...added.pictures }));
-        if (!found.sections.length) said.push(text(`We found no prices in file ${index + 1}. Send a sharper, straighter photo, or add those dishes yourself.`, `لم نجد أسعارًا في الملف ${index + 1}. أرسل صورة أوضح ومستقيمة أو أضف هذه الأصناف بنفسك.`));
+        if (found.pagesUnclear) said.push(text(`The writing in file ${index + 1} is too decorative or blurred to read safely, so ${found.sections.length ? 'some pages are left out' : 'no dishes were made from it'}. Send a plainer or sharper copy, or add those dishes yourself.`, `الكتابة في الملف ${index + 1} مزخرفة أو غير واضحة ولا يمكن قراءتها بأمان، لذلك ${found.sections.length ? 'لم تُقرأ بعض الصفحات' : 'لم ننشئ منه أصنافًا'}. أرسل نسخة أوضح أو أضف هذه الأصناف بنفسك.`));
+        else if (!found.sections.length) said.push(text(`We found no prices in file ${index + 1}. Send a sharper, straighter photo, or add those dishes yourself.`, `لم نجد أسعارًا في الملف ${index + 1}. أرسل صورة أوضح ومستقيمة أو أضف هذه الأصناف بنفسك.`));
         if (found.pagesLeftOut) said.push(text(`File ${index + 1} is long. The last ${found.pagesLeftOut} pages are not read.`, `الملف ${index + 1} طويل. لم تُقرأ آخر ${found.pagesLeftOut} صفحات.`));
       }
     } catch (problem) {
@@ -163,6 +164,8 @@ function Reading({ restaurantId, visible, hasMenu, onToConfirm, onConfirmed }: P
     });
     setSaving(false);
     if (!failed) {
+      // A restored draft skips auto-reading. Don't start it now while the queue still shows unused files.
+      started.current = true;
       setSaved(count);
       setPictures({});
       keep(null);

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import MenuFilesPage from './page';
 
@@ -104,6 +104,28 @@ it('warns when customers would see the dishes at once', async () => {
   state.files = [file('front', { visible: true, stage: 'live' })];
   fireEvent.change(await open(), { target: { value: 'Kofta 120' } });
   expect(screen.getByText(/already visible, so customers see these dishes as soon as you add them/)).toBeTruthy();
+});
+
+it('preserves edits made while reading and ignores results from a file no longer on screen', async () => {
+  state.reading = true;
+  const box = await open() as HTMLTextAreaElement;
+  const result = { sections: [{ name: '', dishes: [{ name: 'Kofta', nameSure: true, prices: [{ label: '', value: 120, sure: true }] }] }], pagesLeftOut: 0 };
+  const first = Promise.withResolvers<typeof result>();
+  const second = Promise.withResolvers<typeof result>();
+  state.read.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+  fireEvent.click(await screen.findByRole('button', { name: 'Read this file' }));
+  await waitFor(() => expect(state.read).toHaveBeenCalledTimes(1));
+  fireEvent.change(box, { target: { value: 'Tea 20' } });
+  fireEvent.click(screen.getByLabelText('I compared every price with the menu'));
+  await act(async () => { first.resolve(result); });
+  expect(box.value).toBe('Tea 20\nKofta 120');
+  expect((screen.getByLabelText('I compared every price with the menu') as HTMLInputElement).checked).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: 'Read this file' }));
+  await waitFor(() => expect(state.read).toHaveBeenCalledTimes(2));
+  fireEvent.click(screen.getByRole('button', { name: '2' }));
+  await act(async () => { second.resolve(result); });
+  expect(box.value).toBe('Tea 20\nKofta 120');
+  expect(imports()).toHaveLength(0);
 });
 
 it('reads the file on screen into the draft, leaves unsure prices open, and saves nothing by itself', async () => {

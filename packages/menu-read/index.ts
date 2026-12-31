@@ -1,5 +1,5 @@
 import { ASSETS } from './assets';
-import type { ReadDish, ReadPrice, ReadSection, Seen } from './arrange';
+import { type ReadDish, type ReadPrice, type ReadSection, type Seen, tooUnclear } from './arrange';
 import type { Answer, Ask } from './engine.worker';
 import type { Picture, Quad } from './picture';
 
@@ -84,7 +84,12 @@ function strip(page: HTMLCanvasElement, area: ReadDish['area']): string | null {
 const withStrips = (page: HTMLCanvasElement, sections: ReadSection[]): FoundSection[] =>
   sections.map(section => ({ name: section.name, dishes: section.dishes.map(dish => ({ ...dish, picture: strip(page, dish.area) })) }));
 
-export interface Reading { sections: FoundSection[]; pagesLeftOut: number }
+export interface Reading {
+  sections: FoundSection[];
+  pagesLeftOut: number;
+  /** Pages with writing too fancy or too blurred to make a useful list from. Their dishes are left to a person. */
+  pagesUnclear?: number;
+}
 
 /**
  * Dishes from one menu file, read on this device. Nothing here is a price list
@@ -102,7 +107,7 @@ export async function readMenuFile(file: Blob, kind: 'photo' | 'pdf', onProgress
     pen.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     bitmap.close();
     const sections = await engine.ask({ kind: 'page', picture: pixels(canvas, pen) }, (stage, part) => onProgress({ stage, part, page: 1, pages: 1 })) as ReadSection[];
-    return { sections: withStrips(canvas, sections), pagesLeftOut: 0 };
+    return tooUnclear(sections) ? { sections: [], pagesLeftOut: 0, pagesUnclear: 1 } : { sections: withStrips(canvas, sections), pagesLeftOut: 0 };
   } finally {
     engine.stop(); // Gives the memory back before the owner starts typing.
   }
@@ -117,6 +122,7 @@ async function readPdf(file: Blob, engine: Engine, onProgress: (progress: Progre
   try {
     const pages = Math.min(book.numPages, MAX_PAGES);
     const all: FoundSection[] = [];
+    let pagesUnclear = 0;
     for (let number = 1; number <= pages; number++) {
       const tell: Tell = (stage, part) => onProgress({ stage, part, page: number, pages });
       tell('reading', 0);
@@ -133,6 +139,7 @@ async function readPdf(file: Blob, engine: Engine, onProgress: (progress: Progre
         sections = await arrangePdfPage(lines, async quads => await engine.ask({ kind: 'lines', picture: pixels(canvas, pen), quads }, tell) as string[]);
       }
       sections ??= await engine.ask({ kind: 'page', picture: pixels(canvas, pen) }, tell) as ReadSection[];
+      if (tooUnclear(sections)) { pagesUnclear++; sections = []; }
       const found = withStrips(canvas, sections);
       // A section that runs over the page goes on under its own name.
       const before = all[all.length - 1];
@@ -140,7 +147,7 @@ async function readPdf(file: Blob, engine: Engine, onProgress: (progress: Progre
       all.push(...found);
       page.cleanup();
     }
-    return { sections: all, pagesLeftOut: book.numPages - pages };
+    return { sections: all, pagesLeftOut: book.numPages - pages, pagesUnclear };
   } finally {
     void loading.destroy();
   }

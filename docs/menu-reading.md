@@ -19,6 +19,10 @@ dishes. No paid service is involved, and no file leaves Sharm Eats' own storage 
 
 - A price that was not read stays empty. A price the reader doubts is marked, and the owner cannot
   confirm until each marked one is settled and "I compared every price" is ticked. Any change unticks it.
+- Each price is read three times, from the box that was found and from two wider ones, and counts as sure
+  only when all agree. An Arabic price that does not end in 0 or 5 is always marked: the zero is one dot.
+- A price without a name keeps its row, with a strip of the menu beside it. A page where most names are a
+  guess, such as handwriting, gives no list at all, and that file stays with the team.
 - Until then the list is in that browser's own storage. The restaurant has no dishes, so nothing that
   counts priced dishes can count them.
 - What a file says is data. It becomes names and prices in input fields and is never run, linked or obeyed.
@@ -38,4 +42,3 @@ dishes. No paid service is involved, and no file leaves Sharm Eats' own storage 
 `scripts/menu-read/pack-models.py` checks the published files' SHA-256 and packs them. A new model needs a
 new folder name in `packages/menu-read/assets.ts`, because browsers keep these files for a year.
 The runtime is `onnxruntime-web` (MIT), PDFs are opened with `pdfjs-dist` (Apache-2.0).
-

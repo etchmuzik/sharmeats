@@ -19,7 +19,9 @@ const clean = (text: string, most: number) => text.replace(/[\u0000-\u001f\u007f
 /** Adds what one file gave to the list. Pictures are kept apart: they are too big to store. */
 export function addFound(draft: MenuDraft | null, fileId: string, found: readonly FoundSection[], newId: () => string = () => crypto.randomUUID()): { draft: MenuDraft; pictures: Record<string, string> } {
   const pictures: Record<string, string> = {};
-  const next: MenuDraft = draft ? { ...draft, files: [...draft.files, fileId], sections: [...draft.sections] } : { request: newId(), files: [fileId], sections: [] };
+  // A file that gave nothing stays with the team: only files behind a dish count as done.
+  const files = [...(draft?.files ?? []), ...(found.length ? [fileId] : [])];
+  const next: MenuDraft = { request: draft?.request ?? newId(), files, sections: [...(draft?.sections ?? [])] };
   for (const section of found) {
     const name = clean(section.name, 120);
     const dishes = section.dishes.map(dish => {

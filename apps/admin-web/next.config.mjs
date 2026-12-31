@@ -37,6 +37,13 @@ const securityHeaders = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // npm links @sharmeats/menu-read outside the app. Resolve its two browser
+  // runtimes against this dashboard's lockfile, as the asset copier does.
+  webpack(config) {
+    config.resolve.alias['onnxruntime-web/wasm$'] = path.join(__dirname, 'node_modules/onnxruntime-web/dist/ort.wasm.bundle.min.mjs');
+    config.resolve.alias['pdfjs-dist/legacy/build/pdf.mjs$'] = path.join(__dirname, 'node_modules/pdfjs-dist/legacy/build/pdf.mjs');
+    return config;
+  },
   transpilePackages: ['@sharmeats/menu-read', '@sharmeats/menu-upload'],
   // Static builds generate maps only as temporary Sentry upload inputs. The
   // finalizer removes maps and sourceMappingURL comments before deployment.
