@@ -1,0 +1,40 @@
+# Reading menus
+
+An owner sends photos or a PDF of their menu during sign-up. With the switch on, their own phone turns
+the files into a list of dishes. They correct it, compare every price and confirm. Only then are there
+dishes. No paid service is involved, and no file leaves Sharm Eats' own storage to be read.
+
+## Where things are
+
+| Part | Where |
+| --- | --- |
+| Reading | `packages/menu-read`, in a web worker (`engine.worker.ts`) |
+| Owner's list | `apps/merchant-web/src/app/onboarding/MenuReading.tsx`, `src/lib/menuReading.ts` |
+| Team's button | `apps/admin-web/src/app/menu-files/ReadFile.tsx`, which only fills the draft box |
+| Saving | `confirm_read_menu`, all or nothing, once per confirmation |
+| Switch | `platform_settings.menu_reading`, `true` or `false`, needs no release |
+| Whole path in a browser | `scripts/qa/menu-upload-stack.mjs` |
+
+## Rules the code keeps
+
+- A price that was not read stays empty. A price the reader doubts is marked, and the owner cannot
+  confirm until each marked one is settled and "I compared every price" is ticked. Any change unticks it.
+- Until then the list is in that browser's own storage. The restaurant has no dishes, so nothing that
+  counts priced dishes can count them.
+- What a file says is data. It becomes names and prices in input fields and is never run, linked or obeyed.
+- The page keeps its script rule. Only the worker's own file may run WebAssembly
+  (`'wasm-unsafe-eval'`, in each dashboard's `.htaccess`), and that file loses `'unsafe-inline'`.
+- PDFs up to 12 pages are read; the owner is told about the rest. The first reading downloads about 10 MB.
+- With the switch off, on an old phone, or when nothing is found, typing and the team's page work as before.
+
+## Models
+
+| File | What | From | Licence |
+| --- | --- | --- | --- |
+| `finder.onnx.gz` | finds lines | PaddleOCR PP-OCRv4 mobile detection, as published by RapidOCR 3.10 | Apache-2.0 |
+| `letters.onnx.gz`, `dictionary.txt.gz` | reads Arabic and Latin lines | PaddleOCR arabic PP-OCRv5 mobile recognition, as published by RapidOCR 3.10 | Apache-2.0 |
+| `numbers.onnx.gz` | reads prices | ours, trained on drawn numbers: `scripts/menu-read/numbers` | ours |
+
+`scripts/menu-read/pack-models.py` checks the published files' SHA-256 and packs them. A new model needs a
+new folder name in `packages/menu-read/assets.ts`, because browsers keep these files for a year.
+The runtime is `onnxruntime-web` (MIT), PDFs are opened with `pdfjs-dist` (Apache-2.0).

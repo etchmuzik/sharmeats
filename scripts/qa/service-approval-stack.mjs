@@ -189,13 +189,15 @@ try {
       }
       step(`${service}: the chosen papers, both licence photos included, are uploaded by the owner and needed one by one`);
     }
-    const sign = (reference = 'Folder 1, checked in person', who = admin) => rpc(who, 'admin_sign_off_pharmacy', { p_restaurant_id: shop, p_reference: reference });
+    const sign = async (reference = 'Folder 1, checked in person', who = admin, documentId) =>
+      rpc(who, 'admin_sign_off_pharmacy', { p_restaurant_id: shop, p_reference: reference,
+        p_licence_document_id: documentId ?? (await launch(shop)).licence_document_id });
     if (rx) {
       await assert.rejects(approve(shop), /SIGNOFF_REQUIRED/, 'approved papers are not a sign-off');
       for (const who of [owner, passwordAdmin]) await assert.rejects(sign('Folder 1', who), /NOT_AUTHORIZED|MFA_REQUIRED/);
       await assert.rejects(sign('Folder 1', otherAdmin), /OWNER_REQUIRED/);
       await assert.rejects(sign(' '), /REFERENCE_REQUIRED/);
-      await assert.rejects(rpc(admin, 'admin_sign_off_pharmacy', { p_restaurant_id: samples.find(id => row(id).startsWith('pharmacy')), p_reference: 'Folder 1' }), /PHARMACY_REQUIRED/);
+      await assert.rejects(rpc(admin, 'admin_sign_off_pharmacy', { p_restaurant_id: samples.find(id => row(id).startsWith('pharmacy')), p_reference: 'Folder 1', p_licence_document_id: randomUUID() }), /PHARMACY_REQUIRED/);
       await decide('pharmacy', [...docs, 'food_license']);
       await assert.rejects(sign(), /KYC_INCOMPLETE/);
       await decide('pharmacy', docs);
@@ -266,8 +268,30 @@ try {
     step(`${service}: a shop whose only product has its required choices sold out is refused, and accepted once enough of them are back`);
 
     // Approval, opening, ordering -------------------------------------------------
+    const cash = enabled => sql(`update public.restaurants set accepts_cash=${enabled} where id='${shop}'`);
+    cash(false);
+    assert.equal((await checklist(shop)).accepts_cash, false);
+    assert.ok((await launch(shop)).todo.includes('CASH_DISABLED'));
+    await assert.rejects(approve(shop), /CASH_DISABLED/);
+    cash(true);
+    // A delayed stock sweep must not postpone either approval or the first opening.
+    const timed = when => sql(`update public.menu_items set is_available=false,restock_at=now()+interval '${when}' where id='${item}'`);
+    timed('1 hour');
+    await assert.rejects(approve(shop), /MENU_EMPTY/);
+    timed('-1 minute');
+    assert.equal((await checklist(shop)).priced_items, 1);
     await approve(shop);
     assert.equal(row(shop), `${service} approved true false`);
+    cash(false);
+    await assert.rejects(setOpen(owner, shop, true), /CASH_DISABLED/);
+    cash(true);
+    timed('-2 minutes');
+    await setOpen(owner, shop, true);
+    assert.throws(() => cash(false), /CASH_DISABLED/);
+    await setOpen(owner, shop, false);
+    sql('select private.restore_due_menu_item_stock()');
+    assert.equal(onSale(item), true);
+    step(`${service}: cash required at approval and opening, timed stock usable before and after the sweep`);
     sql(`update public.modifier_options set is_available=false where modifier_id='${sized[service].group}'`);
     await assert.rejects(setOpen(owner, shop, true), /MENU_EMPTY/, 'the same count is made at each opening');
     sql(`delete from public.modifiers where id='${sized[service].group}'`);
@@ -360,6 +384,27 @@ try {
       step(`${service}: a paused product loses its restock time when its review ends, in 5 ways, and stays off sale before and after the sweep`);
     }
     if (rx) {
+      const oldId = (await launch(shop)).licence_document_id;
+      const unchanged = () => sql(`select status from public.orders where id='${receipt.id}'`);
+      const oldStatus = unchanged();
+      const replacement = sql(`insert into storage.objects(bucket_id,name) values('kyc','${owner.id}/restaurant-pharmacy_license-10.png');
+        insert into public.kyc_documents(subject_type,subject_id,doc_type,storage_path,status,created_at)
+        values('restaurant','${shop}','pharmacy_license','${owner.id}/restaurant-pharmacy_license-10.png','pending',now()+interval '1 day') returning id`);
+      assert.equal(row(shop), 'pharmacy submitted false false');
+      assert.equal((await checklist(shop)).signed_off, false);
+      await assert.rejects(order(shop, item, 60));
+      await assert.rejects(sign('Old document', admin, oldId), /LICENCE_CHANGED/);
+      await rpc(admin, 'review_kyc_document', { p_document_id: replacement, p_approve: false, p_note: 'Photo unclear' });
+      await assert.rejects(approve(shop), /KYC_INCOMPLETE/);
+      await rpc(admin, 'review_kyc_document', { p_document_id: replacement, p_approve: true, p_note: null });
+      await assert.rejects(approve(shop), /SIGNOFF_REQUIRED/);
+      await sign(); await approve(shop); await setOpen(owner, shop, true);
+      await rpc(admin, 'review_kyc_document', { p_document_id: replacement, p_approve: false, p_note: 'Photo withdrawn' });
+      assert.equal(row(shop), 'pharmacy submitted false false');
+      assert.equal(unchanged(), oldStatus);
+      await rpc(admin, 'review_kyc_document', { p_document_id: replacement, p_approve: true, p_note: null });
+      await sign(); await approve(shop); await setOpen(owner, shop, true);
+      step('pharmacy: replacement and rejection stop new orders without changing an existing order, and stale sign-off fails');
       await rpc(admin, 'admin_withdraw_pharmacy_sign_off', { p_restaurant_id: shop, p_reason: 'Made-up licence ran out' });
       assert.equal(row(shop), 'pharmacy submitted false false');
       await assert.rejects(order(shop, item, 60));
@@ -414,7 +459,7 @@ try {
     const zones = Number(sql('select count(*) from public.zones where is_active'));
     const sent = sql('select last_value from net.http_request_queue_id_seq');
     let list = await launch(shop);
-    assert.deepEqual([list.todo, list.shop_alerts, list.riders], [['SHOP_ALERTS', 'RIDER_APPROVED', 'RIDER_NEAR'], { logins: 1, with_alerts: 0 }, { approved: 0, with_alerts: 0, near_and_free: 0 }]);
+    assert.deepEqual([list.todo, list.shop_alerts, list.riders], [['SHOP_ALERTS', 'RIDER_APPROVED', 'RIDER_NEAR'], { logins: 1, with_alerts: 0 }, { approved: 0, with_alerts: 0, near_and_free: 0, near_with_alerts: 0, near_with_cash_room: 0 }]);
     assert.deepEqual([list.pickup, list.areas.length, list.areas.every(a => a.fee), list.dispatch.staffed_areas], [{ pin: true, inside: true }, zones, true, zones]);
     const reach = list.areas.filter(a => a.in_reach).length;
     assert.ok(reach > 0 && reach < zones, `${reach} of ${zones}`);
@@ -443,13 +488,33 @@ try {
     assert.deepEqual((await launch(shop)).todo, ['RIDER_NEAR'], 'nor does a rider too far away');
     at(34.3300, 27.9100, '1 second');
     list = await launch(shop);
-    assert.deepEqual([list.todo, list.riders], [[], { approved: 1, with_alerts: 1, near_and_free: 1 }]);
+    assert.deepEqual([list.todo, list.riders], [[], { approved: 1, with_alerts: 1, near_and_free: 1, near_with_alerts: 1, near_with_cash_room: 1 }]);
     step(`launch checklist: owner and rider alerts per app and per shop, a rider who is near, and ${reach} of ${zones} areas in reach`);
 
     // What the same shop would be told with other settings. Each try is rolled back.
     const what = change => JSON.parse(sql(`begin; ${change}; select set_config('request.jwt.claims','${JSON.stringify({ sub: admin.id, role: 'authenticated', aal: 'aal2' })}',true) is null;
       select public.admin_launch_checklist('${shop}'); rollback`).split('\n').at(-1));
     const automatic = what(`update public.platform_settings set value='"auto"' where key='dispatch_mode'`);
+    const noRoom = what(`update public.platform_settings set value='"enforce"' where key='driver_cod_limit_mode';
+      insert into public.driver_cash_ledger(driver_id,delta_egp,reason,note,actor_id) values('${driver}',100000,'adjustment','Simulated balance','${admin.id}')`);
+    assert.equal(noRoom.riders.near_with_cash_room, 0);
+    assert.deepEqual(noRoom.todo, ['RIDER_CASH_LIMIT']);
+    // Only the distant rider has the app. The near rider cannot get the offer.
+    const distant = randomUUID();
+    const split = what(`update public.users set role='driver' where id='${extra.id}';
+      insert into public.drivers(id,profile_id,name,phone,is_active,is_verified)
+        values('${distant}','${extra.id}','Distant rider','01000000001',true,false);
+      insert into storage.objects(bucket_id,name) select 'kyc','${extra.id}/driver-'||doc_type||'-2.png'
+        from public.kyc_documents where subject_id='${driver}';
+      insert into public.kyc_documents(subject_type,subject_id,doc_type,storage_path,status,reviewed_by)
+        select 'driver','${distant}',doc_type,'${extra.id}/driver-'||doc_type||'-2.png','approved','${admin.id}'
+        from public.kyc_documents where subject_id='${driver}';
+      update public.drivers set is_verified=true where id='${distant}';
+      update public.drivers set current_geo=st_setsrid(st_makepoint(34.45,28.1),4326)::geography,last_ping_at=now(),status='online' where id='${distant}';
+      update public.push_tokens set user_id='${extra.id}' where user_id='${rider.id}' and app_surface='driver'`);
+    assert.deepEqual(split.riders, { approved: 2, with_alerts: 1, near_and_free: 1, near_with_alerts: 0, near_with_cash_room: 0 });
+    assert.deepEqual(split.todo, ['RIDER_NEAR_ALERTS']);
+    step('launch checklist: distant alerts cannot cover a nearby rider, and an enforced cash ceiling blocks readiness');
     assert.deepEqual([automatic.todo, automatic.dispatch.automatic_areas, automatic.dispatch.staffed_areas], [[], zones, 0]);
     assert.deepEqual(what(`update public.platform_settings set value='"auto"' where key='dispatch_mode'; select cron.alter_job(jobid,active:=false) from cron.job where jobname='sharmeats-dispatch-sweep'`).todo, ['DISPATCH_AUTOMATIC']);
     const mixed = what(`update public.zones set dispatch_mode='auto' where id='naama'`).dispatch;

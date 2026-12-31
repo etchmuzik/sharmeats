@@ -19,6 +19,7 @@ import { MerchantApplication } from '../MerchantShell';
 import { inSharm, type MapPoint } from '@/lib/mapLocation';
 import { LocationPicker } from './LocationPicker';
 import { MenuFiles } from './MenuFiles';
+import { MenuReading } from './MenuReading';
 import { type PayoutArgs, PayoutForm } from './PayoutForm';
 import { PaperRows, latestPapers, usePaperUpload } from './BusinessPapers';
 
@@ -42,6 +43,8 @@ export function ApplicationStatus({
   const [pin, setPin] = useState<MapPoint | null>(null);
   const [savingPin, setSavingPin] = useState(false);
   const [menuFiles, setMenuFiles] = useState(0);
+  // Dishes read from the menu that the owner has not confirmed yet.
+  const [toConfirm, setToConfirm] = useState(0);
 
   const refresh = useCallback(async () => {
     try {
@@ -105,11 +108,12 @@ export function ApplicationStatus({
   if (toRestock > 0) yours.push(text(`restock the required choices of ${toRestock} ${toRestock === 1 ? 'product' : 'products'}`, `إتاحة الاختيارات المطلوبة للمنتجات (العدد ${toRestock.toLocaleString('ar-EG')})`));
   // Products that wait for our review are not the owner's to do.
   const written = toSell + toRestock + (checklist?.unreviewed_products ?? 0) > 0;
-  if (checklist && (checklist.priced_items ?? 0) < 1 && menuFiles === 0 && !written) yours.push(text('send your menu', 'إرسال قائمة الطعام'));
+  if (checklist && (checklist.priced_items ?? 0) < 1 && menuFiles === 0 && !written && !toConfirm) yours.push(text('send your menu', 'إرسال قائمة الطعام'));
   // A restaurant that opens by itself needs a few dishes first. The database counts them.
   const opensItself = checklist?.opens_itself === true;
   const more = (checklist?.dishes_needed ?? 0) - (checklist?.priced_items ?? 0);
-  if (more > 0 && (checklist?.priced_items ?? 0) > 0 && menuFiles === 0) yours.push(text(`add ${more} more ${more === 1 ? 'dish' : 'dishes'} with a price`, `إضافة أصناف أخرى بأسعارها (المتبقي ${more.toLocaleString('ar-EG')})`));
+  if (toConfirm > 0) yours.push(text('check the prices of your dishes and confirm them', 'مراجعة أسعار أصنافك وتأكيدها'));
+  else if (more > 0 && (checklist?.priced_items ?? 0) > 0 && menuFiles === 0) yours.push(text(`add ${more} more ${more === 1 ? 'dish' : 'dishes'} with a price`, `إضافة أصناف أخرى بأسعارها (المتبقي ${more.toLocaleString('ar-EG')})`));
 
   async function acceptTerms() {
     if (!termsTicked) return;
@@ -269,14 +273,17 @@ export function ApplicationStatus({
         </li>}
 
         <li className="rounded-xl border border-line p-4 text-sm">
-          {(checklist?.priced_items ?? 0) > 0
+          {(checklist?.priced_items ?? 0) > 0 && toConfirm === 0
             ? <span className="font-bold">{text(`Menu ready: ${checklist?.priced_items} dishes with prices.`, `قائمة الطعام جاهزة: عدد الأصناف بالأسعار ${checklist?.priced_items}.`)}</span>
             : <>
-              <p className="font-bold">{menuFiles > 0 ? text('We have your menu', 'وصلتنا قائمتك') : text('Menu still needed', 'قائمة الطعام مطلوبة')}</p>
-              <p className="mt-1 text-ink2">{menuFiles > 0
+              <p className="font-bold">{toConfirm > 0 ? text('Check your dishes', 'راجع أصنافك') : menuFiles > 0 ? text('We have your menu', 'وصلتنا قائمتك') : text('Menu still needed', 'قائمة الطعام مطلوبة')}</p>
+              <p className="mt-1 text-ink2">{toConfirm > 0
+                ? text('We read them from your menu. They count once you confirm the prices.', 'قرأناها من قائمتك. تُحتسب بعد أن تؤكد الأسعار.')
+                : menuFiles > 0
                 ? text('We make the dishes from it and check every price. You can still add files.', 'نضيف الأصناف منها ونراجع كل سعر. يمكنك إضافة ملفات أخرى.')
                 : text('Send photos or a PDF and we make the dishes from it, or add them yourself with prices in EGP.', 'أرسل صورًا أو ملف PDF ونضيف الأصناف منه، أو أضفها بنفسك بالأسعار بالجنيه المصري.')}</p>
             </>}
+          {checklist && !checklist.service && <div className="mt-3"><MenuReading restaurantId={staff.restaurant_id} visible={false} hasMenu={(checklist?.priced_items ?? 1) > 0} onToConfirm={setToConfirm} onConfirmed={() => void refresh()} /></div>}
           <div className="mt-3"><MenuFiles restaurantId={staff.restaurant_id} onWaiting={setMenuFiles} /></div>
           <Link href={`/menu?brand=${encodeURIComponent(staff.restaurant_id)}`} className="mt-3 inline-block rounded-lg border border-line px-4 py-3 font-bold">
             {(checklist?.priced_items ?? 0) > 0 ? text('Edit the menu', 'تعديل القائمة') : text('Add dishes yourself', 'أضف الأصناف بنفسك')}

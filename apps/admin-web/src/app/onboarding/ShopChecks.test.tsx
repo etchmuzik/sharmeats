@@ -9,7 +9,9 @@ vi.mock('../Toast', () => ({ useToast: () => ({ toast: api.toast }) }));
 vi.mock('@/lib/supabase/client', () => ({ createSupabaseBrowserClient: () => ({ rpc: api.rpc }) }));
 
 const checks: LaunchChecklist = {
-  shop_alerts: { logins: 1, with_alerts: 0 }, riders: { approved: 0, with_alerts: 0, near_and_free: 0 }, pickup: { pin: true, inside: true }, radius_m: 8000,
+  shop_alerts: { logins: 1, with_alerts: 0 }, accepts_cash: true, licence_document_id: 'document-1',
+  riders: { approved: 0, with_alerts: 0, near_and_free: 0, near_with_alerts: 0, near_with_cash_room: 0 },
+  pickup: { pin: true, inside: true }, radius_m: 8000,
   areas: [{ area: 'naama', in_reach: true, fee: true, dispatch: 'manual' }], dispatch: { automatic_areas: 0, staffed_areas: 1, staff: 2, automatic_running: true },
   todo: ['SHOP_ALERTS', 'RIDER_APPROVED', 'RIDER_NEAR'],
 };
@@ -40,6 +42,18 @@ it('reads a grocery’s launch checklist and products only when it is opened, an
   expect(screen.queryByRole('button', { name: /Sign off/ })).toBeNull();
   expect(screen.getByText(/Never medicine, alcohol, tobacco or vapes/)).toBeTruthy();
   expect(screen.getAllByRole('button', { name: /^(Food and drink|Household|Personal care|Hygiene)$/ })).toHaveLength(4);
+});
+
+it('flags a nearby rider without alerts even if a different rider has them', async () => {
+  api.answers.admin_launch_checklist = { data: {
+    ...checks, accepts_cash: false,
+    riders: { approved: 2, with_alerts: 1, near_and_free: 1, near_with_alerts: 0, near_with_cash_room: 0 },
+    todo: ['SHOP_ALERTS', 'RIDER_NEAR_ALERTS', 'CASH_DISABLED'],
+  }, error: null };
+  await open('grocery');
+  expect(screen.getByText(/^To do: riders, 1 of 2 registered for alerts/)).toBeTruthy();
+  expect(screen.getByText('To do: cash on delivery enabled for this shop')).toBeTruthy();
+  expect(screen.queryByText(/^Ready: riders/)).toBeNull();
 });
 
 it('says that a checklist could not be read, and reads it again', async () => {
@@ -82,6 +96,21 @@ it('reviews several ticked products at once, and leaves the others alone', async
   expect(api.rpc).toHaveBeenCalledWith('admin_review_products', { p_restaurant_id: 's1', p_products: [{ id: 'p2', version: 'v2' }, { id: 'p3', version: 'v3' }], p_category: 'food_drink' });
 });
 
+it('cannot sign off an unidentified licence after receiving a missing or older checklist', async () => {
+  const prompt = vi.spyOn(window, 'prompt').mockReturnValue('never sent');
+  for (const licence_document_id of [null, undefined]) {
+    api.answers.admin_launch_checklist = { data: { ...checks, licence_document_id }, error: null };
+    await open('pharmacy');
+    const sign = screen.getByRole('button', { name: 'Sign off papers' }) as HTMLButtonElement;
+    expect(sign.disabled).toBe(true);
+    fireEvent.click(sign);
+    expect(prompt).not.toHaveBeenCalled();
+    expect(api.rpc).not.toHaveBeenCalledWith('admin_sign_off_pharmacy', expect.anything());
+    cleanup();
+    api.rpc.mockClear();
+  }
+});
+
 it('signs off only with a note of what was checked, and needs a reason to take it back', async () => {
   const prompt = vi.spyOn(window, 'prompt').mockReturnValueOnce('  ').mockReturnValueOnce(null).mockReturnValue(' Folder 1 ');
   const saved = vi.fn(async () => {});
@@ -92,7 +121,7 @@ it('signs off only with a note of what was checked, and needs a reason to take i
   expect(api.rpc).not.toHaveBeenCalledWith('admin_sign_off_pharmacy', expect.anything());
   fireEvent.click(button);
   await waitFor(() => expect(saved).toHaveBeenCalled());
-  expect(api.rpc).toHaveBeenCalledWith('admin_sign_off_pharmacy', { p_restaurant_id: 's1', p_reference: 'Folder 1' });
+  expect(api.rpc).toHaveBeenCalledWith('admin_sign_off_pharmacy', { p_restaurant_id: 's1', p_reference: 'Folder 1', p_licence_document_id: 'document-1' });
   cleanup();
   api.rpc.mockClear();
   await open('pharmacy', { signed_off: true });

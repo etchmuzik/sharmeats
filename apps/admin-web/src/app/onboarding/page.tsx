@@ -259,6 +259,7 @@ export default function OnboardingQueuePage() {
         PAPERS_DECISION_REQUIRED: 'Nobody has decided which papers this service must show. Record that above first.',
         DELIVERY_FEES_MISSING: 'Some areas have no delivery fee for this service.',
         SIGNOFF_REQUIRED: 'Sign off this pharmacy’s papers first, in its checklist above.',
+        CASH_DISABLED: 'Enable cash on delivery before approving this shop.',
         PRODUCT_REVIEW_REQUIRED: 'A product on sale hasn’t been reviewed yet.',
         PHARMACY_PAPERS_REQUIRED: 'Choose which papers a pharmacy must show first.',
         SAMPLE_SHOP: 'This is a sample shop. It can’t be approved.',

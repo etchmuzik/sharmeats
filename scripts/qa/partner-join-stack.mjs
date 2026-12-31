@@ -220,6 +220,12 @@ try {
     sweep(); assert.equal(place(id).is_active, false, 'not while it is being written');
     settle(id); sql(`update public.menu_items set price_egp=75 where restaurant_id='${id}' and price_egp=70`);
     assert.equal(sweep(), 0, 'a change starts the half hour again');
+    settle(id);
+    sql(`update public.restaurants set geo=st_setsrid(st_makepoint(34.331,27.916),4326)::geography where id='${id}'`);
+    assert.equal(sweep(), 0, 'a different valid pickup pin restarts the half hour');
+    settle(id);
+    sql(`update public.restaurants set payout_holder='Fixture Manager' where id='${id}'`);
+    assert.equal(sweep(), 0, 'new valid payout details restart the half hour');
     settle(id); assert.equal(sweep(), 1);
     assert.deepEqual(place(id), { is_active: true, is_open: false, status: 'approved', held: [], stopped_why: null, opened: true });
     assert.equal(sql(`select count(*) from private.activity_feed where line like '%Coralgarden ${run}% opened by itself%' and urgent`), '1');

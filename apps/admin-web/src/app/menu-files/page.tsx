@@ -151,7 +151,7 @@ function Menu({ group, onChanged }: { group: MenuGroup; onChanged: () => Promise
         {group.restaurantId && <Link href={`/menu?restaurant=${group.restaurantId}`} className="font-semibold text-accent">Open the restaurant’s menu</Link>}
       </section>
       {group.restaurantId
-        ? <DishDraft key={group.restaurantId} restaurantId={group.restaurantId} visible={group.visible} fileCount={group.files.length} onSaved={saved} />
+        ? <DishDraft key={group.restaurantId} restaurantId={group.restaurantId} file={file} visible={group.visible} fileCount={group.files.length} onSaved={saved} />
         : <p className="rounded-2xl border border-dashed border-line bg-white p-6 text-sm text-ink2">This person has not sent an application yet. You can make the dishes once they do.</p>}
     </div>
   );

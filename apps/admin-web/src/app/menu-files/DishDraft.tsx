@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
-import { type DishRow, dishRows } from '@/lib/menuDraft';
+import { type AdminMenuFile, type DishRow, dishRows } from '@/lib/menuDraft';
 import { parseQuickMenu } from '@/lib/quickMenu';
+import { ReadFile } from './ReadFile';
 
 const draftKey = (restaurantId: string) => `sharmeats.menu-draft.${restaurantId}`;
 
@@ -18,8 +19,10 @@ function saveFailure(error: { message?: string } | null): string {
  * The dishes of one menu as a draft on this page. Nothing reaches the restaurant's
  * menu until a person has compared the prices with the file and pressed save.
  */
-export function DishDraft({ restaurantId, visible, fileCount, onSaved }: {
+export function DishDraft({ restaurantId, file, visible, fileCount, onSaved }: {
   restaurantId: string;
+  /** The file on screen. */
+  file: AdminMenuFile;
   visible: boolean;
   fileCount: number;
   /** `all` when the dishes cover every file, not only the one on screen. */
@@ -57,6 +60,7 @@ export function DishDraft({ restaurantId, visible, fileCount, onSaved }: {
   return (
     <section className="flex flex-col gap-3 rounded-2xl border border-line bg-white p-4 text-sm">
       <h2 className="text-base font-bold">Dishes from this menu</h2>
+      <ReadFile file={file} onLines={lines => change([draft.trim(), lines].filter(Boolean).join('\n'))} />
       <label htmlFor="dish-draft" className="text-ink2">One dish per line with its price in EGP. A line ending in “:” starts a section. Arabic is fine. This is a draft: it is saved only on this device until you add it.</label>
       <textarea id="dish-draft" dir="auto" className="min-h-48 w-full rounded-xl border border-line px-4 py-3 font-mono text-base outline-none focus:border-accent"
         value={draft} onChange={event => change(event.target.value)} placeholder={'Grills:\nKofta 120\nطعمية ٢٠\nDrinks:\nTea 10'} />

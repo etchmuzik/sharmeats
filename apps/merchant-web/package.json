@@ -6,9 +6,10 @@
     "node": "22.x"
   },
   "scripts": {
-    "dev": "next dev -p 3001",
-    "prebuild": "node ../../scripts/write-version-manifest.mjs --surface merchant-web",
+    "dev": "node ../../scripts/menu-read/copy-assets.mjs && next dev -p 3001",
+    "prebuild": "node ../../scripts/write-version-manifest.mjs --surface merchant-web && node ../../scripts/menu-read/copy-assets.mjs",
     "build": "next build",
+    "prebuild:export": "node ../../scripts/menu-read/copy-assets.mjs",
     "build:export": "STATIC_EXPORT=1 next build && npm run sentry:sourcemaps",
     "sentry:sourcemaps": "node ../../scripts/finalize-web-sourcemaps.mjs --dir out",
     "start": "next start -p 3001",
@@ -19,11 +20,14 @@
   "dependencies": {
     "@sentry/nextjs": "^10.65.0",
     "@sharmeats/kitchen-queue": "file:../../packages/kitchen-queue",
+    "@sharmeats/menu-read": "file:../../packages/menu-read",
     "@sharmeats/menu-upload": "file:../../packages/menu-upload",
     "@sharmeats/order-chat": "file:../../packages/order-chat",
     "@supabase/ssr": "^0.5.2",
     "@supabase/supabase-js": "^2.45.4",
     "next": "15.5.23",
+    "onnxruntime-web": "1.31.1",
+    "pdfjs-dist": "6.5.438",
     "react": "19.0.0",
     "react-dom": "19.0.0"
   },

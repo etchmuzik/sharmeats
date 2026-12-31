@@ -12,6 +12,7 @@ const BUTTON = 'rounded-lg border border-line px-3 py-1.5 text-xs font-bold hove
 const KNOWN = {
   MFA_REQUIRED: 'Sign in again with your authenticator code to do this.',
   OWNER_REQUIRED: 'Only the platform owner’s login can sign off a pharmacy.',
+  LICENCE_CHANGED: 'The licence changed. Review the latest document before signing off again.',
   PHARMACY_LICENCE_REQUIRED: 'Add the pharmacy licence to the papers a pharmacy must show first.',
   PAPERS_DECISION_REQUIRED: 'Choose which papers a pharmacy must show first.',
   KYC_INCOMPLETE: 'Approve all of this pharmacy’s papers first.',
@@ -51,8 +52,10 @@ export function ShopChecks({ shop, service, onSaved }: { shop: ServiceShop; serv
   }
 
   function signOff() {
+    const documentId = checks?.licence_document_id;
+    if (!documentId) return;
     const reference = window.prompt(`Sign off ${shop.name}?\n\nRead the pharmacy licence first. Write its number, how you checked it and where it is kept. This is saved with your name, and a new licence photo needs a new sign-off.`)?.trim();
-    if (reference) void save('admin_sign_off_pharmacy', { p_restaurant_id: shop.id, p_reference: reference }, 'Signed off.');
+    if (reference) void save('admin_sign_off_pharmacy', { p_restaurant_id: shop.id, p_reference: reference, p_licence_document_id: documentId }, 'Signed off.');
   }
   function withdraw() {
     const reason = window.prompt(`Take back the sign-off for ${shop.name}?\n\nIt is hidden from customers at once and needs your approval again. Write the reason.`)?.trim();
@@ -75,7 +78,8 @@ export function ShopChecks({ shop, service, onSaved }: { shop: ServiceShop; serv
       {products && <fieldset disabled={saving} className="mt-4 space-y-3 border-t border-line pt-3">
         <legend className="sr-only">Products</legend>
         {service === 'pharmacy' && <p>{shop.signed_off ? 'Its papers are signed off.' : 'Its papers are not signed off yet, so it can’t open.'}{' '}
-          <button type="button" className={BUTTON} onClick={shop.signed_off ? withdraw : signOff}>{shop.signed_off ? 'Take back sign-off' : 'Sign off papers'}</button></p>}
+          <button type="button" className={BUTTON} disabled={!shop.signed_off && !checks?.licence_document_id} onClick={shop.signed_off ? withdraw : signOff}>{shop.signed_off ? 'Take back sign-off' : 'Sign off papers'}</button>
+          {!shop.signed_off && !checks?.licence_document_id && <span className="block">Check again once the latest licence has been uploaded and reviewed.</span>}</p>}
         <p className="text-ink2">{service === 'pharmacy' ? 'Personal care and hygiene only, never medicine.' : 'Never medicine, alcohol, tobacco or vapes.'} A product goes on sale only after you review it, and again after any change to it. Each time, the owner then marks it available on their Menu page.</p>
         {products.length === 0 && <p>No products yet.</p>}
         <ul className="space-y-3">

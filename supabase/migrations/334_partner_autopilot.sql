@@ -253,7 +253,12 @@ begin
       update private.self_opening set ready_since=null,menu_seen=null,held='{}' where restaurant_id=v.id and (ready_since is not null or held<>'{}');
       continue;
     end if;
-    select md5(v.name||string_agg(m.id||m.name||m.price_egp||m.is_available,'|' order by m.id)) into menu from public.menu_items m where m.restaurant_id=v.id;
+    -- A different valid payout account or pickup pin must restart the same
+    -- quiet period as a price edit. Keep only the fingerprint, not the details.
+    select md5(jsonb_build_array(v.name,v.phone,v.geo::text,v.terms_version,v.terms_accepted_at,
+      v.payout_method,v.payout_holder,v.payout_wallet,v.payout_bank_name,v.payout_iban,
+      jsonb_agg(jsonb_build_array(m.id,m.name,m.price_egp,m.is_available) order by m.id))::text)
+      into menu from public.menu_items m where m.restaurant_id=v.id;
     if menu is distinct from s.menu_seen then
       update private.self_opening set menu_seen=menu,ready_since=clock_timestamp() where restaurant_id=v.id;
       continue; -- still being written

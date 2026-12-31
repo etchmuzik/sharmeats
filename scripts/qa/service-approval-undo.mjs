@@ -11,8 +11,8 @@ let checks = 0;
 const step = text => console.log(`ok ${++checks}  ${text}`);
 const INSTALL = '\\i supabase/migrations/333_grocery_pharmacy_approval.sql\n', UNDO = '\\i scripts/rollback-333-grocery-pharmacy-approval.sql\n';
 // 334 builds on 333, so it comes off first, as it would for real. Its own begin and commit are left out: nothing here may commit.
-const LATER = sql(`select to_regprocedure('private.opening_checklist(public.restaurants)') is not null`) === 't'
-  ? readFileSync('scripts/rollback-334-partner-autopilot.sql', 'utf8').replace(/^(begin|commit);$/gm, '') : '';
+const undo = name => readFileSync(`scripts/rollback-${name}.sql`, 'utf8').replace(/^(begin|commit);\s*$/gm, '');
+const LATER = undo('337-service-readiness') + '\n' + undo('334-partner-autopilot');
 assert.doesNotMatch(LATER, /^\s*(commit|end|rollback)\s*;/im);
 const RECORDS = ['service_paper_decisions', 'shop_signoffs', 'product_reviews', 'sample_shops', 'shop_snapshots'];
 /** Runs one script in a transaction that never commits. Lines printed with "say" come back. */
@@ -147,4 +147,5 @@ const reopened = `${as(admin)}select public.approve_restaurant(${shopOf('grocery
 }
 assert.equal(sql(`select to_regprocedure('private.assert_service_ready(public.restaurants)') is not null`), 't', '333 is still installed');
 if (LATER) assert.equal(sql(`select to_regprocedure('private.opening_checklist(public.restaurants)') is not null`), 't', '334 is still installed');
+assert.equal(sql(`select to_regprocedure('public.admin_sign_off_pharmacy(uuid,text,uuid)') is not null`), 't', '337 is still installed');
 console.log(`PASS ${checks} install and undo checks, all rolled back`);
