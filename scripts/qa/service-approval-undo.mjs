@@ -61,7 +61,7 @@ const loud = {
   'a sample made visible': `alter table public.restaurants disable trigger user; update public.restaurants set is_active=true where id='${market}'; alter table public.restaurants enable trigger user`,
 };
 for (const change of Object.values(loud)) rehearse(`${fresh}${samples}${quiet}${change};\n${INSTALL}`, /EXISTING_SHOPS/);
-rehearse(`${fresh}${samples}${quiet}insert into public.restaurants(id,slug,name,cover_image,zone,vertical_id,is_active,is_open,onboarding_status) values(gen_random_uuid(),'made-up-grill','made-up-grill','','naama','food',false,false,'approved');\n${INSTALL}`);
+rehearse(`${fresh}${samples}${quiet}insert into public.restaurants(id,slug,name,cover_image,zone,vertical_id,is_active,is_open,onboarding_status) values(gen_random_uuid(),'install-check-grill','install-check-grill','','naama','food',false,false,'approved');\n${INSTALL}`);
 step(`install: stops and changes nothing for a shop that is ${Object.keys(loud).join(', ')}; a restaurant is no reason to stop`);
 
 // 3. Undo and install again beside two approved shops --------------------------------------
