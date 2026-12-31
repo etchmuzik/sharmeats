@@ -45,4 +45,37 @@ insert into public.drivers(id,profile_id,name,status,is_verified,is_active,home_
 select pg_temp.driver_documents(id,:'support_admin') from public.users
  where id in (:'driver_a',:'driver_b');
 update public.zones set dispatch_mode='auto' where id='naama';
+-- Verify both service quotes against the existing seed for every active zone.
+-- Only the throwaway stack has these fixture venues and the local ledger above.
+insert into public.delivery_fee_rules(zone_id,vertical_id,base_fee,min_fee,per_km_fee,free_over)
+select f.zone_id,v.vertical_id,f.base_fee,f.min_fee,f.per_km_fee,f.free_over
+from public.delivery_fee_rules f join public.zones z on z.id=f.zone_id and z.is_active
+cross join (values ('grocery'),('pharmacy')) v(vertical_id)
+where f.vertical_id='food';
+do $fees$
+declare
+  test record;
+  n integer:=0;
+  quoted integer;
+begin
+  for test in
+    select z.id, z.centroid, r.id as venue, f.base_fee, f.min_fee, f.per_km_fee, f.free_over
+    from public.zones z join public.delivery_fee_rules f on f.zone_id=z.id and f.vertical_id='food'
+    cross join public.restaurants r
+    where z.is_active and r.slug in ('store-qa-grocery','store-qa-pharmacy')
+  loop
+    if public.resolve_zone_nearest(test.centroid) is distinct from test.id then
+      raise exception 'A zone center does not resolve to itself';
+    end if;
+    quoted:=public.quote_delivery_fee(test.venue,test.centroid,100);
+    if quoted is distinct from greatest(test.base_fee,test.min_fee)
+      or test.per_km_fee<>0 or test.free_over is not null
+      or public.quote_delivery_fee(test.venue,test.centroid,5000) is distinct from quoted
+    then raise exception 'Flat quote mismatch for a test shop'; end if;
+    n:=n+1;
+  end loop;
+  if n<>22 then raise exception 'Expected 22 service and zone pairs, got %',n; end if;
+  raise notice 'PASS 22 shop and zone pairs match seeded Food prices at two subtotals';
+end;
+$fees$;
 commit;
