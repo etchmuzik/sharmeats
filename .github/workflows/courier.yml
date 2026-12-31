@@ -1,0 +1,61 @@
+name: Courier in the real apps
+on:
+  pull_request:
+    paths:
+      - 'apps/customer/app/courier/**'
+      - 'apps/customer/src/courier/**'
+      - 'apps/customer/src/data/courier.ts'
+      - 'apps/driver/src/courier*.ts'
+      - 'apps/driver/src/components/CourierPanel.tsx'
+      - 'supabase/migrations/*courier*.sql'
+      - 'scripts/qa/courier-browser.mjs'
+      - '.github/workflows/courier.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.99.0
+      - name: Boot the disposable database and API
+        run: |
+          mkdir -p "$RUNNER_TEMP/courier/supabase"
+          # This runner pins CLI v2. The project's v3 config renamed the mail catcher.
+          sed -i 's/^\[local_smtp\]$/[inbucket]/' supabase/config.toml
+          cp supabase/config.toml "$RUNNER_TEMP/courier/supabase/"
+          supabase start --workdir "$RUNNER_TEMP/courier" --exclude studio,imgproxy,edge-runtime,logflare,vector,supavisor,inbucket
+      - name: Apply the ordered migrations and staging fixtures
+        run: bash scripts/staging-local-up.sh
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Create the synthetic customers and riders
+        env:
+          E2E_BROWSER_ACCOUNTS_PATH: ${{ runner.temp }}/courier-accounts.json
+          E2E_HANDOFF_SCOPE: native-notifications
+        run: node scripts/qa/order-handoff.mjs
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+      - name: Install the two apps and a browser
+        run: |
+          for app in customer driver; do (cd "apps/$app" && npm ci --no-audit --no-fund); done
+          npm install --prefix "$RUNNER_TEMP/courier-browser" --no-audit --no-fund playwright@1.58.2
+          "$RUNNER_TEMP/courier-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Show nothing while off, then deliver a parcel in English and Arabic
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/courier-browser/node_modules/playwright
+          E2E_BROWSER_ACCOUNTS_PATH: ${{ runner.temp }}/courier-accounts.json
+          E2E_BROWSER_ARTIFACTS: ${{ runner.temp }}/courier-screens
+        run: node scripts/qa/courier-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: courier-screens
+          path: ${{ runner.temp }}/courier-screens
+          if-no-files-found: ignore

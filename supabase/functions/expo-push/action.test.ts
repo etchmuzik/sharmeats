@@ -69,8 +69,8 @@ Deno.test('assignment, collection and travel to the customer have distinct lock-
 Deno.test('operational alerts use the matching Android channel even when customer progress is muted', () => {
   for (const [channelId, events] of [
     ['orders', ['order_placed_merchant', 'merchant_handoff_request', 'merchant_ticket_update']],
-    ['offers', ['new_offer', 'driver_pickup_update', 'driver_handoff_update']],
-    ['default', ['customer_handoff_request', 'order_item_decision']],
+    ['offers', ['new_offer', 'driver_pickup_update', 'driver_handoff_update', 'courier_offer', 'courier_cancelled_driver']],
+    ['default', ['customer_handoff_request', 'order_item_decision', 'courier_accepted', 'courier_problem', 'courier_cancelled']],
   ] as const) {
     for (const event of events) {
       assertEquals(alertPresentation(event), { channelId, priority: 'high' });

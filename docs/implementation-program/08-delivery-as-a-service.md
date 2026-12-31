@@ -37,6 +37,32 @@ verticals.
 > Slice D shared driver work claims, then internal manual-dispatch proof.
 > Gate 0 evidence register remains owner/compliance-gated.
 
+> **Status 2026-12-30 — customer, rider and team halves built, still off.** The
+> owner asked for courier in the customer app. Mig 318 adds booking, offers,
+> codes, cash at pickup, returns, team steps and automatic expiry on top of
+> migs 190-193, with one job per rider across food and parcels. Screens:
+> "Send a parcel" in the customer app, parcel work on the rider's home screen,
+> and Parcels in the admin dashboard. Sharm stays disabled and closed.
+>
+> Owner's rules, approved 2026-12-30: EGP 30 up to 2 km, then 8 per km, 300 at
+> most; the rider earns 25, then 6 per km; the sender pays cash at pickup; a
+> parcel is worth at most EGP 1,000, and a lost or damaged one is paid back at
+> its declared value; the team picks the rider; a few invited customers first,
+> after the first food delivery works. These replace the order of launch and the
+> card-only rule in [EXPANSION-OWNER-DECISIONS](EXPANSION-OWNER-DECISIONS.md).
+> The parcel terms (five languages, `delivery_parcel_policy_versions.terms`) are
+> `delivery-terms-v2`, wording approved by the owner on 2026-12-30.
+>
+> To open it: the owner confirms the licence and insurance for carrying parcels
+> and says yes to opening; mig 318, the
+> `expo-push` function, the admin dashboard and new customer and rider builds are
+> released; one admin with two-step sign-in gets `delivery_dispatch`,
+> `delivery_config` and `delivery_access`; riders are allowed one by one on
+> Parcels; then `set_delivery_service_config` opens `customer_private` for
+> invited testers.
+> Checks: `supabase/tests/courier_service_journey.sql`, and
+> `scripts/qa/courier-browser.mjs` in both apps, off and on.
+
 ## Current evidence
 
 Reusable primitives already exist:

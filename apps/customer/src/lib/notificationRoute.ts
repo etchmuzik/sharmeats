@@ -44,6 +44,8 @@ const ALLOWED: readonly RegExp[] = [
   new RegExp(`^/order/${UUID}$`),
   new RegExp(`^/order/${UUID}/chat$`),
   new RegExp(`^/order/${UUID}/review$`),
+  // A parcel the sender booked. The screen shows it only to its own sender.
+  new RegExp(`^/courier/${UUID}$`),
   // Catalog: campaigns and back-in-stock point here.
   new RegExp(`^/item/${UUID}$`),
   new RegExp(`^/restaurant/${UUID}$`),

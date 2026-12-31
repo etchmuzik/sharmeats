@@ -744,6 +744,7 @@
   "inbox.labelReminder": "Reminder",
   "inbox.labelOffer": "Offer",
   "inbox.labelGeneric": "Notification",
+  "inbox.labelParcel": "Parcel",
   "inbox.unread": "Unread",
   "inbox.loadMore": "Show older",
   "deleteAccount.title": "Delete account",

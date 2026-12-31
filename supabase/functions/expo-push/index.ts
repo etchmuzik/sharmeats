@@ -297,7 +297,7 @@ Deno.serve(async (req: Request) => {
       body.title = row.custom_title;
       body.body = row.custom_body;
       pushExpiry = Math.floor(Date.parse(row.expires_at) / 1000);
-    } else if (queuedId && !await claimQueuedOrderMessage(admin, queuedId, body.event, orderId)) {
+    } else if (queuedId && !await claimQueuedOrderMessage(admin, queuedId, body.event, orderId || null)) {
       return new Response('ok (queued message already handled or expired)', { status: 200 });
     }
 

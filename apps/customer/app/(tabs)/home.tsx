@@ -20,6 +20,7 @@ import { ThemedStatusBar, makeStyles, useThemeColors } from '../../src/themeProv
 import { CuisineShortcuts } from '../../src/components/CuisineShortcuts';
 import { CoastalWordmark } from '../../src/components/CoastalWordmark';
 import { MoodShelf } from '../../src/components/MoodShelf';
+import { CourierLink } from '../../src/courier/CourierLink';
 import { BeachCover } from '../../src/components/BeachCover';
 import { ActiveOrderBanner } from '../../src/components/ActiveOrderBanner';
 import { RestaurantCard } from '../../src/components/RestaurantCard';
@@ -250,6 +251,7 @@ function HomeContents() {
         <ActiveOrderBanner inline />
         <ServiceShelf revision={reloadKey}
           foodAvailable={nearbyLoading || nearbyError ? undefined : restaurants.some(r => effectiveIsOpen(r) && r.acceptsCash !== false)} />
+        <CourierLink />
         <CuisineShortcuts value="all" period={period} onSelect={key => {
           router.push({ pathname: '/(tabs)/browse', params: { category: key, q: '' } });
         }} />

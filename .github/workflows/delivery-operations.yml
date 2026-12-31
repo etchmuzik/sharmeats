@@ -35,6 +35,8 @@ jobs:
         run: bash scripts/staging-local-up.sh
       - name: Verify COD, historical card recovery and completed-week statements
         run: PGPASSWORD=postgres psql -X -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/money_path_assertions.sql
+      - name: Verify the parcel journey, its refusals and that food is unchanged
+        run: PGPASSWORD=postgres psql -X -q -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/courier_service_journey.sql
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc

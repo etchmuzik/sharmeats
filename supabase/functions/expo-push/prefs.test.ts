@@ -67,6 +67,11 @@ Deno.test('the exemption list covers every delivery-critical event', () => {
     'payment_failed',
     'order_paid',
     'new_offer',
+    'courier_offer',
+    'courier_accepted',
+    'courier_problem',
+    'courier_cancelled',
+    'courier_cancelled_driver',
   ]) {
     assertEquals(ESSENTIAL_EVENTS.has(must), true, `${must} must be in ESSENTIAL_EVENTS`);
   }
@@ -80,6 +85,8 @@ Deno.test('informational events remain suppressible', () => {
     'order_ready',
     'order_picked_up',
     'order_delivered',
+    'courier_picked_up',
+    'courier_delivered',
     'new_message',
     'support_reply',
     'tier_promoted',

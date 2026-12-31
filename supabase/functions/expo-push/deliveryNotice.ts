@@ -17,6 +17,9 @@ export function alertPresentation(event: string): {
     case 'kitchen_quoted':
     case 'order_item_decision':
     case 'customer_handoff_request':
+    case 'courier_accepted':
+    case 'courier_problem':
+    case 'courier_cancelled':
       return { channelId: 'default', priority: 'high' };
     case 'merchant_ticket_update':
     case 'merchant_handoff_request':
@@ -25,6 +28,8 @@ export function alertPresentation(event: string): {
     case 'order_cancelled_merchant':
       return { channelId: 'orders' };
     case 'new_offer':
+    case 'courier_offer':
+    case 'courier_cancelled_driver':
     case 'driver_pickup_update':
     case 'driver_handoff_update':
       return { channelId: 'offers', priority: 'high' };

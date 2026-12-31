@@ -23,6 +23,7 @@ describe('routes that must be reachable', () => {
     `/order/${UUID}/review`,
     `/item/${UUID}`,
     `/restaurant/${UUID}`,
+    `/courier/${UUID}`,
     '/support',
     '/kitchens/provider',
     '/kitchens/bookings',
