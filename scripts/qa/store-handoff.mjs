@@ -120,11 +120,12 @@ async function runCase(locale) {
   const prefs = await one(who, 'notification_prefs', { user_id: 'eq.' + users[who].id, select: 'transactional' });
   assert.equal(prefs.transactional, false);
 
-  const vertical = locale === 'ar' ? 'grocery' : 'pharmacy';
-  const merchant = 'merchant_' + locale;
-  const venue = fixture(locale === 'ar' ? 1 : 11);
-  const product = fixture(locale === 'ar' ? 2 : 12);
-  const other = locale === 'ar' ? 'merchant_en' : 'merchant_ar';
+  const grocery = (locale === 'ar') !== (process.env.REVERSE_STORES === 'true');
+  const vertical = grocery ? 'grocery' : 'pharmacy';
+  const merchant = grocery ? 'merchant_ar' : 'merchant_en';
+  const venue = fixture(grocery ? 1 : 11);
+  const product = fixture(grocery ? 2 : 12);
+  const other = grocery ? 'merchant_en' : 'merchant_ar';
   console.log('Checking public discovery for ' + vertical);
   let item;
   for (const role of ['guest', who]) {

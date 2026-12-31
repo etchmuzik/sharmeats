@@ -1,6 +1,11 @@
 name: Disposable Grocery and Pharmacy cash delivery
 on:
   workflow_dispatch:
+    inputs:
+      reverse:
+        description: Use English hotel Grocery and Arabic street Pharmacy
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -27,6 +32,8 @@ jobs:
           # Discard the normal local test-login instructions.
           bash scripts/staging-local-up.sh | sed -n '/^==>/p'
       - name: Grocery and Pharmacy from public catalog to signed cash delivery
+        env:
+          REVERSE_STORES: ${{ inputs.reverse }}
         run: node scripts/qa/store-handoff.mjs
       - name: Stop disposable services
         if: always()
