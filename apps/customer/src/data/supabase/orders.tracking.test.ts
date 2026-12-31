@@ -77,6 +77,38 @@ it('on a cold start, joins only once the saved sign-in is attached', async () =>
   expect(harness.remove).toHaveBeenCalledTimes(1);
 });
 
+it('reports polling after a join until database changes are confirmed', async () => {
+  harness.read.mockResolvedValue({ data: { status: 'preparing' } });
+  const sync = vi.fn();
+  const unsubscribe = ordersRepoSupabase.subscribe('order', vi.fn(), 'tracking', sync);
+  await vi.advanceTimersByTimeAsync(0);
+  harness.status('SUBSCRIBED');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sync).toHaveBeenLastCalledWith('polling');
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(harness.read).toHaveBeenCalledTimes(2);
+  expect(sync).not.toHaveBeenCalledWith('live');
+  unsubscribe();
+});
+
+it('reports live when database changes recover without another join', async () => {
+  harness.read.mockResolvedValue({ data: { status: 'ready' } });
+  const sync = vi.fn();
+  const unsubscribe = ordersRepoSupabase.subscribe('order', vi.fn(), 'tracking', sync);
+  await vi.advanceTimersByTimeAsync(0);
+  harness.status('SUBSCRIBED');
+  harness.system({ extension: 'postgres_changes', status: 'error' });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sync).toHaveBeenLastCalledWith('polling');
+  harness.system({ extension: 'postgres_changes', status: 'ok' });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sync).toHaveBeenLastCalledWith('live');
+  const reads = harness.read.mock.calls.length;
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(harness.read).toHaveBeenCalledTimes(reads);
+  unsubscribe();
+});
+
 it('keeps polling while a joined channel is refused changes, and stops once they flow', async () => {
   harness.read.mockResolvedValue({ data: { status: 'preparing' } });
   const receive = vi.fn(), sync = vi.fn();

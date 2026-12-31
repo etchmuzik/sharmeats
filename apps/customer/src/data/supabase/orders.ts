@@ -364,7 +364,6 @@ export const ordersRepoSupabase = {
     const sb = getSupabase();
     const name = `order:${orderId}:status:${subscriberKey}`;
     let closed = false;
-    let connected = false;
     // True only once the server confirms that database changes are flowing. A
     // joined channel can still be refused them, and must then keep polling.
     let live = false;
@@ -384,7 +383,7 @@ export const ordersRepoSupabase = {
         if (result.error) throw result.error;
         if (result.data) cb(rowToOrder(result.data));
         refreshNeeded = false;
-        onSync?.(result.data ? (connected ? 'live' : 'polling') : 'unavailable');
+        onSync?.(result.data ? (live ? 'live' : 'polling') : 'unavailable');
       } catch {
         if (!closed && version === eventVersion) {
           refreshNeeded = true;
@@ -413,21 +412,17 @@ export const ordersRepoSupabase = {
           eventVersion++;
           refreshNeeded = false;
           cb(rowToOrder(payload.new as Parameters<typeof rowToOrder>[0]));
-          onSync?.('live');
+          onSync?.(live ? 'live' : 'polling');
         },
       ).on('system', {}, (event: { extension?: string; status?: string }) => {
         if (closed || event.extension !== 'postgres_changes') return;
         live = event.status === 'ok';
-        if (!live) {
-          connected = false;
-          onSync?.('polling');
-        }
+        if (!live) onSync?.('polling');
         // Changes start flowing here, after SUBSCRIBED: read what fell in between.
         void refresh();
       }).subscribe((status) => {
         if (closed) return;
-        connected = status === 'SUBSCRIBED';
-        if (!connected) {
+        if (status !== 'SUBSCRIBED') {
           live = false;
           onSync?.('polling');
         }
