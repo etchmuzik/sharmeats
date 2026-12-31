@@ -200,7 +200,7 @@ export function ApplicationStatus({
               <input type="checkbox" checked={termsTicked} onChange={(e) => setTermsTicked(e.target.checked)} />
               <span>
                 {text('I accept the', 'أوافق على')} <a className="font-medium text-accent hover:underline" href="https://sharmeats.online/partner-terms"
-                  target="_blank" rel="noopener noreferrer">{text('partner terms', 'شروط الشركاء')}</a> {text('on behalf of this business.', 'نيابةً عن المطعم.')}
+                  target="_blank" rel="noopener noreferrer">{text('partner terms', 'شروط الشركاء')}</a> {text('on behalf of this business.', 'نيابةً عن المطعم. الشروط مكتوبة بالإنجليزية.')}
               </span>
             </label>
             <button type="button" disabled={!termsTicked || accepting} onClick={() => void acceptTerms()}

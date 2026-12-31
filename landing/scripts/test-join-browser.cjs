@@ -89,6 +89,12 @@ const STORAGE = 'sharmeats.partner-inquiry.receipt.v1';
       // Their form is what they see first, with no list to scroll past.
       assert.equal(await page.locator('[data-join=shop]').count(), 0);
       assert.ok(await page.locator('#join-name').evaluate(el => el.getBoundingClientRect().top < innerHeight));
+      // The privacy page opens, and an Arabic reader is told when it is only in English.
+      const privacy = kind === 'driver' ? '/privacy-driver/' : '/privacy-restaurant/';
+      assert.ok(await page.locator(`.drive-consent a[href="${privacy}"]`).isVisible());
+      const answer = await page.request.get(host + privacy); assert.equal(answer.status(), 200);
+      const inEnglish = !/[\u0621-\u064a]{3}/.test((await answer.text()).replace(/<script[\s\S]*?<\/script>/g, ''));
+      assert.equal(await page.getByText('الصفحة مكتوبة بالإنجليزي.').count(), lang === 'ar' && inEnglish ? 1 : 0, `${lang} ${kind}`);
       await page.locator('button[type=submit]').click(); await page.locator('.drive-error').waitFor(); assert.equal(codes, 0, 'nothing is sent for an empty form');
       await details(page, kind); assert.ok(await fits(page)); await shot(page, `${lang}-${kind}-1-details`);
       await page.locator('button[type=submit]').click(); await page.locator('#join-code').waitFor(); assert.equal(codes, 1);

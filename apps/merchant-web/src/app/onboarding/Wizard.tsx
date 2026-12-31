@@ -266,7 +266,7 @@ export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
             <input type="checkbox" checked={draft.termsAccepted}
               onChange={(e) => set({ termsAccepted: e.target.checked })} />
             <span>
-              {text('I accept the', 'أوافق على')} <a className="font-medium text-accent hover:underline" href="https://sharmeats.online/partner-terms" target="_blank" rel="noopener noreferrer">{text('partner terms','شروط الشركاء')}</a> {text('on behalf of this business.', 'نيابةً عن المطعم.')}
+              {text('I accept the', 'أوافق على')} <a className="font-medium text-accent hover:underline" href="https://sharmeats.online/partner-terms" target="_blank" rel="noopener noreferrer">{text('partner terms','شروط الشركاء')}</a> {text('on behalf of this business.', 'نيابةً عن المطعم. الشروط مكتوبة بالإنجليزية.')}
             </span>
           </label>
         </section>

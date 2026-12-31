@@ -206,7 +206,7 @@ export default function JoinPage() {
               <option value="other">{t('Other area', 'منطقة تانية')}</option>
             </select>
             <label className="drive-consent"><input type="checkbox" checked={form.consent} onChange={e => { const { checked } = e.target; setForm(now => ({ ...now, consent: checked })); }} />
-              <span>{t('I agree that Sharm Eats can save my details and contact me about this. I have read the ', 'أوافق إن شرم إيتس تحفظ بياناتي وتتواصل معايا بخصوص ده. قرأت ')}<a href="/privacy-restaurant/" target="_blank" rel="noopener noreferrer">{t('partner privacy policy.', 'سياسة خصوصية الشركاء.')}</a></span></label>
+              <span>{t('I agree that Sharm Eats can save my details and contact me about this. I have read the ', 'أوافق إن شرم إيتس تحفظ بياناتي وتتواصل معايا بخصوص ده. قرأت ')}<a href="/privacy-restaurant/" target="_blank" rel="noopener noreferrer">{t('partner privacy policy.', 'سياسة خصوصية الشركاء.')}</a>{t('', ' الصفحة مكتوبة بالإنجليزي.')}</span></label>
             <button className="drive-primary" type="submit" disabled={busy}>{busy ? t('Sending…', 'جارٍ الإرسال…') : t('Ask us to call me', 'خليهم يكلموني')}</button>
           </form>
           {starting(kind) && <p className="drive-note">{t('Already use the Sharm Eats app? ', 'بتستخدم تطبيق شرم إيتس؟ ')}<a href={`${home}cook/`}>{t('See how to apply there.', 'شوف إزاي تقدّم من هناك.')}</a></p>}

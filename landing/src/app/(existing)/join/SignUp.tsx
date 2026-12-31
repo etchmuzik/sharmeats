@@ -171,7 +171,7 @@ export default function SignUp({ kind, lang, onNoCode }: { kind: SignupKind; lan
         <textarea id="join-about" rows={3} maxLength={500} value={form.about} onChange={e => set({ about: e.target.value })} />
         {tick('meals', t('I cook meals at home', 'بطبخ أكل في البيت'))}{tick('chef', t('I cook at the customer’s place', 'بطبخ عند العميل'))}</>}
       {driver && tick('licensed', t('I have a valid driving licence and registration for this vehicle, and I will show them when asked.', 'معايا رخصة قيادة ورخصة للمركبة دي وساريين، وهوريهم لما تطلبوهم.'))}
-      {tick('consent', <>{t('Sharm Eats can save my details and contact me about this. I have read the ', 'شرم إيتس تقدر تحفظ بياناتي وتتواصل معايا بخصوص ده. قرأت ')}<a href={privacy} target="_blank" rel="noopener noreferrer">{t('privacy policy.', 'سياسة الخصوصية.')}</a></>)}
+      {tick('consent', <>{t('Sharm Eats can save my details and contact me about this. I have read the ', 'شرم إيتس تقدر تحفظ بياناتي وتتواصل معايا بخصوص ده. قرأت ')}<a href={privacy} target="_blank" rel="noopener noreferrer">{t('privacy policy.', 'سياسة الخصوصية.')}</a>{!driver && t('', ' الصفحة مكتوبة بالإنجليزي.')}</>)}
       <button className="drive-primary" type="submit" disabled={busy}>{busy ? t('One moment…', 'لحظة واحدة…')
         : confirmed && confirmed === mobile ? t('Continue', 'كمّل') : t('Send me a WhatsApp code', 'ابعتلي كود على واتساب')}</button>
     </form>

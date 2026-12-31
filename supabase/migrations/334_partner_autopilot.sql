@@ -223,11 +223,7 @@ create trigger note_new_listing after insert on public.restaurants
 for each row when (new.onboarding_status='submitted' and new.vertical_id='food' and new.merchant_type='third_party') execute function private.note_new_listing();
 create trigger note_new_listing after insert on private.on_the_spot_onboardings
 for each row execute function private.note_new_listing();
-insert into private.self_opening(restaurant_id)
-  select r.id from public.restaurants r where r.onboarding_status='submitted' and r.vertical_id='food' and r.merchant_type='third_party' and not r.is_active
-    and not private.is_removed('restaurant',r.id)
-    and not exists(select from public.restaurant_claims c where c.restaurant_id=r.id)
-    and not exists(select from private.on_the_spot_onboardings o where o.restaurant_id=r.id and not o.created_listing);
+-- Applications sent in before today are not listed. They keep waiting for an admin's tap.
 
 -- Hidden or refused by a person: it never opens by itself again.
 create function private.stop_self_opening() returns trigger
