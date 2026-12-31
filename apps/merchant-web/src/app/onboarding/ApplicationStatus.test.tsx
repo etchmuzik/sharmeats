@@ -54,20 +54,23 @@ let payoutReady = false;
 let pricedItems = 0;
 let locationSet: boolean | undefined;
 let docsRequired: boolean | undefined;
+let opening: { opens_itself?: boolean; dishes_needed?: number } = {};
 beforeEach(() => {
   localStorage.clear();
   payoutReady = false;
   pricedItems = 0;
   papers.list = [];
   menu.received = 0;
+  reading.toConfirm = 0;
   locationSet = undefined;
   docsRequired = undefined;
+  opening = {};
   role.value = 'owner';
   upload.mockReset();
   rpc.mockReset();
   rpc.mockImplementation(async (name: string) => {
     if (name === 'partner_onboarding_checklist') {
-      return { data: { terms_accepted: true, payout_ready: payoutReady, priced_items: pricedItems, location_set: locationSet, docs_required: docsRequired }, error: null };
+      return { data: { terms_accepted: true, payout_ready: payoutReady, priced_items: pricedItems, location_set: locationSet, docs_required: docsRequired, ...opening }, error: null };
     }
     if (name === 'submit_partner_payout') { payoutReady = true; return { data: null, error: null }; }
     if (name === 'set_restaurant_location') { locationSet = true; return { data: null, error: null }; }
@@ -175,6 +178,23 @@ it('asks for no papers once the database says so, and still takes one', async ()
   await waitFor(() => expect(upload).toHaveBeenCalledWith(expect.anything(), 'r1', 'tax_card', expect.any(File)));
 });
 
+it('tells the owner when the restaurant opens by itself, and what it still needs', async () => {
+  payoutReady = true; pricedItems = 3; locationSet = true; docsRequired = false; opening = { opens_itself: true, dishes_needed: 5 };
+  const { unmount } = view();
+  expect(await screen.findByText(/add 2 more dishes with a price\.$/i)).toBeVisible();
+  unmount();
+  pricedItems = 5;
+  view();
+  expect(await screen.findByText('Everything is in. Your restaurant opens by itself.')).toBeVisible();
+  expect(screen.getByText(/about half an hour after your last menu change/)).toBeVisible();
+});
+
+it('says it is our turn when a person looks first', async () => {
+  payoutReady = true; pricedItems = 5; locationSet = true; docsRequired = false; opening = { opens_itself: false, dishes_needed: 5 };
+  view();
+  expect(await screen.findByText('Everything is in. It is our turn now.')).toBeVisible();
+});
+
 it('asks the owner to check dishes that were read from their menu, and does not call them a menu yet', async () => {
   payoutReady = true;
   menu.received = 2;
@@ -184,5 +204,14 @@ it('asks the owner to check dishes that were read from their menu, and does not 
   expect(screen.getByText(/They count once you confirm the prices/)).toBeVisible();
   expect(screen.getAllByText(/check the prices of your dishes and confirm them/).length).toBeGreaterThan(0);
   expect(screen.queryByText(/Menu ready/)).toBeNull();
-  reading.toConfirm = 0;
+});
+
+it('keeps unconfirmed prices separate from the automatic listing threshold', async () => {
+  payoutReady = true; pricedItems = 3; locationSet = true; docsRequired = false;
+  opening = { opens_itself: true, dishes_needed: 5 };
+  menu.received = 1; reading.toConfirm = 2;
+  view();
+  expect(await screen.findByText('Check your dishes')).toBeVisible();
+  expect(screen.getByText('check the prices of your dishes and confirm them.')).toBeVisible();
+  expect(screen.queryByText(/Menu ready|Your restaurant opens by itself/)).toBeNull();
 });

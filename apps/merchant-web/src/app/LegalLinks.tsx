@@ -6,6 +6,7 @@ import { useMerchantLanguage } from './MerchantLanguage';
  * Footer legal links to the live Partner Terms and (restaurant-variant)
  * Privacy Policy on the marketing site. Opens in a new tab with
  * rel="noopener noreferrer". Drop into the login page and dashboard footer.
+ * Both documents exist in English only, so the Arabic footer says so.
  */
 const LEGAL_BASE = 'https://sharmeats.online';
 
@@ -15,7 +16,7 @@ const LINKS = [
 ] as const;
 
 export function LegalLinks({ className = '' }: { className?: string }) {
-  const { text } = useMerchantLanguage();
+  const { text, language } = useMerchantLanguage();
   return (
     <div className={`flex items-center justify-center gap-3 text-xs text-ink3 ${className}`}>
       {LINKS.map((link, i) => (
@@ -31,6 +32,7 @@ export function LegalLinks({ className = '' }: { className?: string }) {
           </a>
         </span>
       ))}
+      {language === 'ar' && <span>(بالإنجليزية)</span>}
     </div>
   );
 }

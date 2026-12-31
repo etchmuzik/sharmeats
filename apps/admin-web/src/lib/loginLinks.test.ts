@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { linkIsOpen, loginMessage, phoneOfLogin, signInProblem, signUpLink, signUpMessage, startLink, type LoginStatus } from './loginLinks';
+import { joinLink, joinMessage, linkIsOpen, loginMessage, phoneOfLogin, signInProblem, signUpLink, signUpMessage, startLink, type LoginStatus } from './loginLinks';
 
 const token = 'a1b2'.repeat(10);
 const status = (more: Partial<LoginStatus>): LoginStatus => ({ record_id: 'd1', profile_id: 'p1', signed_in_at: null, link_state: null, link_expires_at: null, ...more });
@@ -22,12 +22,13 @@ it('writes the whole message in both languages, with the link alone on its line'
 });
 
 it('shares public sign-up pages that carry nothing private', () => {
-  expect(signUpLink('driver', true)).toBe('https://sharmeats.com/drive/?lang=ar');
-  expect(signUpLink('restaurant', false)).toBe('https://merchant.sharmeats.online/signup/?lang=en');
+  expect(signUpLink('driver', true)).toBe('https://sharmeats.com/ar/join/driver');
+  expect(signUpLink('restaurant', false)).toBe('https://sharmeats.com/join/restaurant');
   for (const kind of ['driver', 'restaurant'] as const) for (const ar of [true, false]) {
     expect(signUpMessage(kind, ar)).toContain(signUpLink(kind, ar));
     expect(signUpMessage(kind, ar)).not.toContain('#');
   }
+  for (const ar of [true, false]) expect(joinMessage(ar).split('\n')).toContain(joinLink(ar));
 });
 
 it('says who has not signed in, also after a newer login was made', () => {

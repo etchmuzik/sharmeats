@@ -4,7 +4,7 @@ import { useMerchantLanguage } from '../MerchantLanguage';
 import { MerchantAuth } from '../MerchantShell';
 import { hasErrorMarker } from '@/lib/displayError';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -12,6 +12,10 @@ import { LegalLinks } from '../LegalLinks';
 
 // Keep a single message key so existing and in-flight feedback follows the language switch.
 const feedbackCopy = {
+  linkEnded: {
+    en: 'This link has ended. Sign in with the email and password you saved, or ask us for a new link.',
+    ar: 'انتهى هذا الرابط. سجّل الدخول بالبريد وكلمة المرور التي حفظتها أو اطلب منا رابطًا جديدًا.',
+  },
   missingEmail: {
     en: 'Enter your email first, then tap “Forgot password”.',
     ar: 'أدخل بريدك الإلكتروني أولاً ثم اضغط على «نسيت كلمة المرور؟».',
@@ -60,6 +64,38 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<keyof typeof feedbackCopy | null>(null);
   const message = feedback && feedbackCopy[feedback][language];
+
+  // The private link from sharmeats.com/start signs its owner in once. The secret
+  // travels after the #, and leaves the address bar before anything else.
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    const token = /^#start=([0-9a-f]{40})$/.exec(window.location.hash)?.[1];
+    if (!token) return;
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    setBusy(true);
+    void (async () => {
+      try {
+        // Someone already signed in here keeps their own session.
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) {
+          const { data, error } = await supabase.functions.invoke('partner-start', { body: { token } });
+          const own = data as { login?: string; password?: string } | null;
+          if (error || !own?.login || !own.password) {
+            setFeedback((error as { context?: Response } | null)?.context?.status === 410 ? 'linkEnded' : 'signInFailed');
+            return;
+          }
+          const signed = await supabase.auth.signInWithPassword({ email: own.login, password: own.password });
+          if (signed.error) { setEmail(own.login); setFeedback(authError(signed.error, 'signInFailed')); return; }
+        }
+        router.replace('/');
+        router.refresh();
+      } catch { setFeedback('signInFailed'); } finally { setBusy(false); }
+    })();
+  // Reads this page's first address only.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function signIn() {
     setBusy(true);

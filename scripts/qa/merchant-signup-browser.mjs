@@ -208,6 +208,12 @@ async function journey(engine, device, name, locale, pinLater) {
     const start = await page.getByRole('button', { name: t.create, exact: true }).boundingBox();
     assert.ok(start.y + start.height < 900, `the sign-up button sits ${Math.round(start.y)}px down`);
     await checkLayout(page, 'sign-up page');
+    // Before signing up: both documents are linked, and Arabic readers are told they are in English.
+    const legal = async (label, count) => {
+      for (const page_ of ['partner-terms', 'privacy-restaurant']) assert.ok(await page.locator(`a[href="https://sharmeats.online/${page_}"]`).first().isVisible(), `${label}: ${page_}`);
+      assert.equal(await page.getByText('(بالإنجليزية)').count(), count, label);
+    };
+    await legal('sign-up page', locale === 'ar' ? 1 : 0);
     await shot('0-signup');
     await page.locator('#email').fill('owner@example.invalid');
     await page.locator('#password').fill('fixture-password');
@@ -323,6 +329,9 @@ async function journey(engine, device, name, locale, pinLater) {
     await page.getByText(pinLater ? t.later : t.set, { exact: true }).waitFor();
     await checkLayout(page, 'review step');
     await shot('4-review');
+    // At acceptance, beside the box itself.
+    assert.ok(await page.locator('label a[href="https://sharmeats.online/partner-terms"]').isVisible(), 'the terms are linked at the box');
+    assert.equal(await page.getByText('الشروط مكتوبة بالإنجليزية.').count(), locale === 'ar' ? 1 : 0);
     await page.getByRole('checkbox').check();
     await press(t.submit);
 
@@ -389,6 +398,7 @@ async function journey(engine, device, name, locale, pinLater) {
       await shot('8-papers-later');
     }
     assert.deepEqual(problems, []);
+    assert.equal(state.applied.p_terms_version, '2026-12-31-merchant-v3');
     assert.deepEqual(state.unknown, []);
     console.log(`PASS ${name} ${locale} ${pinLater ? 'address now, pin later, papers needed' : 'pin now, papers later'}`);
   } catch (error) {

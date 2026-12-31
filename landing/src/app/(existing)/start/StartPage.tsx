@@ -3,6 +3,7 @@
 import Image from 'next/image';
 import { useEffect, useRef, useState } from 'react';
 import { getSupabase } from '@/lib/supabase';
+import { useDriverPapersLater } from '@/lib/partnerRules';
 import type { DriverAndroidRelease } from '@/data/driverAndroidRelease';
 import { linkFrom, loginFrom, phoneOf, START_STORAGE, type StartLanguage, type StartLink, type StartLogin } from './startModel';
 import '../drive/drive.css';
@@ -24,6 +25,7 @@ export default function StartPage({ android }: { android: DriverAndroidRelease }
   const [busy, setBusy] = useState(false);
   const [offline, setOffline] = useState(false);
   const [copied, setCopied] = useState<'login' | 'password' | null>(null);
+  const papersLater = useDriverPapersLater();
   const started = useRef(false);
   const inFlight = useRef(false);
   const t = (en: string, ar: string) => lang === 'ar' ? ar : en;
@@ -140,23 +142,28 @@ export default function StartPage({ android }: { android: DriverAndroidRelease }
                   <a className="drive-primary start-link" href="sharmeatsdriver://signin">{t('Open the driver app', 'افتح تطبيق المندوب')}</a>
                 </>}
               </li>
-              <li className="drive-card"><h2>{t('Add your papers before your first delivery', 'ضيف أوراقك قبل أول توصيلة')}</h2>
+              <li className="drive-card"><h2>{papersLater ? t('Add your papers when you can', 'ضيف أوراقك لما تقدر') : t('Add your papers before your first delivery', 'ضيف أوراقك قبل أول توصيلة')}</h2>
                 <ul><li>{t('National ID', 'بطاقة الرقم القومي')}</li><li>{t('Driving licence', 'رخصة القيادة')}</li><li>{t('Vehicle registration', 'رخصة المركبة')}</li></ul>
-                <p>{t('In the app, press Verification documents and send a photo of each. You can sign in now and add them later, but we need them before you can deliver.', 'من التطبيق اضغط «مستندات التحقق» وابعت صورة لكل واحدة. تقدر تسجّل الدخول دلوقتي وتضيفها بعدين، بس لازم تكون عندنا قبل ما تبدأ توصيل.')}</p>
+                <p>{papersLater
+                  ? t('You can start without them. When you have them, press Verification documents in the app and send a photo of each.', 'تقدر تبدأ من غيرها. لما تبقى معاك، اضغط «مستندات التحقق» في التطبيق وابعت صورة لكل واحدة.')
+                  : t('In the app, press Verification documents and send a photo of each. You can sign in now and add them later, but we need them before you can deliver.', 'من التطبيق اضغط «مستندات التحقق» وابعت صورة لكل واحدة. تقدر تسجّل الدخول دلوقتي وتضيفها بعدين، بس لازم تكون عندنا قبل ما تبدأ توصيل.')}</p>
               </li>
             </> : <>
               <li className="drive-card"><h2>{t('Get your login', 'استلم بيانات الدخول')}</h2>{showLogin}</li>
-              <li className="drive-card"><h2>{t('Sign in to your dashboard', 'سجّل الدخول للوحة المطعم')}</h2>
-                <p>{t('Copy the email and paste it there. Then do the same with the password.', 'انسخ البريد والصقه هناك، وبعدين كلمة المرور.')}</p>
-                <a className="drive-primary start-link" href={`${DASHBOARD}?lang=${lang}`} target="_blank" rel="noopener noreferrer">{t('Open the dashboard', 'افتح لوحة المطعم')}</a>
+              <li className="drive-card"><h2>{t('Open your dashboard', 'افتح لوحة التحكم')}</h2>
+                <p>{t('Save your login first. This button then signs you in by itself.', 'احفظ بيانات الدخول الأول. الزرار ده هيسجّل دخولك لوحده.')}</p>
+                {/* The secret goes after the #, which no server sees. */}
+                {login ? <a className="drive-primary start-link" href={`${DASHBOARD}?lang=${lang}#start=${link!.token}`}>{t('Open the dashboard', 'افتح لوحة التحكم')}</a>
+                  : <button type="button" className="drive-primary" disabled>{t('Open the dashboard', 'افتح لوحة التحكم')}</button>}
               </li>
-              <li className="drive-card"><h2>{t('Finish your details', 'كمّل بيانات المطعم')}</h2>
+              <li className="drive-card"><h2>{t('Finish your details', 'كمّل بياناتك')}</h2>
                 <ul>
                   <li>{t('Accept the partner terms', 'وافق على شروط الشركاء')}</li>
                   <li>{t('Add your menu', 'أضف المنيو')}</li>
                   <li>{t('Tell us where to pay you', 'اكتب بيانات استلام الفلوس')}</li>
+                  <li>{t('Put the pin on the map', 'حط الدبوس على الخريطة')}</li>
                 </ul>
-                <p>{t('The dashboard shows what is left. We tell you when customers can see you.', 'لوحة المطعم هتوريك إيه اللي ناقص. هنبلغك لما العملا يقدروا يشوفوك.')}</p>
+                <p>{t('The dashboard shows what is left, and when customers can see you.', 'لوحة التحكم هتوريك إيه اللي ناقص، وإمتى العملا يقدروا يشوفوك.')}</p>
               </li>
             </>}
           </ol>

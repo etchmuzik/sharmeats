@@ -97,7 +97,8 @@ async function checkOrder(browser, sites, row) {
   const dish = ticket.getByText('Handoff meal', { exact: true }).first();
   const board = ops.page.locator('.dispatch-board');
   assert.ok(row.shortCode, 'Merchant and dispatch must observe the same browser order');
-  const opsTicket = board.locator('article').filter({ has: ops.page.getByText(row.shortCode, { exact: true }) }).last();
+  // The same code can also appear on a notification or a review card.
+  const opsTicket = board.locator('#order-' + id);
   const queueReads = [];
   const queueListener = response => {
     if (response.request().method() !== 'GET' || response.url().split('?')[0] !== api.origin + '/rest/v1/orders') return;
@@ -113,6 +114,19 @@ async function checkOrder(browser, sites, row) {
     })());
   };
   merchant.page.on('response', queueListener);
+  const dispatchReads = [];
+  const failedAssets = [];
+  ops.page.on('response', response => {
+    if (response.request().method() === 'GET' && response.url().split('?')[0] === api.origin + '/rest/v1/orders' && dispatchReads.length < 12) {
+      dispatchReads.push(response.status());
+    }
+  });
+  ops.page.on('requestfailed', request => {
+    const url = new URL(request.url());
+    if (url.origin === sites.ops.origin && url.pathname.startsWith('/_next/static/') && failedAssets.length < 12) {
+      failedAssets.push([url.pathname, request.failure()?.errorText]);
+    }
+  });
   try {
     await Promise.all([
       [merchant.page, sites.merchant.origin, 'merchant', dish],
@@ -121,6 +135,7 @@ async function checkOrder(browser, sites, row) {
       const start = performance.now();
       await page.goto(origin + '/#order-' + id, { waitUntil: 'domcontentloaded' });
       await target.waitFor();
+      if (surface === 'dispatch') assert.equal((await opsTicket.locator('.ticket-code').innerText()).trim(), row.shortCode);
       await page.waitForFunction(orderId => document.activeElement?.id === 'order-' + orderId, id);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1),
         'Desktop ' + surface + ' must fit the viewport');
@@ -169,11 +184,12 @@ async function checkOrder(browser, sites, row) {
           merchantQueue: await observe(merchant.page.locator('.merchant-queue')),
           merchantTicket: await observe(ticket),
           merchantDish: await observe(dish),
-          dispatchTicket: await observe(opsTicket),
+          dispatchTicket: await observe(opsTicket), dispatchBoard: await observe(board), dispatchReads, failedAssets,
         };
         writeFileSync(join(output, 'dashboard-failure-' + locale + '.json'), JSON.stringify(snapshot, null, 2));
       })(),
       merchant.page.screenshot({ path: join(output, 'merchant-' + locale + '-failure.png'), timeout: 5000 }),
+      ops.page.screenshot({ path: join(output, 'dispatch-' + locale + '-failure.png'), timeout: 5000 }),
     ]);
     if (diagnostics.some(result => result.status === 'rejected')) console.warn('Some dashboard diagnostics could not be captured');
     throw error;

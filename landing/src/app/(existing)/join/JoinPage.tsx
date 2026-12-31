@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from 'react';
 import { getSupabase } from '@/lib/supabase';
 import { ZONES } from '@/data/zones';
 import { freshReceipt, mobileNumber, receiptFrom, validReceipt, type RiderLanguage } from '../drive/riderApplicationModel';
-import { INQUIRY, INQUIRY_STORAGE, LATER_KINDS, START_KINDS, inquiryStatus, kindFrom, papers, validInquiry, type Inquiry, type InquiryKind } from './joinModel';
+import SignUp from './SignUp';
+import { choice, INQUIRY, INQUIRY_STORAGE, isInquiry, isSignup, LATER_KINDS, START_KINDS, inquiryStatus, kindFrom, papers, SIGNUP_KINDS, validInquiry, type Inquiry, type JoinKind } from './joinModel';
 import '../drive/drive.css';
 import './join.css';
 
@@ -15,7 +16,11 @@ const help = (lang: RiderLanguage) => 'https://wa.me/201116331112?text=' + encod
 export default function JoinPage() {
   const [lang, setLang] = useState<RiderLanguage>('en');
   const [ready, setReady] = useState(false);
-  const [kind, setKind] = useState<InquiryKind | null>(null);
+  const [chosen, setKind] = useState<JoinKind | null>(null);
+  // Someone who can't get the code leaves their number instead.
+  const [noCode, setNoCode] = useState(false);
+  const signing = isSignup(chosen) && !noCode ? chosen : null;
+  const kind = isInquiry(chosen) && !signing ? chosen : null;
   const [receipt, setReceipt] = useState('');
   // A shared link shows its own form first; the full list is one press away.
   const [direct, setDirect] = useState(false);
@@ -87,8 +92,15 @@ export default function JoinPage() {
     window.history.replaceState(null, '', url);
   }
   const showCard = () => window.requestAnimationFrame(() => { card.current?.scrollIntoView({ block: 'start' }); card.current?.focus({ preventScroll: true }); });
-  async function choose(next: InquiryKind) {
+  async function choose(next: JoinKind) {
     if (inFlight.current) return;
+    setNoCode(false);
+    if (isSignup(next)) {
+      setKind(next); setError(null);
+      address(url => url.searchParams.set('for', choice(next).link));
+      showCard();
+      return;
+    }
     if (saved) setLeftOut(false);
     else if (validReceipt(receipt) && next !== kind) {
       // The last answer never came. Find out what happened to that request before another one starts.
@@ -100,6 +112,12 @@ export default function JoinPage() {
     setKind(next); setError(null);
     address(url => url.searchParams.set('for', INQUIRY[next].link));
     showCard();
+  }
+  /** Restaurants and drivers have an older way in. For the rest, a person calls. */
+  function withoutCode() {
+    if (chosen === 'restaurant') window.location.assign(`https://merchant.sharmeats.online/signup/?lang=${lang}`);
+    else if (chosen === 'driver') window.location.assign(`/drive/?lang=${lang}&form=1`);
+    else { setNoCode(true); showCard(); }
   }
 
   async function submit() {
@@ -126,15 +144,9 @@ export default function JoinPage() {
 
   const privateLink = ready && validReceipt(receipt) ? `${window.location.origin}/join/?lang=${lang}#receipt=${receipt}` : '';
   const home = lang === 'ar' ? '/ar/' : '/';
-  const signup = `https://merchant.sharmeats.online/signup/?lang=${lang}`;
-  const open: { id: string; href: string; name: string; note: string }[] = [
-    { id: 'restaurant', href: signup, name: t('Restaurant or café', 'مطعم أو كافيه'), note: t('Add a new place, or ask to manage one that is already listed.', 'ضيف مكان جديد، أو اطلب إدارة مكان موجود عندنا.') },
-    { id: 'hotel', href: signup, name: t('Hotel restaurant or café', 'مطعم أو كافيه في فندق'), note: t('Sign up each outlet on its own.', 'سجّل كل مطعم أو كافيه لوحده.') },
-    { id: 'driver', href: `/drive/?lang=${lang}`, name: t('Delivery driver', 'مندوب توصيل'), note: t('No papers to apply. You show them before your first delivery.', 'قدّم من غير أوراق. الأوراق مطلوبة قبل أول توصيلة بس.') },
-  ];
-  const starting = (item: InquiryKind | null) => START_KINDS.some(start => start === item);
-  const choice = (item: InquiryKind) => <li key={item}><button type="button" data-join={INQUIRY[item].link} aria-pressed={kind === item} disabled={!ready || busy} onClick={() => void choose(item)}>
-    <strong>{INQUIRY[item].name[lang]}</strong><span>{INQUIRY[item].note[lang]}</span></button></li>;
+  const starting = (item: JoinKind | null) => START_KINDS.some(start => start === item);
+  const option = (item: JoinKind) => <li key={item}><button type="button" data-join={choice(item).link} aria-pressed={chosen === item} disabled={!ready || busy} onClick={() => void choose(item)}>
+    <strong>{choice(item).name[lang]}</strong><span>{choice(item).note[lang]}</span></button></li>;
   const field = (key: 'name' | 'phone', label: string, extra: React.InputHTMLAttributes<HTMLInputElement>) => <>
     <label htmlFor={`join-${key}`}>{label}</label>
     <input id={`join-${key}`} required value={form[key]} onChange={e => { const { value } = e.target; setForm(now => ({ ...now, [key]: value })); }} {...extra} />
@@ -157,15 +169,18 @@ export default function JoinPage() {
         {!direct && <p>{t('Choose what you do. It takes a minute.', 'اختار شغلك. مش هياخد منك دقيقة.')}</p>}
       </div>
       {!direct && <><section className="join-open" aria-labelledby="join-now">
-        <h2 id="join-now">{t('Apply now', 'قدّم دلوقتي')}</h2>
-        <ul className="join-list">{open.map(item => <li key={item.id}><a href={item.href} data-join={item.id}><strong>{item.name}</strong><span>{item.note}</span></a></li>)}{START_KINDS.map(choice)}</ul>
+        <h2 id="join-now">{t('Sign up now', 'سجّل دلوقتي')}</h2>
+        <ul className="join-list">{SIGNUP_KINDS.map(option)}</ul>
       </section>
       <section aria-labelledby="join-later">
         <h2 id="join-later">{t('Not open yet', 'لسه مش متاح')}</h2>
         <p>{t('Leave your number and we will talk to you first.', 'سيب رقمك وهنكلمك الأول.')}</p>
-        <ul className="join-list">{LATER_KINDS.map(choice)}</ul>
+        <ul className="join-list">{LATER_KINDS.filter(item => !isSignup(item)).map(option)}</ul>
       </section></>}
-      {ready && (kind || saved || error) && <section className="drive-card" ref={card} tabIndex={-1} aria-busy={busy} aria-labelledby="join-card">
+      {ready && signing && <section className="drive-card" ref={card} tabIndex={-1} aria-labelledby="join-card">
+        <SignUp key={signing} kind={signing} lang={lang} onNoCode={withoutCode} />
+      </section>}
+      {ready && !signing && (kind || saved || error) && <section className="drive-card" ref={card} tabIndex={-1} aria-busy={busy} aria-labelledby="join-card">
         {saved ? <>
           <div role="status" aria-live="polite"><h2 id="join-card">{inquiryStatus[saved.status][lang][0]}</h2>
             <p className="join-kind">{INQUIRY[saved.kind].name[lang]}</p>
@@ -191,7 +206,7 @@ export default function JoinPage() {
               <option value="other">{t('Other area', 'منطقة تانية')}</option>
             </select>
             <label className="drive-consent"><input type="checkbox" checked={form.consent} onChange={e => { const { checked } = e.target; setForm(now => ({ ...now, consent: checked })); }} />
-              <span>{t('I agree that Sharm Eats can save my details and contact me about this. I have read the ', 'أوافق إن شرم إيتس تحفظ بياناتي وتتواصل معايا بخصوص ده. قرأت ')}<a href="/privacy-restaurant/" target="_blank" rel="noopener noreferrer">{t('partner privacy policy.', 'سياسة خصوصية الشركاء.')}</a></span></label>
+              <span>{t('I agree that Sharm Eats can save my details and contact me about this. I have read the ', 'أوافق إن شرم إيتس تحفظ بياناتي وتتواصل معايا بخصوص ده. قرأت ')}<a href="/privacy-restaurant/" target="_blank" rel="noopener noreferrer">{t('partner privacy policy.', 'سياسة خصوصية الشركاء.')}</a>{t('', ' الصفحة مكتوبة بالإنجليزي.')}</span></label>
             <button className="drive-primary" type="submit" disabled={busy}>{busy ? t('Sending…', 'جارٍ الإرسال…') : t('Ask us to call me', 'خليهم يكلموني')}</button>
           </form>
           {starting(kind) && <p className="drive-note">{t('Already use the Sharm Eats app? ', 'بتستخدم تطبيق شرم إيتس؟ ')}<a href={`${home}cook/`}>{t('See how to apply there.', 'شوف إزاي تقدّم من هناك.')}</a></p>}
@@ -205,7 +220,7 @@ export default function JoinPage() {
       </section>}
       {direct && <p className="join-all"><button className="drive-link" type="button" data-join="all" onClick={() => setDirect(false)}>{t('See every way to join', 'شوف كل طرق الانضمام')}</button></p>}
       <aside className="drive-help"><h2>{t('Already started?', 'بدأت قبل كده؟')}</h2>
-        <p>{t('Restaurants sign in to their dashboard. Drivers open their private link. Everyone else opens the private link they saved here.', 'المطاعم تسجّل الدخول للوحة التحكم. المناديب يفتحوا رابط المتابعة. والباقي يفتح الرابط الخاص اللي حفظه من هنا.')}</p>
+        <p>{t('Sign in to your dashboard or app with the login we gave you. If you left your number here, open the private link you saved.', 'سجّل الدخول للوحة التحكم أو التطبيق بالحساب اللي استلمته. لو سبت رقمك هنا، افتح الرابط الخاص اللي حفظته.')}</p>
         <a href={help(lang)} target="_blank" rel="noopener noreferrer">{t('Ask us on WhatsApp ↗', 'اسألنا على واتساب ↗')}</a>
         <p>{t('Never send passwords or identity documents by WhatsApp.', 'ما تبعتش كلمات مرور أو صور مستنداتك على واتساب.')}</p></aside>
     </div>

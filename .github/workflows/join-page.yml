@@ -8,6 +8,9 @@ on:
     paths:
       - 'landing/src/app/(existing)/join/**'
       - 'landing/src/app/(existing)/drive/**'
+      - 'landing/src/app/(existing)/start/**'
+      - 'landing/src/lib/partnerRules.ts'
+      - 'supabase/functions/partner-join/**'
       - 'landing/scripts/test-join-browser.cjs'
       - '.github/workflows/join-page.yml'
   workflow_dispatch:
