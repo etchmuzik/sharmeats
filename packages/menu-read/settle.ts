@@ -57,6 +57,12 @@ export function settle(fromPdf: string, fromPicture: string, dots = false): { te
       }
     }
   }
+  // Some files carry no spaces at all. The letters stay the PDF's, the picture says where the words end.
+  if (!/ /.test(text) && / /.test(guide) && apart(text, guide.replace(/ /g, '')) === 0) {
+    const letters = [...text];
+    text = [...guide].map(letter => (letter === ' ' ? ' ' : letters.shift())).join('');
+    far = apart(text, guide);
+  }
   if (dots) {
     // Same letters under the dots: the picture shows which dots they carry.
     // A last yeh and a hamza stay as the PDF has them, because pictures lose those.

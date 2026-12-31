@@ -115,6 +115,7 @@ it('writes Arabic back in reading order and keeps numbers whole', () => {
 it('repairs PDF Arabic from the picture without changing a letter', () => {
   expect(settle('محيش ورق عنب', 'محشي ورق عنب')).toEqual({ text: 'محشي ورق عنب', sure: true });
   expect(settle('كشر ي', 'كشري')).toEqual({ text: 'كشري', sure: true });
+  expect(settle('سلطةبلدي', 'سلطة بلدي')).toEqual({ text: 'سلطة بلدي', sure: true });
   expect(settle('سلطة', 'مكرونة بالجبنة').sure).toBe(false);
   expect(settle('Burger', 'nonsense')).toEqual({ text: 'Burger', sure: true });
 });
