@@ -72,6 +72,28 @@ it('keeps the list and its request number when saving fails', async () => {
   expect(state.read).toHaveBeenCalledOnce(); // Kept on this device, not read again.
 });
 
+it('keeps confirmation after retrying a restored draft while the file list refreshes', async () => {
+  open();
+  await screen.findByText('We found 2 dishes');
+  cleanup();
+
+  const props = open();
+  await screen.findByText('We found 2 dishes');
+  state.rpc.mockResolvedValueOnce({ data: null, error: { message: 'Failed to fetch' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Tawook is right' }));
+  fireEvent.click(compared());
+  fireEvent.click(confirm());
+  await screen.findByText(/Your list is still here/);
+  fireEvent.click(confirm());
+  await waitFor(() => expect(props.onConfirmed).toHaveBeenCalledOnce());
+
+  // The queue still shows the original file as unused until its refresh completes.
+  expect(state.rpc.mock.calls[1]).toEqual(state.rpc.mock.calls[0]);
+  expect(state.read).toHaveBeenCalledOnce();
+  expect(screen.getByText('Confirmed. 2 dishes are on your menu.')).toBeTruthy();
+  expect(localStorage.getItem('sharmeats.menu-reading.r1')).toBeNull();
+});
+
 it('shows nothing while switched off', async () => {
   for (const off of [false, undefined, 'true']) {
     state.on = off;

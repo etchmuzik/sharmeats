@@ -163,6 +163,8 @@ function Reading({ restaurantId, visible, hasMenu, onToConfirm, onConfirmed }: P
     });
     setSaving(false);
     if (!failed) {
+      // A restored draft skips auto-reading. Don't start it now while the queue still shows unused files.
+      started.current = true;
       setSaved(count);
       setPictures({});
       keep(null);
