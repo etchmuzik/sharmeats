@@ -5,7 +5,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-export const MERCHANT_TERMS_VERSION = '2026-12-30-merchant-v2';
+export const MERCHANT_TERMS_VERSION = '2026-12-31-merchant-v3';
 
 export type OnboardingPhase = 'none' | 'submitted' | 'rejected' | 'active';
 
