@@ -46,6 +46,9 @@ describe('adminAccounts', () => {
     expect(readyForApproval(row)).toBe(true);
     expect(readyForApproval({ ...row, login_ok: false })).toBe(false);
     expect(readyForApproval({ ...row, documents_ok: false })).toBe(false);
+    // Papers can follow later: the database says who may start.
+    expect(readyForApproval({ ...row, documents_ok: false, documents: {}, can_start: true })).toBe(true);
+    expect(readyForApproval({ ...row, documents_ok: false, documents: {}, can_start: true, login_ok: false })).toBe(false);
     for (const key of Object.keys(row.documents)) {
       for (const status of [undefined, 'pending', 'rejected']) {
         expect(readyForApproval({ ...row, documents: { ...row.documents, [key]: status } })).toBe(false);

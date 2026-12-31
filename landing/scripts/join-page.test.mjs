@@ -1,15 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { INQUIRY, INQUIRY_KINDS, inquiryStatus, kindFrom, validInquiry } from '../src/app/(existing)/join/joinModel.ts';
+import { choice, INQUIRY, INQUIRY_KINDS, inquiryStatus, kindFrom, REFUSED, SIGNUP_KINDS, startFrom, validInquiry } from '../src/app/(existing)/join/joinModel.ts';
 
-test('each closed service has a stable link and words in both languages', () => {
+test('each kind has a stable link and words in both languages', () => {
   assert.equal(new Set(INQUIRY_KINDS.map(kind => INQUIRY[kind].link)).size, INQUIRY_KINDS.length);
   for (const kind of INQUIRY_KINDS) {
     assert.equal(kindFrom(INQUIRY[kind].link), kind);
     for (const lang of ['en', 'ar']) assert.ok(INQUIRY[kind].name[lang] && INQUIRY[kind].note[lang]);
   }
-  for (const other of [null, '', 'restaurant', 'driver', 'admin', 'private-chef', '__proto__']) assert.equal(kindFrom(other), null);
+  for (const kind of SIGNUP_KINDS) { assert.equal(kindFrom(choice(kind).link), kind); for (const lang of ['en', 'ar']) assert.ok(choice(kind).name[lang] && choice(kind).note[lang]); }
+  for (const other of [null, '', 'admin', 'private-chef', '__proto__']) assert.equal(kindFrom(other), null);
 });
 test('a leaving-your-number reply never reads as approval', () => {
   for (const status of ['new', 'contacted', 'closed']) {
@@ -29,10 +30,21 @@ test('every partner has a short link in both languages', () => {
   const follow = path => { for (const [, from, to] of rules) { const hit = path.match(new RegExp(from)); if (hit) return to.replace('$1', hit[1] ?? ''); } return null; };
   for (const [lang, prefix] of [['en', ''], ['ar', 'ar/']]) for (const slash of ['', '/']) {
     for (const kind of INQUIRY_KINDS) assert.equal(follow(`${prefix}join/${INQUIRY[kind].link}${slash}`), `/join/?lang=${lang}&for=${INQUIRY[kind].link}`);
-    assert.equal(follow(`${prefix}join/driver${slash}`), `/drive/?lang=${lang}`);
-    assert.equal(follow(`${prefix}join/restaurant${slash}`), `https://merchant.sharmeats.online/signup/?lang=${lang}`);
+    for (const kind of ['driver', 'restaurant']) assert.equal(follow(`${prefix}join/${kind}${slash}`), `/join/?lang=${lang}&for=${kind}`);
     assert.equal(follow(`${prefix}join/admin${slash}`), null);
   }
   assert.equal(follow('join/'), null); // the page itself
   assert.equal(follow('ar/join/'), '/join/?lang=ar');
+});
+test('only an answer the start page can open leads there', () => {
+  const token = 'a1b2'.repeat(10);
+  assert.deepEqual(startFrom({ kind: 'driver', token, waits: true }), { kind: 'driver', token });
+  for (const bad of [null, {}, { kind: 'admin', token }, { kind: 'driver', token: 'x' }, { kind: 'restaurant' }]) assert.equal(startFrom(bad), null);
+});
+test('the page has words for every refusal of the sign-up function', () => {
+  const logic = readFileSync(new URL('../../supabase/functions/partner-join/logic.ts', import.meta.url), 'utf8');
+  const codes = [...logic.slice(logic.indexOf('REFUSALS'), logic.indexOf('as const')).matchAll(/'([A-Z_]+)'/g)].map(match => match[1].toLowerCase());
+  assert.ok(codes.length > 5);
+  // The page never sends a map position, and the other one can only follow a login made elsewhere.
+  for (const code of codes.filter(code => code !== 'geo_out_of_area' && code !== 'not_eligible')) assert.ok(REFUSED[code]?.en && REFUSED[code]?.ar, code);
 });

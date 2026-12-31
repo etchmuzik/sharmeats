@@ -70,6 +70,8 @@ export interface RiderReadiness {
   driver_id: string;
   login_ok: boolean;
   documents_ok: boolean;
+  /** They may start now: papers checked, seen by hand, or allowed to follow later. */
+  can_start?: boolean;
   documents: Partial<Record<'national_id' | 'driving_license' | 'vehicle_reg', 'approved' | 'pending' | 'rejected'>>;
 }
 
@@ -80,8 +82,10 @@ export const RIDER_DOCUMENTS = {
 } as const;
 
 export function readyForApproval(row?: RiderReadiness): boolean {
+  if (row?.login_ok !== true) return false;
+  if (row.can_start) return true;
   // A matching document status alone cannot prove the file still exists.
-  return row?.login_ok === true && row.documents_ok === true &&
+  return row.documents_ok === true &&
     Object.keys(RIDER_DOCUMENTS).every(key => row.documents?.[key as keyof typeof RIDER_DOCUMENTS] === 'approved');
 }
 

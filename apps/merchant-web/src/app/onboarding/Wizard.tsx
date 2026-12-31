@@ -225,7 +225,7 @@ export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
             ))}
           </div>
           {draft.payoutMethod === 'later' ? (
-            <p className="text-sm text-ink2">{text('Send your application now and add these on the next page. We need them before your restaurant is approved.', 'أرسل طلبك الآن وأضفها في الصفحة التالية. نحتاجها قبل الموافقة على مطعمك.')}</p>
+            <p className="text-sm text-ink2">{text('Send your application now and add these on the next page. We need them before your restaurant can open.', 'أرسل طلبك الآن وأضفها في الصفحة التالية. نحتاجها قبل فتح مطعمك.')}</p>
           ) : draft.payoutMethod === 'bank' ? (
             <>
               <input className="rounded-xl border border-line px-4 py-3 outline-none focus:border-accent" placeholder={text('Bank name', 'اسم البنك')} aria-label={text('Bank name', 'اسم البنك')}
@@ -266,7 +266,7 @@ export function Wizard({ onSubmitted }: { onSubmitted: () => void }) {
             <input type="checkbox" checked={draft.termsAccepted}
               onChange={(e) => set({ termsAccepted: e.target.checked })} />
             <span>
-              {text('I accept the', 'أوافق على')} <a className="font-medium text-accent hover:underline" href="https://sharmeats.online/partner-terms" target="_blank" rel="noopener noreferrer">{text('partner terms','شروط الشركاء')}</a> {text('on behalf of this business.', 'نيابةً عن المطعم.')}
+              {text('I accept the', 'أوافق على')} <a className="font-medium text-accent hover:underline" href="https://sharmeats.online/partner-terms" target="_blank" rel="noopener noreferrer">{text('partner terms','شروط الشركاء')}</a> {text('on behalf of this business.', 'نيابةً عن المطعم. الشروط مكتوبة بالإنجليزية.')}
             </span>
           </label>
         </section>

@@ -88,3 +88,19 @@ it('sends an application back with a reason, and explains a refusal', async () =
   expect(await screen.findByText(/was sent back or the account is blocked/)).toBeTruthy();
   expect(screen.queryByRole('link', { name: 'English message' })).toBeNull();
 });
+
+it('lets the papers follow later only while the switch says so', async () => {
+  const read = mocks.rpc.getMockImplementation()!;
+  mocks.rpc.mockImplementation(async (name: string) => name === 'partner_rules' ? { data: { cook_papers_first: false }, error: null } : read(name));
+  render(<KitchenProviders />);
+  const chef = await screen.findByRole('region', { name: 'Private chef for Test Cook' });
+  await within(chef).findByText(/can follow later/);
+  const approve = within(chef).getByRole('button', { name: 'Approve private chef' }) as HTMLButtonElement;
+  const boxes = within(chef).getAllByRole('checkbox');
+  fireEvent.click(boxes[2]); fireEvent.click(boxes[3]);
+  expect(approve.disabled).toBe(false);
+  // Half the papers is not an answer.
+  fireEvent.click(boxes[0]); expect(approve.disabled).toBe(true); fireEvent.click(boxes[0]);
+  fireEvent.click(approve);
+  await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith('kitchen_admin_approve_service', { p_id: 'c1', p_service: 'chef', p_checks: { payment: true, terms: true } }));
+});

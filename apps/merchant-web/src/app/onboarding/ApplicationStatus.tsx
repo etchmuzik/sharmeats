@@ -22,7 +22,7 @@ import { MenuFiles } from './MenuFiles';
 import { type PayoutArgs, PayoutForm } from './PayoutForm';
 import { PaperRows, latestPapers, usePaperUpload } from './BusinessPapers';
 
-interface Checklist { terms_accepted?: boolean; payout_ready?: boolean; priced_items?: number; location_set?: boolean; docs_required?: boolean; service?: string; docs_decided?: boolean; required_docs?: string[]; unreviewed_products?: number; reviewed_off_sale?: number; options_sold_out?: number }
+interface Checklist { terms_accepted?: boolean; payout_ready?: boolean; priced_items?: number; location_set?: boolean; docs_required?: boolean; service?: string; docs_decided?: boolean; required_docs?: string[]; unreviewed_products?: number; reviewed_off_sale?: number; opens_itself?: boolean; dishes_needed?: number; options_sold_out?: number }
 
 export function ApplicationStatus({
   staff, phase,
@@ -106,6 +106,10 @@ export function ApplicationStatus({
   // Products that wait for our review are not the owner's to do.
   const written = toSell + toRestock + (checklist?.unreviewed_products ?? 0) > 0;
   if (checklist && (checklist.priced_items ?? 0) < 1 && menuFiles === 0 && !written) yours.push(text('send your menu', 'إرسال قائمة الطعام'));
+  // A restaurant that opens by itself needs a few dishes first. The database counts them.
+  const opensItself = checklist?.opens_itself === true;
+  const more = (checklist?.dishes_needed ?? 0) - (checklist?.priced_items ?? 0);
+  if (more > 0 && (checklist?.priced_items ?? 0) > 0 && menuFiles === 0) yours.push(text(`add ${more} more ${more === 1 ? 'dish' : 'dishes'} with a price`, `إضافة أصناف أخرى بأسعارها (المتبقي ${more.toLocaleString('ar-EG')})`));
 
   async function acceptTerms() {
     if (!termsTicked) return;
@@ -172,9 +176,12 @@ export function ApplicationStatus({
         <div role="status" className="rounded-xl border border-line bg-white p-4 text-sm">
           <p className="font-bold">{yours.length
             ? text('Your next steps', 'خطواتك التالية')
-            : text('Everything is in. It is our turn now.', 'وصلنا كل شيء. الدور علينا الآن.')}</p>
+            : opensItself && more <= 0 ? text('Everything is in. Your restaurant opens by itself.', 'وصلنا كل شيء. سيظهر مطعمك تلقائيًا.')
+              : text('Everything is in. It is our turn now.', 'وصلنا كل شيء. الدور علينا الآن.')}</p>
           <p className="mt-1 text-ink2">{yours.length
             ? yours.join(text(', ', '، ')) + '.'
+            : opensItself && more <= 0
+              ? text('Customers see it about half an hour after your last menu change. It stays closed until you choose Open for orders.', 'يراه العملاء بعد نحو نصف ساعة من آخر تعديل في القائمة، ويبقى مغلقًا حتى تختار «افتح لاستقبال الطلبات».')
             : papersNeeded
               ? text('We check your documents and menu, then your restaurant appears as closed. This page updates by itself.', 'نراجع المستندات والقائمة، ثم يظهر مطعمك مغلقًا. هذه الصفحة تتحدّث تلقائيًا.')
               : text('We check your details and menu, then your restaurant appears as closed. This page updates by itself.', 'نراجع بياناتك والقائمة، ثم يظهر مطعمك مغلقًا. هذه الصفحة تتحدّث تلقائيًا.')}</p>
@@ -193,7 +200,7 @@ export function ApplicationStatus({
               <input type="checkbox" checked={termsTicked} onChange={(e) => setTermsTicked(e.target.checked)} />
               <span>
                 {text('I accept the', 'أوافق على')} <a className="font-medium text-accent hover:underline" href="https://sharmeats.online/partner-terms"
-                  target="_blank" rel="noopener noreferrer">{text('partner terms', 'شروط الشركاء')}</a> {text('on behalf of this business.', 'نيابةً عن المطعم.')}
+                  target="_blank" rel="noopener noreferrer">{text('partner terms', 'شروط الشركاء')}</a> {text('on behalf of this business.', 'نيابةً عن المطعم. الشروط مكتوبة بالإنجليزية.')}
               </span>
             </label>
             <button type="button" disabled={!termsTicked || accepting} onClick={() => void acceptTerms()}
@@ -206,7 +213,7 @@ export function ApplicationStatus({
         {checklist?.location_set === false && (
           <li className="rounded-xl border border-accent p-4 text-sm">
             <p className="font-bold">{text('Put your restaurant on the map', 'ضع مطعمك على الخريطة')}</p>
-            <p className="mt-1 text-ink2">{text('Riders go to this pin. We need it before your restaurant can be approved.', 'يصل المندوب إلى هذا الدبوس، ونحتاجه قبل الموافقة على مطعمك.')}</p>
+            <p className="mt-1 text-ink2">{text('Riders go to this pin. We need it before your restaurant can open.', 'يصل المندوب إلى هذا الدبوس، ونحتاجه قبل فتح مطعمك.')}</p>
             <div className="mt-3 flex flex-col gap-3">
               <LocationPicker value={pin} onChange={setPin} />
               <button type="button" disabled={!pin || savingPin} onClick={() => void savePin()}
@@ -225,7 +232,7 @@ export function ApplicationStatus({
         {checklist?.payout_ready === false && (
           <li className="rounded-xl border border-accent p-4 text-sm">
             <p className="font-bold">{text('Add your payout details', 'أضف بيانات استلام مستحقاتك')}</p>
-            <p className="mt-1 text-ink2">{text('We need them before your restaurant can be approved.', 'نحتاجها قبل الموافقة على مطعمك.')}</p>
+            <p className="mt-1 text-ink2">{text('We need them before your restaurant can open.', 'نحتاجها قبل فتح مطعمك.')}</p>
             {isOwner === true && <div className="mt-3"><PayoutForm busy={savingPayout} onSubmit={sendPayout} /></div>}
             {isOwner === false && <p className="mt-2">{text('Only the owner can add these. Ask the owner to sign in here.', 'المالك فقط يمكنه إضافتها. اطلب من المالك تسجيل الدخول هنا.')}</p>}
           </li>
@@ -277,7 +284,7 @@ export function ApplicationStatus({
         </li>
 
         <li className="rounded-xl border border-line p-4 text-sm">
-          {text('After approval the restaurant appears closed. Set your hours, then choose Open for orders when ready.', 'بعد الموافقة يظهر مطعمك مغلقًا. اضبط المواعيد ثم اختر «افتح لاستقبال الطلبات» عندما تكون جاهزًا.')}
+          {text('Your restaurant first appears closed. Set your hours, then choose Open for orders when ready.', 'يظهر مطعمك مغلقًا في البداية. اضبط المواعيد ثم اختر «افتح لاستقبال الطلبات» عندما تكون جاهزًا.')}
         </li>
       </ol>
 

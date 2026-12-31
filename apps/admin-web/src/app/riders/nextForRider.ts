@@ -16,6 +16,9 @@ export function nextForRider(r: RiderState): string {
   if (problem) return problem;
   const documents = r.readiness?.documents ?? {};
   const theirs = (Object.keys(RIDER_DOCUMENTS) as Array<keyof typeof RIDER_DOCUMENTS>).filter(key => !documents[key] || documents[key] === 'rejected');
+  // Papers can follow later, or someone saw them by hand. Partners shows which.
+  const early = readyForApproval(r.readiness) && !r.readiness?.documents_ok;
+  if (early) return r.is_verified ? 'Can work. We have not checked photos of their papers, see Partners.' : 'Waiting for you: press Approve.';
   if (theirs.length) return `Before their first delivery they still send: ${theirs.map(key => RIDER_DOCUMENTS[key]).join(', ')}.`;
   if (!readyForApproval(r.readiness)) return 'Waiting for you: check their documents.';
   if (!r.is_verified) return 'Waiting for you: press Approve.';
