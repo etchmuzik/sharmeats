@@ -42,3 +42,22 @@ dishes. No paid service is involved, and no file leaves Sharm Eats' own storage 
 `scripts/menu-read/pack-models.py` checks the published files' SHA-256 and packs them. A new model needs a
 new folder name in `packages/menu-read/assets.ts`, because browsers keep these files for a year.
 The runtime is `onnxruntime-web` (MIT), PDFs are opened with `pdfjs-dist` (Apache-2.0).
+
+## How well it reads
+
+Counted once, on 14 made-up menus that nothing was tuned on (10 Arabic, 4 English; new dishes,
+prices, layouts and photos). A price is right when it is the right number beside the right dish.
+
+| | Arabic | English |
+|---|---|---|
+| PDF with real text: dishes with the right name and price | 164 of 170 | 62 of 62 |
+| Clear photo: right prices | 341 of 376 | 137 of 140 |
+| Poor photo (dark, tilted, blurred, glare): right prices | 149 of 188 | 66 of 70 |
+
+All wrong prices in that count were marked for the owner to check; none passed as sure. On an
+earlier set, a handwriting-like Arabic font gave 9 wrong prices in 3 photos that were not marked,
+which is why the owner has to compare every price, marked or not. The PDF count is after one fix that
+this set led to (files without spaces between words); before it, 156 of 170.
+
+Calligraphy, handwriting and pages whose rows may have slipped give no list. The owner is told so
+and types the dishes; the file stays with the team. Real menus and real phones are still untested.
