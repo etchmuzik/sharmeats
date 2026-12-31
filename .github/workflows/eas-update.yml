@@ -1,127 +1,97 @@
-# Publish an over-the-air JS update to installed apps.
-#
-# MANUAL ONLY, and for a sharper reason than the build workflow's credit cap:
-# an `eas update` reaches phones in minutes with no review step. A bad push
-# trigger here would ship whatever landed on main straight to real users. So
-# there is no `push:` trigger, and there never should be.
-#
-# WHAT AN OTA CAN AND CANNOT CARRY. Only JavaScript and assets. Anything native
-# — a new native module, a config plugin, app.json's ios/android sections,
-# userInterfaceStyle, entitlements — needs a full build. Publishing an update
-# that assumes native code the installed binary lacks produces a crash on
-# launch, not a graceful degrade.
-#
-# RUNTIME VERSION IS THE SAFETY CATCH. All three apps use
-# runtimeVersion: {"policy": "appVersion"}, so an update published from
-# version 1.1.0 is only ever delivered to binaries built at 1.1.0. Devices on
-# anything else silently ignore it. That is protection, but it is also the trap
-# that made OTA useless here for months: app.json said 1.1.0 while every
-# installed binary was 1.0.0, so an update would have published cleanly,
-# reported success, and reached nobody. Customer build 58 (2026-07-31) is the
-# first 1.1.0 binary in the wild, which is what makes this workflow worth having.
-#
-# ONE PLATFORM AT A TIME WHEN THE BINARIES DIFFER. iOS and Android builds of
-# the same version share a runtime version, so an "all" update reaches both.
-# When the two store binaries were built from different native dependency
-# versions (customer 1.2.2: iOS build 71 has expo-modules-core 57.0.26,
-# Android build 41 has 57.0.11), publish each platform from a tree whose
-# lockfile matches that platform's binary, using the platform input.
-#
-# SETUP: needs the same EXPO_TOKEN repository secret as eas-build.yml.
-
+# Manual release branch for the order chat updates. Do not merge into main.
 name: EAS update (OTA)
-
+run-name: Chat ${{ inputs.app }} / ${{ inputs.channel }} / publish=${{ inputs.publish }}
 on:
   workflow_dispatch:
     inputs:
       app:
-        description: 'Which app'
-        required: true
-        default: 'customer'
+        description: Customer 1.2.7, Driver 1.1.3 or Restaurant 1.1.2
         type: choice
+        required: true
         options: [customer, driver, restaurant]
       channel:
-        description: 'Release channel (must match the installed build)'
-        required: true
-        default: 'production'
+        description: Installed channel
         type: choice
-        options: [production, preview]
-      message:
-        description: 'Update message (shown in the EAS dashboard)'
         required: true
-        type: string
+        options: [production, direct]
       platform:
-        description: 'Which installed builds get it (one platform when their binaries differ)'
-        required: true
-        default: 'all'
+        description: Store requires all, Direct requires android
         type: choice
-        options: [all, ios, android]
-
+        required: true
+        options: [all, android]
+      message:
+        description: Chat release notes
+        type: string
+        required: true
+      publish:
+        description: Deliver after verifying the exported code
+        type: boolean
+        default: false
+permissions:
+  contents: read
 concurrency:
   group: eas-update-${{ inputs.app }}-${{ inputs.channel }}
   cancel-in-progress: false
-
 jobs:
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 24
+    defaults:
+      run:
+        working-directory: apps/${{ inputs.app }}
     steps:
       - uses: actions/checkout@v5
-
+        with:
+          persist-credentials: false
+          fetch-depth: 16
       - uses: actions/setup-node@v5
         with:
-          node-version-file: .nvmrc
+          node-version: '22'
           cache: npm
           cache-dependency-path: apps/${{ inputs.app }}/package-lock.json
-
-      - name: Require the Expo token
+      - name: Require the tested app and shared packages
+        env:
+          TARGET: ${{ inputs.app }}:${{ inputs.channel }}:${{ inputs.platform }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/codex/chat-127-verified"
+          case "$TARGET" in
+            customer:production:all|customer:direct:android|driver:production:all|restaurant:production:all) ;;
+            *) exit 1 ;;
+          esac
+          tested=ee29e3d1438a3579d6c4ba1760c7c0121daa836f
+          git merge-base --is-ancestor "$tested" HEAD
+          git diff --exit-code "$tested" HEAD -- ../../apps ../../packages
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm test
+          if [[ "$TARGET" == customer:* ]]; then npm run test:adapters; fi
+      - name: Export the selected runtime with production variables and check bundled assets
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          RELEASE_CHANNEL: ${{ inputs.channel }}
+          RELEASE_APP: ${{ inputs.app }}
+          SHARMEATS_DISTRIBUTION: ${{ inputs.channel == 'direct' && 'direct' || 'store' }}
+          EXPO_PUBLIC_GIT_SHA: ${{ github.sha }}
+          SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+          EXPO_NO_DOTENV: '1'
         run: |
-          if [ -z "$EXPO_TOKEN" ]; then
-            echo "::error title=EXPO_TOKEN not set::Add an Expo access token as the EXPO_TOKEN repository secret. Nothing was published."
-            exit 1
-          fi
-
-      - name: Install
-        working-directory: apps/${{ inputs.app }}
-        run: npm ci || (echo "::warning::npm ci failed, falling back to npm install" && npm install)
-
-      # Typecheck and test before shipping to real phones. The build workflow
-      # can rely on CI having run against the PR; this one publishes whatever
-      # main holds right now, so it re-checks rather than assumes.
-      - name: Typecheck
-        working-directory: apps/${{ inputs.app }}
-        run: npm run typecheck
-
-      - name: Test
-        working-directory: apps/${{ inputs.app }}
-        run: npm test --if-present
-
-      - name: Report the runtime version this will reach
-        working-directory: apps/${{ inputs.app }}
-        run: |
-          # Printed rather than enforced: only a human knows which binaries are
-          # actually out there. If this does not match the installed build, the
-          # update publishes successfully and reaches nobody.
-          node -e "
-            const e = require('./app.json').expo;
-            console.log('app version   :', e.version);
-            console.log('runtimeVersion:', JSON.stringify(e.runtimeVersion));
-            console.log('channel       :', '${{ inputs.channel }}');
-            console.log('platform      :', '${{ inputs.platform }}');
-          "
-
-      - name: Publish
-        working-directory: apps/${{ inputs.app }}
+          set -euo pipefail
+          test -n "$EXPO_TOKEN"
+          npx --yes eas-cli@21.4.0 env:exec production 'node ../../scripts/verify-chat-127.cjs' --non-interactive
+          test -s dist/metadata.json
+          test -s "$RUNNER_TEMP/verified-127"
+      - name: Publish only the checked output
+        if: inputs.publish
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          SHARMEATS_DISTRIBUTION: ${{ inputs.channel == 'direct' && 'direct' || 'store' }}
+          EXPO_PUBLIC_GIT_SHA: ${{ github.sha }}
+          EXPO_NO_DOTENV: '1'
+          CHANNEL: ${{ inputs.channel }}
           PLATFORM: ${{ inputs.platform }}
           MESSAGE: ${{ inputs.message }}
-          CHANNEL: ${{ inputs.channel }}
         run: |
-          npx eas-cli@21.4.0 update \
-            --channel "$CHANNEL" \
-            --environment "$CHANNEL" \
-            --platform "$PLATFORM" \
-            --message "$MESSAGE" \
-            --non-interactive
+          set -euo pipefail
+          test "$(cat "$RUNNER_TEMP/verified-127")" = "$GITHUB_SHA:$CHANNEL"
+          npx --yes eas-cli@21.4.0 update --channel "$CHANNEL" --environment production --platform "$PLATFORM" --skip-bundler --input-dir dist --message "$MESSAGE" --non-interactive
