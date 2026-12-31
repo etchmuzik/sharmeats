@@ -163,7 +163,7 @@ export async function arrange(seen: readonly Seen[], look?: Look): Promise<ReadS
   const both = prices.length > 2 && left + right < prices.length * 0.25; // Prices in the middle, a language on each side.
   const nameOnRight = left === right ? arabic : right > left;
 
-  interface Row { paper?: boolean; name: Place; other?: Place; prices: Place[]; joined?: { name: string; price: { value: number; sure: boolean } } }
+  interface Row { paper?: boolean; ink?: boolean; name: Place; other?: Place; prices: Place[]; joined?: { name: string; price: { value: number; sure: boolean } } }
   const rows = new Map<Place, Row>();
   for (const j of joined) rows.set(j.place, { name: j.place, prices: [], joined: j });
   const nearest = (price: Place, options: Place[], toRight: boolean) => {
@@ -236,7 +236,7 @@ export async function arrange(seen: readonly Seen[], look?: Look): Promise<ReadS
     const above = [...rows.keys()].filter(d => Math.abs(edge(d) - edge(t)) < 1.5 * high && t.mid > d.mid && t.mid - d.mid < 2.6 * high).sort((a, b) => b.mid - a.mid)[0];
     if (above && t.high < 0.88 * above.high) { descriptions.set(above, [...(descriptions.get(above) ?? []), text]); continue; }
     if (t.high > (look ? 1.7 : 1.18) * high || /[:：]$/.test(t.text.trim())) { headings.push({ place: t, name: text.replace(/\s*[:：]$/, '') }); continue; }
-    const friends = [...rows.keys()].filter(d => Math.abs(edge(d) - edge(t)) < 1.5 * high && Math.abs(d.mid - t.mid) < 2.5 * step);
+    const friends = [...rows.keys()].filter(d => Math.abs(edge(d) - edge(t)) < 1.5 * high && (look ? t.high < 1.3 * high : Math.abs(d.mid - t.mid) < 2.5 * step));
     if (friends.length) bare.push({ name: t, prices: [] });
     else headings.push({ place: t, name: text });
   }
@@ -266,6 +266,7 @@ export async function arrange(seen: readonly Seen[], look?: Look): Promise<ReadS
         const there = await look(quad);
         if (typeof there === 'object') r.prices.push({ text: String(there.value), sure: 0, quad, price: { value: there.value, sure: false }, left: l, right: rr, mid: y, high: h });
         else if (there === 'paper') r.paper = true;
+        else r.ink = true;
       }
       r.prices.sort((a, b) => a.left - b.left);
     }
@@ -278,7 +279,7 @@ export async function arrange(seen: readonly Seen[], look?: Look): Promise<ReadS
       r.paper = true;
     }
     if (!r.prices.length && (r.paper || named(r.name))) return true;
-    if (r.prices.length || r.name.mid < lowest + 1.6 * step) rows.set(r.name, r);
+    if (r.prices.length || r.ink || r.name.mid < lowest + 1.6 * step) rows.set(r.name, r);
     return false;
   });
   step = stepNow();
@@ -287,6 +288,28 @@ export async function arrange(seen: readonly Seen[], look?: Look): Promise<ReadS
     const above = [...rows.keys()].filter(d => Math.abs(edge(d) - edge(t)) < 1.5 * high && d.mid < t.mid).sort((a, b) => b.mid - a.mid)[0];
     if (!named(t) && above && rows.get(above)!.prices.length && t.mid - above.mid < 0.85 * step && t.high < 1.05 * high) descriptions.set(above, [...(descriptions.get(above) ?? []), tidy(t.text)]);
     else headings.push({ place: t, name: tidy(t.text) });
+  }
+
+  // Several plain lines under each other with no price anywhere near: dishes whose
+  // prices were missed. They go on the list with an empty price, not lost as headings.
+  if (look) {
+    const left = headings.filter(h => h.place.high < 1.3 * high && !named(h.place)).sort((a, b) => a.place.mid - b.place.mid);
+    while (left.length) {
+      const run = [left.shift()!];
+      for (let i = 0; i < left.length; i++) {
+        const last = run[run.length - 1].place, next = left[i].place;
+        if (Math.abs(edge(next) - edge(last)) > 1.5 * high) continue;
+        if (next.mid - last.mid > 2.2 * step || [...rows.keys()].some(d => Math.abs(edge(d) - edge(last)) < 1.5 * high && d.mid > last.mid && d.mid < next.mid)) break;
+        run.push(...left.splice(i--, 1));
+      }
+      if (run.length < 3) continue;
+      for (const h of run) {
+        // The line on top names them, unless a taller one above does.
+        if (h === run[0] && !headings.some(o => o.place.high >= 1.3 * high && Math.abs(edge(o.place) - edge(h.place)) < 3 * high && o.place.mid < h.place.mid && h.place.mid - o.place.mid < 2.2 * step)) continue;
+        headings.splice(headings.indexOf(h), 1);
+        rows.set(h.place, { name: h.place, prices: [] });
+      }
+    }
   }
 
   // Sizes stand above the prices they name.
@@ -314,7 +337,10 @@ export async function arrange(seen: readonly Seen[], look?: Look): Promise<ReadS
 
   const sections: ReadSection[] = [];
   for (const column of columns) {
-    const mine = headings.filter(h => { const m = (h.place.left + h.place.right) / 2; return m > column.span[0] - high && m < column.span[1] + high; });
+    const mine = headings.filter(h => {
+      const m = (h.place.left + h.place.right) / 2, away = (c: { span: [number, number] }) => Math.max(0, c.span[0] - high - m, m - c.span[1] - high);
+      return !away(column) || columns.every(c => c === column || away(c) > away(column)); // Outside them all: the nearest column's.
+    });
     let current: ReadSection | null = null, at = -Infinity;
     for (const r of column.rows) {
       const over = mine.filter(h => h.place.mid < r.name.mid - 0.3 * high && h.place.mid > at);
@@ -344,6 +370,8 @@ export async function arrange(seen: readonly Seen[], look?: Look): Promise<ReadS
   // A price without a name and a name without a price can mean that the list slipped by a row.
   const nameless = [...rows.values()].some(r => !r.joined && !r.name.text), empty = [...rows.values()].some(r => !r.joined && !r.prices.length);
   if ((nameless && empty) || !settled) for (const s of sections) for (const d of s.dishes) d.prices.forEach(p => { p.sure = false; });
+  // When the rows can't be told apart either, every price may belong to the next dish: pass none of them on.
+  if (nameless && !settled) for (const s of sections) for (const d of s.dishes) d.prices.forEach(p => { p.value = null; });
   return doubt(sections);
 }
 

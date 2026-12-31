@@ -2,6 +2,7 @@ import { ASSETS } from './assets';
 import { type ReadDish, type ReadPrice, type ReadSection, type Seen, tooUnclear } from './arrange';
 import type { Answer, Ask } from './engine.worker';
 import type { Picture, Quad } from './picture';
+import type { Pair } from './settle';
 
 export type { ReadDish, ReadPrice, ReadSection };
 
@@ -122,6 +123,7 @@ async function readPdf(file: Blob, engine: Engine, onProgress: (progress: Progre
   try {
     const pages = Math.min(book.numPages, MAX_PAGES);
     const all: FoundSection[] = [];
+    const known: Pair[] = [];
     let pagesUnclear = 0;
     for (let number = 1; number <= pages; number++) {
       const tell: Tell = (stage, part) => onProgress({ stage, part, page: number, pages });
@@ -136,7 +138,7 @@ async function readPdf(file: Blob, engine: Engine, onProgress: (progress: Progre
       const lines: Seen[] = pdfLines(text.items.filter(item => 'str' in item), (x, y) => viewport.convertToViewportPoint(x, y) as [number, number]);
       let sections: ReadSection[] | null = null;
       if (pdfHasText(lines)) {
-        sections = await arrangePdfPage(lines, async quads => await engine.ask({ kind: 'lines', picture: pixels(canvas, pen), quads }, tell) as string[]);
+        sections = await arrangePdfPage(lines, async quads => await engine.ask({ kind: 'lines', picture: pixels(canvas, pen), quads }, tell) as string[], known);
       }
       sections ??= await engine.ask({ kind: 'page', picture: pixels(canvas, pen) }, tell) as ReadSection[];
       if (tooUnclear(sections)) { pagesUnclear++; sections = []; }

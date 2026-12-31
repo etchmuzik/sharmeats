@@ -15,15 +15,36 @@ function distance(a: string, b: string): number {
   return row[b.length];
 }
 
+// Letters that differ only in their dots, or in a hamza.
+const SHAPES = ['بتثنيى', 'اأإآ', 'جحخ', 'دذ', 'رز', 'سش', 'صض', 'طظ', 'عغ', 'فق', 'هة'];
+const shape = (letter: string) => { const i = SHAPES.findIndex(s => s.includes(letter)); return i < 0 ? letter : String(i); };
+const flat = (text: string) => text.replace(/ى/g, 'ي').replace(/[أإآ]/g, 'ا');
+const bare = (text: string) => [...text].map(shape).join('');
+
+/** The same line as the PDF spells it and as its picture reads. */
+export interface Pair { pdf: string; picture: string }
+
+/**
+ * Some fonts draw the dots apart from the letters, and then the PDF names the
+ * wrong ones ("فطايف" for "قطايف"). One such line can be a slip of the picture;
+ * a third of the page cannot.
+ */
+export function dotsAstray(pairs: readonly Pair[]): boolean {
+  const same = pairs.map(p => ({ a: plain(p.pdf), b: plain(p.picture) })).filter(p => isArabic(p.a) && bare(p.a) === bare(p.b));
+  return same.length > 4 && same.filter(p => flat(p.a) !== flat(p.b)).length > same.length / 3;
+}
+
 /**
  * Many programs write Arabic into a PDF with joined letters back to front
  * ("محيش" for "محشي"). The letters are right and their order is not, so the
- * picture of the same words says which neighbours to swap. No letter is changed.
+ * picture of the same words says which neighbours to swap. No letter is changed,
+ * unless the page's dots are astray.
  */
-export function settle(fromPdf: string, fromPicture: string): { text: string; sure: boolean } {
+export function settle(fromPdf: string, fromPicture: string, dots = false): { text: string; sure: boolean } {
   if (!isArabic(fromPdf)) return { text: fromPdf, sure: true };
   const guide = plain(fromPicture);
-  let text = plain(fromPdf), far = distance(text, guide);
+  const apart = dots ? (a: string, b: string) => distance(bare(a), bare(b)) : distance;
+  let text = plain(fromPdf), far = apart(text, guide);
   for (let better = true; better && far;) {
     better = false;
     for (let i = 0; i < text.length - 1 && far; i++) {
@@ -31,10 +52,16 @@ export function settle(fromPdf: string, fromPicture: string): { text: string; su
       if (i < text.length - 2) tries.push(text.slice(0, i) + text[i + 2] + text[i + 1] + text[i] + text.slice(i + 3));
       if (text[i] === ' ') tries.push(text.slice(0, i) + text.slice(i + 1));
       for (const next of tries) {
-        const now = distance(next, guide);
+        const now = apart(next, guide);
         if (now < far) { text = next; far = now; better = true; break; }
       }
     }
+  }
+  if (dots) {
+    // Same letters under the dots: the picture shows which dots they carry.
+    // A last yeh and a hamza stay as the PDF has them, because pictures lose those.
+    if (far) return { text, sure: false };
+    return { text: [...guide].map((letter, i) => (/[ىاأإآ]/.test(letter) && !/[بتثن]/.test(text[i]) ? text[i] : letter)).join(''), sure: true };
   }
   return { text, sure: far <= Math.max(0, Math.floor(text.length / 8)) };
 }

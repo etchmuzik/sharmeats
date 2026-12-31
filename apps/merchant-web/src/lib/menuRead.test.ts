@@ -4,7 +4,7 @@ import { type Seen, arrange, nameAndPrice, priceOnly, tooUnclear } from '@sharme
 import { readingOrder } from '@sharmeats/menu-read/letters';
 import { parseClasses } from '@sharmeats/menu-read/numbers';
 import { arrangePdfPage, pdfHasText, pdfLines } from '@sharmeats/menu-read/pdf';
-import { settle } from '@sharmeats/menu-read/settle';
+import { dotsAstray, settle } from '@sharmeats/menu-read/settle';
 
 /** One printed line; `at` is its left edge, in a page 1000 wide. A tilt turns the whole page. */
 const line = (text: string, at: number, y: number, wide: number, over: Partial<Seen> & { high?: number; tilt?: number } = {}): Seen => {
@@ -66,6 +66,16 @@ it('keeps a dish whose name was not found, joins a split name, and doubts every 
   expect((await arrange(slanted)).flatMap(s => s.dishes.flatMap(d => d.prices)).filter(p => p.sure)).toEqual([]);
 });
 
+it('never loses a section because none of its prices were seen', async () => {
+  const two = ['Soup', 'Hummus', 'Bread', 'Salad'].flatMap((name, i) => [line(name, 50, i * 40, 120), price(50 + i * 5, 400, i * 40)]);
+  const other = ['Drinks', 'Mint tea', 'Iced coffee', 'Water'].map((name, i) => line(name, 600, i * 40, 130));
+  const seen = await arrange([...two, ...other], async () => 'ink');
+  expect(seen.flatMap(s => s.dishes.map(d => [s.name, d.name, d.prices[0].value]))).toEqual([
+    ['', 'Soup', 50], ['', 'Hummus', 55], ['', 'Bread', 60], ['', 'Salad', 65],
+    ['Drinks', 'Mint tea', null], ['Drinks', 'Iced coffee', null], ['Drinks', 'Water', null],
+  ]);
+});
+
 it('gives up on a page where most names are a guess', async () => {
   const page = (sure: number) => arrange(Array.from({ length: 10 }, (_, i) => [line(`Dish number${'abcdefghij'[i]}`, 50, i * 60, 150, { sure: i < 7 ? sure : 1 }), price(50, 800, i * 60)]).flat());
   expect(tooUnclear(await page(0.4))).toBe(true);
@@ -107,6 +117,14 @@ it('repairs PDF Arabic from the picture without changing a letter', () => {
   expect(settle('كشر ي', 'كشري')).toEqual({ text: 'كشري', sure: true });
   expect(settle('سلطة', 'مكرونة بالجبنة').sure).toBe(false);
   expect(settle('Burger', 'nonsense')).toEqual({ text: 'Burger', sure: true });
+});
+
+it('takes the dots from the picture when the PDF has them wrong all over', async () => {
+  const pairs = [['فطايف', 'قطايف'], ['نلح الشام', 'بلح الشام'], ['مهلبية', 'مهلبية'], ['مياة كبيرة', 'مياه كبيرة'], ['سونيا', 'سوبيا'], ['شاي', 'شاى']].map(([pdf, picture]) => ({ pdf, picture }));
+  expect(dotsAstray(pairs)).toBe(true);
+  expect(dotsAstray(pairs.map(p => ({ pdf: p.picture, picture: p.picture })))).toBe(false);
+  expect(pairs.map(p => settle(p.pdf, p.picture, true))).toEqual(['قطايف', 'بلح الشام', 'مهلبية', 'مياه كبيرة', 'سوبيا', 'شاي'].map(text => ({ text, sure: true })));
+  expect(settle('فطايف', 'مانجو', true).sure).toBe(false);
 });
 
 it('arranges a text PDF by itself, and leaves a scanned or broken one to the picture reader', async () => {

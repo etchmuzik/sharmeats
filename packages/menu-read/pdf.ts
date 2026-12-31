@@ -1,7 +1,7 @@
 import { type ReadSection, type Seen, arrange, priceOnly } from './arrange';
 import { isArabic, westernDigits } from './letters';
 import type { Quad } from './picture';
-import { settle } from './settle';
+import { type Pair, dotsAstray, settle } from './settle';
 
 /** One run of text as PDF.js gives it. */
 export interface PdfRun { str: string; transform: readonly number[]; width: number; height: number }
@@ -65,13 +65,18 @@ export function pdfHasText(lines: readonly Seen[]): boolean {
   return readable(lines.map(line => line.text).join('')) && lines.filter(line => line.price || /\d/.test(westernDigits(line.text))).length > 0;
 }
 
-/** Dishes from a page that holds real text, or null when the page has to be read as a picture. */
-export async function arrangePdfPage(lines: readonly Seen[], readLines?: ReadLines): Promise<ReadSection[] | null> {
+/**
+ * Dishes from a page that holds real text, or null when the page has to be read as a picture.
+ * `known` gathers what earlier pages of the same file said, because a short page can't show that its dots are astray.
+ */
+export async function arrangePdfPage(lines: readonly Seen[], readLines?: ReadLines, known: Pair[] = []): Promise<ReadSection[] | null> {
   const words = lines.filter(isWords);
   const pictured = words.length && readLines ? await readLines(words.map(line => roomy(line.quad))) : null;
+  if (pictured) known.push(...words.map((line, i) => ({ pdf: line.text, picture: pictured[i] })));
+  const dots = dotsAstray(known);
   const seen: Seen[] = lines.map(line => {
     if (!isWords(line)) return line;
-    const { text, sure } = pictured ? settle(line.text, pictured[words.indexOf(line)]) : { text: line.text, sure: false };
+    const { text, sure } = pictured ? settle(line.text, pictured[words.indexOf(line)], dots) : { text: line.text, sure: false };
     return { ...line, text, sure: sure ? 1 : 0 };
   });
   const sections = await arrange(seen);
