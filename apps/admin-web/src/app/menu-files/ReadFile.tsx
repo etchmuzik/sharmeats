@@ -16,6 +16,9 @@ export function ReadFile({ file, onLines }: { file: AdminMenuFile; onLines: (lin
   const [message, setMessage] = useState<string | null>(null);
   const [unsure, setUnsure] = useState<FoundDish[]>([]);
   const alive = useRef(true);
+  // The team may type or correct prices while this file is being read.
+  const append = useRef(onLines);
+  useEffect(() => { append.current = onLines; }, [onLines]);
 
   useEffect(() => {
     alive.current = true;
@@ -23,7 +26,6 @@ export function ReadFile({ file, onLines }: { file: AdminMenuFile; onLines: (lin
       .then(({ data }) => { if (alive.current) setOn((data as { value: unknown } | null)?.value === true); }, () => undefined);
     return () => { alive.current = false; };
   }, []);
-  useEffect(() => { setUnsure([]); setMessage(null); }, [file.id]);
   if (!on) return null;
 
   async function read() {
@@ -38,7 +40,7 @@ export function ReadFile({ file, onLines }: { file: AdminMenuFile; onLines: (lin
       const { lines, unsure: left } = readingLines(sections);
       setUnsure(left);
       setMessage(!lines ? 'No prices found. Type the dishes from the file.' : pagesLeftOut ? `The last ${pagesLeftOut} pages were not read.` : null);
-      if (lines) onLines(lines);
+      if (lines) append.current(lines);
     } catch (problem) {
       if (alive.current) setMessage(problem instanceof MenuReadError && problem.problem === 'download' ? 'The connection dropped. Try again.' : 'This file could not be read here. Type the dishes from the file.');
     } finally {
