@@ -301,7 +301,9 @@ export async function arrange(seen: readonly Seen[], look?: Look): Promise<ReadS
   const ordered = [...rows.values()].map(r => ({ r, span: spanOf(r) }));
   const columns: { span: [number, number]; rows: Row[] }[] = [];
   for (const { r, span } of ordered.sort((a, b) => a.r.name.mid - b.r.name.mid)) {
-    const home = columns.find(c => Math.abs(edge(c.rows[c.rows.length - 1].name) - edge(r.name)) < 4 * high);
+    // Lined up on one side, or centered under each other.
+    const home = columns.find(c => Math.abs(edge(c.rows[c.rows.length - 1].name) - edge(r.name)) < 4 * high)
+      ?? columns.find(c => { const over = c.rows[c.rows.length - 1].name; return Math.min(over.right, r.name.right) - Math.max(over.left, r.name.left) > 0.5 * Math.min(over.right - over.left, r.name.right - r.name.left); });
     if (home) { home.rows.push(r); home.span = [Math.min(home.span[0], span[0]), Math.max(home.span[1], span[1])]; }
     else columns.push({ span: [...span], rows: [r] });
   }

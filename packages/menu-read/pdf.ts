@@ -20,7 +20,7 @@ export function pdfLines(runs: readonly PdfRun[], toPage: (x: number, y: number)
     const [x, y] = [run.transform[4], run.transform[5]];
     const [left, bottom] = toPage(x, y - 0.22 * size), [right, top] = toPage(x + run.width, y + 0.78 * size);
     return { text: run.str.normalize('NFKC').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ''), left: Math.min(left, right), right: Math.max(left, right), top: Math.min(top, bottom), bottom: Math.max(top, bottom) };
-  });
+  }).filter(part => part.text.trim() && part.right > part.left && part.bottom > part.top);
   parts.sort((a, b) => a.left - b.left);
   const lines: (typeof parts)[] = [];
   for (const part of parts) {

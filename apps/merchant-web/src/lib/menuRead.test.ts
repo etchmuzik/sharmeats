@@ -36,6 +36,11 @@ it('reads Arabic menus with the price on the left, and both languages of one dis
   ])).toEqual([['', 'Kofta | كفتة 215', 'Tea | شاي 90', 'Water | مياه 80']]);
 });
 
+it('keeps centered names in one column', async () => {
+  expect(await brief([line('Mains', 400, 0, 200, { high: 55 }), line('Tea', 470, 80, 60), price(40, 800, 80), line('Grilled chicken with rice', 300, 140, 400), price(160, 800, 140), line('Soup', 460, 200, 80), price(65, 800, 200)]))
+    .toEqual([['Mains', 'Tea 40', 'Grilled chicken with rice 160', 'Soup 65']]);
+});
+
 it('gives each size its name and doubts sizes that do not add up', async () => {
   const head = [line('S', 500, 0, 20), line('M', 650, 0, 25), line('L', 800, 0, 20)];
   const row = (name: string, y: number, ...p: number[]) => [line(name, 50, y, 200), ...p.map((v, i) => price(v, 480 + i * 150, y))];
