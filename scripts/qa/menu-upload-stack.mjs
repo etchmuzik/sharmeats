@@ -318,12 +318,26 @@ try {
   }
   await agree.check();
   // The answer to the first try is lost on the way back. The second must not double the menu.
-  let lost = 0;
-  await reader.route('**/rest/v1/rpc/confirm_read_menu', async route => { if (route.request().method() === 'POST' && lost++ === 0) { await route.fetch(); await route.abort('connectionreset'); } else await route.fallback(); });
+  let lost = 0, original;
+  const confirmUrl = '**/rest/v1/rpc/confirm_read_menu';
+  await reader.route(confirmUrl, async route => {
+    if (route.request().method() !== 'POST' || lost++ > 0) return route.fallback();
+    original = await route.fetch();
+    await route.abort('connectionreset');
+  });
+  const confirmedCount = async response => {
+    const result = await response.json();
+    assert.ok(response.ok(), `menu confirmation HTTP ${response.status()} ${result?.code ?? ''} ${result?.message ?? ''}`);
+    assert.equal(result, right.length);
+    assert.equal(items(), right.length, 'all dishes saved exactly once');
+  };
   const yes = reader.getByRole('button', { name: `Confirm ${right.length} dishes`, exact: true });
   await yes.click();
   await reader.getByText(/Your list is still here/).waitFor();
+  await confirmedCount(original);
+  const retried = reader.waitForResponse(response => response.url().endsWith('/rpc/confirm_read_menu') && response.request().method() === 'POST');
   await yes.click();
+  await confirmedCount(await retried);
   await reader.getByText(`Confirmed. ${right.length} dishes are on your menu.`, { exact: true }).waitFor();
   await picture(reader, 'owner-confirmed');
   assert.ok(lost >= 2);

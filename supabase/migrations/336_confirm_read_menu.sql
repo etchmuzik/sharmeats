@@ -40,6 +40,7 @@ begin
     raise exception 'MANAGER_REQUIRED' using errcode = '42501';
   end if;
   if p_request is null or p_file_ids is null or coalesce(cardinality(p_file_ids), 0) not between 1 and 40
+     or exists (select from unnest(p_file_ids) f where f is null)
      or jsonb_typeof(p_dishes) is distinct from 'array'
      -- Groceries and pharmacies have products with a review of their own.
      or not exists (select from public.restaurants r where r.id = p_restaurant_id and r.vertical_id = 'food') then

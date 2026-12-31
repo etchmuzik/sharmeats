@@ -60,6 +60,8 @@ begin
 
   -- Only from their own files, and nothing half done after a bad line.
   perform pg_temp.refused(format(call, req, r, dishes, f3), 'MENU_FILE_USED');
+  perform pg_temp.refused(format(call, req, r, dishes, null), 'INVALID_MENU');
+  perform pg_temp.refused(format('select public.confirm_read_menu(%L, %L, %L::jsonb, array[%L, null]::uuid[])', req, r, dishes, f1), 'INVALID_MENU');
   perform pg_temp.refused(format('select public.confirm_read_menu(%L, %L, %L::jsonb, %L)', req, r, dishes, '{}'), 'INVALID_MENU');
   perform pg_temp.refused(format(call, req, r, '[]', f1), 'INVALID_MENU');
   perform pg_temp.refused(format(call, req, r, jsonb_set(dishes, '{0,price}', 'null'), f1), 'CSV_IMPORT_INVALID%');

@@ -385,6 +385,12 @@ try {
     }
     if (rx) {
       const oldId = (await launch(shop)).licence_document_id;
+      // Simulate a sign-off lapse without updating the venue. A stale open
+      // listing must still be refused by the separate order insert guard.
+      assert.throws(() => sql(`begin;
+        update private.shop_signoffs set withdrawn_at=now() where restaurant_id='${shop}' and withdrawn_at is null;
+        insert into public.orders(restaurant_id) values('${shop}');
+        rollback`), /MERCHANT_CLOSED/);
       const unchanged = () => sql(`select status from public.orders where id='${receipt.id}'`);
       const oldStatus = unchanged();
       const replacement = sql(`insert into storage.objects(bucket_id,name) values('kyc','${owner.id}/restaurant-pharmacy_license-10.png');

@@ -304,7 +304,9 @@ end $patch$;
 -- Only what the owner may see: never why a person looks at it first.
 create function private.opening_checklist(v public.restaurants) returns jsonb
 language sql stable security definer set search_path = '' as $$
-  select case when s.restaurant_id is null or s.stopped_at is not null or not private.partner_switch('partners_open_themselves') then '{}'::jsonb
+  -- Counter sign-up creates a Food listing before assigning the shop's service.
+  select case when v.vertical_id<>'food' or v.merchant_type<>'third_party' or s.restaurant_id is null
+      or s.stopped_at is not null or not private.partner_switch('partners_open_themselves') then '{}'::jsonb
     else jsonb_build_object('opens_itself',s.held='{}','dishes_needed',5) end
   from (select 1) one left join private.self_opening s on s.restaurant_id=v.id
 $$;
@@ -487,7 +489,9 @@ begin
       'driver_papers_first',private.partner_switch('driver_papers_first'),'cook_papers_first',private.partner_switch('cook_papers_first')),
     'shops',(select coalesce(jsonb_agg(to_jsonb(x) order by x.since desc),'[]') from (
       select r.id,r.name,r.vertical_id as service,r.zone as area,r.phone,r.is_active as visible,r.is_open as open,r.created_at as since,
-        private.opening_missing(r) as missing,s.restaurant_id is not null and s.stopped_at is null as opens_itself,coalesce(s.held,'{}') as held,
+        private.opening_missing(r) as missing,
+        r.vertical_id='food' and s.restaurant_id is not null and s.stopped_at is null
+          and private.partner_switch('partners_open_themselves') as opens_itself,coalesce(s.held,'{}') as held,
         s.ready_since,s.opened_at,s.stopped_why,private.papers_seen_at('restaurant',r.id) as papers_seen_at,
         private.partner_documents_ready(r.id,'restaurant') as papers_checked,
         (select count(*) from private.menu_files f where f.restaurant_id=r.id and f.used_at is null) as menu_files,

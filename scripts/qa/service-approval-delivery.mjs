@@ -151,9 +151,10 @@ async function deliver(store, other, [first, second], locale, kind) {
   const ticket = await order(store.owner);
   assert.deepEqual([ticket.vertical_id, ticket.restaurant_id, ticket.items.length, ticket.items[0].itemId, ticket.items[0].quantity, ticket.items[0].notes], [store.service, store.id, 1, store.item, 2, notes]);
   assert.deepEqual(await rows(other.owner, 'orders', { id: `eq.${id}`, select: 'id' }), [], 'the other shop sees nothing');
-  await advance(store.owner, id, 'accepted');
-
+  // Both shops are in range. Have this shop's riders ready before a sweep can
+  // pick someone from the other team for the newly accepted order.
   for (const one of [first, second]) one.online();
+  await advance(store.owner, id, 'accepted');
   const declined = await offer(first, id);
   await rpc(first, 'driver_respond', { p_assignment_id: declined, p_accept: false });
   const taken = await offer(second, id);
