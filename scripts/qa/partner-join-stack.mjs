@@ -76,6 +76,7 @@ const start = async (made, dashboard = true) => {
 const refused = async (work, code) => { const r = await work; assert.equal(r.error, code, JSON.stringify(r)); assert.equal('token' in r, false); };
 const fails = (work, message) => assert.rejects(work, e => e.message.includes(message) || assert.fail(`${message}, not ${e.message}`));
 const flip = (key, on) => rpc(boss, 'admin_set_partner_switch', { p_key: key, p_on: on });
+const boardShop = async id => (await rpc(boss, 'admin_partner_board')).shops.find(s => s.id === id);
 const sweep = () => Number(sql('select private.open_ready_restaurants()'));
 const settle = id => { sweep(); sql(`update private.self_opening set ready_since=now()-interval '31 minutes' where restaurant_id='${id}' and ready_since is not null`); };
 const place = id => JSON.parse(sql(`select to_jsonb(x) from (select r.is_active,r.is_open,r.onboarding_status as status,s.held,s.stopped_why,s.opened_at is not null as opened from public.restaurants r left join private.self_opening s on s.restaurant_id=r.id where r.id='${id}') x`));
@@ -199,6 +200,7 @@ try {
 
   await check('a complete restaurant waits for a tap while the switch is off, and says so once', async () => {
     const { id } = await complete(`Bluewhale ${run}`);
+    assert.equal((await boardShop(id)).opens_itself, false, 'the board must show manual approval before the first sweep');
     settle(id); assert.equal(sweep(), 0); sweep();
     assert.deepEqual(place(id), { is_active: false, is_open: false, status: 'submitted', held: ['switched_off'], stopped_why: null, opened: false });
     assert.equal(sql(`select coalesce(sum(hits),0) from private.activity_feed where line like '%Bluewhale ${run}%waits for you'`), '1');
@@ -209,7 +211,8 @@ try {
   await check('it opens by itself once everything is in and half an hour is quiet, closed until the owner opens it', async () => {
     const owner = await start(await join(shop(`Coralgarden ${run}`), await person()));
     const id = owned(owner.login);
-    const missing = async () => (await rpc(boss, 'admin_partner_board')).shops.find(s => s.id === id).missing;
+    const missing = async () => (await boardShop(id)).missing;
+    assert.equal((await boardShop(id)).opens_itself, true);
     assert.deepEqual(await missing(), ['terms', 'payout', 'dishes']);
     settle(id); assert.equal(sweep(), 0);
     const list = await rpc(owner, 'partner_onboarding_checklist', { p_restaurant_id: id });
@@ -220,6 +223,12 @@ try {
     sweep(); assert.equal(place(id).is_active, false, 'not while it is being written');
     settle(id); sql(`update public.menu_items set price_egp=75 where restaurant_id='${id}' and price_egp=70`);
     assert.equal(sweep(), 0, 'a change starts the half hour again');
+    settle(id);
+    sql(`update public.restaurants set geo=st_setsrid(st_makepoint(34.331,27.916),4326)::geography where id='${id}'`);
+    assert.equal(sweep(), 0, 'a different valid pickup pin restarts the half hour');
+    settle(id);
+    sql(`update public.restaurants set payout_holder='Fixture Manager' where id='${id}'`);
+    assert.equal(sweep(), 0, 'new valid payout details restart the half hour');
     settle(id); assert.equal(sweep(), 1);
     assert.deepEqual(place(id), { is_active: true, is_open: false, status: 'approved', held: [], stopped_why: null, opened: true });
     assert.equal(sql(`select count(*) from private.activity_feed where line like '%Coralgarden ${run}% opened by itself%' and urgent`), '1');
@@ -270,6 +279,25 @@ try {
     const v = await account('owner');
     const made = await rpc(boss, 'admin_onboard_restaurant_on_the_spot', { p_owner_profile_id: v.id, p_owner_role: 'owner', p_proof_reference: 'Saw the lease', p_name: `Newreef ${run}`, p_phone: '01099887766', p_zone: zone, p_lat: 27.9158, p_lng: 34.33 });
     assert.equal(sql(`select count(*) from private.self_opening where restaurant_id='${made}'`), '1');
+  });
+
+  await check('counter shops keep their own checklist even when restaurants open by themselves', async () => {
+    for (const kind of ['grocery', 'pharmacy']) {
+      const owner = await account('counter');
+      const id = await rpc(boss, 'admin_onboard_shop_on_the_spot', {
+        p_vertical_id: kind, p_owner_profile_id: owner.id, p_owner_role: 'owner', p_proof_reference: 'Met at the counter',
+        p_name: `Counter ${kind} ${run}`, p_phone: '01000000000', p_zone: zone, p_address: 'Behind the market',
+      });
+      owner.token = (await call(anon, '/auth/v1/token?grant_type=password', { email: owner.email, password: owner.password })).access_token;
+      const list = await rpc(owner, 'partner_onboarding_checklist', { p_restaurant_id: id });
+      assert.equal(list.service, kind);
+      assert.equal('opens_itself' in list || 'dishes_needed' in list, false);
+      const before = await boardShop(id);
+      assert.equal(before.opens_itself, false);
+      assert.ok(before.missing.includes('dishes'));
+      dishes(id, [50]);
+      assert.ok(!(await boardShop(id)).missing.includes('dishes'), 'one product awaiting review is enough for the owner’s step');
+    }
   });
 
   await check('at most five a day open by themselves', async () => {

@@ -393,6 +393,7 @@ async function journey(engine, device, name, locale, pinLater) {
       await shot('8-papers-later');
     }
     assert.deepEqual(problems, []);
+    assert.equal(state.applied.p_terms_version, '2026-12-31-merchant-v3');
     assert.deepEqual(state.unknown, []);
     console.log(`PASS ${name} ${locale} ${pinLater ? 'address now, pin later, papers needed' : 'pin now, papers later'}`);
   } catch (error) {
