@@ -108,7 +108,7 @@ export function ApplicationStatus({
   if (toRestock > 0) yours.push(text(`restock the required choices of ${toRestock} ${toRestock === 1 ? 'product' : 'products'}`, `إتاحة الاختيارات المطلوبة للمنتجات (العدد ${toRestock.toLocaleString('ar-EG')})`));
   // Products that wait for our review are not the owner's to do.
   const written = toSell + toRestock + (checklist?.unreviewed_products ?? 0) > 0;
-  if (checklist && (checklist.priced_items ?? 0) < 1 && menuFiles === 0 && !written) yours.push(text('send your menu', 'إرسال قائمة الطعام'));
+  if (checklist && (checklist.priced_items ?? 0) < 1 && menuFiles === 0 && !written && !toConfirm) yours.push(text('send your menu', 'إرسال قائمة الطعام'));
   if (toConfirm > 0) yours.push(text('check the prices of your dishes and confirm them', 'مراجعة أسعار أصنافك وتأكيدها'));
 
   async function acceptTerms() {
@@ -266,7 +266,7 @@ export function ApplicationStatus({
         </li>}
 
         <li className="rounded-xl border border-line p-4 text-sm">
-          {(checklist?.priced_items ?? 0) > 0
+          {(checklist?.priced_items ?? 0) > 0 && toConfirm === 0
             ? <span className="font-bold">{text(`Menu ready: ${checklist?.priced_items} dishes with prices.`, `قائمة الطعام جاهزة: عدد الأصناف بالأسعار ${checklist?.priced_items}.`)}</span>
             : <>
               <p className="font-bold">{toConfirm > 0 ? text('Check your dishes', 'راجع أصنافك') : menuFiles > 0 ? text('We have your menu', 'وصلتنا قائمتك') : text('Menu still needed', 'قائمة الطعام مطلوبة')}</p>

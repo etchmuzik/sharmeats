@@ -50,22 +50,30 @@ class Flat {
     if (Math.abs(this.b) > 2e-4) this.b = Math.sign(this.b) * 2e-4;
     this.a = ss / sw - (this.b * sy) / sw;
   }
-  /** Slanted letters tilt their boxes. Prices and names on one line show the real tilt. */
-  settle(prices: readonly Quad[], names: readonly Quad[]) {
-    if (prices.length < 4 || names.length < 4) return;
+  /**
+   * Slanted letters tilt their boxes, so prices and names that share a line get
+   * the last word on the tilt. In an even list the next line fits as well: the
+   * tilt may move by less than a line, and when two fit alike this says false.
+   */
+  settle(prices: readonly Quad[], names: readonly Quad[]): boolean {
+    if (prices.length < 4 || names.length < 4) return true;
     const middle = (q: Quad): Point => ({ x: (q[0].x + q[1].x + q[2].x + q[3].x) / 4, y: (q[0].y + q[1].y + q[2].y + q[3].y) / 4 });
     const p = prices.map(middle), n = names.map(middle), high = median(prices.map(q => Math.hypot(q[3].x - q[0].x, q[3].y - q[0].y)));
-    const first = this.a;
-    let best = Infinity, at = first;
-    for (let step = -30; step <= 30; step++) {
-      this.a = first + step * 0.004;
+    const first = this.a, rows = n.map(q => this.to(q)).sort((u, v) => u.y - v.y);
+    const pitch = median(rows.slice(1).map((r, i) => r.y - rows[i].y).filter(d => d > 0.7 * high)) || 2 * high;
+    const across = median(p.map(q => { const at = this.to(q); return Math.abs(at.x - rows.reduce((u, v) => (Math.abs(v.y - at.y) < Math.abs(u.y - at.y) ? v : u)).x); }));
+    const line = pitch / Math.max(across, 2 * high); // One line down, as a tilt.
+    const fits = Array.from({ length: 31 }, (_, i) => {
+      const move = ((i - 15) / 20) * line;
+      this.a = first + move;
       const py = p.map(q => this.to(q).y), ny = n.map(q => this.to(q).y);
-      // Both ways: otherwise a list of even rows fits as well one row further down.
       const off = (from: number[], to: number[]) => from.reduce((sum, y) => sum + Math.min(high, ...to.map(v => Math.abs(v - y))), 0) / (from.length * high);
-      const cost = off(py, ny) + off(ny, py) + Math.abs(step) * 0.002;
-      if (cost < best) { best = cost; at = this.a; }
-    }
-    this.a = at;
+      return { move: move / line, cost: off(py, ny) + off(ny, py) };
+    });
+    const near = fits.filter(f => Math.abs(f.move) <= 0.6);
+    const best = near.reduce((u, v) => (v.cost + 0.3 * Math.abs(v.move) < u.cost + 0.3 * Math.abs(u.move) ? v : u));
+    this.a = first + best.move * line;
+    return !fits.some(f => Math.abs(f.move - best.move) >= 0.5 && f.cost < best.cost + 0.15);
   }
   to(p: Point): Point {
     const dx = p.x - this.x, dy = p.y - this.y;
@@ -110,7 +118,7 @@ export const SIZE = /^(?:x?s|m|x{0,3}l|small|medium|large|regular|single|double|
 export async function arrange(seen: readonly Seen[], look?: Look): Promise<ReadSection[]> {
   if (!seen.length) return [];
   const flat = new Flat(seen.map(s => s.quad));
-  flat.settle(seen.filter(s => s.price).map(s => s.quad), seen.filter(s => !s.price && letters(s.text) > 1).map(s => s.quad));
+  const settled = flat.settle(seen.filter(s => s.price).map(s => s.quad), seen.filter(s => !s.price && letters(s.text) > 1).map(s => s.quad));
   const places: Place[] = seen.map(s => {
     const [tl, tr, br, bl] = s.quad.map(p => flat.to(p));
     return { ...s, left: Math.min(tl.x, bl.x), right: Math.max(tr.x, br.x), mid: (tl.y + tr.y + br.y + bl.y) / 4, high: (bl.y - tl.y + br.y - tr.y) / 2 };
@@ -330,7 +338,7 @@ export async function arrange(seen: readonly Seen[], look?: Look): Promise<ReadS
   }
   // A price without a name and a name without a price can mean that the list slipped by a row.
   const nameless = [...rows.values()].some(r => !r.joined && !r.name.text), empty = [...rows.values()].some(r => !r.joined && !r.prices.length);
-  if (nameless && empty) for (const s of sections) for (const d of s.dishes) d.prices.forEach(p => { p.sure = false; });
+  if ((nameless && empty) || !settled) for (const s of sections) for (const d of s.dishes) d.prices.forEach(p => { p.sure = false; });
   return doubt(sections);
 }
 

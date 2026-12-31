@@ -49,7 +49,7 @@ it('never fills in a price: it looks again, and otherwise leaves the gap', async
   expect(await brief(seen, async quad => (quad[0].y > 150 ? 'paper' : 'ink'))).toEqual([['', 'Soup 65', 'Hummus null?', 'Bread null?'], ['Drinks', 'Tea 20']]);
 });
 
-it('keeps a dish whose name was not found, joins a split name, and follows the prices when letters slant', async () => {
+it('keeps a dish whose name was not found, joins a split name, and doubts every price when slanted letters hide which line is which', async () => {
   const rows = ['Soup', 'Hummus', 'Bread', 'Salad'].flatMap((name, i) => [line(name, 50, i * 60, 150), price(50 + i * 5, 800, i * 60)]);
   expect(await brief([...rows, price(90, 800, 240)])).toEqual([['', 'Soup 50', 'Hummus 55', 'Bread 60', 'Salad 65', ' 90']]);
   expect(await brief([...rows, line('Mint', 50, 240, 70), line('tea', 130, 240, 50), price(20, 800, 240)])).toEqual([['', 'Soup 50', 'Hummus 55', 'Bread 60', 'Salad 65', 'Mint tea 20']]);
@@ -57,7 +57,8 @@ it('keeps a dish whose name was not found, joins a split name, and follows the p
     const y = i * 40;
     return [{ ...line(name, 50, y, 150), quad: [{ x: 50, y: y + 8 }, { x: 200, y: y - 8 }, { x: 200, y: y + 22 }, { x: 50, y: y + 38 }] as Seen['quad'] }, price(50 + i * 5, 900, y)];
   });
-  expect(await brief(slanted)).toEqual([['', 'Soup 50', 'Hummus 55', 'Bread 60', 'Salad 65', 'Pasta 70']]);
+  // The list could have slipped by a line, so every price is for the owner to look at.
+  expect((await arrange(slanted)).flatMap(s => s.dishes.flatMap(d => d.prices)).filter(p => p.sure)).toEqual([]);
 });
 
 it('gives up on a page where most names are a guess', async () => {

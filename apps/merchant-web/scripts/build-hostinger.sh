@@ -12,6 +12,7 @@ cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 echo "→ Writing version manifest…"
 node ../../scripts/write-version-manifest.mjs --surface merchant-web
+node ../../scripts/menu-read/copy-assets.mjs
 
 # A public browser ingestion key is scoped to this production dashboard. Local
 # fixtures use a different origin; an explicit empty DSN also disables reporting.

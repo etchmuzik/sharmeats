@@ -84,6 +84,11 @@ async function stubApi(context, state) {
       case '/rest/v1/rpc/partner_onboarding_checklist': return reply({ terms_accepted: true, payout_ready: !pinLaterFixture(state), priced_items: 0, location_set: state.pinned, docs_required: state.papersNeeded });
       case '/rest/v1/rpc/set_restaurant_location': state.saved = body(); state.pinned = true; return reply(null);
       case '/rest/v1/rpc/my_menu_files': return reply(state.menuFiles);
+      case '/rest/v1/platform_settings':
+        // The upload-only journey runs with reading off. menu-upload-stack tests it on.
+        assert.equal(request.method(), 'GET');
+        assert.equal(url.searchParams.get('key'), 'eq.menu_reading');
+        return reply([{ value: false }]);
       case '/functions/v1/menu-files': {
         const { path, name } = body();
         state.menuFiles.push({ id: `m${state.menuFiles.length + 1}`, file_name: name, kind: path.endsWith('.pdf') ? 'pdf' : 'photo', storage_path: path, created_at: new Date().toISOString(), used: false });
