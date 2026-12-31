@@ -32,7 +32,7 @@ const median = (list: readonly number[]) => { const s = [...list].sort((a, b) =>
 
 /** Straightens a tilted photo: lines get steeper or flatter down the page, so the tilt is a line too. */
 class Flat {
-  private a = 0; private b = 0; private readonly x: number; private readonly y: number;
+  private a = 0; private b = 0; private spread = 1; private readonly x: number; private readonly y: number;
   constructor(quads: readonly Quad[]) {
     const points = quads.flat();
     this.x = median(points.map(p => p.x));
@@ -49,6 +49,7 @@ class Flat {
     this.b = near.length > 5 && spread > 1 ? (sys - (sy * ss) / sw) / spread : 0;
     if (Math.abs(this.b) > 2e-4) this.b = Math.sign(this.b) * 2e-4;
     this.a = ss / sw - (this.b * sy) / sw;
+    this.spread = near.length > 5 ? median(near.map(q => Math.abs(q.s - this.a - this.b * q.y))) : 1;
   }
   /**
    * Slanted letters tilt their boxes, so prices and names that share a line get
@@ -73,6 +74,8 @@ class Flat {
     const near = fits.filter(f => Math.abs(f.move) <= 0.6);
     const best = near.reduce((u, v) => (v.cost + 0.3 * Math.abs(v.move) < u.cost + 0.3 * Math.abs(u.move) ? v : u));
     this.a = first + best.move * line;
+    // Plain letters all tilt alike, and then a line off is out of the question.
+    if (this.spread < 0.15 * line && Math.abs(best.move) < 0.3) return true;
     return !fits.some(f => Math.abs(f.move - best.move) >= 0.5 && f.cost < best.cost + 0.15);
   }
   to(p: Point): Point {

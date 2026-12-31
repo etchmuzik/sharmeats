@@ -16,7 +16,7 @@ export interface Session { inputNames: readonly string[]; outputNames: readonly 
 export interface Runtime { Tensor: new (type: 'float32', data: Float32Array, dims: number[]) => unknown }
 
 const HEIGHT = 48; // What the reading model was trained on.
-const LONG_EDGE = 2016;
+const LONG_EDGE = 1600;
 const MAX_LINES = 400;
 
 export class Reader {
