@@ -356,7 +356,7 @@ try {
   await must(record(rival.token, list, 'menu.pdf'), 'and it is recorded');
   await desk.goto(`${team.origin}/menu-files/`);
   await desk.getByRole('button', { name: /Made-up Rival/ }).click();
-  await desk.getByRole('group', { name: 'Files' }).getByRole('button', { name: '2', exact: true }).click();
+  await desk.getByRole('group', { name: 'Files' }).getByRole('button', { name: '2 PDF', exact: true }).click();
   await desk.getByRole('button', { name: 'Read this file', exact: true }).click();
   await desk.waitForFunction(() => document.querySelector('#dish-draft')?.value.includes('Margherita (S) 120'), undefined, { timeout: 120_000 });
   await picture(desk, 'admin-read');
