@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { CHAT_POLL_MS, chatSync, retryableSend, whenSignedIn } from '@sharmeats/order-chat';
 
 interface Row { id: string; mine?: boolean }
@@ -21,6 +22,48 @@ beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('chatSync', () => {
+  it.each(['customer/app/order', 'driver/app/job', 'restaurant/app/order'])(
+    'isolates %s chat state by order and binds subscriptions to navigation focus',
+    screen => {
+      const source = readFileSync(new URL(`../../../${screen}/[id]/chat.tsx`, import.meta.url), 'utf8');
+      expect(source).toContain('<Thread key={id}');
+      // The old screen stays mounted when a notification opens another order.
+      const start = source.indexOf('useFocusEffect(');
+      expect(start).toBeGreaterThan(-1);
+      const effect = source.slice(start, source.indexOf('}, [', start));
+      expect(effect).toContain('chatSync(');
+      expect(effect).toContain('sync.stop()');
+      expect(effect).toContain('wake.remove()');
+      expect(effect).toMatch(/unsub(?:scribe)?\(\)/);
+    },
+  );
+
+  it('ignores late events while another chat covers this one and catches up on refocus', async () => {
+    const server = [{ id: 'old' }];
+    const { io, seen, sync } = openChat(server);
+    await settle();
+    const next = { id: 'while-covered' };
+    sync.stop();
+    server.push(next);
+    sync.receive([next]);
+    sync.refresh(); // an already queued wake/reconnect
+    await vi.advanceTimersByTimeAsync(CHAT_POLL_MS * 2);
+    expect(io.list).toHaveBeenCalledTimes(1);
+    expect(io.markRead).toHaveBeenCalledTimes(1);
+    expect([...seen]).toEqual(['old']);
+
+    io.list.mockRejectedValueOnce(new Error('offline'));
+    const reopened = chatSync(io);
+    await settle();
+    expect(io.onFirstReadFailed).toHaveBeenCalledTimes(1);
+    expect([...seen]).toEqual(['old']);
+    reopened.refresh();
+    await settle();
+    expect([...seen]).toEqual(['old', 'while-covered']);
+    expect(io.markRead).toHaveBeenCalledTimes(2);
+    reopened.stop();
+  });
+
   it('shows a message that no live event ever announced', async () => {
     const server: Row[] = [{ id: 'a' }];
     const { io, seen, sync } = openChat(server);

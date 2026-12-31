@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   AppState,
@@ -10,7 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { chatSync, retryableSend } from '@sharmeats/order-chat';
 import { useI18n } from '../../../src/i18n-context';
@@ -27,9 +27,14 @@ import { useToast } from '../../../src/components/Toast';
  * messages render as the accent "mine" bubbles on the right.
  */
 export default function ChatScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  return <Thread key={id} id={id} />;
+}
+
+// Never carry a draft, retry key or history into another order.
+function Thread({ id }: { id: string }) {
   const colors = useThemeColors();
   const { t, direction } = useI18n();
-  const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const { session } = useAuth();
   const { toast } = useToast();
@@ -44,11 +49,9 @@ export default function ChatScreen() {
   const attempt = useRef(retryableSend());
   const listRef = useRef<FlatList<OrderMessage>>(null);
 
-  // Read the thread, then keep it in step: live events, a slow re-read, and one
-  // more read when the phone wakes up.
-  useEffect(() => {
+  // A notification can cover this mounted chat. Stop reads until it regains focus.
+  useFocusEffect(useCallback(() => {
     if (!id) return;
-    setLoading(true);
     setLoadFailed(false);
     const sync = chatSync({
       list: () => list(id),
@@ -69,7 +72,7 @@ export default function ChatScreen() {
       wake.remove();
       unsubscribe();
     };
-  }, [id, myId, attemptKey]);
+  }, [id, myId, attemptKey]));
 
   const onSend = useCallback(async () => {
     if (!id) return;
@@ -117,7 +120,7 @@ export default function ChatScreen() {
           onLayout={() => listRef.current?.scrollToEnd({ animated: false })}
           ListEmptyComponent={loadFailed ? (
             <Pressable
-              onPress={() => setAttemptKey((key) => key + 1)}
+              onPress={() => { setLoading(true); setAttemptKey((key) => key + 1); }}
               accessibilityRole="button"
               style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center' }}
             >
