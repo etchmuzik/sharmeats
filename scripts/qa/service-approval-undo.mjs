@@ -4,15 +4,20 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { DATABASE, sql } from './service-approval-lib.mjs';
 
 let checks = 0;
 const step = text => console.log(`ok ${++checks}  ${text}`);
 const INSTALL = '\\i supabase/migrations/333_grocery_pharmacy_approval.sql\n', UNDO = '\\i scripts/rollback-333-grocery-pharmacy-approval.sql\n';
+// 334 builds on 333, so it comes off first, as it would for real. Its own begin and commit are left out: nothing here may commit.
+const LATER = sql(`select to_regprocedure('private.opening_checklist(public.restaurants)') is not null`) === 't'
+  ? readFileSync('scripts/rollback-334-partner-autopilot.sql', 'utf8').replace(/^(begin|commit);$/gm, '') : '';
+assert.doesNotMatch(LATER, /^\s*(commit|end|rollback)\s*;/im);
 const RECORDS = ['service_paper_decisions', 'shop_signoffs', 'product_reviews', 'sample_shops', 'shop_snapshots'];
 /** Runs one script in a transaction that never commits. Lines printed with "say" come back. */
 function rehearse(script, refused) {
-  const run = spawnSync('psql', [DATABASE, '-XAtq', '-v', 'ON_ERROR_STOP=1'], { input: `begin;\n${script}\nrollback;`, encoding: 'utf8' });
+  const run = spawnSync('psql', [DATABASE, '-XAtq', '-v', 'ON_ERROR_STOP=1'], { input: `begin;\n${LATER}\n${script}\nrollback;`, encoding: 'utf8' });
   if (refused) { assert.notEqual(run.status, 0, 'it went through'); assert.match(run.stderr, refused); return []; }
   assert.equal(run.status, 0, run.stderr.split('\n').filter(line => /ERROR|DETAIL|CONTEXT/.test(line)).join('\n'));
   return run.stdout.split('\n').filter(line => line.startsWith('say ')).map(line => line.slice(4));
@@ -141,4 +146,5 @@ const reopened = `${as(admin)}select public.approve_restaurant(${shopOf('grocery
   step('undo gives the samples their earlier stock and restock times back; a review stays on record after its product is deleted');
 }
 assert.equal(sql(`select to_regprocedure('private.assert_service_ready(public.restaurants)') is not null`), 't', '333 is still installed');
+if (LATER) assert.equal(sql(`select to_regprocedure('private.opening_checklist(public.restaurants)') is not null`), 't', '334 is still installed');
 console.log(`PASS ${checks} install and undo checks, all rolled back`);
