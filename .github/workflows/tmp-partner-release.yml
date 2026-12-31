@@ -1,7 +1,7 @@
-name: tmp papers release
+name: tmp partner release
 on:
   push:
-    branches: [deploy/papers-release]
+    branches: [deploy/partner-release]
 permissions:
   contents: write
 jobs:
@@ -12,8 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { sha: 368c202139db97d44846fdaa5909320c0e351106, surface: admin }
-          - { sha: 368c202139db97d44846fdaa5909320c0e351106, surface: merchant }
+          - { sha: ebe01c551a9bd13d7cd2330599ca288f8e8a670c, surface: admin }
+          - { sha: ebe01c551a9bd13d7cd2330599ca288f8e8a670c, surface: merchant }
     steps:
       - uses: actions/checkout@v5
         with: { path: ask }
