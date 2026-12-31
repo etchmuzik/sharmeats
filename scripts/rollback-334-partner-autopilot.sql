@@ -2,6 +2,7 @@
 -- joined stay as they are, and so do their logins and links. A driver whose
 -- papers were never checked can't take jobs any more. Take the Partners page, the
 -- Join page and the partner-join function back to the version before it first.
+-- 333 can only be undone after this one.
 -- To stop only one part, use the switches on the Partners page instead.
 begin;
 select cron.unschedule('sharmeats-open-ready-restaurants');
