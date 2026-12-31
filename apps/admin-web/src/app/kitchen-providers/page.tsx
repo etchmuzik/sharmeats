@@ -34,6 +34,7 @@ export default function KitchenProviders() {
   const [phase, setPhase] = useState<'checking' | 'denied' | 'error' | 'ready'>('checking');
   const [feedback, setFeedback] = useState('');
   const [busy, setBusy] = useState(false);
+  const [papersLater, setPapersLater] = useState(false);
   const [result, setResult] = useState<ReadyResult | null>(null);
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const inFlight = useRef(false);
@@ -57,6 +58,9 @@ export default function KitchenProviders() {
       const { data, error } = await db.rpc('kitchen_admin_applications');
       if (error) throw error;
       setRows((data ?? []) as Application[]);
+      // Without a clear answer the papers come first.
+      const rules = await db.rpc('partner_rules');
+      setPapersLater(!rules.error && (rules.data as { cook_papers_first?: unknown } | null)?.cook_papers_first === false);
       setPhase('ready');
     } catch {
       setPhase('error');
@@ -115,7 +119,7 @@ export default function KitchenProviders() {
           <p className="whitespace-pre-wrap break-words">{row.bio}</p>
           {row.blocked && <p className="font-semibold text-red-700">This account is blocked, so customers do not see it.</p>}
           {status === 'pending' && <p className="text-sm text-ink2">Customers will see the name, area and text above. Send it back if any of them holds a home address or a phone number.</p>}
-          {(row.services ?? []).map(item => <ServiceReview key={`${item.service}-${item.state}-${item.health_valid_until}`} who={row.name} item={item} disabled={busy}
+          {(row.services ?? []).map(item => <ServiceReview key={`${item.service}-${item.state}-${item.health_valid_until}`} who={row.name} item={item} disabled={busy} papersLater={papersLater}
             onApprove={checks => void approve(row, item, checks)} onPause={reason => void pause(row, item, reason)} />)}
           {status === 'pending' && <div className="flex flex-wrap items-end gap-2">
             <label className="min-w-[200px] flex-1 text-sm">What should they correct?

@@ -99,6 +99,7 @@ const check = async (name, work) => { await work(); passed++; console.log(`ok ${
 
 try {
   await check('the switches start where nothing changes, and only an admin moves them', async () => {
+    assert.deepEqual(await call(anon, '/rest/v1/rpc/partner_rules', {}), { driver_papers_first: true, cook_papers_first: true });
     const { switches } = await rpc(boss, 'admin_partner_board');
     assert.deepEqual(switches, { partners_open_themselves: false, driver_papers_first: true, cook_papers_first: true });
     await fails(rpc(plain, 'admin_set_partner_switch', { p_key: 'partners_open_themselves', p_on: true }), 'MFA_REQUIRED');
@@ -211,6 +212,8 @@ try {
     const missing = async () => (await rpc(boss, 'admin_partner_board')).shops.find(s => s.id === id).missing;
     assert.deepEqual(await missing(), ['terms', 'payout', 'dishes']);
     settle(id); assert.equal(sweep(), 0);
+    const list = await rpc(owner, 'partner_onboarding_checklist', { p_restaurant_id: id });
+    assert.deepEqual([list.opens_itself, list.dishes_needed, list.priced_items], [true, 5, 0]);
     await finishDetails(owner, id); dishes(id, [60, 80, 120, 150]);
     settle(id); assert.equal(sweep(), 0); assert.deepEqual(await missing(), ['dishes']);
     dishes(id, [70]);

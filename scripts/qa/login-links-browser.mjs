@@ -140,7 +140,7 @@ try {
   await useLink(browser, (await localLink(ownerSend)).link, 'en', 'Pixel 7', 'restaurant-en');
 
   // Sign-up links to share, on both queues.
-  for (const [path, target] of [['/riders', 'https://sharmeats.com/drive/?lang=ar'], ['/onboarding', 'https://merchant.sharmeats.online/signup/?lang=ar']]) {
+  for (const [path, target] of [['/riders', 'https://sharmeats.com/ar/join/driver'], ['/onboarding', 'https://sharmeats.com/ar/join/restaurant']]) {
     await page.goto(ADMIN + path, { waitUntil: 'networkidle' });
     const share = page.getByRole('link', { name: 'WhatsApp in Arabic' });
     await share.waitFor();

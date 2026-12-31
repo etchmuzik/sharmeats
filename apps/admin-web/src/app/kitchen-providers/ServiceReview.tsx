@@ -9,9 +9,8 @@ export interface CookService {
   pause_reason: string | null;
   upcoming: number;
 }
-export interface ServiceChecks {
-  identity: true; health_certificate: true; payment: true; terms: true; health_valid_until: string;
-}
+/** With the certificate, or without it while the switch on Partners lets papers follow. */
+export type ServiceChecks = { payment: true; terms: true } & ({ identity: true; health_certificate: true; health_valid_until: string } | { health_valid_until?: undefined });
 
 export const SERVICE_NAME = { meals: 'Homemade meals', chef: 'Private chef' } as const;
 const STATE = { waiting: 'Not approved yet', live: 'Live', paused: 'Paused' } as const;
@@ -27,8 +26,8 @@ const btn = 'rounded-lg border border-line px-3 py-2 text-sm font-semibold disab
 const cairoToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
 
 /** One service of one cook. Approving or pausing it never touches the other. */
-export function ServiceReview({ who, item, disabled, onApprove, onPause }: {
-  who: string; item: CookService; disabled: boolean;
+export function ServiceReview({ who, item, disabled, papersLater = false, onApprove, onPause }: {
+  who: string; item: CookService; disabled: boolean; papersLater?: boolean;
   onApprove: (checks: ServiceChecks) => void; onPause: (reason: string) => void;
 }) {
   const id = useId();
@@ -39,9 +38,10 @@ export function ServiceReview({ who, item, disabled, onApprove, onPause }: {
   const name = SERVICE_NAME[item.service];
   const today = cairoToday();
   const ended = item.health_valid_until !== null && item.health_valid_until < today;
+  const late = papersLater && !seen.identity && !seen.health_certificate && !until;
   const missing = [
-    ...CHECKS.filter(([key]) => !seen[key]).map(([, label]) => label),
-    ...(until > today ? [] : ['The date the certificate is valid until']),
+    ...CHECKS.filter(([key]) => !seen[key] && !(late && (key === 'identity' || key === 'health_certificate'))).map(([, label]) => label),
+    ...(late || until > today ? [] : ['The date the certificate is valid until']),
   ];
   const approveLabel = item.state === 'live' ? `Save new certificate for ${name.toLowerCase()}` : `Approve ${name.toLowerCase()}`;
 
@@ -61,13 +61,14 @@ export function ServiceReview({ who, item, disabled, onApprove, onPause }: {
         {item.state === 'paused' ? `Check ${name.toLowerCase()} again` : 'Add a new certificate'}</button>}
       {open && <fieldset className="space-y-2" disabled={disabled}>
         <legend className="text-sm text-ink2">Tick only what you checked yourself</legend>
+        {papersLater && <p className="text-sm">The ID and the certificate can follow later. Leave both and the date empty, or fill in all three.</p>}
         {CHECKS.map(([key, label]) => <label key={key} className="flex min-h-[44px] items-center gap-3 text-sm">
           <input type="checkbox" className="h-5 w-5" checked={!!seen[key]} onChange={e => setSeen(s => ({ ...s, [key]: e.target.checked }))} />{label}</label>)}
         <label className="block text-sm">Certificate valid until
           <input type="date" min={today} value={until} onChange={e => setUntil(e.target.value)} className="mt-1 block min-h-[44px] rounded-lg border border-line bg-white px-3" /></label>
         <button type="button" disabled={disabled || missing.length > 0} aria-describedby={`${id}-missing`}
           className="w-full rounded-lg bg-ink px-4 py-3 font-semibold text-white disabled:opacity-50 sm:w-auto"
-          onClick={() => onApprove({ identity: true, health_certificate: true, payment: true, terms: true, health_valid_until: until })}>{approveLabel}</button>
+          onClick={() => onApprove(late ? { payment: true, terms: true } : { identity: true, health_certificate: true, payment: true, terms: true, health_valid_until: until })}>{approveLabel}</button>
         <p id={`${id}-missing`} className="text-sm text-ink2">{missing.length > 0 && `Still needed: ${missing.join('; ')}`}</p>
       </fieldset>}
 

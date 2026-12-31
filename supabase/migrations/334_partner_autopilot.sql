@@ -105,6 +105,23 @@ begin
   end loop;
 end $patch$;
 
+-- What the Riders page reads. The new column says whether they may start now.
+drop function public.admin_rider_readiness();
+create function public.admin_rider_readiness() returns table(driver_id uuid,login_ok boolean,documents_ok boolean,documents jsonb,can_start boolean)
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform public.require_partner_admin();
+  return query select d.id,private.partner_login(d.profile_id,array['driver']),private.partner_documents_ready(d.id,'driver'),coalesce((
+      select jsonb_object_agg(k.doc_type,k.status) from (
+        select distinct on (doc_type) doc_type,status from public.kyc_documents
+        where subject_type='driver' and subject_id=d.id and doc_type in ('national_id','driving_license','vehicle_reg')
+        order by doc_type,created_at desc,id desc) k),'{}'::jsonb),
+    private.driver_papers_ok(d.id)
+  from public.drivers d;
+end $$;
+revoke all on function public.admin_rider_readiness() from public,anon,authenticated;
+grant execute on function public.admin_rider_readiness() to authenticated;
+
 -- Cooks and chefs ----------------------------------------------------------------
 -- How they are paid and the terms are always ticked. Identity and the health
 -- certificate wait only while the switch says papers later, and a service without
@@ -171,8 +188,10 @@ language sql stable security definer set search_path = '' as $$
     case when v.terms_accepted_at is null or not private.partner_terms_known(v.terms_version) then 'terms' end,
     case when not private.partner_payee_ready(v) then 'payout' end,
     case when v.geo is null then 'pin' end,
-    case when (select count(*) from public.menu_items m where m.restaurant_id=v.id and m.is_available and m.price_egp>0)<5 then 'dishes' end,
-    case when private.restaurant_papers_missing(v.id) then 'papers' end],null)
+    -- A shop's products are only on sale after their review, which is not the owner's step.
+    case when (select count(*) from public.menu_items m where m.restaurant_id=v.id and m.price_egp>0 and (m.is_available or v.vertical_id<>'food'))
+      <case v.vertical_id when 'food' then 5 else 1 end then 'dishes' end,
+    case when v.vertical_id='food' and private.restaurant_papers_missing(v.id) then 'papers' end],null)
 $$;
 
 -- What a person should look at first. Every one of these can also be innocent.
@@ -269,6 +288,25 @@ begin
   end loop;
   return opened;
 end $$;
+
+-- The pages say what is true today, not what was true when they were built.
+create function public.partner_rules() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('driver_papers_first',private.partner_switch('driver_papers_first'),'cook_papers_first',private.partner_switch('cook_papers_first'))
+$$;
+do $patch$
+declare def text:=pg_get_functiondef('public.partner_onboarding_checklist(uuid)'::regprocedure); was text:='  ) || private.service_checklist(venue);';
+begin
+  if length(def)-length(replace(def,was,''))<>length(was) then raise exception 'Unexpected checklist'; end if;
+  execute replace(def,was,$b$  ) || private.service_checklist(venue) || private.opening_checklist(venue);$b$);
+end $patch$;
+-- Only what the owner may see: never why a person looks at it first.
+create function private.opening_checklist(v public.restaurants) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select case when s.restaurant_id is null or s.stopped_at is not null or not private.partner_switch('partners_open_themselves') then '{}'::jsonb
+    else jsonb_build_object('opens_itself',s.held='{}','dishes_needed',5) end
+  from (select 1) one left join private.self_opening s on s.restaurant_id=v.id
+$$;
 
 create function public.admin_hide_partner(p_restaurant_id uuid) returns void
 language plpgsql security definer set search_path = '' as $$
@@ -476,11 +514,12 @@ end $$;
 
 revoke all on function private.partner_switch(text),private.papers_about(text,uuid),private.papers_seen_at(text,uuid),private.driver_paper_refused(uuid),
   private.driver_papers_ok(uuid),private.opening_by_itself(uuid),private.plain_name(text),private.opening_missing(public.restaurants),
-  private.opening_doubts(public.restaurants),private.note_new_listing(),private.stop_self_opening(),private.open_ready_restaurants(),
+  private.opening_doubts(public.restaurants),private.opening_checklist(public.restaurants),public.partner_rules(),private.note_new_listing(),private.stop_self_opening(),private.open_ready_restaurants(),
   public.admin_set_partner_switch(text,boolean),public.admin_record_papers_seen(text,uuid,text),public.admin_hide_partner(uuid),
   public.admin_partner_board(),public.partner_join_begin(uuid,text,jsonb),public.partner_join_finish(uuid,uuid) from public,anon,authenticated;
 grant execute on function public.admin_set_partner_switch(text,boolean),public.admin_record_papers_seen(text,uuid,text),
   public.admin_hide_partner(uuid),public.admin_partner_board() to authenticated;
+grant execute on function public.partner_rules() to anon,authenticated;
 grant execute on function public.partner_join_begin(uuid,text,jsonb),public.partner_join_finish(uuid,uuid) to service_role;
 
 select cron.schedule('sharmeats-open-ready-restaurants','*/5 * * * *','select private.open_ready_restaurants();');

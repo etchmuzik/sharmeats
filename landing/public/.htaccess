@@ -57,12 +57,8 @@
 
   # One short link to share per partner, in English and (under /ar/) Arabic.
   # Drivers and restaurants land in the sign-up they already have.
-  RewriteRule ^join/driver/?$ /drive/?lang=en [R=302,L]
-  RewriteRule ^ar/join/driver/?$ /drive/?lang=ar [R=302,L]
-  RewriteRule ^join/restaurant/?$ https://merchant.sharmeats.online/signup/?lang=en [R=302,L]
-  RewriteRule ^ar/join/restaurant/?$ https://merchant.sharmeats.online/signup/?lang=ar [R=302,L]
-  RewriteRule ^join/(home-cook|chef|grocery|shop|pharmacy|hotel-group|meal-plan)/?$ /join/?lang=en&for=$1 [R=302,L]
-  RewriteRule ^ar/join/(home-cook|chef|grocery|shop|pharmacy|hotel-group|meal-plan)/?$ /join/?lang=ar&for=$1 [R=302,L]
+  RewriteRule ^join/(driver|restaurant|home-cook|chef|grocery|shop|pharmacy|hotel-group|meal-plan)/?$ /join/?lang=en&for=$1 [R=302,L]
+  RewriteRule ^ar/join/(driver|restaurant|home-cook|chef|grocery|shop|pharmacy|hotel-group|meal-plan)/?$ /join/?lang=ar&for=$1 [R=302,L]
   RewriteRule ^ar/join/?$ /join/?lang=ar [R=302,L]
 
   # Serve existing files/dirs as-is.

@@ -50,3 +50,4 @@
 .drive-integrity summary:focus-visible { outline:3px solid #ce941e; outline-offset:3px; }
 .drive-integrity dt { font-weight:750; margin-top:6px; }
 .drive-integrity dd { margin:0; overflow-wrap:anywhere; text-align:start; }
+.drive-signup { display:flex; align-items:center; justify-content:center; text-decoration:none; }

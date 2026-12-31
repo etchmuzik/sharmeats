@@ -3,6 +3,7 @@
 import Image from 'next/image';
 import { useEffect, useRef, useState } from 'react';
 import { getSupabase } from '@/lib/supabase';
+import { useDriverPapersLater } from '@/lib/partnerRules';
 import type { DriverAndroidRelease } from '@/data/driverAndroidRelease';
 import { ZONES } from '@/data/zones';
 import { freshReceipt, mobileNumber, receiptFrom, RECEIPT_STORAGE, statusText, validReceipt, validStatus, type RiderLanguage, type RiderStatus } from './riderApplicationModel';
@@ -23,12 +24,12 @@ const INSTALL_STEPS: Record<RiderLanguage, string[]> = {
   en: [
     'Tap the button on your Android phone, then open the downloaded file.',
     'If Android asks, allow installs from this browser, then tap Install. Keep Play Protect on.',
-    'Turn that permission off again. Open Sharm Eats Driver and sign in with the login our team gives you.',
+    'Turn that permission off again. Open Sharm Eats Driver and sign in with your login.',
   ],
   ar: [
     'اضغط على الزرار من موبايلك الأندرويد، وبعدين افتح الملف اللي نزل.',
     'لو أندرويد طلب إذن، اسمح بالتثبيت من المتصفح ده واضغط على «تثبيت». سيب Play Protect شغّال.',
-    'بعد التثبيت، اقفل الإذن ده تاني. افتح Sharm Eats Driver وسجّل دخولك بالبيانات اللي الفريق هيدّيهالك.',
+    'بعد التثبيت، اقفل الإذن ده تاني. افتح Sharm Eats Driver وسجّل دخولك بحسابك.',
   ],
 };
 
@@ -47,6 +48,9 @@ export default function RiderApplication({ android }: { android: DriverAndroidRe
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<'invalid' | 'unavailable' | 'unknown' | 'lookup' | null>(null);
+  // The form for people who can't get a WhatsApp code. Our team calls them.
+  const [byNumber, setByNumber] = useState(false);
+  const papersLater = useDriverPapersLater();
   const inFlight = useRef(false);
   const autoStarted = useRef(false);
   const t = (en: string, ar: string) => lang === 'ar' ? ar : en;
@@ -72,6 +76,7 @@ export default function RiderApplication({ android }: { android: DriverAndroidRe
           try { window.localStorage.removeItem(RECEIPT_STORAGE); } catch { /* optional */ }
         }
         setView(initial ? 'form' : 'lookup');
+        if (initial) setByNumber(true); // they were filling it in
         setError('unknown');
         return;
       }
@@ -88,6 +93,7 @@ export default function RiderApplication({ android }: { android: DriverAndroidRe
     autoStarted.current = true;
     const url = new URL(window.location.href);
     setLang(url.searchParams.get('lang') === 'ar' ? 'ar' : 'en');
+    setByNumber(url.searchParams.get('form') === '1');
     const sharedKey = new URLSearchParams(url.hash.slice(1)).get('receipt');
     let stored: string | null = null;
     try { stored = window.localStorage.getItem(RECEIPT_STORAGE); } catch { /* optional */ }
@@ -158,15 +164,23 @@ export default function RiderApplication({ android }: { android: DriverAndroidRe
       <div className="drive-intro">
         <span className="drive-tag">{t('SHARM EL SHEIKH · RIDERS', 'شرم الشيخ · مناديب التوصيل')}</span>
         <h1>{t('Drive with Sharm Eats.', 'انضم لمناديب شرم إيتس.')}</h1>
-        <p>{t('Apply in a minute, with no papers. You upload your ID, driving licence and vehicle registration in the Driver app before your first delivery.', 'قدّم في دقيقة ومن غير أوراق. ترفع البطاقة ورخصة القيادة ورخصة المركبة من تطبيق المندوب قبل أول توصيلة.')}</p>
-        <a className="drive-download-jump" href="#driver-downloads">{t('Already applying or approved? Get the Driver app ↓', 'بتقدّم أو طلبك اتقبل؟ نزّل تطبيق المندوب ↓')}</a>
+        <p>{papersLater ? t('Sign up in a minute, with no papers. You can add your ID, driving licence and vehicle registration in the Driver app later.', 'سجّل في دقيقة ومن غير أوراق. تقدر تضيف البطاقة ورخصة القيادة ورخصة المركبة من تطبيق المندوب بعدين.')
+          : t('Sign up in a minute, with no papers. You upload your ID, driving licence and vehicle registration in the Driver app before your first delivery.', 'سجّل في دقيقة ومن غير أوراق. ترفع البطاقة ورخصة القيادة ورخصة المركبة من تطبيق المندوب قبل أول توصيلة.')}</p>
+        <a className="drive-download-jump" href="#driver-downloads">{t('Already have a login? Get the Driver app ↓', 'عندك حساب؟ نزّل تطبيق المندوب ↓')}</a>
       </div>
       <ol className="drive-steps" aria-label={t('Onboarding process', 'خطوات التسجيل')}>
-        <li><b>1</b>{t('Apply', 'قدّم طلبك')}</li><li><b>2</b>{t('Team review', 'مراجعة الطلب')}</li><li><b>3</b>{t('Documents & login', 'الحساب والمستندات')}</li>
+        <li><b>1</b>{t('Confirm your number', 'أكّد رقمك')}</li><li><b>2</b>{t('Get your login', 'استلم حسابك')}</li><li><b>3</b>{t('Open the app', 'افتح التطبيق')}</li>
       </ol>
       <section className="drive-card" aria-busy={!ready || busy}>
         {!ready || (busy && !status && view === 'form' && !name) ? <p role="status">{t('Loading…', 'جارٍ التحميل…')}</p> : <>
-          {view === 'form' && <>
+          {view === 'form' && !byNumber && <>
+            <h2>{t('Get your login now', 'استلم حسابك دلوقتي')}</h2>
+            <p className="drive-card-lead">{t('We send a code to your WhatsApp, then you get your Driver app login.', 'هنبعتلك كود على واتساب، وبعدها تستلم حساب تطبيق المندوب.')}</p>
+            <a className="drive-primary drive-signup" data-drive="join" href={`/join/?lang=${lang}&for=driver`}>{t('Sign up as a driver', 'سجّل كمندوب')}</a>
+            <button className="drive-link" type="button" data-drive="number" onClick={() => setByNumber(true)}>{t('No WhatsApp code? Leave your number', 'مفيش كود واتساب؟ سيب رقمك')}</button>
+            <button className="drive-link" type="button" disabled={busy} onClick={() => { setError(null); setView('lookup'); }}>{t('Already applied? Check your application', 'قدّمت قبل كده؟ تابع طلبك')}</button>
+          </>}
+          {view === 'form' && byNumber && <>
             <h2>{t('Rider application', 'طلب الانضمام')}</h2>
             <p className="drive-card-lead">{t('No documents or passwords are needed here. You must have a suitable vehicle, a valid licence and its registration.', 'مش مطلوب مستندات أو كلمات مرور هنا. لازم تكون عندك مركبة مناسبة ورخصة قيادة ورخصة للمركبة.')}</p>
             <form onSubmit={e => { e.preventDefault(); void submit(); }}>
@@ -218,7 +232,8 @@ export default function RiderApplication({ android }: { android: DriverAndroidRe
       </section>
       <section id="driver-downloads" className="drive-card drive-downloads" aria-labelledby="driver-downloads-title">
         <h2 id="driver-downloads-title">{t('Download Sharm Eats Driver', 'نزّل تطبيق مناديب شرم إيتس')}</h2>
-        <p className="drive-card-lead">{t('Installing the Driver app does not give you delivery access. The team will provide your login privately after accepting your application. You must complete document verification and coordinate your first shift before taking orders.', 'تثبيت التطبيق لوحده مش معناه إنك تقدر توصل طلبات. الفريق هيدّيك بيانات الدخول بشكل خاص بعد قبول طلبك. لازم تكمل التحقق من المستندات وتنسّق أول وردية مع فريق التشغيل قبل استقبال الطلبات.')}</p>
+        <p className="drive-card-lead">{papersLater ? t('You need a login to use the app. Sign up above to get yours.', 'محتاج حساب عشان تستخدم التطبيق. سجّل من فوق عشان تستلم حسابك.')
+          : t('You need a login to use the app. Sign up above to get yours. We check your documents before you take orders.', 'محتاج حساب عشان تستخدم التطبيق. سجّل من فوق عشان تستلم حسابك. بنراجع مستنداتك قبل ما تستقبل طلبات.')}</p>
         <div className="drive-download-options">
           <article className="drive-download-option">
             <h3>{t('iPhone', 'آيفون')}</h3>
