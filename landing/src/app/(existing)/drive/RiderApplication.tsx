@@ -232,8 +232,8 @@ export default function RiderApplication({ android }: { android: DriverAndroidRe
       </section>
       <section id="driver-downloads" className="drive-card drive-downloads" aria-labelledby="driver-downloads-title">
         <h2 id="driver-downloads-title">{t('Download Sharm Eats Driver', 'نزّل تطبيق مناديب شرم إيتس')}</h2>
-        <p className="drive-card-lead">{papersLater ? t('You need a login to use the app. Sign up above to get yours.', 'محتاج حساب عشان تستخدم التطبيق. سجّل من فوق عشان تستلم حسابك.')
-          : t('You need a login to use the app. Sign up above to get yours. We check your documents before you take orders.', 'محتاج حساب عشان تستخدم التطبيق. سجّل من فوق عشان تستلم حسابك. بنراجع مستنداتك قبل ما تستقبل طلبات.')}</p>
+        <p className="drive-card-lead">{papersLater ? t('Installing the Driver app does not give you delivery access. Sign up above to get your login.', 'تثبيت التطبيق لوحده مش معناه إنك تقدر توصل طلبات. سجّل من فوق عشان تستلم حسابك.')
+          : t('Installing the Driver app does not give you delivery access. Sign up above to get your login. We check your documents before you take orders.', 'تثبيت التطبيق لوحده مش معناه إنك تقدر توصل طلبات. سجّل من فوق عشان تستلم حسابك. بنراجع مستنداتك قبل ما تستقبل طلبات.')}</p>
         <div className="drive-download-options">
           <article className="drive-download-option">
             <h3>{t('iPhone', 'آيفون')}</h3>
