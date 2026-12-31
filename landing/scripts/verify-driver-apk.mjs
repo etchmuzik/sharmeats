@@ -103,7 +103,7 @@ export function checkBundle(bytes) {
 }
 
 export async function fetchDriverApk(release) {
-  const url = `https://sharmeats.online/app/sharm-eats-driver-${release.version}-${release.build}.apk`;
+  const url = `https://sharmeats.com/app/sharm-eats-driver-${release.version}-${release.build}.apk`;
   const get = () => fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(300_000) });
   const response = await get().catch(() => get());
   if (response.status !== 200) fail(`${url} answered ${response.status}`);

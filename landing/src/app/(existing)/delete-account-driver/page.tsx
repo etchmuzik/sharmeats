@@ -3,7 +3,7 @@ import Link from 'next/link';
 import DocumentHeader from '../DocumentHeader';
 
 export const metadata: Metadata = {
-  alternates: { canonical: 'https://sharmeats.online/delete-account-driver/' },
+  alternates: { canonical: '/delete-account-driver/' },
   title: 'Delete Driver Account — Sharm Eats',
   description:
     'How a Sharm Eats delivery driver can request deletion of their driver account and associated data (name, phone, vehicle, location history, device push token).',

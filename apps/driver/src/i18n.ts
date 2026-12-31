@@ -19,6 +19,7 @@ const ENGLISH = {
   'chat.restaurant': 'Restaurant',
   'chat.support': 'Support',
   'chat.sendError': 'Could not confirm your message was sent. Check the conversation before retrying.',
+  'chat.loadError': 'Could not load the conversation.',
   'chat.empty': 'No messages yet.',
   'chat.emptyHint': 'Send an update to the customer or restaurant.',
   'chat.inputPlaceholder': 'Type a message…',
@@ -82,7 +83,7 @@ const ENGLISH = {
   'theme.light': 'Light',
   'theme.dark': 'Dark',
   'signin.title': 'Sign in',
-  'signin.subtitle': 'Use the email and password issued by dispatch. For a new login or a password reset, message Sharm Eats on WhatsApp at {phone}.',
+  'signin.subtitle': 'Already approved? Use the email and password issued by dispatch. For login help or a password reset, message Sharm Eats on WhatsApp at {phone}.',
   'signin.email': 'Email address',
   'signin.password': 'Password',
   'signin.submit': 'Sign in',
@@ -98,6 +99,9 @@ const ENGLISH = {
   'signin.agreementPrefix': 'By continuing you agree to our',
   'signin.terms': 'Terms of Service',
   'signin.privacy': 'Privacy Policy',
+  'signin.apply': 'Apply to become a driver',
+  'signin.applyHint': 'New rider? Apply online. Our team reviews your application before issuing your login.',
+  'signin.applyError': 'Could not open the application. Check your connection and try again.',
   'common.retry': 'Retry',
   'error.screenTitle': 'Something went wrong',
   'error.screenBody': 'Your delivery data is safe. Retry this screen or return home.',
@@ -209,6 +213,10 @@ const ENGLISH = {
   'offer.acceptA11y': 'Accept offer from {restaurant} for {amount} EGP',
   'offer.expiredA11y': 'Offer expired',
   'offer.noLongerAvailable': 'This offer is no longer available. Refreshing offers.',
+  'offer.checkShift': 'Check your shift status, current delivery and GPS. Contact dispatch if still blocked.',
+  'offer.notDue': 'Too early to accept. Check this offer later or decline it.',
+  'offer.responseUnknown': 'Response unconfirmed. Reconnect and check your deliveries before retrying.',
+  'presence.freshFix': 'Location out of date. Check that GPS is on and try again with a better signal.',
   'job.locationError': 'Live location could not start. Check location permissions.',
   'job.updateError': 'Could not update. Try again.',
   'job.generalError': 'Something went wrong. Try again.',
@@ -352,6 +360,7 @@ const ARABIC: Record<TranslationKey, string> = {
   'chat.restaurant': 'المطعم',
   'chat.support': 'الدعم',
   'chat.sendError': 'تعذّر تأكيد إرسال رسالتك. راجع المحادثة قبل إعادة المحاولة.',
+  'chat.loadError': 'تعذّر تحميل المحادثة.',
   'chat.empty': 'لا توجد رسائل بعد.',
   'chat.emptyHint': 'أرسل تحديثًا للعميل أو المطعم بخصوص الطلب.',
   'chat.inputPlaceholder': 'اكتب رسالة…',
@@ -415,7 +424,7 @@ const ARABIC: Record<TranslationKey, string> = {
   'theme.light': 'فاتح',
   'theme.dark': 'داكن',
   'signin.title': 'تسجيل الدخول',
-  'signin.subtitle': 'سجّل الدخول بالإيميل وكلمة المرور اللي استلمتهم من فريق التشغيل. لو محتاج حساب أو نسيت كلمة المرور، ابعت لشارم إيتس على واتساب على رقم \u2066{phone}\u2069.',
+  'signin.subtitle': 'حسابك معتمد؟ سجّل الدخول بالإيميل وكلمة المرور اللي استلمتهم من فريق التشغيل. لو عندك مشكلة في الدخول أو نسيت كلمة المرور، ابعت لشارم إيتس على واتساب على رقم \u2066{phone}\u2069.',
   'signin.email': 'البريد الإلكتروني',
   'signin.password': 'كلمة المرور',
   'signin.submit': 'تسجيل الدخول',
@@ -431,6 +440,9 @@ const ARABIC: Record<TranslationKey, string> = {
   'signin.agreementPrefix': 'بالمتابعة، أنت توافق على',
   'signin.terms': 'شروط الخدمة',
   'signin.privacy': 'سياسة الخصوصية',
+  'signin.apply': 'قدّم للعمل كمندوب توصيل',
+  'signin.applyHint': 'مندوب جديد؟ قدّم طلبك أونلاين. فريقنا بيراجع الطلب قبل ما يديك بيانات الدخول.',
+  'signin.applyError': 'مقدرناش نفتح طلب التقديم. تأكد من اتصال الإنترنت وحاول تاني.',
   'common.retry': 'إعادة المحاولة',
   'error.screenTitle': 'حصلت مشكلة',
   'error.screenBody': 'بيانات التوصيل بتاعتك محفوظة. جرّب الشاشة دي تاني أو ارجع للرئيسية.',
@@ -541,6 +553,10 @@ const ARABIC: Record<TranslationKey, string> = {
   'offer.acceptA11y': 'قبول العرض من {restaurant} مقابل {amount} ج.م',
   'offer.expiredA11y': 'انتهى العرض',
   'offer.noLongerAvailable': 'لم يعد هذا العرض متاحًا. جارٍ تحديث العروض.',
+  'offer.checkShift': 'راجع حالة الشيفت والطلب الحالي والموقع. لو المشكلة مستمرة كلم فريق التشغيل.',
+  'offer.notDue': 'لسّه بدري على قبول الطلب ده. راجع العرض بعد شوية أو ارفضه.',
+  'offer.responseUnknown': 'ماقدرناش نأكد ردك. لما الاتصال يرجع، راجع طلباتك قبل ما تحاول تاني.',
+  'presence.freshFix': 'موقعك مش محدّث. اتأكد إن خدمة الموقع شغالة وجرّب في مكان الإشارة فيه أقوى.',
   'job.locationError': 'تعذر بدء الموقع المباشر. تحقق من أذونات الموقع.',
   'job.updateError': 'تعذر التحديث. حاول مرة أخرى.',
   'job.generalError': 'حدث خطأ. حاول مرة أخرى.',
@@ -774,14 +790,32 @@ export function operationalErrorKey(
   }
 
   if (session) return 'common.sessionExpired';
+  if (network && (failure === 'offerAccept' || failure === 'offerDecline')) {
+    // The server may have committed the response before the connection dropped.
+    return 'offer.responseUnknown';
+  }
   if (network) return 'common.connectionRetry';
+
+  if ((failure === 'online' || failure === 'offerAccept') && diagnostic.includes('driver_not_eligible')) {
+    // The shift guard covers verification, location freshness and work already in progress.
+    return 'offer.checkShift';
+  }
+  if (failure === 'online') {
+    if (diagnostic.includes('fresh location')) return 'presence.freshFix';
+    if (containsAny(diagnostic, ['location services', 'location unavailable'])) return 'job.locationServices';
+  }
 
   if (diagnostic.includes('customer_item_decision_pending')) {
     return failure === 'offerAccept' ? 'offer.pickupHeld' : 'job.pickupHoldHint';
   }
   if (failure === 'offerAccept' || failure === 'offerDecline') {
+    if (diagnostic.includes('scheduled_dispatch_not_due')) return 'offer.notDue';
+    // driver_respond returns identifiers such as ALREADY_RESPONDED or
+    // ORDER_NO_LONGER_AVAILABLE as well as plain-language errors.
     if (
-      containsAny(diagnostic, [
+      containsAny(diagnostic.replace(/_/g, ' '), [
+        'not your assignment',
+        'offer changed',
         'expired',
         'no longer',
         'already responded',

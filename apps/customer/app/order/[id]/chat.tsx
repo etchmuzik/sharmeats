@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -20,6 +21,7 @@ import { trackingCopy } from '../../../src/lib/trackingCopy';
 import type { VerticalId } from '../../../src/data/types';
 import { useDirection } from '../../../src/lib/direction';
 import { mergeMessages } from '../../../src/lib/orderExperience';
+import { chatSync, retryableSend } from '@sharmeats/order-chat';
 import { tap } from '../../../src/haptics';
 import { db } from '../../../src/data';
 import type { MessageSenderRole, OrderMessage } from '../../../src/data/types';
@@ -55,6 +57,7 @@ function Thread({ orderId }: { orderId: string }) {
   const [sendFailed, setSendFailed] = useState(false);
   const [revision, setRevision] = useState(0);
   const input = useRef<TextInput>(null);
+  const attempt = useRef(retryableSend());
 
   useEffect(() => {
     let active = true;
@@ -73,33 +76,26 @@ function Thread({ orderId }: { orderId: string }) {
   }, []);
 
   useEffect(() => {
-    let active = true;
     setLoading(true);
     setReadFailed(false);
-    const markRead = () => { void db.messages.markRead(orderId).catch(() => {}); };
-    (async () => {
-      try {
-        const history = await db.messages.list(orderId);
-        if (!active) return;
-        setMessages(previous => mergeMessages(previous, history));
-        markRead();
-      } catch {
-        if (active) setReadFailed(true);
-      } finally {
-        if (active) setLoading(false);
-      }
-    })();
-    // Live updates for new messages while the screen is open.
-    const unsub = db.messages.subscribe(orderId, (m) => {
-      if (!active) return;
-      upsert(m);
-      markRead();
+    const sync = chatSync({
+      list: () => db.messages.list(orderId),
+      markRead: () => db.messages.markRead(orderId),
+      isMine: (m: OrderMessage) => m.senderRole === 'customer',
+      isVisible: () => AppState.currentState === 'active',
+      onMessages: rows => { setMessages(previous => mergeMessages(previous, rows)); setReadFailed(false); setLoading(false); },
+      onFirstReadFailed: () => { setReadFailed(true); setLoading(false); },
     });
+    // Live updates while the screen is open.
+    const unsub = db.messages.subscribe(orderId, m => sync.receive([m]));
+    // A phone that slept can hold a dead connection for most of a minute.
+    const wake = AppState.addEventListener('change', state => { if (state === 'active') sync.refresh(); });
     return () => {
-      active = false;
+      sync.stop();
+      wake.remove();
       unsub();
     };
-  }, [orderId, upsert, revision]);
+  }, [orderId, revision]);
 
   useEffect(() => {
     if (messages.length > 0) {
@@ -114,7 +110,8 @@ function Thread({ orderId }: { orderId: string }) {
     setSending(true);
     setSendFailed(false);
     try {
-      const msg = await db.messages.send(orderId, body);
+      const msg = await db.messages.send(orderId, body, attempt.current.idFor(body));
+      attempt.current.sent();
       upsert(msg);
       setDraft('');
     } catch {

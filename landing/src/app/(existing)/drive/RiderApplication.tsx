@@ -158,7 +158,7 @@ export default function RiderApplication({ android }: { android: DriverAndroidRe
       <div className="drive-intro">
         <span className="drive-tag">{t('SHARM EL SHEIKH · RIDERS', 'شرم الشيخ · مناديب التوصيل')}</span>
         <h1>{t('Drive with Sharm Eats.', 'انضم لمناديب شرم إيتس.')}</h1>
-        <p>{t('Apply in a minute. Our team reviews your details before arranging your driver login and eligibility checks.', 'قدّم في دقيقة. فريقنا هيراجع بياناتك قبل تجهيز حسابك والتحقق من أوراقك.')}</p>
+        <p>{t('Apply in a minute, with no papers. You upload your ID, driving licence and vehicle registration in the Driver app before your first delivery.', 'قدّم في دقيقة ومن غير أوراق. ترفع البطاقة ورخصة القيادة ورخصة المركبة من تطبيق المندوب قبل أول توصيلة.')}</p>
         <a className="drive-download-jump" href="#driver-downloads">{t('Already applying or approved? Get the Driver app ↓', 'بتقدّم أو طلبك اتقبل؟ نزّل تطبيق المندوب ↓')}</a>
       </div>
       <ol className="drive-steps" aria-label={t('Onboarding process', 'خطوات التسجيل')}>

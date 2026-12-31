@@ -3,14 +3,14 @@ import Link from 'next/link';
 import DocumentHeader from '../DocumentHeader';
 
 export const metadata: Metadata = {
-  alternates: { canonical: 'https://sharmeats.online/privacy-restaurant/' },
+  alternates: { canonical: '/privacy-restaurant/' },
   title: 'Restaurant Privacy Policy — Sharm Eats',
   description:
     'How the Sharm Eats Restaurant app collects, uses, and protects restaurant staff information and the customer order details shown to your kitchen.',
 };
 
 // Static "last updated" — bump by hand when the policy materially changes.
-const LAST_UPDATED = 'December 13, 2026';
+const LAST_UPDATED = 'December 30, 2026';
 
 /**
  * Privacy Policy for the Sharm Eats Restaurant app (eg.sharmeats.restaurant).
@@ -57,6 +57,12 @@ export default function PrivacyRestaurantPage() {
                 provider), your staff role, and the restaurant your account is
                 linked to. Accounts are created by the Sharm Eats team as part of
                 the restaurant partnership — the app has no self-serve sign-up.
+              </li>
+              <li>
+                <strong>Requests from our Join page.</strong> If you ask us to
+                call you, we save your name, what you do, mobile number, area
+                and the time you asked. We use them to talk to you about working
+                together. This does not create an account.
               </li>
               <li>
                 <strong>Kitchen alerts.</strong> If you allow notifications,

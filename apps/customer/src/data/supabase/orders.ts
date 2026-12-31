@@ -18,6 +18,7 @@ import type { OrderRecoveryStage, OrderSyncStatus } from '../types';
  *   - driver GPS: Realtime BROADCAST on `order:{id}:driver_loc`
  *     (subscribeDriverLocation()) — ephemeral, no DB writes.
  */
+import { whenSignedIn } from '@sharmeats/order-chat';
 import { modifierQuantities } from '../../lib/itemCustomization';
 import { getSupabase } from './client';
 import { checkoutDeliverySlots } from './availability';
@@ -88,13 +89,18 @@ export const ordersRepoSupabase = {
     const { data, error } = await client.from('orders').select('id')
       .eq('user_id', user.id).eq('idempotency_key', checkoutKey).maybeSingle();
     if (error) throw error;
-    return data?.id ?? null;
+    // Only a clean, empty result may allow a retry. A malformed read leaves
+    // the previous submission unresolved, just like a transport failure.
+    if (data === null) return null;
+    if (typeof data?.id !== 'string' || !data.id.trim()) throw new Error('Invalid checkout receipt');
+    return data.id;
   },
-  async create(input: CreateOrderInput): Promise<Order> {
+  async submitCheckout(input: CreateOrderInput): Promise<Pick<Order, 'id' | 'totalEgp'>> {
     const sb = getSupabase();
     const {
-      data: { user },
+      data: { user }, error: authError,
     } = await sb.auth.getUser();
+    if (authError) throw authError;
     if (!user) throw new Error('Not authenticated');
 
     // Server-authoritative creation. Client total/fee are IGNORED by the RPC.
@@ -122,11 +128,18 @@ export const ordersRepoSupabase = {
     });
     if (error) throw error;
 
-    // place_order returns [{ id, short_code, total_egp }]. Re-read the full order.
-    const row = Array.isArray(data) ? data[0] : data;
-    if (!row?.id) throw new Error('place_order returned no order id');
-
-    const order = await this.get(row.id as string);
+    // The RPC already committed. Checkout needs only this authoritative receipt.
+    // A subsequent order-details read could stall or fail after the merchant
+    // received the order. Leave that read to the tracking screen.
+    const row = Array.isArray(data) ? (data.length === 1 ? data[0] : null) : data;
+    if (typeof row?.id !== 'string' || !row.id.trim() || !Number.isFinite(row.total_egp)) {
+      throw new Error('Invalid place_order receipt');
+    }
+    return { id: row.id, totalEgp: row.total_egp };
+  },
+  async create(input: CreateOrderInput): Promise<Order> {
+    const receipt = await this.submitCheckout(input);
+    const order = await this.get(receipt.id);
     if (!order) throw new Error('Order created but could not be read back');
     return order;
   },
@@ -339,23 +352,19 @@ export const ordersRepoSupabase = {
   subscribe(orderId: string, cb: (o: Order) => void, subscriberKey = 'default', onSync?: (status: OrderSyncStatus) => void): () => void {
     const sb = getSupabase();
     const name = `order:${orderId}:status:${subscriberKey}`;
-    // supabase-js returns an EXISTING channel if one with this name is still
-    // registered. If a prior channel hasn't finished removeChannel() (async),
-    // re-creating it here would hand back an already-subscribed channel, and
-    // calling .on('postgres_changes') on it throws
-    // "cannot add postgres_changes callbacks ... after subscribe()".
-    // Tear down any stale same-named channel first so we always get a fresh one.
-    for (const existing of sb.getChannels()) {
-      if (existing.topic === `realtime:${name}`) sb.removeChannel(existing);
-    }
     let closed = false;
     let connected = false;
+    // True only once the server confirms that database changes are flowing. A
+    // joined channel can still be refused them, and must then keep polling.
+    let live = false;
     let refreshNeeded = true;
     let refreshing = false;
+    let again = false;
     let eventVersion = 0;
 
     const refresh = async () => {
-      if (refreshing || closed) return;
+      if (closed) return;
+      if (refreshing) { again = true; return; } // it may have read too early
       refreshing = true;
       const version = eventVersion;
       try {
@@ -372,31 +381,56 @@ export const ordersRepoSupabase = {
         }
       } finally {
         refreshing = false;
+        if (again) { again = false; void refresh(); }
       }
     };
-    const channel = sb.channel(name).on(
-      'postgres_changes',
-      { event: 'UPDATE', schema: 'public', table: 'orders', filter: `id=eq.${orderId}` },
-      (payload) => {
+    const stop = whenSignedIn(sb.realtime, () => {
+      // supabase-js returns an EXISTING channel if one with this name is still
+      // registered. If a prior channel hasn't finished removeChannel() (async),
+      // re-creating it here would hand back an already-subscribed channel, and
+      // calling .on('postgres_changes') on it throws
+      // "cannot add postgres_changes callbacks ... after subscribe()".
+      // Tear down any stale same-named channel first so we always get a fresh one.
+      for (const existing of sb.getChannels()) {
+        if (existing.topic === `realtime:${name}`) sb.removeChannel(existing);
+      }
+      const channel = sb.channel(name).on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'orders', filter: `id=eq.${orderId}` },
+        (payload) => {
+          if (closed) return;
+          eventVersion++;
+          refreshNeeded = false;
+          cb(rowToOrder(payload.new as Parameters<typeof rowToOrder>[0]));
+          onSync?.('live');
+        },
+      ).on('system', {}, (event: { extension?: string; status?: string }) => {
+        if (closed || event.extension !== 'postgres_changes') return;
+        live = event.status === 'ok';
+        if (!live) {
+          connected = false;
+          onSync?.('polling');
+        }
+        // Changes start flowing here, after SUBSCRIBED: read what fell in between.
+        void refresh();
+      }).subscribe((status) => {
         if (closed) return;
-        eventVersion++;
-        refreshNeeded = false;
-        cb(rowToOrder(payload.new as Parameters<typeof rowToOrder>[0]));
-        onSync?.('live');
-      },
-    ).subscribe((status) => {
-      if (closed) return;
-      connected = status === 'SUBSCRIBED';
-      if (!connected) onSync?.('polling');
-      void refresh();
+        connected = status === 'SUBSCRIBED';
+        if (!connected) {
+          live = false;
+          onSync?.('polling');
+        }
+        void refresh();
+      });
+      return () => { void sb.removeChannel(channel); };
     });
     const timer = setInterval(() => {
-      if (!connected || refreshNeeded) void refresh();
+      if (!live || refreshNeeded) void refresh();
     }, 20_000);
     return () => {
       closed = true;
       clearInterval(timer);
-      void sb.removeChannel(channel);
+      stop();
     };
   },
 
@@ -408,24 +442,24 @@ export const ordersRepoSupabase = {
   subscribeDriverLocation(orderId: string, cb: (loc: DriverLocation) => void): () => void {
     const sb = getSupabase();
     const name = `order:${orderId}:driver_loc`;
-    // Same channel-reuse guard as subscribe(): drop any stale same-named channel
-    // so .on() is never called on an already-subscribed instance.
-    for (const existing of sb.getChannels()) {
-      if (existing.topic === `realtime:${name}`) sb.removeChannel(existing);
-    }
-    const channel = sb
-      // Live GPS is personal location data. Its `orderId` topic is an
-      // identifier, not a bearer secret; migration 216 authorizes this private
-      // channel against the current customer/order relationship.
-      .channel(name, { config: { private: true, broadcast: { self: false } } })
-      .on('broadcast', { event: 'loc' }, (msg) => {
-        const p = msg.payload as DriverLocation;
-        if (p && typeof p.lat === 'number' && typeof p.lng === 'number') cb(p);
-      })
-      .subscribe();
-    return () => {
-      sb.removeChannel(channel);
-    };
+    return whenSignedIn(sb.realtime, () => {
+      // Same channel-reuse guard as subscribe(): drop any stale same-named channel
+      // so .on() is never called on an already-subscribed instance.
+      for (const existing of sb.getChannels()) {
+        if (existing.topic === `realtime:${name}`) sb.removeChannel(existing);
+      }
+      const channel = sb
+        // Live GPS is personal location data. Its `orderId` topic is an
+        // identifier, not a bearer secret; migration 216 authorizes this private
+        // channel against the current customer/order relationship.
+        .channel(name, { config: { private: true, broadcast: { self: false } } })
+        .on('broadcast', { event: 'loc' }, (msg) => {
+          const p = msg.payload as DriverLocation;
+          if (p && typeof p.lat === 'number' && typeof p.lng === 'number') cb(p);
+        })
+        .subscribe();
+      return () => { void sb.removeChannel(channel); };
+    });
   },
 
   /**

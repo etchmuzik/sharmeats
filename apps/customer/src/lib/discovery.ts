@@ -3,6 +3,14 @@ import { hasValidPin } from './nearbyAddress';
 import { effectiveIsOpen } from './openHours';
 import { metersBetween } from './tracking';
 
+// Only after loading succeeds. A store-free catalog cannot be fixed by
+// clearing a customer's search or removing dietary preferences.
+export function browseEmptyState(restaurantCount: number, filterCount: number, query: string) {
+  if (!restaurantCount) return 'noRestaurants';
+  if (filterCount) return 'filtered';
+  return query.trim() ? 'query' : 'empty';
+}
+
 export function discover(
   restaurants: readonly Restaurant[],
   zone?: string,

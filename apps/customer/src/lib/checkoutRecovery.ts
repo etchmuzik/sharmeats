@@ -1,3 +1,5 @@
+import { readWithDeadline } from './readWithDeadline';
+
 // Keep the comparison durable without adding plaintext phone numbers, delivery
 // instructions, pins or room numbers to the persisted basket.
 export type CheckoutSnapshot = { addressId: string; totalEgp: number; fingerprint: string };
@@ -25,10 +27,13 @@ export function sameCheckout(a: CheckoutSnapshot | null, b: CheckoutSnapshot | n
 }
 
 export async function lookupCheckoutReceipt(lookup: () => Promise<string | null>) {
+  // Bound just this read. Never time out a submission into a second POST.
+  // Only null means a confirmed absence. A slow or failed read must retain
+  // the checkout key and let the customer check their receipt again.
   try {
-    const id = await lookup();
+    const id = await readWithDeadline(lookup);
     if (id === null) return { status: 'missing' } as const;
-    if (id) return { status: 'found', id } as const;
+    if (typeof id === 'string' && id.trim()) return { status: 'found', id } as const;
   } catch {
     // A failed read cannot establish that the previous attempt was rejected.
   }

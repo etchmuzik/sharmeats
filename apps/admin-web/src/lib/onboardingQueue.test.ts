@@ -59,4 +59,10 @@ describe('missingForApproval', () => {
       'approved documents (1 of 3)', 'at least one available dish with a price',
     ]);
   });
+
+  it('leaves the papers out only when the database says they are not needed', () => {
+    expect(missingForApproval({ ...complete, docs_approved: 0, docs_required: false })).toEqual([]);
+    expect(missingForApproval({ ...complete, docs_approved: 0, docs_required: true })).toEqual(['approved documents (0 of 3)']);
+    expect(missingForApproval({ ...complete, docs_approved: 0 })).toEqual(['approved documents (0 of 3)']);
+  });
 });

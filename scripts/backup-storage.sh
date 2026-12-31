@@ -66,7 +66,7 @@ validate_backup_root "${BACKUP_DIR}" "${REPO_ROOT}" "${HOME}"
 # cost nothing. Re-check this list against storage.buckets whenever a migration
 # adds one:
 #   select id, public from storage.buckets order by id;
-BUCKETS="${BUCKETS:-kyc delivery-proof avatars}"
+BUCKETS="${BUCKETS:-kyc delivery-proof avatars menu-files}"
 
 # Same failure discipline as backup-prod.sh: a partial run must never leave a
 # directory that reads as a usable backup.

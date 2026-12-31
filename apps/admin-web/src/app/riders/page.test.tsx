@@ -2,58 +2,63 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import RidersPage from './page';
+import { nextForRider } from './nextForRider';
 
-const { rpc, createRider } = vi.hoisted(() => ({ rpc: vi.fn(), createRider: vi.fn() }));
+const { rpc, createRider, newLogin } = vi.hoisted(() => ({ rpc: vi.fn(), createRider: vi.fn(), newLogin: vi.fn() }));
 const roster = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[] }));
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 const toast = vi.hoisted(() => ({ toast: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 vi.mock('../Toast', () => ({ useToast: () => toast }));
 vi.mock('../SignOutButton', () => ({ SignOutButton: () => null }));
-vi.mock('@/lib/adminAccounts', async load => ({ ...await load<object>(), createRider }));
+vi.mock('@/lib/adminAccounts', async load => ({ ...await load<object>(), createRider, newLogin }));
 vi.mock('@/lib/supabase/client', () => ({ createSupabaseBrowserClient: () => ({
   rpc, auth: { getSession: async () => ({ data: { session: { user: { id: 'admin' } } } }) },
   from: () => { const query = { select: () => query, eq: () => query, order: async () => ({ data: roster.rows, error: null }), single: async () => ({ data: { role: 'admin', display_name: 'Fixture admin' } }) }; return query; },
 }) }));
-afterEach(() => { cleanup(); vi.restoreAllMocks(); rpc.mockReset(); roster.rows = []; createRider.mockReset(); toast.toast.mockReset(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); rpc.mockReset(); roster.rows = []; createRider.mockReset(); newLogin.mockReset(); toast.toast.mockReset(); });
 
-it('goes from accepting a driver to a login to copy, on the same card', async () => {
+const TOKEN = 'a1b2'.repeat(10);
+it('goes from accepting a driver to a message ready to send, in one press', async () => {
   let app = { application_id: 'a1', full_name: 'Fixture Rider', phone: '+201000000000', area: 'naama', vehicle: 'scooter', status: 'contacted', created_at: '2026-01-01T00:00:00Z', reviewed_at: null, provisioned_driver_id: null as string | null, matching_driver_id: null as string | null, public_state: 'contacted', total_count: 1 };
   rpc.mockImplementation(async (name: string) => {
     if (name === 'admin_rider_applications') return { data: [app], error: null };
-    if (name === 'admin_rider_readiness') return { data: [], error: null };
     if (name === 'admin_review_rider_application') app = { ...app, status: 'approved', public_state: 'approved' };
     if (name === 'admin_link_rider_application') app = { ...app, provisioned_driver_id: 'd1', matching_driver_id: 'd1', public_state: 'onboarding' };
     return { data: null, error: null };
   });
-  createRider.mockResolvedValue({ ok: true, driverId: 'd1', email: 'fixture@riders.invalid', password: 'fixture-only' });
-  vi.spyOn(window, 'confirm').mockReturnValue(true);
+  createRider.mockResolvedValue({ ok: true, driverId: 'd1', email: '01000000000@sharmeats.com', linkToken: TOKEN });
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
   render(<RidersPage />);
   const card = () => within(screen.getByRole('article'));
   fireEvent.click(await screen.findByRole('button', { name: 'Met them in person' }));
   fireEvent.click(card().getByRole('button', { name: 'Accept driver' }));
 
-  // The form is on the card, filled in, and the separate Add a rider form is out of the way.
-  const make = await card().findByRole('button', { name: 'Make login' });
-  expect((card().getByPlaceholderText('Full name') as HTMLInputElement).value).toBe('Fixture Rider');
-  expect((card().getByLabelText('Vehicle') as HTMLSelectElement).value).toBe('scooter');
-  expect(screen.queryByRole('heading', { name: 'Add a rider' })).toBeNull();
-  expect(createRider).not.toHaveBeenCalled();
-  await waitFor(() => expect((make as HTMLButtonElement).disabled).toBe(false));
-  fireEvent.click(make);
-
-  expect(await screen.findByRole('button', { name: 'Copy both' })).toBeTruthy();
+  const send = await screen.findByRole('link', { name: 'Send in Arabic' });
+  expect(confirm).toHaveBeenCalledTimes(1);
   expect(createRider).toHaveBeenCalledTimes(1);
+  expect(createRider.mock.calls[0][1]).toMatchObject({ name: 'Fixture Rider', phone: '+201000000000', vehicle: 'scooter' });
+  const chat = new URL(send.getAttribute('href')!);
+  expect(chat.origin + chat.pathname).toBe('https://wa.me/201000000000');
+  expect(chat.searchParams.get('text')).toContain(`https://sharmeats.com/start/?lang=ar#driver=${TOKEN}`);
   expect(rpc).toHaveBeenCalledWith('admin_link_rider_application', { p_application_id: 'a1', p_driver_id: 'd1' });
-  await waitFor(() => expect(card().getByText(/Next: they sign in to the Driver app/)).toBeTruthy());
-  expect(screen.getByRole('heading', { name: 'Add a rider' })).toBeTruthy();
+  await waitFor(() => expect(card().getByText(/^Login made/)).toBeTruthy());
+
+  // Standing next to the driver: the login itself, once.
+  newLogin.mockResolvedValue({ ok: true, email: '01000000000@sharmeats.com', password: 'fixture-only' });
+  fireEvent.click(screen.getByRole('button', { name: 'They are with me: show the login here' }));
+  expect(await screen.findByText('fixture-only')).toBeTruthy();
+  expect(newLogin).toHaveBeenCalledWith(expect.anything(), { kind: 'driver', recordId: 'd1' }, 'show');
+  expect(screen.queryByRole('link', { name: 'Send in Arabic' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  expect(screen.queryByText('fixture-only')).toBeNull();
 });
 
 const driver = (id: string, name: string, more = {}) => ({ id, name, phone: '+201000000001', vehicle: 'scooter', plate: 'AB 1', is_verified: false, is_active: true, status: 'offline', last_ping_at: null, ...more });
 /** Answers the page's reads, and the given calls with the given data or refusal. */
 const answer = (calls: Record<string, unknown>, removed: string[] = []) => rpc.mockImplementation(async (name: string) => {
   if (name === 'admin_removed_partners') return { data: removed, error: null };
-  if (name === 'admin_rider_applications' || name === 'admin_rider_readiness') return { data: [], error: null };
+  if (name === 'admin_rider_applications' || name === 'admin_rider_readiness' || name === 'admin_login_status') return { data: [], error: null };
   const reply = calls[name];
   return reply instanceof Error ? { data: null, error: { message: reply.message, code: '23514' } } : { data: reply ?? null, error: null };
 });
@@ -126,4 +131,44 @@ it('keeps deleted drivers out of the list and can restore them', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Show deleted drivers (1)' }));
   fireEvent.click(screen.getByRole('button', { name: 'Restore Fixture Two' }));
   await waitFor(() => expect(rpc).toHaveBeenCalledWith('admin_restore_driver', { p_id: 'd2' }));
+});
+
+it('makes a new link, warns only someone who can sign in now, and can cancel it', async () => {
+  roster.rows = [driver('d1', 'Fixture One')];
+  const login = { record_id: 'd1', profile_id: 'p1', signed_in_at: null as string | null, link_state: null as string | null, link_expires_at: null };
+  answer({ admin_cancel_login_link: true });
+  const read = rpc.getMockImplementation()!;
+  rpc.mockImplementation(async (name: string, args: unknown) => name === 'admin_login_status' ? { data: [{ ...login }], error: null }
+    : name === 'admin_rider_readiness' ? { data: [{ driver_id: 'd1', login_ok: true, documents_ok: false, documents: {} }], error: null } : read(name, args));
+  newLogin.mockImplementation(async () => { login.link_state = 'sent'; return { ok: true, email: 'x@sharmeats.com', linkToken: TOKEN }; });
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  render(<RidersPage />);
+  expect(await screen.findByText('Never signed in. Send them a login link.')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'New login link for Fixture One' }));
+  expect(await screen.findByRole('link', { name: 'Send in English' })).toBeTruthy();
+  expect(confirm).not.toHaveBeenCalled();
+  fireEvent.click(await screen.findByRole('button', { name: 'Cancel the login link of Fixture One' }));
+  await waitFor(() => expect(rpc).toHaveBeenCalledWith('admin_cancel_login_link', { p_profile_id: 'p1' }));
+  expect(screen.queryByRole('link', { name: 'Send in English' })).toBeNull();
+  cleanup();
+
+  login.signed_in_at = '2026-01-01T00:00:00Z'; login.link_state = 'used';
+  render(<RidersPage />);
+  fireEvent.click(await screen.findByRole('button', { name: 'New login link for Fixture One' }));
+  expect(confirm).toHaveBeenCalledWith(expect.stringContaining('old password stops working'));
+  expect(newLogin).toHaveBeenCalledTimes(1);
+});
+
+it('says the one next step for each driver', () => {
+  const login = { record_id: 'd1', profile_id: 'p1', signed_in_at: '2026-01-01T00:00:00Z', link_state: 'used' as const, link_expires_at: null };
+  const base = { is_active: true, is_verified: false, last_ping_at: null, login };
+  const papers = (status: 'approved' | 'pending' | 'rejected', ok = false) => ({ driver_id: 'd1', login_ok: true, documents_ok: ok, documents: { national_id: status, driving_license: 'approved' as const, vehicle_reg: 'approved' as const } });
+  expect(nextForRider({ ...base, is_active: false })).toBe('Switched off.');
+  expect(nextForRider({ ...base, login: { ...login, link_state: 'opened' } })).toMatch(/^Not signed in/);
+  expect(nextForRider(base)).toBe('Before their first delivery they still send: National ID, Driving licence, Vehicle registration.');
+  expect(nextForRider({ ...base, readiness: papers('rejected') })).toBe('Before their first delivery they still send: National ID.');
+  expect(nextForRider({ ...base, readiness: papers('pending') })).toBe('Waiting for you: check their documents.');
+  expect(nextForRider({ ...base, readiness: papers('approved', true) })).toBe('Waiting for you: press Approve.');
+  expect(nextForRider({ ...base, is_verified: true, readiness: papers('approved', true) })).toBe('Approved. They have not gone online yet.');
+  expect(nextForRider({ ...base, is_verified: true, last_ping_at: '2026-01-02T00:00:00Z', readiness: papers('approved', true) })).toBe('Ready to work.');
 });

@@ -228,4 +228,6 @@ jobs:
       - name: Verify the live pages and app downloads
         if: steps.creds.outputs.configured == 'true'
         working-directory: landing
-        run: node scripts/check-downloads.mjs --live
+        run: |
+          node scripts/check-public-origin.mjs --live
+          node scripts/check-downloads.mjs --live

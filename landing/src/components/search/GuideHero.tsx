@@ -35,7 +35,7 @@ function Artwork({ art }: { art: Art }) {
 
 export function GuideHero({ title, intro, art, children }: {
   title: ReactNode;
-  intro?: string;
+  intro?: ReactNode;
   art: Art;
   children?: ReactNode;
 }) {

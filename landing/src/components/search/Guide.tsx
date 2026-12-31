@@ -7,6 +7,7 @@ import { ZONES } from '@/data/zones';
 import { androidRelease } from '@/data/androidRelease';
 import { copy, baseFees, money, orderSummary, pilots, type Pilot } from './guideData';
 import { localized, languages, type Lang } from './routes';
+import { RestaurantStatus, RestaurantStatusProvider } from '../RestaurantStatus';
 import GuideMenu from './GuideMenu';
 import { Arrow, GuideHero } from './GuideHero';
 import './guide.css';
@@ -115,6 +116,7 @@ function AndroidDownload({ lang }: { lang: Lang }) {
   if (!release) {
     return (
       <Answer id="android" title={order.androidTitle}>
+        <p><RestaurantStatus lang={lang} /></p>
         <p>{order.androidHelp}</p>
         <a href={localized(lang, 'restaurants')}>{order.androidMenus}</a>
       </Answer>
@@ -126,8 +128,9 @@ function AndroidDownload({ lang }: { lang: Lang }) {
   }).format(release.bytes / 1_000_000);
   return (
     <Answer id="android" title={t.title}>
+      <p><RestaurantStatus lang={lang} /></p>
       <p>{t.source}</p>
-      <a className="sg-button" download href={release.path}>
+      <a className="sg-button" download href={release.path} data-customer-download="android">
         {t.download} · <bdi>{size}</bdi>
       </a>
       <p className="sg-version" dir="ltr">
@@ -260,9 +263,12 @@ export function Guide({ lang, path }: { lang: Lang; path: string }) {
     );
   if (path === 'order')
     return (
-      <>
-        <GuideHero title={c.order.title} intro={orderSummary(lang)} art="bag">
-          <a id="devices" className="sg-button" href={appLink}>
+      <RestaurantStatusProvider>
+        <GuideHero title={c.order.title} art="bag"
+          intro={<span id="devices"><RestaurantStatus lang={lang} intro={orderSummary(lang)} announce /></span>}>
+            <a href={localized(lang, 'restaurants')}>{c.nav.menus}<Arrow/></a>
+            <a href={localized(lang, 'delivery-areas')}>{c.nav.areas}<Arrow/></a>
+          <a className="sg-button" href={appLink}>
             {c.nav.app}<Arrow/>
           </a>
           <a href="#android" className={androidRelease ? 'sg-button' : undefined}>
@@ -272,7 +278,7 @@ export function Guide({ lang, path }: { lang: Lang; path: string }) {
         <AndroidDownload lang={lang} />
         <Answer title={c.order.next}>{c.order.step}</Answer>
         <Answer title={c.order.total}>{c.order.end}</Answer>
-      </>
+      </RestaurantStatusProvider>
     );
   const slug = path.split('/')[1] as Pilot;
   const id = pilots[slug];

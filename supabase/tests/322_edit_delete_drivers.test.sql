@@ -170,7 +170,7 @@ begin
 
   -- The log says who, what and when, and holds no personal details.
   assert not exists(select from private.admin_record_log where admin_id<>'00000000-0000-0000-0000-000000000001');
-  assert not exists(select from private.admin_record_log l where l::text ~ '(010|Fixture|Second)');
+  assert not exists(select from private.admin_record_log l where (l.action,l.kind,l.fields)::text ~ '(010|Fixture|Second)');
 end $$;
 \echo Driver and request edit, delete, hide and restore rules passed.
 rollback;

@@ -9,6 +9,8 @@ import { SignOutButton } from '../SignOutButton';
 import { Icon } from '../Icon';
 import { useToast } from '../Toast';
 import { Skeleton } from '../Skeleton';
+import { safeDisplayError } from '@/lib/displayError';
+import { RESTAURANT_REFUSED } from './RestaurantAccess';
 import { RestaurantEditor } from './RestaurantEditor';
 
 type Phase =
@@ -29,6 +31,7 @@ export default function MenuPage() {
   const { toast } = useToast();
   const [phase, setPhase] = useState<Phase>({ state: 'loading' });
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
+  const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(new Set());
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   // Preselect from ?restaurant=<id> (onboarding queue's "Seed menu" link).
@@ -46,11 +49,15 @@ export default function MenuPage() {
     // `featured_manual` is editorial-only. The RPC both verifies the stored
     // admin role and returns this exact editor projection without widening the
     // shared authenticated table grant used by customers and merchants.
-    const { data, error } = await supabase.rpc('admin_restaurant_editor_list');
-    if (error) {
+    const [{ data, error }, removed] = await Promise.all([
+      supabase.rpc('admin_restaurant_editor_list'),
+      supabase.rpc('admin_removed_partners', { p_kind: 'restaurant' }),
+    ]);
+    if (error || removed.error) {
       toast('Could not load restaurants', 'error');
       return;
     }
+    setDeletedIds(new Set((removed.data ?? []) as string[]));
     setRestaurants((data as Restaurant[]) ?? []);
   }, [toast]);
 
@@ -85,7 +92,8 @@ export default function MenuPage() {
     };
   }, [router, loadRestaurants]);
 
-  const selected = restaurants.find((r) => r.id === selectedId) ?? null;
+  const listed = restaurants.filter((r) => !deletedIds.has(r.id));
+  const selected = listed.find((r) => r.id === selectedId) ?? null;
 
   if (phase.state === 'loading') {
     return (
@@ -157,7 +165,9 @@ export default function MenuPage() {
         />
       ) : (
         <RestaurantList
-          restaurants={restaurants}
+          restaurants={listed}
+          deleted={restaurants.filter((r) => deletedIds.has(r.id))}
+          onRestored={loadRestaurants}
           onSelect={setSelectedId}
           onCreated={async (id) => {
             await loadRestaurants();
@@ -171,15 +181,31 @@ export default function MenuPage() {
 
 function RestaurantList({
   restaurants,
+  deleted,
+  onRestored,
   onSelect,
   onCreated,
 }: {
   restaurants: Restaurant[];
+  /** Hidden by an admin, with their records kept. */
+  deleted: Restaurant[];
+  onRestored: () => Promise<void>;
   onSelect: (id: string) => void;
   onCreated: (id: string) => void;
 }) {
   const { toast } = useToast();
   const [creating, setCreating] = useState(false);
+  const [showDeleted, setShowDeleted] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+
+  const restore = async (r: Restaurant) => {
+    if (restoring) return;
+    setRestoring(true);
+    const { error } = await createSupabaseBrowserClient().rpc('admin_restore_restaurant', { p_id: r.id });
+    if (error) toast(safeDisplayError(error, { fallback: 'Could not restore this restaurant. Refresh and try again.', known: RESTAURANT_REFUSED }), 'error');
+    else { toast(`${r.name} is back in the list, still hidden from customers.`, 'success'); await onRestored(); }
+    setRestoring(false);
+  };
 
   const createRestaurant = async () => {
     if (creating) return;
@@ -261,6 +287,17 @@ function RestaurantList({
           </div>
         )}
       </div>
+      {deleted.length > 0 && <div className="mt-4 space-y-2">
+        <button type="button" aria-expanded={showDeleted} className="text-sm underline" onClick={() => setShowDeleted(!showDeleted)}>
+          {showDeleted ? 'Hide deleted restaurants' : `Show deleted restaurants (${deleted.length})`}
+        </button>
+        {showDeleted && deleted.map((r) => (
+          <div key={r.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-line bg-white px-4 py-3">
+            <span className="font-bold">{r.name}</span>
+            <button type="button" disabled={restoring} aria-label={`Restore ${r.name}`} onClick={() => void restore(r)} className="rounded-lg border border-line px-3 py-1.5 text-sm font-semibold disabled:opacity-50">Restore</button>
+          </div>
+        ))}
+      </div>}
     </div>
   );
 }

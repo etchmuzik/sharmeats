@@ -91,7 +91,7 @@ test('missing files and redirects cannot publish a download', async t => {
   for (const status of [404, 302]) {
     const mock = t.mock.method(globalThis, 'fetch', async (url, options) => {
       assert.equal(options.redirect, 'manual');
-      assert.equal(url, 'https://sharmeats.online/app/sharm-eats-driver-1.1.1-24.apk');
+      assert.equal(url, 'https://sharmeats.com/app/sharm-eats-driver-1.1.1-24.apk');
       return new Response(null, { status });
     });
     await assert.rejects(fetchDriverApk(release), new RegExp('answered ' + status));

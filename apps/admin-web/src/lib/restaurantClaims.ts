@@ -96,9 +96,12 @@ export interface ReviewStatus {
   last4: string | null;
   priced_menu: boolean;
   docs: Record<string, string>;
+  /** Added by migration 329; an older database always needs the papers. */
+  docs_required?: boolean;
 }
 
 export function claimReady(review?: ReviewStatus) {
   return Boolean(review?.verified && review.account_ready && review.payout_ready && review.priced_menu
-    && ['commercial_reg', 'tax_card', 'food_license'].every(key => review.docs[key] === 'approved'));
+    && (review.docs_required === false
+      || ['commercial_reg', 'tax_card', 'food_license'].every(key => review.docs[key] === 'approved')));
 }

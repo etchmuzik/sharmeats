@@ -4,6 +4,7 @@ on:
     paths:
       - 'apps/**'
       - 'packages/kitchen-queue/**'
+      - 'packages/order-chat/**'
       - 'supabase/**'
       - 'scripts/qa/**'
       - 'scripts/order-journey-metrics.sql'
@@ -146,6 +147,17 @@ jobs:
           psql -X -d order_metrics_qa -v "report_sql=$(cat scripts/order-journey-metrics.sql)" -f scripts/qa/order-journey-metrics.test.sql
           mkdir -p "$RUNNER_TEMP/order-screens"
           psql -X -v ON_ERROR_STOP=1 --csv -f scripts/order-journey-metrics.sql > "$RUNNER_TEMP/order-screens/staging-order-metrics.csv"
+      - name: Keep the order chat in step on every device (last, it adds its own orders)
+        if: ${{ !cancelled() && steps.browser_deps.outcome == 'success' }}
+        run: node scripts/qa/order-chat-sync.mjs
+      - name: Follow an order from a cold start and through a cut connection (on its own copies)
+        if: ${{ !cancelled() && steps.browser_deps.outcome == 'success' }}
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/handoff-browser/node_modules/playwright
+          E2E_BROWSER_ACCOUNTS_PATH: ${{ runner.temp }}/order-qa-accounts.json
+          E2E_EVIDENCE_PATH: ${{ runner.temp }}/order-handoff.json
+          E2E_BROWSER_ARTIFACTS: ${{ runner.temp }}/order-screens
+        run: node scripts/qa/order-tracking-live.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

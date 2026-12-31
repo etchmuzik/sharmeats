@@ -2,6 +2,10 @@
 // admin has verified in person (onboard_restaurant). Remote owners still use
 // the claim flow. No invitation is sent.
 // The caller is checked before touching Auth and again in provision_driver.
+// With "link": true the answer holds a one-time link secret and no password;
+// the page behind it (partner-start) gives the login to its owner.
+// Every password handed over is set by the database, in the transaction that
+// checks the admin and ends older links. Nothing here changes one afterwards.
 // Never log or cache issued passwords, and never delete a login on a timeout.
 
 import { createClient } from 'jsr:@supabase/supabase-js@2';
@@ -9,6 +13,7 @@ import {
   classifyOnboardError,
   classifyRpcError,
   ownerLoginEmail,
+  parseLoginTarget,
   parseOnboard,
   parseRider,
   riderLoginEmail,
@@ -53,8 +58,8 @@ Deno.serve(async (req: Request) => {
     const { data: { user }, error: userErr } = await userClient.auth.getUser(jwt);
     if (userErr || !user) return json({ error: 'invalid_token' }, 401);
 
-    // Admin + second factor, decided by the database in the caller's context.
-    const { error: gateErr } = await userClient.rpc('require_partner_admin');
+    // Admin with the authenticator code, decided by the database in the caller's context.
+    const { error: gateErr } = await userClient.rpc('require_login_admin');
     if (gateErr) {
       const c = classifyRpcError(gateErr);
       return json({ error: c.status === 500 ? 'not_admin' : c.error }, 403);
@@ -71,16 +76,33 @@ Deno.serve(async (req: Request) => {
       auth: { autoRefreshToken: false, persistSession: false },
     });
 
+    // Every login handed over goes through here: the database checks again that
+    // it belongs to this driver or restaurant, ends older links, sets the
+    // password and logs it, all at once.
+    const wantsLink = body.link === true;
+    const handOver = async (kind: string, recordId: string, profileId: string | null, isNew: boolean) => {
+      const { data, error } = await userClient.rpc('admin_begin_login', {
+        p_kind: kind, p_record_id: recordId, p_profile_id: profileId, p_link: wantsLink, p_new: isNew,
+      });
+      const made = (data as { login: string; secret: string }[] | null)?.[0];
+      return { error, made: made && { email: made.login, ...(wantsLink ? { link_token: made.secret } : { password: made.secret }) } };
+    };
+    // The service key may not read drivers or merchant_staff, so ask as the admin.
+    const recordOf = async (kind: string, profileId: string) => {
+      const { data, error } = await userClient.rpc('admin_login_status', { p_kind: kind });
+      const row = (data as { record_id: string; profile_id: string }[] | null)?.find((r) => r.profile_id === profileId);
+      return { recordId: row?.record_id ?? null, error };
+    };
+
     if (body.action === 'create_rider') {
       const parsed = parseRider(body);
       if (!parsed.ok) return json({ error: parsed.error }, 400);
       const rider = parsed.value;
       const email = riderLoginEmail(rider);
-      const password = temporaryPassword();
 
       const { data: created, error: createErr } = await admin.auth.admin.createUser({
         email,
-        password,
+        password: temporaryPassword(), // replaced below, never handed over
         email_confirm: true,
         user_metadata: { display_name: rider.name },
       });
@@ -98,49 +120,35 @@ Deno.serve(async (req: Request) => {
         p_plate: rider.plate,
       });
       if (provErr || !driverId) {
-        // A response may be lost after COMMIT. A fresh primary read can
+        // A response may be lost after COMMIT. A fresh read as the admin can
         // recover the receipt. Only definitive SQL rejections allow cleanup.
-        const { data: saved, error: readErr } = await admin.from('drivers')
-          .select('id, phone').eq('profile_id', created.user.id).maybeSingle();
-        if (saved?.phone === rider.phone && saved.id) {
-          return json({ email, password, driver_id: saved.id }, 200);
+        const { recordId, error: readErr } = await recordOf('driver', created.user.id);
+        if (recordId) {
+          const { made } = await handOver('driver', recordId, created.user.id, true);
+          return made ? json({ ...made, driver_id: recordId }, 200) : json({ error: 'check_login' }, 503);
         }
-        if (readErr || saved || provErr?.code !== '23514') {
-          return json({ error: 'check_login' }, 503);
-        }
+        if (readErr || provErr?.code !== '23514') return json({ error: 'check_login' }, 503);
         const { error: cleanupErr } = await admin.auth.admin.deleteUser(created.user.id);
         if (cleanupErr) return json({ error: 'check_login' }, 503);
         const c = classifyRpcError(provErr);
         return json({ error: c.error }, c.status);
       }
-      return json({ email, password, driver_id: driverId }, 200);
+      const { made } = await handOver('driver', driverId, created.user.id, true);
+      return made ? json({ ...made, driver_id: driverId }, 200) : json({ error: 'check_login' }, 503);
     }
 
-    if (body.action === 'reset_rider_password') {
-      const driverId = typeof body.driver_id === 'string' ? body.driver_id : '';
-      const { data: driver } = await admin
-        .from('drivers')
-        .select('profile_id, is_active')
-        .eq('id', driverId)
-        .maybeSingle();
-      if (!driver?.profile_id) return json({ error: 'rider_not_found' }, 404);
-      // Only ever a rider's own login: never an admin's or a restaurant's.
-      const { data: profile } = await admin
-        .from('users')
-        .select('role, is_blocked')
-        .eq('id', driver.profile_id)
-        .maybeSingle();
-      if (profile?.role !== 'driver') return json({ error: 'not_a_rider_login' }, 409);
-
-      if (!driver.is_active || profile.is_blocked !== false) return json({ error: 'not_eligible' }, 409);
-      const { data: identity, error: lookupErr } = await admin.auth.admin.getUserById(driver.profile_id);
-      if (lookupErr || !identity.user?.email_confirmed_at || identity.user.is_anonymous || !identity.user.email) {
-        return json({ error: 'not_eligible' }, 409);
+    // A new login for someone who already has one: a link to send, or the
+    // password itself for someone standing next to the admin. The old password
+    // and every open session end either way.
+    if (body.action === 'new_login' || body.action === 'reset_rider_password') {
+      const target = parseLoginTarget(body.action === 'new_login' ? body : { kind: 'driver', record_id: body.driver_id });
+      if (!target) return json({ error: 'not_eligible' }, 400);
+      const { error, made } = await handOver(target.kind, target.recordId, target.profileId, false);
+      if (!made) {
+        const c = classifyRpcError(error);
+        return json({ error: c.error }, c.status);
       }
-      const password = temporaryPassword();
-      const { data: updated, error: updErr } = await admin.auth.admin.updateUserById(driver.profile_id, { password });
-      if (updErr || !updated?.user) return json({ error: 'failed' }, 500);
-      return json({ email: updated.user.email, password }, 200);
+      return json(made, 200);
     }
 
     if (body.action === 'onboard_restaurant') {
@@ -148,11 +156,10 @@ Deno.serve(async (req: Request) => {
       if (!parsed.ok) return json({ error: parsed.error }, 400);
       const o = parsed.value;
       const email = ownerLoginEmail(o.ownerPhone);
-      const password = temporaryPassword();
 
       const { data: created, error: createErr } = await admin.auth.admin.createUser({
         email,
-        password,
+        password: temporaryPassword(), // replaced below, never handed over
         email_confirm: true,
         user_metadata: { display_name: o.ownerName },
       });
@@ -182,16 +189,19 @@ Deno.serve(async (req: Request) => {
       if (onboardErr || !restaurantId) {
         // Same rule as riders: a lost reply after COMMIT is recovered from a
         // fresh read; only a definitive SQL refusal deletes the new login.
-        const { data: link, error: readErr } = await admin.from('merchant_staff')
-          .select('restaurant_id').eq('profile_id', created.user.id).maybeSingle();
-        if (link?.restaurant_id) return json({ email, password, restaurant_id: link.restaurant_id }, 200);
+        const { recordId, error: readErr } = await recordOf('restaurant', created.user.id);
+        if (recordId) {
+          const { made } = await handOver('restaurant', recordId, created.user.id, true);
+          return made ? json({ ...made, restaurant_id: recordId, profile_id: created.user.id }, 200) : json({ error: 'check_login' }, 503);
+        }
         if (readErr || onboardErr?.code !== '23514') return json({ error: 'check_login' }, 503);
         const { error: cleanupErr } = await admin.auth.admin.deleteUser(created.user.id);
         if (cleanupErr) return json({ error: 'check_login' }, 503);
         const c = classifyOnboardError(onboardErr);
         return json({ error: c.error }, c.status);
       }
-      return json({ email, password, restaurant_id: restaurantId }, 200);
+      const { made } = await handOver('restaurant', restaurantId, created.user.id, true);
+      return made ? json({ ...made, restaurant_id: restaurantId, profile_id: created.user.id }, 200) : json({ error: 'check_login' }, 503);
     }
 
     // Fail closed for cached dashboards that still expose the old action.

@@ -15,6 +15,27 @@
   RewriteCond %{HTTP_HOST} ^(?:www\.)?sharmeats\.online(?::[0-9]+)?$ [NC]
   RewriteRule ^ https://sharmeats.online%{REQUEST_URI} [R=301,L,NE]
 
+  # Bring existing campaign and hotel QR links to the primary order page.
+  # A fixed host and a whitelisted path preserve the original query string.
+  # Leave shared tracking links, app associations and binary downloads alone.
+  RewriteCond %{HTTP_HOST} ^(?:sharmeats\.online|www\.sharmeats\.com)(?::[0-9]+)?$ [NC]
+  RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+  RewriteRule ^((?:(?:ar|ru|it|de)/)?order)/?$ https://sharmeats.com/$1/ [R=302,L]
+
+  # Older Instagram profile links use the root with a source tag. Send those
+  # clicks to the download choices without changing language or tracking URLs.
+  RewriteCond %{HTTP_HOST} ^sharmeats\.online(?::[0-9]+)?$ [NC]
+  RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+  RewriteCond %{QUERY_STRING} (?:^|&)utm_source=(?:ig|instagram)(?:&|$) [NC]
+  RewriteCond %{QUERY_STRING} (?:^|&)lang=(ar|ru|it|de)(?:&|$)
+  RewriteRule ^$ https://sharmeats.com/%1/order/ [R=302,L]
+
+  RewriteCond %{HTTP_HOST} ^sharmeats\.online(?::[0-9]+)?$ [NC]
+  RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+  RewriteCond %{QUERY_STRING} !(?:^|&)lang=(?!en(?:&|$)) [NC]
+  RewriteCond %{QUERY_STRING} (?:^|&)utm_source=(?:ig|instagram)(?:&|$) [NC]
+  RewriteRule ^$ https://sharmeats.com/order/ [R=302,L]
+
   # Old single-language home links now have indexed locale paths on both aliases.
   RewriteCond %{HTTP_HOST} ^(?:www\.)?sharmeats\.(?:online|com)(?::[0-9]+)?$ [NC]
   RewriteCond %{QUERY_STRING} ^lang=(ar|ru|it|de)$
@@ -33,6 +54,16 @@
   # old files on the host, so without this the retired pages would stay live.
   RewriteRule ^(ar|ru|it|de)/restaurants/(?:pomodoro|hard-rock-cafe-sharm-el-sheikh)(?:/.*)?$ /$1/restaurants/ [R=302,L,QSD]
   RewriteRule ^restaurants/(?:pomodoro|hard-rock-cafe-sharm-el-sheikh)(?:/.*)?$ /restaurants/ [R=302,L,QSD]
+
+  # One short link to share per partner, in English and (under /ar/) Arabic.
+  # Drivers and restaurants land in the sign-up they already have.
+  RewriteRule ^join/driver/?$ /drive/?lang=en [R=302,L]
+  RewriteRule ^ar/join/driver/?$ /drive/?lang=ar [R=302,L]
+  RewriteRule ^join/restaurant/?$ https://merchant.sharmeats.online/signup/?lang=en [R=302,L]
+  RewriteRule ^ar/join/restaurant/?$ https://merchant.sharmeats.online/signup/?lang=ar [R=302,L]
+  RewriteRule ^join/(home-cook|chef|grocery|shop|pharmacy|hotel-group|meal-plan)/?$ /join/?lang=en&for=$1 [R=302,L]
+  RewriteRule ^ar/join/(home-cook|chef|grocery|shop|pharmacy|hotel-group|meal-plan)/?$ /join/?lang=ar&for=$1 [R=302,L]
+  RewriteRule ^ar/join/?$ /join/?lang=ar [R=302,L]
 
   # Serve existing files/dirs as-is.
   RewriteCond %{REQUEST_FILENAME} -f [OR]

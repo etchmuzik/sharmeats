@@ -36,18 +36,15 @@ import {
   getMyKitchen,
   isActive,
   isVisible,
-  setRestaurantOpen,
+  setKitchenOpen,
   subscribeOrdersMulti,
   type KitchenBrand,
   type KitchenContext,
   type OrderStatus,
   type RestaurantOrder,
 } from '../src/orders';
-import { myUnreadMessageCount } from '../src/messages';
-import {
-  canToggleOpenAll,
-  permissionDeniedMessage,
-} from '../src/capabilities';
+import { myUnreadMessageCount, newestUnreadThread } from '../src/messages';
+import { canToggleOpenAll } from '../src/capabilities';
 import { font, radius, spacing } from '../src/theme';
 import { makeStyles, useThemeColors, useThemeScheme } from '../src/themeProvider';
 import { mergeOrder, reconcileKitchenQueue } from '../src/kitchenQueue';
@@ -60,7 +57,7 @@ import { QueueSectionHeader } from '../src/components/QueueSectionHeader';
 import { notifyError, notifySuccess } from '../src/lib/haptics';
 import { useLocale } from '../src/locale';
 import { captureError } from '../src/lib/crash';
-import { operationalErrorKey } from '../src/operationalErrors';
+import { brandToggleErrorKey, operationalErrorKey } from '../src/operationalErrors';
 import { runRestaurantSignOut } from '../src/signOutFlow';
 
 // [H-REST3] Live data shows merchants miss ~2/3 of orders into the 180s
@@ -207,6 +204,12 @@ export default function Home() {
   const refreshUnread = useCallback(() => {
     myUnreadMessageCount().then(setUnreadMsgs).catch(() => {});
   }, []);
+  // The badge covers every order, finished ones included, so it opens the chat itself.
+  const openUnread = useCallback(() => {
+    newestUnreadThread()
+      .then((orderId) => { if (orderId) router.push(`/order/${orderId}/chat`); else refreshUnread(); })
+      .catch(() => toast(t('chat.loadError'), 'error'));
+  }, [refreshUnread, router, toast, t]);
   useFocusEffect(
     useCallback(() => {
       refreshUnread();
@@ -362,52 +365,39 @@ export default function Home() {
     }
     setTogglingOpen(true);
     const next = !isOpen;
-    // Optimistic: flip every brand locally.
-    const prevKitchen = kitchen;
-    setKitchen({
-      ...kitchen,
-      brands: kitchen.brands.map((b) => ({ ...b, isOpen: next })),
-    });
-    // [P06 Stage 3] allSettled, not all: the spec requires a VISIBLE per-brand
-    // result. Promise.all failed fast — some brand writes had already landed,
-    // some never ran, and the operator learned only "could not update", not
-    // WHICH storefronts were still taking orders with a dead fryer.
-    const targets = prevKitchen.brands.filter((b) => b.isOpen !== next);
     try {
-      const results = await Promise.allSettled(
-        targets.map((b) => setRestaurantOpen(b.restaurantId, next)),
-      );
-      const failed = results
-        .map((r, i) => (r.status === 'rejected' ? { brand: targets[i], reason: r.reason } : null))
-        .filter((f): f is { brand: (typeof targets)[number]; reason: unknown } => f !== null);
+      const { confirmed, failed } = await setKitchenOpen(kitchen.brands, next);
+      // Keep the last confirmed status during the write. If refresh also fails,
+      // a refused pause must never appear to have stopped incoming orders.
+      if (confirmed.size) {
+        setKitchen(current => current && ({
+          ...current,
+          brands: current.brands.map(brand => confirmed.has(brand.restaurantId)
+            ? { ...brand, isOpen: next }
+            : brand),
+        }));
+      }
       if (failed.length > 0) {
-        // Name every brand that did NOT flip, with the first failure's cause
-        // (an RLS denial reads as "manager required", not a raw error).
         notifyError();
-        for (const failure of failed) {
-          captureError(failure.reason, {
+        const failures = failed.map(({ brand, reason }) => {
+          const cause = brandToggleErrorKey(reason, next);
+          captureError(reason, {
             where: 'restaurant.home.toggleOpen',
-            restaurantId: failure.brand.restaurantId,
+            restaurantId: brand.restaurantId,
             intendedOpen: next,
+            cause,
           });
-        }
-        const names = failed.map((f) => f.brand.name).join(', ');
-        const permissionDenied = permissionDeniedMessage(failed[0].reason) !== null;
-        const cause = permissionDenied
-          ? t('home.permissionDenied')
-          : t(operationalErrorKey('brandToggle'));
+          return t('home.brandFailure', { brand: brand.name, cause: t(cause) });
+        });
         toast(
           t('home.brandUpdatePartial', {
-            updated: targets.length - failed.length,
-            total: targets.length,
-            state: next ? t('home.brandStateClosed') : t('home.brandStateOpen'),
-            brands: names,
-            cause,
+            updated: confirmed.size,
+            total: confirmed.size + failed.length,
+            failures: failures.join('\n'),
           }),
           'error',
         );
-        // The optimistic flip is wrong for the failed brands; re-sync rather
-        // than guessing which writes landed.
+        // A transport failure may hide an accepted change. Read back without retrying it.
         await load();
       }
     } finally {
@@ -552,6 +542,7 @@ export default function Home() {
       muted={muted}
       onToggleMuted={toggleMuted}
       unreadMsgs={unreadMsgs}
+      onOpenUnread={openUnread}
       orders={orders}
       brandFilter={brandFilter}
       onBrandFilter={setBrandFilter}

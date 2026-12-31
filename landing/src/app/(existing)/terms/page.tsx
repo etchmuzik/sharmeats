@@ -3,7 +3,7 @@ import Link from 'next/link';
 import DocumentHeader from '../DocumentHeader';
 
 export const metadata: Metadata = {
-  alternates: { canonical: 'https://sharmeats.online/terms/' },
+  alternates: { canonical: '/terms/' },
   title: 'Terms of Service — Sharm Eats',
   description:
     'The terms that govern your use of the Sharm Eats apps and website for food and shop delivery in Sharm el-Sheikh.',

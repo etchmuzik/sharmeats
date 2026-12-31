@@ -60,5 +60,18 @@ describe('dish aliases in Browse', () => {
   it('keeps multi-word merchant names and unknown terms literal', () => {
     expect(dishTerms('Pizza Paradise')).toEqual(['pizza paradise']);
     expect(dishTerms('مطعم كشري')).toEqual(['مطعم كشري']);
+    expect(dishTerms('Caffè del Mare')).toEqual(['caffè del mare']);
+    expect(dishTerms('Pepsi')).toEqual(['pepsi']);
+  });
+  it.each([
+    ['ПИЦЦА', 'pizza', 'بيتزا'], ['gamberi', 'shrimp', 'جمبري'], ['Hähnchen', 'chicken', 'فراخ'],
+    ['caffe', 'coffee', 'قهوة'], ['قهوه', 'coffee', 'قهوة'], ['بِيتـزا', 'pizza', 'بيتزا'],
+  ])('finds English and Arabic dishes for %s with at most three terms', (input, english, arabic) => {
+    expect(dishTerms(input)).toEqual([input.toLowerCase(), english, arabic]);
+  });
+  it('keeps existing bilingual fan-out when the input is already a primary term', () => {
+    expect(dishTerms('pizza')).toEqual(['pizza', 'بيتزا']);
+    expect(dishTerms('سمك')).toEqual(['سمك', 'fish']);
+    expect(dishTerms('برغر')).toEqual(['برغر', 'burger', 'برجر']);
   });
 });

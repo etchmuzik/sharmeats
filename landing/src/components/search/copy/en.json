@@ -58,9 +58,9 @@
     "steps": [
       "On the Home screen, tap “Homemade meals” or “Private chefs”.",
       "Scroll down and tap “Cook or offer chef services”. Sign in with your phone if prompted.",
-      "Enter your name and area, choose your services and tap “Apply as a cook”."
+      "Enter your name and area, then choose your services. If you want to offer both, select both on your first application. Tap “Apply as a cook”."
     ],
-    "review": "The team will review your application. Return to the same screen to check its status. If you can’t find these options, update the app or contact support."
+    "review": "Our team reviews each service separately. Check your application status on this screen. If the options are missing, update the app. To change your choices after submitting, contact support."
   },
   "order": {
     "title": "Order food with Sharm Eats",
