@@ -5,6 +5,7 @@ begin;
 \ir ../migrations/20260730162500_atomic_merchant_menu_import.sql
 -- What 336 uses from later migrations.
 alter table public.users add column if not exists is_blocked boolean not null default false;
+alter table public.restaurants add column if not exists vertical_id text not null default 'food';
 alter table public.modifiers add column if not exists style text, add column if not exists required boolean default false,
   add column if not exists min_select int default 0, add column if not exists max_select int default 1, add column if not exists sort_order int default 0;
 alter table public.modifier_options add column if not exists is_default boolean default false, add column if not exists sort_order int default 0;
@@ -69,6 +70,10 @@ begin
   perform pg_temp.refused(format(call, req, r, dishes || dishes, f1), 'CSV_IMPORT_INVALID%duplicates%');
   assert (select count(*) from public.menu_items) = before and not exists (select from private.menu_confirmations)
     and not exists (select from private.menu_files where used_at is not null), 'nothing half done';
+
+  update public.restaurants set vertical_id = 'grocery' where id = r;
+  perform pg_temp.refused(format(call, req, r, dishes, f1), 'INVALID_MENU');
+  update public.restaurants set vertical_id = 'food' where id = r;
 
   -- Confirmed: dishes, sizes, files and the note, all at once.
   assert public.confirm_read_menu(req, r, dishes, array[f1, f2], 'الحجم') = 2;
