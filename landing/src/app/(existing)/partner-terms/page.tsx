@@ -17,8 +17,8 @@ export const metadata: Metadata = {
 // Keep in step with MERCHANT_TERMS_VERSION in apps/merchant-web/src/lib/onboarding.ts:
 // the wizard stamps that version string onto restaurants.terms_version at apply time,
 // so a material change here should get a NEW version string there.
-const LAST_UPDATED = 'December 30, 2026';
-const TERMS_VERSION = '2026-12-30-merchant-v2';
+const LAST_UPDATED = 'December 31, 2026';
+const TERMS_VERSION = '2026-12-31-merchant-v3';
 
 /**
  * Partner (restaurant) terms — the page linked from the merchant onboarding
@@ -80,10 +80,9 @@ export default function PartnerTermsPage() {
                 see.
               </li>
               <li>
-                Before you can go live we need{' '}
-                <strong>our team&rsquo;s approval</strong>, your acceptance of
-                these terms, your payout details, and a menu with prices.
-                Approval is at our discretion.
+                Before you can go live we need your acceptance of these terms,
+                your payout details, your place on the map, and a menu with at
+                least five priced dishes.
               </li>
               <li>
                 Your three business documents — commercial registration, tax card,
@@ -91,13 +90,17 @@ export default function PartnerTermsPage() {
                 reviews them, and we may ask for clearer copies.
               </li>
               <li>
-                When we approve you, your restaurant becomes visible to customers
-                but stays <strong>closed</strong> until you open it yourself from
-                your dashboard. You decide when you start taking orders.
+                Once everything is in, your restaurant becomes visible to
+                customers, usually <strong>by itself and without a separate
+                approval</strong>. It stays <strong>closed</strong> until you
+                open it yourself from your dashboard. You decide when you start
+                taking orders.
               </li>
               <li>
-                If we cannot approve your application we will tell you why so you
-                can fix it and be reviewed again.
+                We may look at a new restaurant before it appears, and we may
+                hide or remove one later, at our discretion, for example when
+                its details or prices look wrong. If we do, we will tell you why
+                so you can fix it.
               </li>
               <li>
                 You confirm you are authorised to enter into this agreement for
