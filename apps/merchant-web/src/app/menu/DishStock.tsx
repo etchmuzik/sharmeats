@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
+import { hasErrorMarker } from '@/lib/displayError';
 import type { MenuItem } from '@/lib/types';
 import { useMerchantLanguage } from '../MerchantLanguage';
 
@@ -11,7 +12,7 @@ export function DishStock({ item, refresh }: { item: MenuItem; refresh: RefreshM
   const { text, language } = useMerchantLanguage();
   const [working, setWorking] = useState(false);
   const [unknown, setUnknown] = useState(false);
-  const [feedback, setFeedback] = useState<'checked' | 'different' | null>(null);
+  const [feedback, setFeedback] = useState<'checked' | 'different' | 'review' | null>(null);
   const [minutes, setMinutes] = useState('30');
   const locked = useRef(false);
   const latestItem = useRef(item);
@@ -35,12 +36,13 @@ export function DishStock({ item, refresh }: { item: MenuItem; refresh: RefreshM
     locked.current = true;
     setWorking(true);
     setFeedback(null);
+    let refused: unknown = null;
     try {
       if (available !== undefined) {
         try {
-          await createSupabaseBrowserClient().rpc('merchant_set_menu_item_available', {
+          refused = (await createSupabaseBrowserClient().rpc('merchant_set_menu_item_available', {
             p_item_id: item.id, p_available: available, ...(duration !== undefined && { p_duration_minutes: duration }),
-          });
+          })).error;
         } catch {
           // The server may have saved this change before the connection dropped.
         }
@@ -52,7 +54,7 @@ export function DishStock({ item, refresh }: { item: MenuItem; refresh: RefreshM
         setUnknown(false);
         const matches = available === undefined || (updated.is_available === available &&
           (available || Boolean(updated.restock_at) === (duration !== undefined)));
-        setFeedback(matches ? 'checked' : 'different');
+        setFeedback(matches ? 'checked' : hasErrorMarker(refused, 'PRODUCT_REVIEW_REQUIRED') ? 'review' : 'different');
       }
     } catch {
       if (mounted.current) {
@@ -92,6 +94,6 @@ export function DishStock({ item, refresh }: { item: MenuItem; refresh: RefreshM
           {(item.is_available || timer) && <button type="button" className={btn} onClick={() => change(false)}>{text('Keep sold out until I restock', 'إبقاء الصنف غير متوفر حتى أفعّله')}</button>}
         </div>
       </fieldset>}
-    {feedback && <p role="status" className="pb-2">{feedback === 'different' ? text('The requested change was not confirmed. Current stock', 'لم يتأكد التغيير المطلوب. التوفر الحالي') : text('Current stock verified', 'تم التحقق من التوفر الحالي')} · {label}</p>}
+    {feedback && <p role="status" className="pb-2">{feedback === 'review' ? text('Our team reviews this product before it can go on sale. No medicine, alcohol, tobacco or vapes', 'يراجع فريقنا هذا المنتج قبل عرضه للبيع. بدون أدوية أو كحول أو تبغ أو سجائر إلكترونية') : feedback === 'different' ? text('The requested change was not confirmed. Current stock', 'لم يتأكد التغيير المطلوب. التوفر الحالي') : text('Current stock verified', 'تم التحقق من التوفر الحالي')} · {label}</p>}
   </details>;
 }

@@ -169,11 +169,11 @@ Deno.serve(async (req: Request) => {
         return json({ error: 'failed' }, 500);
       }
 
-      const { data: restaurantId, error: onboardErr } = await userClient.rpc('admin_onboard_restaurant_on_the_spot', {
+      const { data: restaurantId, error: onboardErr } = await userClient.rpc(o.service ? 'admin_onboard_shop_on_the_spot' : 'admin_onboard_restaurant_on_the_spot', {
+        ...(o.service ? { p_vertical_id: o.service } : { p_restaurant_id: o.restaurantId }),
         p_owner_profile_id: created.user.id,
         p_owner_role: o.ownerRole,
         p_proof_reference: o.proof,
-        p_restaurant_id: o.restaurantId,
         p_name: o.name,
         p_phone: o.phone,
         p_zone: o.zone,

@@ -20,6 +20,8 @@ export const REQUIRED_DOCUMENTS: Record<SubjectType, readonly string[]> = {
   driver: ['national_id', 'driving_license', 'vehicle_reg'],
   restaurant: ['commercial_reg', 'tax_card', 'food_license'],
 };
+/** Shown for review when a shop sends one, but never counted as missing here. */
+const OPTIONAL_DOCUMENTS: Record<SubjectType, readonly string[]> = { driver: [], restaurant: ['pharmacy_license', 'pharmacist_license'] };
 
 export interface Applicant {
   key: string;
@@ -40,7 +42,7 @@ const newer = (a: DocumentRow, b: DocumentRow) =>
 export function groupApplicants(rows: readonly DocumentRow[]): Applicant[] {
   const latest = new Map<string, Map<string, DocumentRow>>();
   for (const row of rows) {
-    if (!REQUIRED_DOCUMENTS[row.subject_type]?.includes(row.doc_type)) continue;
+    if (![...(REQUIRED_DOCUMENTS[row.subject_type] ?? []), ...(OPTIONAL_DOCUMENTS[row.subject_type] ?? [])].includes(row.doc_type)) continue;
     const key = `${row.subject_type}:${row.subject_id}`;
     const types = latest.get(key) ?? new Map<string, DocumentRow>();
     const seen = types.get(row.doc_type);
@@ -50,13 +52,13 @@ export function groupApplicants(rows: readonly DocumentRow[]): Applicant[] {
   return [...latest].map(([key, types]) => {
     const first = [...types.values()][0];
     const required = REQUIRED_DOCUMENTS[first.subject_type];
-    const documents = required.flatMap(type => types.get(type) ?? []);
+    const documents = [...required, ...OPTIONAL_DOCUMENTS[first.subject_type]].flatMap(type => types.get(type) ?? []);
     const pending = documents.filter(d => d.status === 'pending').map(d => d.created_at).sort();
     return {
       key, type: first.subject_type, id: first.subject_id, documents,
       missing: required.filter(type => !types.has(type)),
       waiting: pending.length,
-      allApproved: documents.length === required.length && documents.every(d => d.status === 'approved'),
+      allApproved: required.every(type => types.has(type)) && documents.every(d => d.status === 'approved'),
       since: pending[0] ?? documents.map(d => d.created_at).sort().at(-1)!,
     };
   }).sort((a, b) => a.since.localeCompare(b.since) || a.key.localeCompare(b.key));

@@ -90,6 +90,8 @@ export function classifyRpcError(err: { message?: string } | null): { status: nu
 export const OWNER_LOGIN_DOMAIN = 'owners.sharmeats.online';
 
 export interface OnboardInput {
+  /** null for a restaurant. */
+  service: 'grocery' | 'pharmacy' | null;
   ownerName: string;
   ownerPhone: string;
   ownerRole: 'owner' | 'manager';
@@ -120,6 +122,9 @@ export function parseOnboard(body: Record<string, unknown>): Parsed<OnboardInput
   const ownerRole = body.owner_role === 'manager' ? 'manager' : body.owner_role === 'owner' || body.owner_role === undefined ? 'owner' : null;
   const proof = str(body.proof);
   const restaurantId = str(body.restaurant_id) || null;
+  const service = body.service === undefined ? null : body.service;
+  // Only restaurants have listings to link an owner to.
+  if ((service !== null && service !== 'grocery' && service !== 'pharmacy') || (service && restaurantId)) return { ok: false, error: 'invalid_service' };
   if (ownerName.length < 2 || ownerName.length > 80) return { ok: false, error: 'invalid_name' };
   if (!ownerPhone) return { ok: false, error: 'invalid_phone' };
   if (!ownerRole) return { ok: false, error: 'invalid_role' };
@@ -162,7 +167,7 @@ export function parseOnboard(body: Record<string, unknown>): Parsed<OnboardInput
   return {
     ok: true,
     value: {
-      ownerName, ownerPhone, ownerRole, proof, restaurantId, name, phone, zone, lat, lng,
+      service, ownerName, ownerPhone, ownerRole, proof, restaurantId, name, phone, zone, lat, lng,
       address: str(body.address) || null, payout,
     },
   };
@@ -176,7 +181,7 @@ export function ownerLoginEmail(phone: string): string {
 export function classifyOnboardError(err: { message?: string } | null): { status: number; error: string } {
   const m = err?.message ?? '';
   for (const code of ['HIDE_BEFORE_LINK', 'ALREADY_CLAIMED', 'CLAIM_PENDING', 'RESTAURANT_EXISTS', 'ZONE_NOT_SERVED',
-    'GEO_OUT_OF_AREA', 'LOCATION_REQUIRED', 'PAYOUT_REQUIRED', 'PROOF_REQUIRED', 'INVALID_PHONE', 'INVALID_NAME', 'INVALID_ROLE']) {
+    'GEO_OUT_OF_AREA', 'LOCATION_REQUIRED', 'PAYOUT_REQUIRED', 'PROOF_REQUIRED', 'INVALID_PHONE', 'INVALID_NAME', 'INVALID_ROLE', 'INVALID_SERVICE']) {
     if (m.includes(code)) return { status: 409, error: code.toLowerCase() };
   }
   return classifyRpcError(err);

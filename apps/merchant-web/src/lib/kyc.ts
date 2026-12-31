@@ -21,6 +21,16 @@ export const RESTAURANT_DOC_TYPES: { key: string; label: string; hint: string }[
   { key: 'tax_card', label: 'Tax card', hint: 'البطاقة الضريبية' },
   { key: 'food_license', label: 'Food licence', hint: 'رخصة تشغيل / سلامة الغذاء' },
 ];
+const PHARMACY_PAPERS = [
+  { key: 'pharmacy_license', label: 'Pharmacy licence', hint: 'ترخيص الصيدلية' },
+  { key: 'pharmacist_license', label: 'Responsible pharmacist’s licence', hint: 'ترخيص الصيدلي المسؤول' },
+];
+
+/** The papers this business is asked for: the usual three, or a grocery's or pharmacy's own list (migration 333). */
+export function papersFor(checklist: { service?: string; required_docs?: string[] } | null): typeof RESTAURANT_DOC_TYPES {
+  return checklist?.service
+    ? [...RESTAURANT_DOC_TYPES, ...PHARMACY_PAPERS].filter((type) => checklist.required_docs?.includes(type.key)) : RESTAURANT_DOC_TYPES;
+}
 
 /**
  * Why a document was refused, in the reader's language. A ready-made reason is

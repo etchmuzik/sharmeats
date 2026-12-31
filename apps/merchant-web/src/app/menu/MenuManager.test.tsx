@@ -4,6 +4,7 @@ import { LanguageSwitch, MerchantLanguageProvider } from '../MerchantLanguage';
 import { MenuManager } from './MenuManager';
 
 const rpc = vi.fn();
+vi.mock('./ShopStockNote', () => ({ ShopStockNote: () => null }));
 const directInsert = vi.fn();
 const toast = vi.fn();
 

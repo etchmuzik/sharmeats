@@ -11,6 +11,9 @@ on:
       - 'apps/admin-web/src/app/menu-files/**'
       - 'scripts/qa/menu-upload-stack.mjs'
       - 'scripts/qa/restaurant-papers-stack.mjs'
+      - 'scripts/qa/service-approval-stack.mjs'
+      - 'scripts/qa/service-approval-undo.mjs'
+      - 'scripts/rollback-333-grocery-pharmacy-approval.sql'
       - 'scripts/staging-local-up.sh'
       - '.github/workflows/menu-upload.yml'
   workflow_dispatch:
@@ -74,6 +77,11 @@ jobs:
         env:
           STACK_DIR: ${{ runner.temp }}/menu
         run: node scripts/qa/restaurant-papers-stack.mjs
+      - name: Approve a grocery and a pharmacy, and refuse them until everything is in
+        if: ${{ !cancelled() && steps.dashboards.outcome == 'success' }}
+        env:
+          STACK_DIR: ${{ runner.temp }}/menu
+        run: node scripts/qa/service-approval-stack.mjs && node scripts/qa/service-approval-undo.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

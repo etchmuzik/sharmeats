@@ -22,6 +22,8 @@ vi.mock('@/lib/supabase/client', () => ({
 }));
 vi.mock('@/lib/kyc', () => ({
   RESTAURANT_DOC_TYPES: [{ key: 'tax_card', label: 'Tax card', hint: 'البطاقة الضريبية' }],
+  papersFor: (own: { service?: string; required_docs?: string[] } | null) => [{ key: 'tax_card', label: 'Tax card', hint: 'البطاقة الضريبية' }]
+    .filter((type) => !own?.service || own.required_docs?.includes(type.key)),
   listMyKycDocuments: async () => papers.list, uploadKycDocument: upload,
   UnusablePhotoError: class extends Error {},
   refusalReason: (note: string | null, ar: boolean) => note?.split('\n')[ar ? 0 : 1] ?? null,

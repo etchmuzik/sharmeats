@@ -36,3 +36,12 @@ it('clears a prior timer when an employee chooses manual restocking and shows a 
   expect(await screen.findByText(/requested change was not confirmed/)).toBeVisible();
   expect(rpc).toHaveBeenCalledExactlyOnceWith('merchant_set_menu_item_available', { p_item_id: 'dish', p_available: false });
 });
+
+it('says why a pharmacy product that nobody reviewed stays off sale', async () => {
+  rpc.mockReset().mockResolvedValue({ error: { message: 'PRODUCT_REVIEW_REQUIRED' } });
+  const cream = { ...dish, name: 'Sun cream', is_available: false };
+  render(<DishStock item={cream} refresh={async () => [cream]} />);
+  fireEvent.click(screen.getByText('Sold out'));
+  fireEvent.click(screen.getByRole('button', { name: 'Mark available now' }));
+  expect(await screen.findByText(/Our team reviews this product before it can go on sale/)).toBeVisible();
+});

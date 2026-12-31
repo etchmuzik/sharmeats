@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { UnusablePhotoError, fitKycPhoto, refusalReason, resolveKycImage } from './kyc';
+import { RESTAURANT_DOC_TYPES, UnusablePhotoError, fitKycPhoto, papersFor, refusalReason, resolveKycImage } from './kyc';
 
 const FRIENDLY_ERROR = /JPG, PNG or WebP/i;
 const file = (name: string, type: string, size = 1024) => ({ name, type, size });
@@ -122,4 +122,17 @@ it('shows a refusal in the reader’s language, and a typed one as it was writte
   expect(refusalReason('الصورة مش واضحة\nThe photo is not clear', false)).toBe('The photo is not clear');
   expect(refusalReason('Call us first', true)).toBe('Call us first');
   expect(refusalReason(' ', true)).toBeNull();
+});
+
+describe('papersFor', () => {
+  it('keeps the three papers for a restaurant, whatever else the database says', () => {
+    expect(papersFor(null)).toBe(RESTAURANT_DOC_TYPES);
+    expect(papersFor({ required_docs: [] })).toBe(RESTAURANT_DOC_TYPES);
+  });
+
+  it('asks a grocery or pharmacy only for the papers its service needs', () => {
+    expect(papersFor({ service: 'pharmacy', required_docs: ['pharmacy_license', 'tax_card'] }).map((type) => type.key)).toEqual(['tax_card', 'pharmacy_license']);
+    expect(papersFor({ service: 'grocery', required_docs: [] })).toEqual([]);
+    expect(papersFor({ service: 'pharmacy' })).toEqual([]);
+  });
 });

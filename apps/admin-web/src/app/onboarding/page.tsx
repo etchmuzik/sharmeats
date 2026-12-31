@@ -5,7 +5,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { hasErrorMarker, safeDisplayError } from '@/lib/displayError';
-import { loadOnboardingQueue, missingForApproval, type OnboardingQueueRow, type PartnerChecklist } from '@/lib/onboardingQueue';
+import {
+  loadOnboardingQueue, missingForApproval, PAPER_LABEL, SERVICE_LABEL, type OnboardingQueueRow, type PartnerChecklist, type ServiceReadiness, type ShopService,
+} from '@/lib/onboardingQueue';
 import { thinMenuWarning } from '@/lib/documentReview';
 import { signInProblem, type LoginStatus } from '@/lib/loginLinks';
 import { InviteLinks } from '@/components/InviteLinks';
@@ -15,13 +17,10 @@ import { SignOutButton } from '../SignOutButton';
 import { type ReadyResult, ResultMessageBar } from '../ResultMessageBar';
 import { useToast } from '../Toast';
 import { Skeleton } from '../Skeleton';
+import { ServicePapers } from './ServicePapers';
+import { ShopChecks } from './ShopChecks';
 
 const REQUIRED_DOCS = ['commercial_reg', 'tax_card', 'food_license'] as const;
-const DOC_LABEL: Record<string, string> = {
-  commercial_reg: 'Commercial reg',
-  tax_card: 'Tax card',
-  food_license: 'Food licence',
-};
 
 interface QueueRow extends OnboardingQueueRow {
   docs: Record<string, 'pending' | 'approved' | 'rejected' | 'missing'>;
@@ -33,6 +32,10 @@ interface QueueRow extends OnboardingQueueRow {
   login: string | null;
   /** null when it could not be read. */
   applicant: PartnerApplicant | null;
+  /** null for a restaurant. */
+  service: ShopService | null;
+  /** The papers this row is asked for. */
+  papers: readonly string[];
 }
 
 /** An open restaurant whose papers are still to come. Listed only; nothing is blocked. */
@@ -64,6 +67,7 @@ export default function OnboardingQueuePage() {
   const [papersNeeded, setPapersNeeded] = useState<boolean | null>(null);
   const [savingPapers, setSavingPapers] = useState(false);
   const [later, setLater] = useState<MissingPapers[]>([]);
+  const [services, setServices] = useState<ServiceReadiness[]>([]);
 
   const load = useCallback(async () => {
     const supabase = createSupabaseBrowserClient();
@@ -72,13 +76,15 @@ export default function OnboardingQueuePage() {
       toast('Could not load queue', 'error');
       return;
     }
-    const [agreements, removed, setting, owing, signIns] = await Promise.all([
+    const [agreements, removed, setting, owing, signIns, readiness] = await Promise.all([
       supabase.rpc('admin_founding_recorded'),
       supabase.rpc('admin_removed_partners', { p_kind: 'restaurant' }),
       supabase.from('platform_settings').select('value').eq('key', 'restaurant_papers_required').maybeSingle(),
       supabase.rpc('admin_restaurants_missing_papers'),
       supabase.rpc('admin_login_status', { p_kind: 'restaurant' }),
+      supabase.rpc('admin_service_readiness'),
     ]);
+    setServices(readiness.error ? [] : (readiness.data ?? []) as ServiceReadiness[]);
     setLater(owing.error ? [] : (owing.data ?? []) as MissingPapers[]);
     setPapersNeeded(setting.error ? null : (setting.data as { value: unknown } | null)?.value !== false);
     if (agreements.error || removed.error || signIns.error) {
@@ -103,6 +109,9 @@ export default function OnboardingQueuePage() {
       ]);
       return [id, {
         missing: check.error || !check.data ? null : missingForApproval(check.data as PartnerChecklist),
+        service: (check.data as PartnerChecklist | null)?.service ?? null,
+        papers: (check.data as PartnerChecklist | null)?.required_docs ?? REQUIRED_DOCS,
+        priced: (check.data as PartnerChecklist | null)?.priced_items ?? 0,
         applicant: who.error ? null : (who.data as PartnerApplicant | null),
       }] as const;
     }));
@@ -127,7 +136,9 @@ export default function OnboardingQueuePage() {
     setRows(
       list.map((r) => {
         const docs: QueueRow['docs'] = {};
-        for (const t of REQUIRED_DOCS) docs[t] = 'missing';
+        const check = checked.get(r.id);
+        const papers: readonly string[] = check?.papers ?? REQUIRED_DOCS;
+        for (const t of papers) docs[t] = 'missing';
         // latest doc per type wins
         const mine = (
           (docsRes.data ?? []) as {
@@ -141,14 +152,15 @@ export default function OnboardingQueuePage() {
           .filter((d) => d.subject_id === r.id)
           .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
         for (const d of mine) {
-          if ((REQUIRED_DOCS as readonly string[]).includes(d.doc_type)) {
+          if (papers.includes(d.doc_type)) {
             docs[d.doc_type] = d.status as 'pending' | 'approved' | 'rejected';
           }
         }
-        const menuItems = ((itemsRes.data ?? []) as { restaurant_id: string }[]).filter(
+        // A prescription item can't be ordered, so a shop's own count leaves those out.
+        const menuItems = check?.service ? check.priced : ((itemsRes.data ?? []) as { restaurant_id: string }[]).filter(
           (m) => m.restaurant_id === r.id,
         ).length;
-        return { ...r, docs, menuItems, missing: checked.get(r.id)?.missing ?? null, applicant: checked.get(r.id)?.applicant ?? null, founding: founding.has(r.id), login: problem(r.id) };
+        return { ...r, docs, papers, service: check?.service ?? null, menuItems, missing: check?.missing ?? null, applicant: check?.applicant ?? null, founding: founding.has(r.id), login: problem(r.id) };
       }),
     );
   }, [filter, toast]);
@@ -244,11 +256,17 @@ export default function OnboardingQueuePage() {
         PAYOUT_REQUIRED: 'A valid payout account and holder are required.',
         TERMS_REQUIRED: 'Partner terms must be accepted.',
         LOCATION_REQUIRED: 'The restaurant still has no pin on the map. The owner adds it on their application page.',
+        PAPERS_DECISION_REQUIRED: 'Nobody has decided which papers this service must show. Record that above first.',
+        DELIVERY_FEES_MISSING: 'Some areas have no delivery fee for this service.',
+        SIGNOFF_REQUIRED: 'Sign off this pharmacy’s papers first, in its checklist above.',
+        PRODUCT_REVIEW_REQUIRED: 'A product on sale hasn’t been reviewed yet.',
+        PHARMACY_PAPERS_REQUIRED: 'Choose which papers a pharmacy must show first.',
+        SAMPLE_SHOP: 'This is a sample shop. It can’t be approved.',
         MERCHANT_LOGIN_REQUIRED: 'An eligible owner or manager with confirmed email is required.',
       } });
       toast(
         hasErrorMarker(error, 'KYC_INCOMPLETE')
-          ? 'Blocked: 3 approved KYC docs required.'
+          ? row.service ? 'Blocked: this shop’s papers aren’t all approved.' : 'Blocked: 3 approved KYC docs required.'
           : hasErrorMarker(error, 'MENU_EMPTY')
             ? 'Blocked: seed the menu first.'
             : hasErrorMarker(error, 'REASON_REQUIRED')
@@ -348,6 +366,11 @@ export default function OnboardingQueuePage() {
           </section>
         )}
 
+        {services.map((s) => <div key={s.service} className="space-y-2">
+          <ServicePapers key={`${s.required_docs}`} readiness={s} onSaved={load} />
+          {s.shops.map((shop) => <ShopChecks key={shop.id} shop={shop} service={s.service} onSaved={load} />)}
+        </div>)}
+
         {result && <ResultMessageBar result={result} onClose={() => setResult(null)} />}
 
         {rows.length === 0 ? (
@@ -361,7 +384,7 @@ export default function OnboardingQueuePage() {
               return (
                 <li key={row.id} className="rounded-2xl border border-line bg-white p-4 text-sm">
                   <div className="flex items-center justify-between">
-                    <p className="font-extrabold">{row.name}</p>
+                    <p className="font-extrabold">{row.name}{row.service && <span className="ms-2 rounded-full border border-line px-2 py-0.5 text-xs font-semibold">{SERVICE_LABEL[row.service]}</span>}</p>
                     <p className="text-ink2">{new Date(row.created_at).toLocaleDateString()}</p>
                   </div>
                   <p className="text-ink2">
@@ -384,7 +407,7 @@ export default function OnboardingQueuePage() {
                   )}
 
                   <div className="mt-2 flex flex-wrap items-center gap-2">
-                    {REQUIRED_DOCS.filter((t) => papersNeeded !== false || row.docs[t] !== 'missing').map((t) => (
+                    {row.papers.filter((t) => row.service || papersNeeded !== false || row.docs[t] !== 'missing').map((t) => (
                       <span
                         key={t}
                         className={`rounded-full border px-2 py-0.5 text-xs ${
@@ -395,7 +418,7 @@ export default function OnboardingQueuePage() {
                               : 'text-ink2'
                         }`}
                       >
-                        {DOC_LABEL[t]}: {row.docs[t]}
+                        {PAPER_LABEL[t]}: {row.docs[t]}
                       </span>
                     ))}
                     <span
@@ -424,7 +447,7 @@ export default function OnboardingQueuePage() {
                   {thinMenuWarning(row.menuItems) && row.menuItems > 0 && <p className="mt-1 text-amber-800">{thinMenuWarning(row.menuItems)}</p>}
 
                   <div className="mt-3 flex flex-wrap gap-2">
-                    {(papersNeeded !== false || REQUIRED_DOCS.some((t) => row.docs[t] !== 'missing')) && <Link
+                    {((!row.service && papersNeeded !== false) || row.papers.some((t) => row.service || row.docs[t] !== 'missing')) && <Link
                       className="rounded-lg border border-line px-3 py-1.5 text-xs font-bold hover:border-accent hover:text-accent"
                       href="/kyc"
                     >
