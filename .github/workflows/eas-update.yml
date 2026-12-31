@@ -42,6 +42,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+          fetch-depth: 16
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
@@ -57,8 +58,9 @@ jobs:
             customer:production:all|customer:direct:android) ;;
             *) exit 1 ;;
           esac
-          test "$(git rev-parse HEAD^)" = "d974e68023b1e34d04c8a9e3ed958ae558db41e3"
-          git diff --exit-code HEAD^ HEAD -- . ../../packages ':!scripts/verify-tracking-export.cjs'
+          tested=d974e68023b1e34d04c8a9e3ed958ae558db41e3
+          git merge-base --is-ancestor "$tested" HEAD
+          git diff --exit-code "$tested" HEAD -- . ../../packages ':!scripts/verify-tracking-export.cjs'
           npm ci --no-audit --no-fund
           npm run typecheck
           npm test
