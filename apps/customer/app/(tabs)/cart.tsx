@@ -1,3 +1,5 @@
+import { PurchaseNotice } from '../../src/components/PurchaseNotice';
+import { isIndependentPurchase } from '../../src/lib/independentPurchase';
 import { useDiscoveryLocation } from '../../src/hooks/DiscoveryLocation';
 import { discover } from '../../src/lib/discovery';
 import { restaurantCuisineLabel } from '../../src/lib/catalogLanguage';
@@ -67,7 +69,7 @@ export default function CartTab() {
   const quoteKey = JSON.stringify([restaurantId, addressId, subtotal]);
   const current = preview?.key === quoteKey ? preview : null;
   const venue = restaurant?.id === restaurantId ? restaurant : null;
-  const cashUnavailable = !CARD_PAYMENTS_ENABLED && venue?.acceptsCash === false;
+  const cashUnavailable = (!CARD_PAYMENTS_ENABLED || isIndependentPurchase(restaurantId)) && venue?.acceptsCash === false;
   const isStore = !!venue && venue.verticalId !== 'food';
   const shortBy = current && !current.quote.belowMinimum ? 0
     : Math.max(0, (current?.quote.minimumOrderEgp ?? venue?.minOrderEgp ?? 0) - subtotal);
@@ -330,13 +332,14 @@ export default function CartTab() {
                     router.push(`/restaurant/${r.id}` as never);
                   }}
                   accessibilityRole="button"
-                  accessibilityLabel={`${r.name}, ${restaurantCuisineLabel(r, locale)}`}
+                  accessibilityLabel={[r.name, restaurantCuisineLabel(r, locale), isIndependentPurchase(r.id) && t('purchase.badge')].filter(Boolean).join(', ')}
                   style={[styles.nearbyRow, dir.row]}>
                   <RestaurantThumbnail restaurant={r} size={48} />
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.nearbyName, dir.text]} numberOfLines={1}>
                       {r.name}
                     </Text>
+                    <PurchaseNotice variant="badge" restaurantId={r.id} />
                     <IconLabel icon="star" size={13} style={styles.nearbySub} numberOfLines={1}>
                       {formatNumber(r.rating, locale)} · {restaurantCuisineLabel(r, locale)}
                     </IconLabel>
@@ -391,6 +394,7 @@ export default function CartTab() {
           <Text style={[styles.cardTitle, dir.text]}>
             {t('cart.from', { name: restaurantName ?? '' })}
           </Text>
+          <PurchaseNotice restaurantId={restaurantId} />
           <View style={{ marginTop: 6 }}>
             {lines.map((l) => (
               <CartLineRow

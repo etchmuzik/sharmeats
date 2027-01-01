@@ -22,6 +22,7 @@ import { CoastalWordmark } from '../../src/components/CoastalWordmark';
 import { MoodShelf } from '../../src/components/MoodShelf';
 import { BeachCover } from '../../src/components/BeachCover';
 import { ActiveOrderBanner } from '../../src/components/ActiveOrderBanner';
+import { isIndependentPurchase } from '../../src/lib/independentPurchase';
 import { RestaurantCard } from '../../src/components/RestaurantCard';
 import { ServiceShelf } from '../../src/components/ServiceShelf';
 import { SkeletonRestaurantCard } from '../../src/components/SkeletonRestaurantCard';
@@ -481,12 +482,13 @@ function HomeContents() {
                     router.push(`/restaurant/${item.id}` as never);
                   }}
                   accessibilityRole="button"
-                  accessibilityLabel={item.name}
+                  accessibilityLabel={isIndependentPurchase(item.id) ? item.name + ', ' + t('purchase.badge') : item.name}
                   style={styles.feat}>
                   <MenuPhoto uri={item.coverImage} style={styles.featImg} size={64} restaurant={item} cover />
                   <View style={styles.featOverlay} />
                   <View style={styles.featMeta}>
-                    <IconLabel icon="star" size={12} style={styles.featEyebrow}>{t('home.featuredEyebrowLocal')}</IconLabel>
+                    {isIndependentPurchase(item.id) ? <Text style={[styles.featEyebrow, dir.text]}>{t('purchase.badge')}</Text>
+                      : <IconLabel icon="star" size={12} style={styles.featEyebrow}>{t('home.featuredEyebrowLocal')}</IconLabel>}
                     <Text style={styles.featName}>{item.name}</Text>
                     <View style={[styles.featureMeta, dir.row]}>
                       <Text style={[styles.featSub, dir.text]}>{restaurantCuisineLabel(item, locale)} · {formatPrepTime(item.prepTimeLow, item.prepTimeHigh, locale)}</Text>

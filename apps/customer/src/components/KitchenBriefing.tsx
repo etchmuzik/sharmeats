@@ -8,18 +8,19 @@ import { Icon } from './Icon';
 
 interface Props {
   isGrocery?: boolean;
+  independent?: boolean;
   allergens: AllergyKey[];
   notes: string;
   onChangeNotes: (next: string) => void;
 }
 
-export function KitchenBriefing({ isGrocery, allergens, notes, onChangeNotes }: Props) {
+export function KitchenBriefing({ independent, isGrocery, allergens, notes, onChangeNotes }: Props) {
   const colors = useThemeColors();
   const styles = useStyles();
   const t = useT();
   const dir = useDirection();
   const hasAllergens = allergens.length > 0;
-  const title = t(isGrocery ? 'grocery.orderNotes' : 'checkout.kitchenBriefingTitle');
+  const title = t(independent ? 'purchase.notes' : isGrocery ? 'grocery.orderNotes' : 'checkout.kitchenBriefingTitle');
 
   return (
     <View style={styles.card}>
@@ -27,7 +28,7 @@ export function KitchenBriefing({ isGrocery, allergens, notes, onChangeNotes }: 
         <Icon name="receipt" size={20} color={colors.ink} />
         <Text style={[styles.title, dir.text]}>{title}</Text>
       </View>
-      {!isGrocery && <Text style={[styles.desc, dir.text]}>{t('checkout.kitchenBriefingDesc')}</Text>}
+      {!independent && !isGrocery && <Text style={[styles.desc, dir.text]}>{t('checkout.kitchenBriefingDesc')}</Text>}
 
       {hasAllergens && (
         <View style={[styles.allergyBox, dir.row]}>
@@ -43,7 +44,7 @@ export function KitchenBriefing({ isGrocery, allergens, notes, onChangeNotes }: 
       <TextInput
         value={notes}
         onChangeText={onChangeNotes}
-        placeholder={t(isGrocery ? 'grocery.notes' : 'checkout.orderWideNotesPlaceholder')}
+        placeholder={t(independent ? 'purchase.notes' : isGrocery ? 'grocery.notes' : 'checkout.orderWideNotesPlaceholder')}
         placeholderTextColor={colors.ink3}
         multiline
         accessibilityLabel={title}
