@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 };
 
 // Static "last updated" — bump by hand when the policy materially changes.
-const LAST_UPDATED = 'December 30, 2026';
+const LAST_UPDATED = 'January 1, 2027';
 
 /**
  * Privacy Policy for the Sharm Eats Restaurant app (eg.sharmeats.restaurant).
@@ -55,14 +55,21 @@ export default function PrivacyRestaurantPage() {
                 <strong>Staff account details.</strong> Your work email address
                 and a password (stored as a secure hash by our infrastructure
                 provider), your staff role, and the restaurant your account is
-                linked to. Accounts are created by the Sharm Eats team as part of
-                the restaurant partnership — the app has no self-serve sign-up.
+                linked to. Our team can create the account, or you can create it
+                yourself on our Join page.
               </li>
               <li>
-                <strong>Requests from our Join page.</strong> If you ask us to
+                <strong>Sign-up on our Join page.</strong> We save your name,
+                the restaurant or shop name, mobile number, area, address and
+                when you agreed. We send a code to your number on WhatsApp to
+                confirm it is yours. This creates your dashboard login and a
+                hidden listing. The same number also opens a customer account.
+              </li>
+              <li>
+                <strong>Call requests from our Join page.</strong> If you ask us to
                 call you, we save your name, what you do, mobile number, area
                 and the time you asked. We use them to talk to you about working
-                together. This does not create an account.
+                together. A call request does not create an account.
               </li>
               <li>
                 <strong>Kitchen alerts.</strong> If you allow notifications,
@@ -137,7 +144,9 @@ export default function PrivacyRestaurantPage() {
             <p className="mt-3">
               We do not sell personal information. Data is processed by{' '}
               <strong>Supabase</strong> (our database and authentication
-              provider) and <strong>Expo</strong> (push notification delivery).{' '}
+              provider) and <strong>Expo</strong> (push notification delivery).
+              Meta&rsquo;s <strong>WhatsApp</strong> and our message provider{' '}
+              <strong>Kapso</strong> carry the sign-up code.{' '}
               <strong>Sentry</strong> processes crash reports, error details,
               app and device information and performance measurements to help
               us diagnose problems. Your order-handling actions are

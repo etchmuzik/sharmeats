@@ -182,6 +182,13 @@ const STORAGE = 'sharmeats.partner-inquiry.receipt.v1';
     const cook = await phone({ locale: 'ar-EG' }); joins.length = 0; records.clear();
     await open(cook, '/join/?lang=ar&for=home-cook'); await cook.getByRole('heading', { name: 'طباخ أكل بيتي' }).waitFor();
     await cook.getByText('مش محتاج أوراق دلوقتي').waitFor();
+    // Their own notice, in their language: the link lands on the Arabic half, and nothing says it is only in English.
+    assert.ok(await cook.locator('.drive-consent a[href="/privacy-cook/#ar"]').isVisible());
+    assert.equal(await cook.getByText('الصفحة مكتوبة بالإنجليزي.').count(), 0);
+    const notice = await phone({ viewport: { width: 360, height: 780 } }); await notice.goto(host + '/privacy-cook/#ar', { waitUntil: 'networkidle' });
+    assert.deepEqual(await notice.locator('#ar, #en').evaluateAll(halves => halves.map(half => [half.id, half.dir, half.querySelectorAll('h2').length, half.querySelectorAll('li').length])),
+      [['ar', 'rtl', 5, 13], ['en', 'ltr', 5, 13]], 'both languages carry the same points');
+    assert.ok(await fits(notice)); await shot(notice, 'ar-privacy-cook'); await notice.context().close();
     await details(cook, 'home_cook'); await shot(cook, 'ar-home-cook');
     await cook.locator('button[type=submit]').click(); await cook.locator('#join-code').fill('123456'); await cook.getByText('طلبك وصلنا').waitFor();
     assert.deepEqual(joins, [{ p_data: { name: 'اسم تجريبي', area: 'Naama Bay', bio: '', offers_meals: true, offers_chef: false } }]);

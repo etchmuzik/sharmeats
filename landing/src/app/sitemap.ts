@@ -21,6 +21,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     'partner-terms',
     'privacy-driver',
     'privacy-restaurant',
+    'privacy-cook',
   ];
   return [
     ...marketing,
