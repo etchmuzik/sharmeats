@@ -244,8 +244,6 @@ try {
   catch (error) { failures.push(error); }
   if (readyOrders.length) {
     // Before delivery, while both orders are still on the kitchen's board.
-    try { checked.push(...await verifyOrderScreensRecover({ browser, sites, openBoard, api, rows: readyOrders })); }
-    catch (error) { failures.push(error); }
     try { await verifyMerchantChat({ browser, origin: sites.merchant.origin, openBoard, api, fixture, output, rows: readyOrders,
       finished: evidence.completed.filter(row => row.role === 'customer') }); }
     catch (error) { failures.push(error); }
@@ -261,6 +259,9 @@ try {
   try { await verifyOperatorOfferRecovery({ browser: phoneBrowser, origin: sites.ops.origin, openBoard, fixture, output }); }
   catch (error) { failures.push(error); }
   try { await verifyScheduledDispatch({ browser: phoneBrowser, origin: sites.ops.origin, merchantOrigin: sites.merchant.origin, openBoard, fixture, output }); }
+  catch (error) { failures.push(error); }
+  // Last, because it takes a minute and the deliveries above run against live offer deadlines.
+  try { checked.push(...await verifyOrderScreensRecover({ browser, sites, openBoard, api })); }
   catch (error) { failures.push(error); }
   if (failures.length) throw new AggregateError(failures, 'Dashboard acceptance failed');
 } finally {
