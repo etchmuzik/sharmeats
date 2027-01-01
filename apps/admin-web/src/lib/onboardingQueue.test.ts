@@ -67,7 +67,7 @@ describe('missingForApproval', () => {
   });
 
   it('names what only a grocery or pharmacy waits for', () => {
-    const shop = { ...complete, service: 'pharmacy' as const, docs_decided: true, docs_approved: 0, required_docs: [], missing_docs: [], fee_gaps: [] };
+    const shop = { ...complete, service: 'pharmacy' as const, accepts_cash: true, docs_decided: true, docs_approved: 0, required_docs: [], missing_docs: [], fee_gaps: [] };
     expect(missingForApproval(shop)).toEqual([]);
     expect(missingForApproval({ ...shop, docs_decided: false })).toEqual(['your decision on which papers a pharmacy must show']);
     expect(missingForApproval({ ...shop, missing_docs: ['pharmacy_license', 'tax_card'] })).toEqual(['approved papers (Pharmacy licence, Tax card)']);
@@ -78,12 +78,24 @@ describe('missingForApproval', () => {
       'at least one product that you have reviewed and the owner has on sale', 'delivery fees that match Food’s for old market, nabq', 'a real shop, because this one is sample data',
     ]);
   });
+
+  it('requires cash confirmation for either shop service without changing restaurant approval', () => {
+    for (const service of ['grocery', 'pharmacy'] as const) {
+      const shop = { ...complete, service, docs_decided: true };
+      expect(missingForApproval(shop)).toEqual(['confirmation that this shop accepts cash on delivery']);
+      expect(missingForApproval({ ...shop, accepts_cash: false })).toEqual(['cash on delivery enabled for this shop']);
+      expect(missingForApproval({ ...shop, accepts_cash: true })).toEqual([]);
+    }
+    expect(missingForApproval({ ...complete, accepts_cash: false })).toEqual([]);
+  });
 });
 
 describe('launchChecks', () => {
   const area = (name: string, over = {}) => ({ area: name, in_reach: true, fee: true, dispatch: 'manual', ...over });
   const ready: LaunchChecklist = {
-    shop_alerts: { logins: 1, with_alerts: 1 }, riders: { approved: 2, with_alerts: 1, near_and_free: 1 }, pickup: { pin: true, inside: true }, radius_m: 8000,
+    shop_alerts: { logins: 1, with_alerts: 1 }, accepts_cash: true,
+    riders: { approved: 2, with_alerts: 1, near_and_free: 1, near_with_alerts: 1, near_with_cash_room: 1 },
+    pickup: { pin: true, inside: true }, radius_m: 8000,
     areas: [area('naama'), area('nabq', { in_reach: false })], dispatch: { automatic_areas: 0, staffed_areas: 2, staff: 1, automatic_running: true }, todo: [],
   };
   const todo = (list: LaunchChecklist) => launchChecks(list).filter((check) => !check.ok).map((check) => check.text);
@@ -92,6 +104,22 @@ describe('launchChecks', () => {
     expect(todo(ready)).toEqual([]);
     expect(launchChecks(ready).map((check) => check.text)).toContain('addresses, 1 of 2 areas are within 8 km of the shop. Too far: nabq');
     expect(launchChecks(ready).at(-1)?.text).toBe('dispatch, a person offers orders to riders in 2 of 2 areas, and 1 team login can do it');
+  });
+
+  it('requires the same nearby rider to have a driver alert registration and cash capacity', () => {
+    const split = { ...ready.riders, near_with_alerts: 0, near_with_cash_room: 0 };
+    expect(todo({ ...ready, riders: split, todo: ['RIDER_NEAR_ALERTS'] })).toEqual([expect.stringContaining('With alerts among the nearest 1: 0')]);
+    expect(todo({ ...ready, riders: split })).toHaveLength(1);
+    expect(todo({ ...ready, riders: { ...ready.riders, near_with_cash_room: 0 } })).toEqual([expect.stringContaining('Eligible for cash among those: 0')]);
+    expect(todo({ ...ready, todo: ['RIDER_CASH_LIMIT'] })).toHaveLength(1);
+    expect(todo({ ...ready, accepts_cash: false })).toEqual(['cash on delivery enabled for this shop']);
+    expect(todo({ ...ready, todo: ['CASH_DISABLED'] })).toEqual(['cash on delivery enabled for this shop']);
+  });
+
+  it('keeps older responses with only fleet totals and no cash flag unverified', () => {
+    expect(todo({ ...ready, accepts_cash: undefined, riders: { approved: 2, with_alerts: 1, near_and_free: 1 } })).toEqual([
+      'check whether the shop accepts cash on delivery', expect.stringContaining('could not be verified'),
+    ]);
   });
 
   it('puts each open point on its own line', () => {
