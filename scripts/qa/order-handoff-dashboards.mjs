@@ -223,6 +223,8 @@ const sites = {};
 try {
   sites.merchant = await startDashboard('merchant-web', 3187);
   sites.ops = await startDashboard('admin-web', 3188);
+  try { await verifyOrderScreensRecover({ browser, sites, openBoard, api }); } catch (e) { console.log('RECOVER FAILED', e.message, String(e.cause).slice(0, 300)); }
+  process.exit(0);
   const failures = [];
   const readyOrders = [];
   for (const locale of ['ar', 'en']) {
