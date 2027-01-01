@@ -8,7 +8,7 @@ on:
       - 'supabase/functions/partner-join/**'
       - 'supabase/functions/partner-start/**'
       - 'scripts/rollback-334-partner-autopilot.sql'
-      - 'scripts/rollback-341-returning-driver-status.sql'
+      - 'scripts/rollback-343-returning-driver-status.sql'
       - 'scripts/qa/partner-join-stack.mjs'
       - 'scripts/qa/service-approval-lib.mjs'
       - '.github/workflows/partner-join.yml'
@@ -45,13 +45,13 @@ jobs:
         run: |
           run() { psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -XAtq -v ON_ERROR_STOP=1 "$@"; }
           before=$(run -c "select md5(pg_get_functiondef('public.partner_join_finish(uuid,uuid)'::regprocedure))")
-          run -f scripts/rollback-341-returning-driver-status.sql >/dev/null
+          run -f scripts/rollback-343-returning-driver-status.sql >/dev/null
           test "$(run -c "select position('driver_can_work' in pg_get_functiondef('public.partner_join_finish(uuid,uuid)'::regprocedure))")" = 0
           run -f scripts/rollback-334-partner-autopilot.sql >/dev/null
           test "$(run -c "select count(*) from pg_proc where prosrc ~ 'partner_switch|driver_papers_ok|self_opening|papers_seen'")" = 0
           test "$(run -c "select count(*) from pg_class where relnamespace='private'::regnamespace and relname in ('partner_joins','self_opening','papers_seen')")" = 0
           run -1 -f supabase/migrations/334_partner_autopilot.sql >/dev/null
-          run -1 -f supabase/migrations/341_returning_driver_status.sql >/dev/null
+          run -1 -f supabase/migrations/343_returning_driver_status.sql >/dev/null
           test "$(run -c "select md5(pg_get_functiondef('public.partner_join_finish(uuid,uuid)'::regprocedure))")" = "$before"
       - name: Every way to join, open, wait or be refused
         env:

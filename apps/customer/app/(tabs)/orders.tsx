@@ -5,6 +5,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { font, radius, shadow, type Palette } from '../../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../../src/themeProvider';
+import { PurchaseNotice } from '../../src/components/PurchaseNotice';
 import { KitchenBookingLink } from '../../src/components/KitchenServiceLinks';
 import { orderStatusIcon } from '../../src/lib/orderStatusIcon';
 import { IconLabel } from '../../src/components/IconLabel';
@@ -185,10 +186,11 @@ export default function OrdersTab() {
                   <Text style={[styles.r, dir.text]}>{o.restaurantName}</Text>
                   <View style={[styles.statusPill, { backgroundColor: STATUS_COLOR[o.status] + '22' }]}>
                     <IconLabel icon={orderStatusIcon[o.status]} size={18} style={[styles.statusText, { color: STATUS_COLOR[o.status] }]}>
-                      {trackingCopy(t, o.verticalId)(STATUS_LABEL[o.status])}
+                      {trackingCopy(t, o.verticalId, o.restaurantId)(STATUS_LABEL[o.status])}
                     </IconLabel>
                   </View>
                 </View>
+                <PurchaseNotice variant="badge" restaurantId={o.restaurantId} />
                 <Text style={[styles.meta, dir.text]}>{receiptEventTime(o.placedAt, locale)} · #{o.shortCode}</Text>
                 {!!meal.names && <Text style={[styles.meta, dir.text]} numberOfLines={2}>
                   {meal.count === 1 ? t('orders.oneItem') : t('orders.itemsCount', { n: formatNumber(meal.count, locale) })} · {meal.names}

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { RESTAURANTS } from '../data/mock/restaurants';
 import type { Restaurant, RestaurantAvailability } from '../data/types';
-import { effectiveIsOpen, openRestaurants } from './openHours';
+import { availabilityLabel, checkoutTimeAvailable, effectiveIsOpen, openRestaurants } from './openHours';
 
 it('recommends the same kitchens that can take orders, including a local kitchen open during Friday lunch', () => {
   const at = Date.parse('2026-11-27T11:00:00Z');
@@ -16,4 +16,14 @@ it('recommends the same kitchens that can take orders, including a local kitchen
   const kitchens = [local, allDay, paused, outside, unknown];
   expect(openRestaurants(kitchens).map(restaurant => restaurant.id)).toEqual(['local', 'all-day']);
   expect(kitchens.filter(effectiveIsOpen)).toEqual(openRestaurants(kitchens));
+});
+
+it('distinguishes unavailable purchasing from a closed restaurant and disallows stale future slots', () => {
+  const venue = { ...RESTAURANTS[0], id: '783ea071-1baa-511e-877b-0ab3f66b448b', isOpen: false, availability: undefined };
+  expect(availabilityLabel(venue)).toBe('purchase.paused');
+  expect(availabilityLabel({ ...venue, id: 'partner' })).toBe('restaurant.closed');
+  expect(availabilityLabel({ ...venue, availability: null })).toBe('restaurant.availabilityUnknown');
+  const slot = Date.now() + 60_000;
+  expect(checkoutTimeAvailable(venue, slot, [slot])).toBe(false);
+  expect(checkoutTimeAvailable({ ...venue, isOpen: true }, null, [])).toBe(true);
 });

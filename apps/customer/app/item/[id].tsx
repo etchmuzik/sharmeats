@@ -1,3 +1,5 @@
+import { PurchaseNotice } from '../../src/components/PurchaseNotice';
+import { isIndependentPurchase } from '../../src/lib/independentPurchase';
 import { IconLabel } from '../../src/components/IconLabel';
 import { effectiveIsOpen, availabilityLabel, cairoTime } from '../../src/lib/openHours';
 import { scheduledOrdersEnabled } from '../../src/lib/scheduledOrders';
@@ -297,10 +299,10 @@ function ItemDraft() {
 
   const orderable = isItemOrderable(item);
   const restaurantOpen = effectiveIsOpen(restaurant);
-  const cannotPay = !CARD_PAYMENTS_ENABLED && restaurant.acceptsCash === false;
+  const cannotPay = (!CARD_PAYMENTS_ENABLED || isIndependentPurchase(restaurant.id)) && restaurant.acceptsCash === false;
   const floatAction = !keyboardVisible && Platform.OS === 'ios' && restaurantOpen && !cannotPay && !stockStale && !stockChanged
     && orderable && !isConfirmingAdd && profileStatus !== 'loading';
-  const venueBlocksAdd = cannotPay || (!isEditing && !restaurantOpen && !scheduledOrdersEnabled());
+  const venueBlocksAdd = cannotPay || (!isEditing && !restaurantOpen && !scheduledOrdersEnabled(restaurant.id));
 
   // A stock refresh can land while the customer is reviewing a price or basket prompt.
   const draft = JSON.stringify([draftId, item.name, item.priceEgp, choices, qty, notes, allergies,
@@ -449,6 +451,7 @@ function ItemDraft() {
             ))}
           </View>
 
+          <PurchaseNotice restaurantId={restaurant.id} />
           {item.requiresPrescription ? (
             <View style={[styles.rxNotice, { alignItems: dir.alignStart }]} accessibilityRole="alert">
               <RxBadge />
@@ -551,7 +554,7 @@ function ItemDraft() {
             <TextInput
               value={notes}
               onChangeText={setNotes}
-              placeholder={t(restaurant.verticalId === 'grocery' ? 'grocery.notes' : 'item.notesPlaceholder')}
+              placeholder={t(isIndependentPurchase(restaurant.id) ? 'purchase.notes' : restaurant.verticalId === 'grocery' ? 'grocery.notes' : 'item.notesPlaceholder')}
               placeholderTextColor={colors.ink3}
               accessibilityLabel={t('item.specialInstructions')}
               multiline

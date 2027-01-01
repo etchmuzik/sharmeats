@@ -1,4 +1,4 @@
--- Takes back 341_returning_driver_status.sql: the sign-up day's answer again.
+-- Takes back 343_returning_driver_status.sql: the sign-up day's answer again.
 begin;
 do $undo$
 declare

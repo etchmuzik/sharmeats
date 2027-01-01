@@ -18,7 +18,7 @@ import { font, radius } from '../../../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../../../src/themeProvider';
 import { useT } from '../../../src/i18n';
 import { trackingCopy } from '../../../src/lib/trackingCopy';
-import type { VerticalId } from '../../../src/data/types';
+import type { Order } from '../../../src/data/types';
 import { useDirection } from '../../../src/lib/direction';
 import { mergeMessages } from '../../../src/lib/orderExperience';
 import { chatSync, retryableSend } from '@sharmeats/order-chat';
@@ -44,8 +44,8 @@ function Thread({ orderId }: { orderId: string }) {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const [vertical, setVertical] = useState<VerticalId>();
-  const t = trackingCopy(useT(), vertical);
+  const [venue, setVenue] = useState<Pick<Order, 'verticalId' | 'restaurantId'>>();
+  const t = trackingCopy(useT(), venue?.verticalId, venue?.restaurantId);
   const dir = useDirection();
   const listRef = useRef<FlatList<OrderMessage>>(null);
 
@@ -63,7 +63,7 @@ function Thread({ orderId }: { orderId: string }) {
     let active = true;
     // Do not delay loading messages if the order lookup is unavailable.
     db.orders.get(orderId).then(order => {
-      if (active) setVertical(order?.verticalId);
+      if (active && order) setVenue({ verticalId: order.verticalId, restaurantId: order.restaurantId });
     }).catch(() => {});
     return () => { active = false; };
   }, [orderId, revision]);

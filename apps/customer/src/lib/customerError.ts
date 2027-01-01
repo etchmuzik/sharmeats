@@ -33,11 +33,15 @@ export type CustomerErrorKey =
   | 'error.otpSendFailed'
   | 'error.otpCountryUnsupported'
   | 'error.outOfRange'
+  | 'purchase.unavailable'
+  | 'purchase.cashOnly'
   | 'error.placeOrderFailed'
   | 'error.tooManyActiveOrders'
   | 'error.userBlocked';
 
 const checkoutErrorKeys: Record<string, CustomerErrorKey> = {
+  PURCHASE_SERVICE_UNAVAILABLE: 'purchase.unavailable',
+  PURCHASE_CASH_ONLY: 'purchase.cashOnly',
   ORDER_SELECTION_CHANGED: 'error.orderSelectionChanged',
   ORDER_PRICE_CHANGED: 'error.orderPriceChanged',
   MODIFIER_UNAVAILABLE: 'error.modifierInvalid',
