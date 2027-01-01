@@ -66,3 +66,10 @@ it('keeps ambiguous grocery translations out of home cooking and Italian restaur
   expect(menuGroups(sections, [milk], 'Beyti', 'grocery')[0].items).toEqual([milk]);
   expect(menuGroups(sections, [snack], 'مولتو', 'grocery')[0].items).toEqual([snack]);
 });
+
+it('keeps non-orderable guide dishes visible by section and multilingual search', () => {
+  const guideDish = { ...item, isAvailable: false, name: 'Pizza Margherita' };
+  for (const query of ['', 'Meals', 'pizza', 'بيتزا', 'Пицца']) {
+    expect(menuGroups(sections, [guideDish], query, 'food')).toEqual([{ section: sections[0], items: [guideDish] }]);
+  }
+});

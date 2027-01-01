@@ -288,9 +288,13 @@ export default function BrowseTab() {
     });
     // filter() already copied, so in-place sort is safe. Catalog is small
     // (curated ~20 merchants) — client-side sorting is fine.
-    if (sort === 'rating') result.sort((a, b) => b.rating - a.rating);
-    else if (sort === 'fee') result.sort((a, b) => a.deliveryFeeEgp - b.deliveryFeeEgp);
-    else if (sort === 'fastest') result.sort((a, b) => a.prepTimeLow - b.prepTimeLow);
+    if (sort !== 'recommended') result.sort((a, b) => {
+      // Guides have no comparable rating, fee or prep time. Keep them in catalog order after venues.
+      if (a.menuOnly || b.menuOnly) return Number(!!a.menuOnly) - Number(!!b.menuOnly);
+      if (sort === 'rating') return b.rating - a.rating;
+      if (sort === 'fee') return a.deliveryFeeEgp - b.deliveryFeeEgp;
+      return a.prepTimeLow - b.prepTimeLow;
+    });
     return result;
   }, [all, cuisine, query, activeFlags, activeFlagKey, flagResult, openNow, sort, locale, origin, approximate, zone]);
 

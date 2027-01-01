@@ -327,6 +327,8 @@
   "restaurant.ordersPaused": "Bestellungen pausiert",
   "restaurant.availabilityRetry": "Du kannst die Speisekarte ansehen und die Verfügbarkeit erneut prüfen.",
   "restaurant.reopensAt": "Öffnet {time} (Ortszeit in Scharm El-Scheich)",
+  "restaurant.menuOnly": "Speisekarte nur zur Ansicht",
+  "restaurant.menuOnlyInfo": "Die Preise stammen aus veröffentlichten Speisekarten und können abweichen. Bei diesem Restaurant kannst du über Sharm Eats nicht bestellen.",
   "restaurant.closed": "Derzeit geschlossen",
   "restaurant.ownStore": "Ein Shop von Sharm Eats",
   "store.market": "Snacks, Getränke und Haushaltswaren",

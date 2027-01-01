@@ -31,7 +31,6 @@ import { Icon } from '../../src/components/Icon';
 import { db } from '../../src/data';
 import { discover, mealPeriod, recentMeals } from '../../src/lib/discovery';
 import { effectiveIsOpen } from '../../src/lib/openHours';
-import { MenuPhoto } from '../../src/components/MenuPhoto';
 import { RestaurantThumbnail } from '../../src/components/RestaurantThumbnail';
 import type { Restaurant, Order, SavedOrder } from '../../src/data/types';
 import { formatLocalizedNumber, useT } from '../../src/i18n';
@@ -484,8 +483,7 @@ function HomeContents() {
                   accessibilityRole="button"
                   accessibilityLabel={isIndependentPurchase(item.id) ? item.name + ', ' + t('purchase.badge') : item.name}
                   style={styles.feat}>
-                  <MenuPhoto uri={item.coverImage} style={styles.featImg} size={64} restaurant={item} cover />
-                  <View style={styles.featOverlay} />
+                  <View style={styles.featLogo}><RestaurantThumbnail restaurant={item} size={66} /></View>
                   <View style={styles.featMeta}>
                     {isIndependentPurchase(item.id) ? <Text style={[styles.featEyebrow, dir.text]}>{t('purchase.badge')}</Text>
                       : <IconLabel icon="star" size={12} style={styles.featEyebrow}>{t('home.featuredEyebrowLocal')}</IconLabel>}
@@ -566,19 +564,9 @@ const useStyles = makeStyles((colors) => ({
   secHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
   secTitle: { fontSize: font.sizes['4xl'], fontWeight: font.weights.extrabold, color: colors.ink, letterSpacing: -0.4, flexShrink: 1 },
   secMore: { fontSize: font.sizes.md, color: colors.sea, fontWeight: font.weights.bold },
-  // Brand sea-teal base so an unloaded/failed cover still reads as an intentional
-  // branded tile (white label + overlay stay legible) rather than a black void.
-  feat: { width: 280, height: 170, borderRadius: radius.xl, overflow: 'hidden', backgroundColor: colors.sea },
-  featImg: { width: '100%', height: '100%' },
-  featOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: 'rgba(20,18,16,0.42)',
-  },
-  featMeta: { position: 'absolute', left: 14, right: 14, bottom: 12 },
+  feat: { width: 280, minHeight: 182, borderRadius: radius.xl, padding: 14, gap: 10, backgroundColor: colors.sea },
+  featLogo: { alignItems: 'flex-start' },
+  featMeta: { flexGrow: 1, justifyContent: 'flex-end' },
   featEyebrow: {
     color: colors.onAccent,
     fontSize: font.sizes.xs,

@@ -54,6 +54,8 @@ const UI_KEYS = [
   'help.whatsAppOrderMessage',
   'help.whatsAppMessage',
   'restaurant.ratings',
+  'restaurant.menuOnly',
+  'restaurant.menuOnlyInfo',
   'restaurant.sponsored',
   'checkout.feeRetry',
   'checkout.cardHint',

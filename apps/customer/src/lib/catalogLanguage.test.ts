@@ -87,3 +87,11 @@ describe('restaurant promotion text', () => {
     expect(restaurantPromotionLabel(undefined, 'ar')).toBeUndefined();
   });
 });
+
+it('finds local restaurant spellings without changing the branch or other restaurants', () => {
+  const guide = { name: 'PortoFino', slug: 'portotino', cuisineLabel: 'Italian' };
+  expect(restaurantMatchesQuery(guide, 'Portotino', 'en')).toBe(true);
+  expect(restaurantMatchesQuery(guide, 'بورتوفينو', 'ar')).toBe(true);
+  expect(restaurantMatchesQuery(guide, 'El Mayas', 'en')).toBe(false);
+  expect(restaurantMatchesQuery({ ...guide, name: 'Al Mayass', slug: 'al-mayass-lebanese-restaurant' }, 'El Mayas', 'en')).toBe(true);
+});

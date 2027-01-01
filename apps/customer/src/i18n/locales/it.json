@@ -327,6 +327,8 @@
   "restaurant.ordersPaused": "Ordini in pausa",
   "restaurant.availabilityRetry": "Puoi consultare il menu e controllare di nuovo la disponibilità.",
   "restaurant.reopensAt": "Apre {time} (ora di Sharm el-Sheikh)",
+  "restaurant.menuOnly": "Menu solo da consultare",
+  "restaurant.menuOnlyInfo": "I prezzi provengono da menu pubblici e possono variare. Non è possibile ordinare da questo ristorante su Sharm Eats.",
   "restaurant.closed": "Chiuso al momento",
   "restaurant.ownStore": "Un negozio Sharm Eats",
   "store.market": "Snack, bevande e prodotti per la casa",

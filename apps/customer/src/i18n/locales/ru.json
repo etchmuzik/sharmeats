@@ -327,6 +327,8 @@
   "restaurant.ordersPaused": "Приём заказов приостановлен",
   "restaurant.availabilityRetry": "Вы можете посмотреть меню и проверить доступность ещё раз.",
   "restaurant.reopensAt": "Откроется {time} (время Шарм-эш-Шейха)",
+  "restaurant.menuOnly": "Только просмотр меню",
+  "restaurant.menuOnlyInfo": "Цены взяты из опубликованных меню и могут отличаться. Заказать из этого ресторана через Sharm Eats нельзя.",
   "restaurant.closed": "Сейчас закрыто",
   "restaurant.ownStore": "Магазин Sharm Eats",
   "store.market": "Снеки, напитки и товары для дома",

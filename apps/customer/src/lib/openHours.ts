@@ -3,6 +3,7 @@ import { isIndependentPurchase } from './independentPurchase';
 import type { Locale } from '../store/session';
 
 export function effectiveIsOpen(r: Restaurant): boolean {
+  if (r.menuOnly) return false;
   return r.availability === undefined ? r.isOpen : r.availability?.isOpen === true;
 }
 
@@ -11,7 +12,7 @@ export function openRestaurants(restaurants: readonly Restaurant[]): Restaurant[
 }
 
 export function checkoutTimeAvailable(restaurant: Restaurant | null, selected: number | null, openSlots: readonly number[]): boolean {
-  if (!restaurant || restaurant.availability === null) return false;
+  if (!restaurant || restaurant.menuOnly || restaurant.availability === null) return false;
   if (selected === null) return effectiveIsOpen(restaurant);
   if (isIndependentPurchase(restaurant.id)) return false;
   const now = restaurant.availability?.evaluatedAt ?? Date.now();
@@ -31,7 +32,8 @@ export function emptyDeliverySlotsLabel(hasAddress: boolean, complete: boolean, 
   }
 }
 
-export function availabilityLabel(r: Restaurant): 'restaurant.availabilityUnknown' | 'restaurant.ordersPaused' | 'restaurant.closed' | 'purchase.paused' {
+export function availabilityLabel(r: Restaurant): 'restaurant.availabilityUnknown' | 'restaurant.ordersPaused' | 'restaurant.closed' | 'purchase.paused' | 'restaurant.menuOnly' {
+  if (r.menuOnly) return 'restaurant.menuOnly';
   if (r.availability === null) return 'restaurant.availabilityUnknown';
   if (isIndependentPurchase(r.id)) return 'purchase.paused';
   return r.availability?.reason === 'paused' ? 'restaurant.ordersPaused' : 'restaurant.closed';

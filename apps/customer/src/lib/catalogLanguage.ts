@@ -55,15 +55,22 @@ export function restaurantCuisineLabel(restaurant: RestaurantTaxonomy, locale: L
   return localized.join(' · ');
 }
 
+const localSpellings: Record<string, readonly string[]> = {
+  'al-mayass-lebanese-restaurant': ['المياس', 'الماياس', 'El Mayas', 'Al Mayas', 'El Mayass'],
+  'portotino': ['Portotino', 'Porto Fino', 'بورتوفينو', 'بورتو فينو'],
+};
+
 /** Both the merchant's wording and translated category names are searchable. */
 export function restaurantMatchesQuery(
-  restaurant: Pick<Restaurant, 'name' | 'cuisineLabel'> & { cuisines?: Cuisine[] },
+  restaurant: Pick<Restaurant, 'name' | 'cuisineLabel'> & { cuisines?: Cuisine[]; slug?: string },
   query: string, locale: Locale,
 ): boolean {
   const needle = catalogSearchText(normalize(query));
   if (!needle) return false;
   const matches = (value: string) => !!value && catalogSearchText(normalize(value)).includes(needle);
   if (matches(restaurant.name) || matches(restaurant.cuisineLabel)) return true;
+  if (restaurant.slug && Object.hasOwn(localSpellings, restaurant.slug) &&
+      localSpellings[restaurant.slug].some(matches)) return true;
   return (restaurant.cuisines ?? []).some(cuisine => {
     const key = 'cuisine.' + cuisine;
     const translatedMatch = (language: Locale) => {

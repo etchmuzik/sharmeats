@@ -1,4 +1,5 @@
 import { readStoreRoute, storefronts, type Storefront } from '../../lib/ownedStorefronts';
+import { listMenuGuides } from './menuGuides';
 import { catalogPages } from './catalogPages';
 import { getSupabase } from './client';
 import { availabilitySlots, withAvailability } from './availability';
@@ -60,6 +61,8 @@ export const restaurantsRepoSupabase = {
   availabilitySlots,
   async list(filter?: { cuisine?: Cuisine; query?: string; verticalId?: VerticalId }): Promise<Restaurant[]> {
     const vertical = filter?.verticalId ?? 'food';
+    // Read public menus alongside the active catalogue, never as orderable venues.
+    const guides = vertical === 'food' ? listMenuGuides().catch(() => []) : [];
     const data = await catalogPages<RestaurantRow>((start, end) => {
       let q = getSupabase().from('restaurants').select(RESTAURANT_COLUMNS)
         .eq('is_active', true).eq('vertical_id', vertical);
@@ -67,7 +70,12 @@ export const restaurantsRepoSupabase = {
       if (filter?.query) q = q.ilike('name', `%${filter.query}%`);
       return q.order('rating', { ascending: false }).order('id').range(start, end).overrideTypes<RestaurantRow[], { merge: false }>();
     });
-    return withAvailability(data.map(rowToRestaurant).filter(r => r.verticalId === vertical));
+    const active = await withAvailability(data.map(rowToRestaurant).filter(r => r.verticalId === vertical));
+    const ids = new Set(active.map(r => r.id));
+    const query = filter?.query?.trim().toLowerCase();
+    return active.concat((await guides).filter(r => !ids.has(r.id) &&
+      (!filter?.cuisine || r.cuisines.includes(filter.cuisine)) &&
+      (!query || r.name.toLowerCase().includes(query))));
   },
 
   async listFeatured(): Promise<Restaurant[]> {
@@ -87,9 +95,11 @@ export const restaurantsRepoSupabase = {
       .from('restaurants')
       .select(RESTAURANT_COLUMNS)
       .eq('id', id)
+      .eq('is_active', true)
       .maybeSingle();
     if (error) throw error;
-    return data ? (await withAvailability([rowToRestaurant(data as unknown as RestaurantRow)]))[0] : null;
+    if (data) return (await withAvailability([rowToRestaurant(data as unknown as RestaurantRow)]))[0];
+    return (await listMenuGuides()).find(r => r.id === id) ?? null;
   },
 
   async getBySlug(slug: string): Promise<Restaurant | null> {
@@ -97,9 +107,11 @@ export const restaurantsRepoSupabase = {
       .from('restaurants')
       .select(RESTAURANT_COLUMNS)
       .eq('slug', slug)
+      .eq('is_active', true)
       .maybeSingle();
     if (error) throw error;
-    return data ? (await withAvailability([rowToRestaurant(data as unknown as RestaurantRow)]))[0] : null;
+    if (data) return (await withAvailability([rowToRestaurant(data as unknown as RestaurantRow)]))[0];
+    return (await listMenuGuides()).find(r => r.slug === slug) ?? null;
   },
 
   /**

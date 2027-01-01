@@ -1,4 +1,5 @@
 import { catalogPages, groupedReads } from './catalogPages';
+import { readMenuGuide } from './menuGuides';
 import { getSupabase } from './client';
 import { rowToMenuItem, rowToMenuSection } from './mappers';
 import type { ItemFlag, MenuItem, MenuSection, Modifier } from '../types';
@@ -170,6 +171,9 @@ export const menusRepoSupabase = {
         sb.from('menu_items').select('*,item_in_stock').eq('restaurant_id', restaurantId)
           .eq('item_in_stock', true).order('sort_order').order('id').range(start, end)),
     ]);
+    // Guides have independent item IDs and never enter the inventory, modifier
+    // or cart paths. An active venue always wins during a publication change.
+    if (!itemRows.length) return readMenuGuide(restaurantId);
     const items = await attachModifiers(itemRows.map(rowToMenuItem));
 
     // Drop sections that have no available items. menu_items is filtered to

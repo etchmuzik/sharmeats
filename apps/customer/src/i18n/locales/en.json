@@ -327,6 +327,8 @@
   "restaurant.ordersPaused": "Orders paused",
   "restaurant.availabilityRetry": "You can browse the menu and check availability again.",
   "restaurant.reopensAt": "Opens {time} (Sharm time)",
+  "restaurant.menuOnly": "View menu only",
+  "restaurant.menuOnlyInfo": "Prices come from public menus and may vary. You can’t order from this restaurant on Sharm Eats.",
   "restaurant.closed": "Closed for now",
   "restaurant.ownStore": "A Sharm Eats store",
   "store.market": "Snacks, drinks and household essentials",
