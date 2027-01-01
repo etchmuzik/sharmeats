@@ -58,13 +58,13 @@ export function finishMenuLoad(
   sectionsResult: MenuReadResult<MenuSection>,
   itemsResult: MenuReadResult<MenuItem>,
 ): MenuLoadState {
-  if (sectionsResult.error || itemsResult.error) {
+  if (sectionsResult.error || itemsResult.error || !Array.isArray(sectionsResult.data) || !Array.isArray(itemsResult.data)) {
     return { ...state, loading: false, loadError: true };
   }
 
   return {
-    sections: sectionsResult.data ?? [],
-    items: itemsResult.data ?? [],
+    sections: sectionsResult.data,
+    items: itemsResult.data,
     loading: false,
     loadError: false,
   };
