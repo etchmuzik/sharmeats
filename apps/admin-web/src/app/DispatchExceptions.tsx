@@ -5,6 +5,7 @@ import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { dispatchOfferAt, groupDispatchExceptions, type DispatchExceptionRow, type DispatchOffer } from '@/lib/dispatch';
 import { kitchenPhone, reviewFragment } from '@/lib/dispatchReview';
 import { hasErrorMarker } from '@/lib/displayError';
+import { readLimit, readWithin } from '../../../../packages/dashboard-reads';
 import { useToast } from './Toast';
 import { ItemRefund } from './ItemRefund';
 import { DeliveryPhotoReview } from './DeliveryPhotoReview';
@@ -157,11 +158,13 @@ export function DispatchExceptions({
   useEffect(() => {
     let active = true;
     let reading = false;
+    let failures = 0;
     async function sync() {
       if (reading || document.visibilityState === 'hidden') return;
       reading = true;
       try {
-        const [summary, timeline, audit] = await Promise.all([
+        // Every later check waits for this one, so it must end even when no answer comes.
+        const [summary, timeline, audit] = await readWithin(readLimit(failures), () => Promise.all([
           sb.rpc('order_ops_exception_queue'),
           open
             ? sb
@@ -172,11 +175,11 @@ export function DispatchExceptions({
                 .limit(20)
             : Promise.resolve(null),
           open ? sb.rpc('order_ops_exception_history', { p_order_id: open }) : Promise.resolve(null),
-        ]);
+        ]));
         if (!active) return;
         const legacy = summary.error?.code === 'PGRST202';
         if (legacy) {
-          const fallback = await sb.rpc('dispatch_stuck_report');
+          const fallback = await readWithin(readLimit(failures), () => sb.rpc('dispatch_stuck_report'));
           if (!active) return;
           setIssues(null);
           if (fallback.error) setReport('error');
@@ -196,7 +199,9 @@ export function DispatchExceptions({
           setEvents(audit?.data ?? []);
           setHistory('ready');
         }
+        failures = 0;
       } catch {
+        failures++;
         if (active) {
           setReport('error');
           setHistory('error');

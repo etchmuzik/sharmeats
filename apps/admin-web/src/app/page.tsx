@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { reviewFragment } from '@/lib/dispatchReview';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -10,6 +10,7 @@ import { SignOutButton } from './SignOutButton';
 import { DispatchBoardSkeleton } from './Skeleton';
 import { LegalLinks } from './LegalLinks';
 import { resolveOpsAccess, resolveOpsDashboardData } from '@/lib/webState';
+import { readLimit, retryDelay } from '../../../../packages/dashboard-reads';
 
 type Phase =
   | { state: 'loading' }
@@ -34,10 +35,19 @@ export default function OpsPage() {
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>({ state: 'loading' });
   const [reloadKey, setReloadKey] = useState(0);
+  const failures = useRef(0);
 
   useEffect(() => {
     const supabase = createSupabaseBrowserClient();
     let cancelled = false;
+    const fail = () => {
+      if (cancelled) return;
+      // A late answer must not replace the newer attempt that follows.
+      cancelled = true;
+      failures.current++;
+      setPhase({ state: 'error' });
+    };
+    const limit = setTimeout(fail, readLimit(failures.current));
 
     (async () => {
       const {
@@ -46,7 +56,7 @@ export default function OpsPage() {
       } = await supabase.auth.getSession();
       if (cancelled) return;
       if (sessionError) {
-        setPhase({ state: 'error' });
+        fail();
         return;
       }
       if (!session) {
@@ -65,6 +75,10 @@ export default function OpsPage() {
         data: me as { role: string | null; display_name: string | null } | null,
         error: meError,
       });
+      if (access.state === 'error') {
+        fail();
+        return;
+      }
       if (access.state !== 'allowed') {
         setPhase({ state: access.state });
         return;
@@ -113,9 +127,10 @@ export default function OpsPage() {
         },
       });
       if (dashboard.state === 'error') {
-        setPhase({ state: 'error' });
+        fail();
         return;
       }
+      failures.current = 0;
       setPhase({
         state: 'ready',
         operatorId: session.user.id,
@@ -123,12 +138,25 @@ export default function OpsPage() {
         drivers: dashboard.drivers,
         maxPingAgeSeconds: dashboard.maxPingAgeSeconds,
       });
-    })();
+    })().catch(fail).finally(() => clearTimeout(limit));
 
     return () => {
       cancelled = true;
+      clearTimeout(limit);
     };
   }, [router, reloadKey]);
+
+  useEffect(() => {
+    if (phase.state !== 'error') return;
+    // Each failure sets a new phase, so this waits again and tries until the board opens.
+    const retry = () => setReloadKey((key) => key + 1);
+    const timer = setTimeout(retry, retryDelay(failures.current));
+    window.addEventListener('online', retry);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('online', retry);
+    };
+  }, [phase]);
 
   if (phase.state === 'loading') {
     return (
@@ -158,7 +186,7 @@ export default function OpsPage() {
         <div className="max-w-md">
           <h1 className="text-xl font-bold">Couldn&apos;t load dispatch</h1>
           <p className="mt-2 text-ink2">
-            The live orders and driver list could not be verified. Check the connection and try again.
+            The live orders and driver list could not be verified. Check the connection. We are trying again automatically.
           </p>
           <div className="mt-6 flex flex-col items-center gap-3">
             <button

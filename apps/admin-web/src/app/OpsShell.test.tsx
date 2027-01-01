@@ -208,3 +208,16 @@ it('preserves the exact kitchen episode while redirecting to login', async () =>
     history.replaceState(null, '', '/');
   }
 });
+
+it('checks staff access again by itself and brings the sections back without a press', async () => {
+  vi.useFakeTimers();
+  try {
+    profile.mockRejectedValueOnce(new Error('Offline')).mockResolvedValueOnce(outage);
+    workspace();
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(screen.getByRole('alert')).toBeTruthy();
+    await act(async () => { await vi.advanceTimersByTimeAsync(31_000); });
+    expect(screen.getByText('Skip to workspace')).toBeTruthy();
+    expect(profile).toHaveBeenCalledTimes(3);
+  } finally { vi.useRealTimers(); }
+});

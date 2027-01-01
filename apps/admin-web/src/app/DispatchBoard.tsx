@@ -24,6 +24,7 @@ import { useOpsLanguage } from '@/lib/opsLanguage';
 import { useDispatchOffers } from './useDispatchOffers';
 import { OfferNotificationIssues } from './OfferNotificationIssues';
 import { realtimeStatusAction, uniqueRealtimeChannelName } from '@/lib/webState';
+import { readLimit, readWithin } from '../../../../packages/dashboard-reads';
 
 /**
  * Fixed reasons for an admin cancellation. These land in `cancel_reason` on the
@@ -130,6 +131,7 @@ export function DispatchBoard({
     let lastSnapshotAt: number | null = null;
     let reading = false;
     let readAgain = false;
+    let failures = 0;
     let channelClosed = false;
     const orderUpdates = new Map<string, OpsOrder | null>();
     const driverUpdates = new Map<string, OpsDriver | null>();
@@ -153,23 +155,26 @@ export function DispatchBoard({
       orderUpdates.clear();
       driverUpdates.clear();
       try {
-        const [snapshot, roster] = await Promise.all([
+        // Every later check waits for this read, so it must end even when no answer comes.
+        const [snapshot, roster] = await readWithin(readLimit(failures), signal => Promise.all([
           supabase.from('orders').select(
             'id, short_code, restaurant_id, restaurant_name, status, payment_method, payment_status, fulfillment_type, total_egp, delivery_fee_egp, assigned_driver_id, rider, zone, address_snapshot, placed_at, eta_at, scheduled_for, sla_minutes',
-          ).not('status','in','(delivered,cancelled,rejected)').order('placed_at',{ascending:true}),
+          ).not('status','in','(delivered,cancelled,rejected)').abortSignal(signal).order('placed_at',{ascending:true}),
           supabase.from('drivers').select('id, name, phone, vehicle, status, is_verified, is_active, rating, home_zone, last_ping_at')
-            .eq('is_active',true).order('status',{ascending:true}),
-        ]);
+            .eq('is_active',true).abortSignal(signal).order('status',{ascending:true}),
+        ]));
         if (!active) return;
         if (snapshot.error || roster.error) throw snapshot.error ?? roster.error;
         setOrders(applyUpdates((snapshot.data ?? []) as OpsOrder[],orderUpdates)
           .sort((a,b) => a.placed_at.localeCompare(b.placed_at)));
         setDrivers(applyUpdates((roster.data ?? []) as OpsDriver[],driverUpdates));
+        failures = 0;
         lastSnapshotAt = Date.now();
         setRealtimeState(navigator.onLine ? (connected ? 'connected' : 'polling') : 'offline');
         recordQueueSnapshot(startedAt, 'success');
       } catch {
         if (!active) return;
+        failures++;
         lastSnapshotAt = null;
         setRealtimeState(navigator.onLine ? 'error' : 'offline');
         recordQueueSnapshot(startedAt, 'failure');
