@@ -5,6 +5,7 @@ import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 
 import type { OpsOrder } from '@/lib/types';
 import { useOpsLanguage } from '@/lib/opsLanguage';
+import { readLimit, readWithin } from '../../../../packages/dashboard-reads';
 
 const reasons = {
   expired_unanswered: 'Offer expired without a response. Check whether this order needs another driver.',
@@ -295,11 +296,13 @@ export function OfferNotificationIssues({ onFind, orders }: { onFind: (code: str
     const db = createSupabaseBrowserClient();
     let active = true;
     let pending = false;
+    let failures = 0;
     const refresh = async () => {
       if (pending || document.visibilityState === 'hidden') return;
       pending = true;
       try {
-        const grant = await db.rpc('ops_can', { p_capability: 'dispatch_orders' });
+        // Every later check waits for this one, so it must end even when no answer comes.
+        const grant = await readWithin(readLimit(failures), () => db.rpc('ops_can', { p_capability: 'dispatch_orders' }));
         if (!active) return;
         setAuthorized(grant.data === true && !grant.error);
         if (grant.error || grant.data !== true) {
@@ -307,9 +310,10 @@ export function OfferNotificationIssues({ onFind, orders }: { onFind: (code: str
           setNotices([]);
           return;
         }
-        const [offers, statuses] = await Promise.all([
+        const [offers, statuses] = await readWithin(readLimit(failures), () => Promise.all([
           db.rpc('dispatch_offer_notification_issues'), db.rpc('dispatch_delivery_notice_status'),
-        ]);
+        ]));
+        failures = 0;
         if (active) {
           setLoaded(true);
           setFailed(Boolean(offers.error || statuses.error));
@@ -317,6 +321,7 @@ export function OfferNotificationIssues({ onFind, orders }: { onFind: (code: str
           setNotices(statuses.error ? [] : (statuses.data ?? []) as Notice[]);
         }
       } catch {
+        failures++;
         if (active) { setFailed(true); setAuthorized(false); }
       } finally {
         pending = false;
