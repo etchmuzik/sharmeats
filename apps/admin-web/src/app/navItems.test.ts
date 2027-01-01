@@ -30,6 +30,7 @@ describe('visibleNavItems — fails closed', () => {
     const hrefs = visibleNavItems('dispatcher').map((i) => i.href);
     expect(hrefs).toContain('/');
     expect(hrefs).toContain('/security');
+    expect(hrefs).not.toContain('/purchase-desk');
     expect(hrefs).not.toContain('/finance');
     expect(hrefs).not.toContain('/kyc');
     expect(hrefs).not.toContain('/kitchen-providers');
@@ -38,6 +39,7 @@ describe('visibleNavItems — fails closed', () => {
 
   it('gives an admin every destination', () => {
     expect(visibleNavItems('admin')).toHaveLength(NAV_ITEMS.length);
+    expect(visibleNavItems('admin').map(item => item.href)).toContain('/purchase-desk');
   });
 
   it('lets both roles reach /security — securing your own account is never withheld', () => {

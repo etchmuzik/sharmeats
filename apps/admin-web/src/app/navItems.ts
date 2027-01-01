@@ -36,6 +36,7 @@ export interface NavItem {
  */
 export const NAV_ITEMS: readonly NavItem[] = [
   { href: '/', label: 'Dispatch', icon: 'queue', roles: ['admin', 'dispatcher'], group: 'Operations' },
+  { href: '/purchase-desk', label: 'Purchase desk', icon: 'utensils', roles: ['admin'], group: 'Operations' },
   { href: '/delivery-operations', label: 'Delivery operations', icon: 'chart', roles: ['admin', 'dispatcher'], group: 'Operations' },
   { href: '/support', label: 'Support', icon: 'headset', roles: ['admin'], group: 'Operations' },
   { href: '/partners', label: 'Partners', icon: 'users', roles: ['admin'], group: 'Operations' },

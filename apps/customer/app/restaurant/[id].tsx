@@ -1,3 +1,5 @@
+import { PurchaseNotice } from '../../src/components/PurchaseNotice';
+import { isIndependentPurchase } from '../../src/lib/independentPurchase';
 import { restaurantCuisineLabel, restaurantPromotionLabel } from '../../src/lib/catalogLanguage';
 import { IconLabel } from '../../src/components/IconLabel';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -225,9 +227,10 @@ export default function RestaurantDetail() {
             <Text accessibilityRole="header" style={[styles.name, dir.text]}>{restaurant.name}</Text>
             <View style={[styles.subRow, dir.row]}>
               <Text style={styles.sub}>{restaurantCuisineLabel(restaurant, locale)}</Text>
-              {restaurant.isOwnBrand && <OwnBrandBadge store={restaurant.verticalId !== 'food'} />}
+              {!isIndependentPurchase(restaurant.id) && restaurant.isOwnBrand && <OwnBrandBadge store={restaurant.verticalId !== 'food'} />}
             </View>
 
+            <PurchaseNotice restaurantId={restaurant.id} />
             <View style={[styles.stats, dir.row]}>
               <Pressable style={styles.stat} disabled={!reviews.length} onPress={() => setReviewsOpen(v => !v)}
                 accessibilityRole={reviews.length ? 'button' : 'text'}
@@ -255,7 +258,7 @@ export default function RestaurantDetail() {
             )}
 
             {restaurant.minOrderEgp > 0 && <Text style={[styles.descr, dir.text]}>{t('menu.minimum', { amount: formatEgp(restaurant.minOrderEgp, locale) })}</Text>}
-            {!!restaurant.description && <Text style={[styles.descr, dir.text]}>{restaurant.description}</Text>}
+            {!isIndependentPurchase(restaurant.id) && !!restaurant.description && <Text style={[styles.descr, dir.text]}>{restaurant.description}</Text>}
 
             {!open && (
               <View style={styles.closedBanner} accessibilityRole="alert">
@@ -264,7 +267,7 @@ export default function RestaurantDetail() {
                 </Text>
                 <Text style={styles.closedBody}>{restaurant.availability?.nextOpenAt
                   ? t('restaurant.reopensAt', { time: cairoTime(restaurant.availability.nextOpenAt, locale, true) })
-                  : t(restaurant.availability === null ? 'restaurant.availabilityRetry' : 'restaurant.closedBanner')}</Text>
+                  : t(restaurant.availability === null || isIndependentPurchase(restaurant.id) ? 'restaurant.availabilityRetry' : 'restaurant.closedBanner')}</Text>
                 {restaurant.availability === null && <Pressable accessibilityRole="button" onPress={() => setReloadKey(n => n + 1)}>
                   <IconLabel icon="refresh" style={styles.closedTitle}>{t('common.retry')}</IconLabel>
                 </Pressable>}

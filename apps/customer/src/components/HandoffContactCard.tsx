@@ -17,8 +17,8 @@ import { font, radius } from '../theme';
 import { IconLabel } from './IconLabel';
 import { makeStyles } from '../themeProvider';
 
-export function HandoffContactCard({ orderId, address, verticalId }: { orderId: string; address: Address; verticalId?: VerticalId }) {
-  const t = trackingCopy(useT(), verticalId);
+export function HandoffContactCard({ orderId, address, verticalId, restaurantId }: { orderId: string; address: Address; verticalId?: VerticalId; restaurantId?: string }) {
+  const t = trackingCopy(useT(), verticalId, restaurantId);
   const dir = useDirection();
   const locale = useSession((s) => s.locale);
   const styles = useStyles();

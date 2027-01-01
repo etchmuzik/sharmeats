@@ -13,6 +13,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackButton } from '../src/components/BackButton';
 import { PrimaryButton } from '../src/components/PrimaryButton';
 import { AllergyChipRow } from '../src/components/AllergyChipRow';
+import { PurchaseNotice } from '../src/components/PurchaseNotice';
+import { isIndependentPurchase } from '../src/lib/independentPurchase';
 import { KitchenBriefing } from '../src/components/KitchenBriefing';
 import { CheckoutStepper } from '../src/components/CheckoutStepper';
 import { CheckoutAddressKinds } from '../src/components/CheckoutAddressKinds';
@@ -105,16 +107,23 @@ export default function Checkout() {
   const locale = useSession((s) => s.locale);
   // Hide the FX/currency picker for locals on the default rail (AR + EGP).
   const showCurrencyPicker = !(locale === 'ar' && currency === 'EGP');
-  const canSchedule = scheduledOrdersEnabled();
+  const canSchedule = scheduledOrdersEnabled(restaurantId);
 
   const [addressRead, setAddressRead] = useState<{ id: string; value: Address | null; failed: boolean } | null>(null);
   const [addressRevision, setAddressRevision] = useState(0);
   const currentAddress = addressRead?.id === selectedAddressId ? addressRead : null;
   const address = currentAddress?.value ?? null;
-  const [payment, setPayment] = useState<PaymentMethod | null>(CARD_PAYMENTS_ENABLED ? null : CASH_ON_DELIVERY_METHOD);
-  const [methodFailed, setMethodFailed] = useState(false);
+  const independent = isIndependentPurchase(restaurantId);
+  const cardsAllowed = CARD_PAYMENTS_ENABLED && !independent;
+  const [selectedPayment, setPayment] = useState<PaymentMethod | null>(null);
+  const [methodError, setMethodFailed] = useState(false);
   const [methodRevision, setMethodRevision] = useState(0);
-  const [canPickPayment, setCanPickPayment] = useState(false);
+  const [multipleMethods, setCanPickPayment] = useState(false);
+  // Apply this during render as well as at submission. A restored basket can
+  // replace a card-eligible basket before the focus effect refreshes methods.
+  const payment = cardsAllowed ? selectedPayment : CASH_ON_DELIVERY_METHOD;
+  const canPickPayment = cardsAllowed && multipleMethods;
+  const methodFailed = cardsAllowed && methodError;
   const [showExtraCash, setShowExtraCash] = useState(false);
   const [showTip, setShowTip] = useState(false);
   const [showPromo, setShowPromo] = useState(false);
@@ -252,7 +261,7 @@ export default function Checkout() {
   // Only read saved methods when the customer
   // can pay by card. Cancel stale requests after leaving the picker.
   useFocusEffect(useCallback(() => {
-    if (!CARD_PAYMENTS_ENABLED) return;
+    if (!cardsAllowed) return;
     let active = true;
     setPayment(null);
     setMethodFailed(false);
@@ -264,7 +273,7 @@ export default function Checkout() {
       if (active) setMethodFailed(true);
     });
     return () => { active = false; };
-  }, [methodRevision]));
+  }, [methodRevision, cardsAllowed]));
 
   // Re-quote every input that contributes to the amount the customer accepts.
   useEffect(() => {
@@ -573,8 +582,9 @@ export default function Checkout() {
           useCart.getState().releaseCheckoutKey(idempotencyKey);
         }
         checkoutMetrics.rejected(e);
-        setPaymentError(t(isStore && key === 'error.outOfRange' ? 'checkout.storeOutOfRange' : key));
-        if (['error.merchantClosed', 'checkout.slotUnavailable', 'checkout.slotTooSoon',
+        setPaymentError(t(independent && key === 'error.merchantClosed' ? 'purchase.unavailable'
+          : isStore && key === 'error.outOfRange' ? 'checkout.storeOutOfRange' : key));
+        if (['error.merchantClosed', 'purchase.unavailable', 'checkout.slotUnavailable', 'checkout.slotTooSoon',
           'checkout.slotRouteUnverified', 'checkout.schedulingDisabled', 'error.outOfRange'].includes(key)) {
           setRejectedSlot(effectiveScheduledFor);
           availability.retry();
@@ -612,7 +622,7 @@ export default function Checkout() {
     quoteState !== 'ok' || !currentQuote || currentQuote.belowMinimum || reviewRequired ||
     promoChecking || outOfRange || (isGuest && !guestConsent);
   // Keep the opaque panel under consent, payment explanations and recovery actions.
-  const floatAction = !keyboardVisible && Platform.OS === 'ios' && !isGuest && !isCard && !paymentError && !placeDisabled;
+  const floatAction = !independent && !keyboardVisible && Platform.OS === 'ios' && !isGuest && !isCard && !paymentError && !placeDisabled;
 
   return (
     <View style={{ flex: 1 }}>
@@ -722,6 +732,7 @@ export default function Checkout() {
         {/* Cart preview */}
         <View testID="checkout-cart-summary" style={styles.card}>
           <IconLabel icon="cart" size={22} style={styles.cardTitle}>{t('cart.from', { name: restaurantName ?? '' })}</IconLabel>
+          <PurchaseNotice restaurantId={restaurantId} />
           <View style={{ marginTop: 10, gap: 12 }}>
             {lines.map((l) => (
               <View key={l.lineId} testID={`checkout-line-${l.lineId}`} style={[styles.cartLine, dir.row]}>
@@ -824,6 +835,7 @@ export default function Checkout() {
 
         {/* Kitchen briefing */}
         <KitchenBriefing
+          independent={independent}
           isGrocery={restaurant?.verticalId === 'grocery'}
           allergens={aggregateAllergens}
           notes={kitchenNotes}
@@ -1213,6 +1225,9 @@ export default function Checkout() {
             <IconLabel icon="edit" style={styles.edit}>{nextLabel}</IconLabel>
           </Pressable>
         )}
+        {independent && <Text testID="checkout-purchase-disclosure" style={[styles.purchase, dir.text]}>
+          {t('purchase.checkout')}
+        </Text>}
         {!selectedAddressId && !placing && !findingReceipt ? (
           <PrimaryButton variant="floating" icon="location" label={t('address.chooseAddress')} onPress={() => router.push('/address/picker')} />
         ) : methodFailed ? (
@@ -1424,6 +1439,7 @@ const useStyles = makeStyles((colors) => ({
     paddingHorizontal: 16,
     paddingTop: 12,
   },
+  purchase: { fontSize: font.sizes.md, fontWeight: font.weights.semibold, color: colors.ink, marginBottom: 8 },
   cardHint: {
     fontSize: font.sizes.sm,
     color: colors.ink3,

@@ -54,7 +54,7 @@ export function ActiveOrderBanner({ inline = false, menuHeight = 62, onHeightCha
     ? confirmedDeliveryTime(order.scheduledFor, locale)
     : t('banner.etaMin', { n: clock.minutes });
 
-  const orderT = trackingCopy(t, order.verticalId);
+  const orderT = trackingCopy(t, order.verticalId, order.restaurantId);
   const status = orderT(`status.${order.status}`);
   const meeting = order.status === 'out_for_delivery' ? meetingPointKey(order.addressSnapshot) : null;
   const headline = reply ? orderT(reply.kind === 'kitchen' ? 'inbox.kitchenReply' : 'inbox.driverReply')

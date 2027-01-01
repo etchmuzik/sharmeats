@@ -12,6 +12,8 @@ import { formatEgp, formatKm, formatNumber, formatPrepTime } from '../lib/format
 import { availabilityLabel, effectiveIsOpen } from '../lib/openHours';
 import { useFavorite } from '../lib/favorites';
 import type { Restaurant } from '../data/types';
+import { PurchaseNotice } from './PurchaseNotice';
+import { isIndependentPurchase } from '../lib/independentPurchase';
 import { OwnBrandBadge } from './OwnBrandBadge';
 import { useT } from '../i18n';
 import { useSession } from '../store/session';
@@ -40,6 +42,7 @@ export function RestaurantCard({
   const open = effectiveIsOpen(restaurant);
   const cuisineLabel = restaurantCuisineLabel(restaurant, locale);
   const promotion = restaurantPromotionLabel(restaurant.promo, locale);
+  const independent = isIndependentPurchase(restaurant.id);
   const disclosure = sponsored ? t('restaurant.sponsored') : null;
   const { isFav, toggle } = useFavorite(restaurant.id);
   return (
@@ -51,7 +54,7 @@ export function RestaurantCard({
           router.push(`/restaurant/${restaurant.id}` as never);
         }}
         accessibilityRole="button"
-        accessibilityLabel={[disclosure, restaurant.name, cuisineLabel, t('restaurant.ratings', { count: restaurant.ratingCount }), promotion].filter(Boolean).join(', ')}
+        accessibilityLabel={[disclosure, restaurant.name, independent && t('purchase.badge'), cuisineLabel, t('restaurant.ratings', { count: restaurant.ratingCount }), promotion].filter(Boolean).join(', ')}
         style={[styles.cardBody, dir.row]}>
         <RestaurantThumbnail restaurant={restaurant} size={96} />
         <View style={styles.body}>
@@ -67,6 +70,7 @@ export function RestaurantCard({
             {restaurant.name}
           </Text>
           <Text style={[styles.cuisine, dir.text]}>{cuisineLabel}</Text>
+          {independent && <PurchaseNotice variant="badge" restaurantId={restaurant.id} />}
           <View style={[styles.badgeRow, dir.row]}>
             {!open && (
               <View style={styles.closedPill}>
@@ -80,7 +84,7 @@ export function RestaurantCard({
                 <Text style={styles.open24Text}>{t('restaurant.open24h')}</Text>
               </View>
             )}
-            {restaurant.isOwnBrand && <OwnBrandBadge store={restaurant.verticalId !== 'food'} />}
+            {!independent && restaurant.isOwnBrand && <OwnBrandBadge store={restaurant.verticalId !== 'food'} />}
             {promotion && (
               <View style={styles.promoPill}>
                 <Text style={styles.promoText}>{promotion}</Text>
