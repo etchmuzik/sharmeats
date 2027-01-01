@@ -33,6 +33,7 @@ const open = (over: Partial<Parameters<typeof MenuReading>[0]> = {}) => {
   return props;
 };
 const confirm = () => screen.getByRole('button', { name: /^Confirm \d+ dishes$/ }) as HTMLButtonElement;
+const retry = () => screen.getByRole('button', { name: 'Retry confirmation' });
 const compared = () => screen.getByLabelText('I compared every price with my menu') as HTMLInputElement;
 
 it('reads by itself, and saves only what the owner settled and compared', async () => {
@@ -63,13 +64,20 @@ it('keeps the list and its request number when saving fails', async () => {
   fireEvent.click(compared());
   fireEvent.click(confirm());
   expect(await screen.findByText(/Your list is still here/)).toBeTruthy();
-  fireEvent.click(confirm());
+  fireEvent.click(retry());
   expect(await screen.findByText(/“Tawook” is already on your menu/)).toBeTruthy();
   expect(state.rpc.mock.calls[0][1].p_request).toBe(state.rpc.mock.calls[1][1].p_request);
   cleanup();
   open();
   expect(await screen.findByText('We found 2 dishes')).toBeTruthy();
   expect(state.read).toHaveBeenCalledOnce(); // Kept on this device, not read again.
+  expect(compared().checked).toBe(false);
+  fireEvent.change(screen.getByDisplayValue('Tawook'), { target: { value: 'Chicken' } });
+  fireEvent.click(compared());
+  fireEvent.click(confirm());
+  await screen.findByText('Confirmed. 2 dishes are on your menu.');
+  expect(state.rpc.mock.calls[2][1].p_request).not.toBe(state.rpc.mock.calls[0][1].p_request);
+  expect(state.rpc.mock.calls[2][1].p_dishes[1].name).toBe('Chicken');
 });
 
 it('keeps confirmation after retrying a restored draft while the file list refreshes', async () => {
@@ -84,7 +92,7 @@ it('keeps confirmation after retrying a restored draft while the file list refre
   fireEvent.click(compared());
   fireEvent.click(confirm());
   await screen.findByText(/Your list is still here/);
-  fireEvent.click(confirm());
+  fireEvent.click(retry());
   await waitFor(() => expect(props.onConfirmed).toHaveBeenCalledOnce());
 
   // The queue still shows the original file as unused until its refresh completes.
@@ -92,6 +100,87 @@ it('keeps confirmation after retrying a restored draft while the file list refre
   expect(state.read).toHaveBeenCalledOnce();
   expect(screen.getByText('Confirmed. 2 dishes are on your menu.')).toBeTruthy();
   expect(localStorage.getItem('sharmeats.menu-reading.r1')).toBeNull();
+});
+
+it('locks edits during saving and retries the same prices and labels after a dropped reply and reload', async () => {
+  let fail!: () => void;
+  state.rpc.mockImplementationOnce(() => new Promise((_, reject) => { fail = () => reject(new Error('offline')); }));
+  open();
+  await screen.findByText('We found 2 dishes');
+  fireEvent.change(screen.getByLabelText('Section name'), { target: { value: '' } });
+  fireEvent.change(screen.getByLabelText('Price of Tawook'), { target: { value: '240' } });
+  const previousRequest = JSON.parse(localStorage.getItem('sharmeats.menu-reading.r1')!).request;
+  fireEvent.click(compared());
+  fireEvent.click(confirm());
+  expect(state.rpc.mock.calls[0][1].p_request).not.toBe(previousRequest);
+  expect(screen.getByLabelText('Section name')).toBeDisabled();
+  expect(screen.getByLabelText('Price of Tawook')).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Remove Kofta' })).toBeDisabled();
+  expect(screen.queryByText('Throw this list away')).toBeNull();
+  expect(screen.getByText('Saving…')).toBeDisabled();
+  fail();
+  await screen.findByText(/may already be saved/);
+  expect(screen.getByLabelText('Price of Tawook')).toBeDisabled();
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  cleanup();
+
+  // A committed import marks files used, even if the response never reached the browser.
+  state.snapshot = { ...state.snapshot, files: [file('front', true), file('back')] };
+  localStorage.setItem('sharmeats.merchant.language', 'ar');
+  const props = open({ hasMenu: true });
+  const again = await screen.findByRole('button', { name: 'أعد التأكيد' });
+  expect(screen.getByLabelText('سعر Tawook')).toBeDisabled();
+  expect(screen.queryByText(/اقرأ الملفات الجديدة/)).toBeNull();
+  expect(state.rpc).toHaveBeenCalledOnce();
+  fireEvent.click(again);
+  await waitFor(() => expect(props.onConfirmed).toHaveBeenCalledOnce());
+  expect(state.rpc.mock.calls[1]).toEqual(state.rpc.mock.calls[0]);
+  expect(state.rpc.mock.calls[1][1].p_dishes[1]).toMatchObject({ price: 240, section: 'Menu' });
+  expect(state.rpc.mock.calls[1][1].p_size_name).toBe('Size');
+  expect(state.read).toHaveBeenCalledOnce();
+  expect(localStorage.getItem('sharmeats.menu-reading.r1')).toBeNull();
+});
+
+it('does not report a mismatched receipt as success or discard the submitted list', async () => {
+  state.rpc.mockResolvedValueOnce({ data: 1, error: null });
+  const props = open();
+  await screen.findByText('We found 2 dishes');
+  fireEvent.click(screen.getByRole('button', { name: 'Tawook is right' }));
+  fireEvent.click(compared());
+  fireEvent.click(confirm());
+  await screen.findByText(/saved count could not be verified/);
+  expect(props.onConfirmed).not.toHaveBeenCalled();
+  expect(screen.getByLabelText('Price of Kofta')).toBeDisabled();
+  expect(retry()).toBeEnabled();
+});
+
+it('will not send when the browser cannot persist a retry', async () => {
+  open();
+  await screen.findByText('We found 2 dishes');
+  fireEvent.click(screen.getByRole('button', { name: 'Tawook is right' }));
+  fireEvent.click(compared());
+  const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw new Error('quota'); });
+  try {
+    fireEvent.click(confirm());
+    expect(screen.getByText(/Allow site storage/)).toBeTruthy();
+    expect(state.rpc).not.toHaveBeenCalled();
+  } finally {
+    full.mockRestore();
+  }
+  fireEvent.click(confirm());
+  await screen.findByText('Confirmed. 2 dishes are on your menu.');
+});
+
+it('keeps the page usable when access to site storage itself is blocked', async () => {
+  const blocked = vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => { throw new Error('blocked'); });
+  try {
+    open();
+    await screen.findByText(/Allow site storage/);
+    expect(screen.getByLabelText('Price of Tawook')).toBeEnabled();
+    expect(state.rpc).not.toHaveBeenCalled();
+  } finally {
+    blocked.mockRestore();
+  }
 });
 
 it('shows nothing while switched off', async () => {

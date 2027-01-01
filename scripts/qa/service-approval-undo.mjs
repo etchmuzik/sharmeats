@@ -1,6 +1,5 @@
-// Installing 333 beside shops that are already there, undoing it and installing it
-// again, on the disposable local stack. Everything runs in transactions that are
-// rolled back, so the stack is left as it was found, with 333 installed.
+// Rehearse installing and undoing 333 and 337 on the disposable local stack.
+// Every rehearsal rolls back, leaving both migrations installed.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -10,14 +9,15 @@ import { DATABASE, sql } from './service-approval-lib.mjs';
 let checks = 0;
 const step = text => console.log(`ok ${++checks}  ${text}`);
 const INSTALL = '\\i supabase/migrations/333_grocery_pharmacy_approval.sql\n', UNDO = '\\i scripts/rollback-333-grocery-pharmacy-approval.sql\n';
-// 334 builds on 333, so it comes off first, as it would for real. Its own begin and commit are left out: nothing here may commit.
-const LATER = sql(`select to_regprocedure('private.opening_checklist(public.restaurants)') is not null`) === 't'
-  ? readFileSync('scripts/rollback-334-partner-autopilot.sql', 'utf8').replace(/^(begin|commit);$/gm, '') : '';
+// Roll back dependent migrations in reverse order inside our own transaction.
+const undo = name => readFileSync(`scripts/rollback-${name}.sql`, 'utf8').replace(/^(begin|commit);\s*$/gm, '');
+const UNDO_337 = undo('337-service-readiness');
+const LATER = UNDO_337 + '\n' + undo('334-partner-autopilot');
 assert.doesNotMatch(LATER, /^\s*(commit|end|rollback)\s*;/im);
 const RECORDS = ['service_paper_decisions', 'shop_signoffs', 'product_reviews', 'sample_shops', 'shop_snapshots'];
 /** Runs one script in a transaction that never commits. Lines printed with "say" come back. */
-function rehearse(script, refused) {
-  const run = spawnSync('psql', [DATABASE, '-XAtq', '-v', 'ON_ERROR_STOP=1'], { input: `begin;\n${LATER}\n${script}\nrollback;`, encoding: 'utf8' });
+function rehearse(script, refused, before = LATER) {
+  const run = spawnSync('psql', [DATABASE, '-XAtq', '-v', 'ON_ERROR_STOP=1'], { input: `begin;\n${before}\n${script}\nrollback;`, encoding: 'utf8' });
   if (refused) { assert.notEqual(run.status, 0, 'it went through'); assert.match(run.stderr, refused); return []; }
   assert.equal(run.status, 0, run.stderr.split('\n').filter(line => /ERROR|DETAIL|CONTEXT/.test(line)).join('\n'));
   return run.stdout.split('\n').filter(line => line.startsWith('say ')).map(line => line.slice(4));
@@ -145,6 +145,27 @@ const reopened = `${as(admin)}select public.approve_restaurant(${shopOf('grocery
   assert.deepEqual([reviews, left], ['3', '3']);
   step('undo gives the samples their earlier stock and restock times back; a review stays on record after its product is deleted');
 }
+// Rehearse upgrading from 336 with two open shops that no longer qualify.
+{
+  const groceryId = shopOf('grocery', store), pharmacyId = shopOf('pharmacy', pharmacy);
+  const audit = say(state) + say(stock) + say(records) + say(`select count(*) from private.shop_snapshots
+    where restaurant_id in (${groceryId},${pharmacyId}) and is_open and reason in ('Cash disabled before 337','Invalid pharmacy licence before 337')`);
+  const [before, qty, paused, kept, decisions, snapshots, ...rolledBack] = rehearse(`${both}${as()}
+    update public.restaurants set accepts_cash=false where id=${groceryId};
+    update public.kyc_documents set status='rejected' where id=private.latest_licence(${pharmacyId});
+    ${say(state)}${say(stock)}
+    \\i supabase/migrations/337_service_readiness.sql
+    ${audit}
+    ${UNDO_337}
+    ${audit}`, null, UNDO_337);
+  assert.equal(before, 'grocery approved true true, pharmacy approved true true');
+  assert.equal(paused, 'grocery approved true false, pharmacy submitted false false');
+  assert.equal(kept, qty);
+  assert.equal(snapshots, '2');
+  assert.deepEqual(rolledBack, [paused, kept, decisions, snapshots]);
+  step('337 pauses existing shops with missing cash or licence approval and rollback preserves the pauses, records and stock');
+}
 assert.equal(sql(`select to_regprocedure('private.assert_service_ready(public.restaurants)') is not null`), 't', '333 is still installed');
-if (LATER) assert.equal(sql(`select to_regprocedure('private.opening_checklist(public.restaurants)') is not null`), 't', '334 is still installed');
+assert.equal(sql(`select to_regprocedure('private.opening_checklist(public.restaurants)') is not null`), 't', '334 is still installed');
+assert.equal(sql(`select to_regprocedure('public.admin_sign_off_pharmacy(uuid,text,uuid)') is not null`), 't', '337 is still installed');
 console.log(`PASS ${checks} install and undo checks, all rolled back`);

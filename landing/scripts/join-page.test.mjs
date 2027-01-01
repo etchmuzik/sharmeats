@@ -38,7 +38,8 @@ test('every partner has a short link in both languages', () => {
 });
 test('only an answer the start page can open leads there', () => {
   const token = 'a1b2'.repeat(10);
-  assert.deepEqual(startFrom({ kind: 'driver', token, waits: true }), { kind: 'driver', token });
+  for (const waits of [false, true]) assert.deepEqual(startFrom({ kind: 'driver', token, waits }), { kind: 'driver', token, waits });
+  for (const waits of [undefined, null, 'false', 0]) assert.equal(startFrom({ kind: 'driver', token, waits }).waits, true);
   for (const bad of [null, {}, { kind: 'admin', token }, { kind: 'driver', token: 'x' }, { kind: 'restaurant' }]) assert.equal(startFrom(bad), null);
 });
 test('the page has words for every refusal of the sign-up function', () => {

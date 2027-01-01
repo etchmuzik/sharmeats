@@ -13,7 +13,7 @@ const APP_STORE = 'https://apps.apple.com/eg/app/sharm-eats-driver/id6777379638'
 const DASHBOARD = 'https://merchant.sharmeats.online/login/';
 
 /**
- * Where the private link from an admin lands. Opening the page asks nothing and
+ * Opens a private link from Join or an admin. Opening the page asks nothing and
  * uses nothing up. "Show my login" asks for it, and gives the same answer until they sign in.
  */
 export default function StartPage({ android }: { android: DriverAndroidRelease }) {
@@ -40,12 +40,21 @@ export default function StartPage({ android }: { android: DriverAndroidRelease }
     let found = linkFrom(url.hash);
     try {
       if (found) window.sessionStorage.setItem(START_STORAGE, url.hash);
+      else if (url.hash) window.sessionStorage.removeItem(START_STORAGE);
       else found = linkFrom(window.sessionStorage.getItem(START_STORAGE) ?? '');
-    } catch { /* The link in the message still works. */ }
+    } catch { /* Without tab storage the link still works on the first visit. */ }
     // Out of the address bar, so it isn't shared by accident.
     if (url.hash) { url.hash = ''; window.history.replaceState(null, '', url); }
     setLink(found);
     setState(found ? 'ready' : 'missing');
+  }, []);
+
+  // A second link can change only the fragment in this tab. Drop the previous
+  // login, in-flight request and review status before reading the new link.
+  useEffect(() => {
+    const opened = () => { if (window.location.hash) window.location.reload(); };
+    window.addEventListener('hashchange', opened);
+    return () => window.removeEventListener('hashchange', opened);
   }, []);
 
   async function show() {
@@ -74,6 +83,12 @@ export default function StartPage({ android }: { android: DriverAndroidRelease }
   }
 
   const driver = link?.kind !== 'restaurant';
+  const waiting = link?.waits === true;
+  const retry = `/join/?lang=${lang}${link?.join ? `&for=${link.join}` : ''}`;
+  const recover = <p className="start-small">
+    {t('Signed up here but haven’t signed in yet? Choose the same service and verify the same number to get a new login link.', 'سجّلت هنا ولسه ما دخلتش حسابك؟ اختار نفس الخدمة وأكّد نفس الرقم عشان تستلم رابط دخول جديد.')}
+    <br /><a className="start-again" href={retry}>{t('Return to Join', 'ارجع لصفحة التسجيل')}</a>
+  </p>;
   const help = 'https://wa.me/201116331112?text=' + encodeURIComponent(state === 'ended'
     ? t('Hello Sharm Eats, my login link has ended. Please send me a new one.', 'أهلاً شرم إيتس، رابط الدخول بتاعي انتهى. ابعتولي رابط جديد من فضلكم.')
     : t('Hello Sharm Eats, I need help signing in.', 'أهلاً شرم إيتس، محتاج مساعدة في تسجيل الدخول.'));
@@ -94,7 +109,9 @@ export default function StartPage({ android }: { android: DriverAndroidRelease }
     </> : <div role="status">
       {field('login', t('Email address', 'البريد الإلكتروني'))}
       {field('password', t('Password', 'كلمة المرور'))}
-      <p className="start-small">{t('Take a screenshot to keep it. If this page closes before you sign in, open the link in our message again.', 'خد لقطة شاشة عشان تحتفظ بيها. لو الصفحة اتقفلت قبل ما تسجّل الدخول، افتح الرابط من رسالتنا تاني.')}</p>
+      <p className="start-small">{link?.join
+        ? t('Save your login privately. If this page closes before your first sign-in, go back to Join and verify the same number for the same service.', 'احفظ بيانات الدخول لنفسك. لو الصفحة اتقفلت قبل أول دخول، ارجع لصفحة التسجيل واختار نفس الخدمة وأكّد نفس الرقم.')
+        : t('Save your login privately. If this page closes before you sign in, open the link in our message again.', 'احفظ بيانات الدخول لنفسك. لو الصفحة اتقفلت قبل ما تسجّل الدخول، افتح الرابط من رسالتنا تاني.')}</p>
     </div>}
     {offline && <p role="alert" className="drive-error">{t('No connection to us right now. Check your internet, then press again. Your link still works.', 'مفيش اتصال دلوقتي. راجع الإنترنت واضغط تاني. الرابط بتاعك لسه شغّال.')}
       {login && <> <button type="button" className="start-again" onClick={() => void show()}>{t('Try again', 'حاول تاني')}</button></>}</p>}
@@ -117,10 +134,11 @@ export default function StartPage({ android }: { android: DriverAndroidRelease }
     <div className="drive-body">
       {state === 'loading' ? <p role="status">{t('Loading…', 'جارٍ التحميل…')}</p>
         : state !== 'ready' ? <section className="drive-card">
-          <h1>{state === 'ended' ? t('This link has ended', 'الرابط ده انتهى') : t('Open the link in our message', 'افتح الرابط من رسالتنا')}</h1>
+          <h1>{state === 'ended' ? t('This link has ended', 'الرابط ده انتهى') : t('Find your login', 'استرجع بيانات الدخول')}</h1>
           <p className="drive-card-lead">{state === 'ended'
             ? t('It stops after you sign in, after 3 days, or when we send you a new one. Already signed in? Just open the app or the dashboard.', 'الرابط بيقف بعد ما تسجّل الدخول، أو بعد ٣ أيام، أو لما نبعتلك رابط جديد. لو سجّلت الدخول قبل كده، افتح التطبيق أو لوحة المطعم على طول.')
-            : t('This page needs the private link we sent you on WhatsApp. Open it from there again.', 'الصفحة دي محتاجة الرابط الخاص اللي بعتناهولك على واتساب. افتحه من هناك تاني.')}</p>
+            : t('If our team sent you a private link on WhatsApp, open it from that message.', 'لو فريقنا بعتلك رابط خاص على واتساب، افتحه من الرسالة.')}</p>
+          {(!link || link.join) && recover}
           <a className="drive-primary start-link" href={help} target="_blank" rel="noopener noreferrer">{t('Ask us for a new link', 'اطلب رابط جديد')}</a>
         </section>
         : <>
@@ -142,10 +160,12 @@ export default function StartPage({ android }: { android: DriverAndroidRelease }
                   <a className="drive-primary start-link" href="sharmeatsdriver://signin">{t('Open the driver app', 'افتح تطبيق المندوب')}</a>
                 </>}
               </li>
-              <li className="drive-card"><h2>{papersLater ? t('Add your papers when you can', 'ضيف أوراقك لما تقدر') : t('Add your papers before your first delivery', 'ضيف أوراقك قبل أول توصيلة')}</h2>
+              <li className="drive-card"><h2>{waiting ? t('Wait for approval', 'استنى الموافقة')
+                : papersLater ? t('Add your papers when you can', 'ضيف أوراقك لما تقدر') : t('Add your papers before your first delivery', 'ضيف أوراقك قبل أول توصيلة')}</h2>
+                {waiting && <p>{t('You can sign in now. Wait until the driver app confirms you can take deliveries.', 'تقدر تسجّل الدخول دلوقتي. استنى لحد ما تطبيق المندوب يأكّد إنك تقدر تستلم توصيلات.')}</p>}
                 <ul><li>{t('National ID', 'بطاقة الرقم القومي')}</li><li>{t('Driving licence', 'رخصة القيادة')}</li><li>{t('Vehicle registration', 'رخصة المركبة')}</li></ul>
                 <p>{papersLater
-                  ? t('You can start without them. When you have them, press Verification documents in the app and send a photo of each.', 'تقدر تبدأ من غيرها. لما تبقى معاك، اضغط «مستندات التحقق» في التطبيق وابعت صورة لكل واحدة.')
+                  ? t('When you have your papers, press Verification documents in the app and send a photo of each. Check the app for your current status.', 'لما تبقى أوراقك معاك، اضغط «مستندات التحقق» في التطبيق وابعت صورة لكل واحدة. راجع حالة حسابك في التطبيق.')
                   : t('In the app, press Verification documents and send a photo of each. You can sign in now and add them later, but we need them before you can deliver.', 'من التطبيق اضغط «مستندات التحقق» وابعت صورة لكل واحدة. تقدر تسجّل الدخول دلوقتي وتضيفها بعدين، بس لازم تكون عندنا قبل ما تبدأ توصيل.')}</p>
               </li>
             </> : <>
@@ -168,6 +188,7 @@ export default function StartPage({ android }: { android: DriverAndroidRelease }
             </>}
           </ol>
           <aside className="drive-help"><h2>{t('Stuck?', 'واقف في حاجة؟')}</h2>
+            {link?.join && recover}
             <a href={help} target="_blank" rel="noopener noreferrer">{t('Message us on WhatsApp', 'كلّمنا على واتساب')}</a></aside>
         </>}
     </div>

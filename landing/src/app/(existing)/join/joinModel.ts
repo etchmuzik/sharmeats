@@ -54,12 +54,12 @@ export const choice = (kind: JoinKind): Choice => kind === 'restaurant' || kind 
 export const kindFrom = (value: string | null): JoinKind | null =>
   [...SIGNUP_KINDS, ...INQUIRY_KINDS].find(kind => choice(kind).link === value) ?? null;
 
-export type JoinStart = { kind: 'driver' | 'restaurant'; token: string };
+export type JoinStart = { kind: 'driver' | 'restaurant'; token: string; waits: boolean };
 /** Only the answer the start page can open. */
 export function startFrom(data: unknown): JoinStart | null {
   const row = data as Partial<JoinStart> | null;
   return (row?.kind === 'driver' || row?.kind === 'restaurant') && typeof row.token === 'string' && /^[0-9a-f]{40}$/.test(row.token)
-    ? { kind: row.kind, token: row.token } : null;
+    ? { kind: row.kind, token: row.token, waits: row.waits !== false } : null;
 }
 
 /** What the page says when the sign-up is refused. Anything else is "try again". */

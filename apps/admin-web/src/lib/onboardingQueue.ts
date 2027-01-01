@@ -74,6 +74,8 @@ export interface PartnerChecklist {
   options_sold_out?: number;
   /** Only for a pharmacy. */
   signed_off?: boolean;
+  /** Migration 337. Food keeps its existing approval requirements. */
+  accepts_cash?: boolean;
 }
 
 export type ShopService = 'grocery' | 'pharmacy';
@@ -120,7 +122,15 @@ export interface ShopProduct {
 /** What admin_launch_checklist returns. It counts people and names nobody. */
 export interface LaunchChecklist {
   shop_alerts: { logins: number; with_alerts: number };
-  riders: { approved: number; with_alerts: number; near_and_free: number };
+  riders: {
+    approved: number; with_alerts: number; near_and_free: number;
+    /** Among the nearest 20 dispatch candidates, counted by rider, not phone. */
+    near_with_alerts?: number;
+    /** Of those, how many could take a positive cash amount under the current policy. */
+    near_with_cash_room?: number;
+  };
+  accepts_cash?: boolean;
+  licence_document_id?: string | null;
   pickup: { pin: boolean; inside: boolean };
   radius_m: number;
   areas: { area: string; in_reach: boolean; fee: boolean; dispatch: string }[];
@@ -129,8 +139,15 @@ export interface LaunchChecklist {
 }
 
 /** The launch checklist in plain words. The database decides what is still to do. */
-export function launchChecks({ shop_alerts: owners, riders, pickup, radius_m: radius, areas, dispatch, todo }: LaunchChecklist): { ok: boolean; text: string }[] {
+export function launchChecks({ shop_alerts: owners, riders, accepts_cash: cash, pickup, radius_m: radius, areas, dispatch, todo }: LaunchChecklist): { ok: boolean; text: string }[] {
   const open = (...codes: string[]) => codes.some((code) => todo.includes(code));
+  const { near_with_alerts: alerted, near_with_cash_room: eligible } = riders;
+  const matching = riders.approved > 0 && riders.with_alerts > 0 && riders.near_and_free > 0
+    && (alerted ?? 0) > 0 && (eligible ?? 0) > 0
+    && !open('RIDER_APPROVED', 'RIDER_ALERTS', 'RIDER_NEAR', 'RIDER_NEAR_ALERTS', 'RIDER_CASH_LIMIT');
+  const riderText = alerted == null || eligible == null
+    ? 'nearby riders with alerts and cash capacity could not be verified. Update the checklist and check again.'
+    : `riders, ${riders.with_alerts} of ${riders.approved} registered for alerts. Nearby and free: ${riders.near_and_free}. With alerts among the nearest ${Math.min(20, riders.near_and_free)}: ${alerted}. Eligible for cash among those: ${eligible}. Dispatch checks the order amount.`;
   const reached = areas.filter((area) => area.in_reach), far = areas.filter((area) => !area.in_reach), free = areas.filter((area) => !area.fee);
   const dispatchText = [
     dispatch.staffed_areas > 0 && `a person offers orders to riders in ${dispatch.staffed_areas} of ${areas.length} areas, and ${dispatch.staff} team ${dispatch.staff === 1 ? 'login' : 'logins'} can do it`,
@@ -138,8 +155,8 @@ export function launchChecks({ shop_alerts: owners, riders, pickup, radius_m: ra
   ].filter(Boolean).join('; ');
   return [
     { ok: !open('SHOP_ALERTS'), text: `shop alerts, ${owners.with_alerts} of ${owners.logins} shop logins get new orders on a phone` },
-    { ok: !open('RIDER_APPROVED', 'RIDER_ALERTS'), text: `rider alerts, ${riders.with_alerts} of ${riders.approved} approved riders get offers on a phone` },
-    { ok: !open('RIDER_NEAR'), text: `riders near the shop, online and free right now: ${riders.near_and_free}` },
+    { ok: cash === true && !open('CASH_DISABLED'), text: cash == null ? 'check whether the shop accepts cash on delivery' : 'cash on delivery enabled for this shop' },
+    { ok: matching, text: riderText },
     { ok: !open('PICKUP_PIN', 'PICKUP_OUTSIDE'), text: !pickup.pin ? 'pickup, no pin on the map yet' : pickup.inside ? 'pickup, the pin is inside the service area' : 'pickup, the pin is outside the service area' },
     { ok: !open('NO_AREA_IN_REACH'), text: !pickup.pin ? 'addresses, known once the pin is on the map' : `addresses, ${reached.length} of ${areas.length} areas are within ${radius / 1000} km of the shop${far.length ? `. Too far: ${areaList(far.map((area) => area.area))}` : ''}` },
     { ok: !open('AREA_FEES'), text: free.length ? `delivery fees, missing or not the same as Food’s in ${areaList(free.map((area) => area.area))}` : 'delivery fees, the same as Food’s in every area' },
@@ -153,6 +170,9 @@ export function missingForApproval(checklist: PartnerChecklist): string[] {
   if (!checklist.login_ready) missing.push('an owner or manager login with a confirmed email');
   if (!checklist.terms_accepted) missing.push('accepted partner terms');
   if (!checklist.payout_ready) missing.push('payout details from the owner');
+  if (checklist.service && checklist.accepts_cash !== true) {
+    missing.push(checklist.accepts_cash === false ? 'cash on delivery enabled for this shop' : 'confirmation that this shop accepts cash on delivery');
+  }
   if (!checklist.service) {
     if (checklist.docs_required !== false && checklist.docs_approved < 3) missing.push(`approved documents (${checklist.docs_approved} of 3)`);
   } else if (!checklist.docs_decided) {

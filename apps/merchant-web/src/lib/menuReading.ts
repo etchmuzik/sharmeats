@@ -4,7 +4,13 @@ import type { FoundSection } from '@sharmeats/menu-read';
 export interface DraftPrice { label: string; value: string; check: boolean }
 export interface DraftDish { id: string; name: string; description: string; checkName: boolean; prices: DraftPrice[] }
 export interface DraftSection { id: string; name: string; dishes: DraftDish[] }
-export interface MenuDraft { request: string; files: string[]; sections: DraftSection[] }
+export interface MenuDraft {
+  request: string;
+  files: string[];
+  sections: DraftSection[];
+  /** Present from the moment we send until we know the outcome. Keep the original language on retry. */
+  pending?: { section: string; size: string };
+}
 
 export const MAX_DISHES = 500;
 const MAX_PRICE = 10_000; // What import_merchant_menu accepts.
@@ -92,10 +98,12 @@ export function loadMenuDraft(store: Store, restaurantId: string): MenuDraft | n
     const draft = JSON.parse(store.getItem(key(restaurantId)) ?? 'null') as MenuDraft | null;
     const good = draft && typeof draft.request === 'string' && Array.isArray(draft.files) && Array.isArray(draft.sections)
       && draft.sections.every(s => typeof s.name === 'string' && Array.isArray(s.dishes) && s.dishes.every(d => typeof d.id === 'string' && typeof d.name === 'string' && Array.isArray(d.prices)));
-    return good ? draft : null;
+    if (!good) return null;
+    if (draft.pending && (typeof draft.pending.section !== 'string' || typeof draft.pending.size !== 'string')) return null;
+    return draft;
   } catch { return null; }
 }
-/** False when this browser keeps nothing, so the owner can be told to finish now. */
+/** False when this browser cannot keep the list across a reload. */
 export function saveMenuDraft(store: Store, restaurantId: string, draft: MenuDraft | null): boolean {
   try {
     if (draft) store.setItem(key(restaurantId), JSON.stringify(draft)); else store.removeItem(key(restaurantId));

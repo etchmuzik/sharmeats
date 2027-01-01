@@ -16,6 +16,13 @@ import {
 import { useMerchantLanguage } from '../MerchantLanguage';
 import { useMenuQueue } from './MenuFiles';
 
+// Accessing window.localStorage itself can throw. Read it inside the draft helpers' try blocks.
+const browserStore = {
+  getItem: (key: string) => window.localStorage.getItem(key),
+  setItem: (key: string, value: string) => window.localStorage.setItem(key, value),
+  removeItem: (key: string) => window.localStorage.removeItem(key),
+};
+
 type Text = (en: string, ar: string) => string;
 const field = 'w-full min-w-0 rounded-lg border px-3 py-2 text-base outline-none focus:border-sea';
 const quiet = 'min-h-11 rounded-lg border border-line px-3 font-semibold disabled:opacity-50';
@@ -65,7 +72,7 @@ interface Props {
 
 export function MenuReading(props: Props) {
   const on = useSwitchedOn();
-  return on ? <Reading {...props} /> : null;
+  return on ? <Reading key={props.restaurantId} {...props} /> : null;
 }
 
 function Reading({ restaurantId, visible, hasMenu, onToConfirm, onConfirmed }: Props) {
@@ -89,27 +96,29 @@ function Reading({ restaurantId, visible, hasMenu, onToConfirm, onConfirmed }: P
 
   useEffect(() => {
     alive.current = true;
-    setDraft(loadMenuDraft(localStorage, restaurantId));
-    setBrokeOff(readingBrokeOff(localStorage, restaurantId));
+    setDraft(loadMenuDraft(browserStore, restaurantId));
+    setBrokeOff(readingBrokeOff(browserStore, restaurantId));
     setReady(true);
     return () => { alive.current = false; };
   }, [restaurantId]);
 
   const waiting = useMemo(() => (files ?? []).filter(file => !file.used && !draft?.files.includes(file.id)), [files, draft]);
   // A list made from a file that is gone, or that the team already used, is out of date.
-  const stale = !!draft && files !== null && draft.files.some(id => !files.some(file => file.id === id && !file.used));
+  // After a lost response the files may already be marked used. The same request can still be retried.
+  const pending = !!draft?.pending;
+  const stale = !!draft && !pending && files !== null && draft.files.some(id => !files.some(file => file.id === id && !file.used));
 
   const keep = useCallback((next: MenuDraft | null) => {
     setDraft(next);
     setCompared(false); // A changed list has to be compared again.
-    setKept(saveMenuDraft(localStorage, restaurantId, next));
+    setKept(saveMenuDraft(browserStore, restaurantId, next));
   }, [restaurantId]);
 
   const read = useCallback(async (list: readonly MenuFile[], from: MenuDraft | null) => {
-    if (reading.current) return;
+    if (reading.current || from?.pending) return;
     reading.current = true;
     setError(null); setNotes([]); setSaved(0); setBrokeOff(false);
-    markReading(localStorage, restaurantId, true);
+    markReading(browserStore, restaurantId, true);
     let next = from;
     const said: string[] = [];
     try {
@@ -131,7 +140,7 @@ function Reading({ restaurantId, visible, hasMenu, onToConfirm, onConfirmed }: P
     } catch (problem) {
       if (alive.current) setError(readProblem(problem instanceof MenuReadError ? problem.problem : 'reading', text));
     } finally {
-      markReading(localStorage, restaurantId, false);
+      markReading(browserStore, restaurantId, false);
       reading.current = false;
       if (alive.current) { setProgress(null); setNotes(said); }
     }
@@ -152,36 +161,70 @@ function Reading({ restaurantId, visible, hasMenu, onToConfirm, onConfirmed }: P
   const report = useRef(onToConfirm);
   useEffect(() => { report.current = onToConfirm; }, [onToConfirm]);
   useEffect(() => { report.current?.(stale ? 0 : count); }, [stale, count]);
-  const change = (id: string, how: (dish: DraftDish) => DraftDish | null) => { if (draft) keep(changeDish(draft, id, how)); };
+  const change = (id: string, how: (dish: DraftDish) => DraftDish | null) => { if (draft && !pending) keep(changeDish(draft, id, how)); };
 
   async function confirm() {
-    if (!draft || problems.size || !compared || saving) return;
+    if (!draft || problems.size || saving || (!draft.pending && (!compared || stale))) return;
+    // The server identifies a confirmation by request alone. A fresh approval (even
+    // from a pre-upgrade draft or another tab) must never reuse an earlier request.
+    const labels = draft.pending ?? { section: text('Menu', 'القائمة'), size: text('Size', 'الحجم') };
+    const submitted = draft.pending ? draft : { ...draft, request: crypto.randomUUID(), pending: labels };
+    if (!draft.pending && !saveMenuDraft(browserStore, restaurantId, submitted)) {
+      setKept(false);
+      return;
+    }
+    setDraft(submitted);
+    setKept(true);
     setSaving(true);
     setError(null);
-    const { error: failed } = await createSupabaseBrowserClient().rpc('confirm_read_menu', {
-      p_request: draft.request, p_restaurant_id: restaurantId, p_dishes: confirmedDishes(draft, text('Menu', 'القائمة')),
-      p_file_ids: draft.files, p_size_name: text('Size', 'الحجم'),
-    });
-    setSaving(false);
+    let result;
+    try {
+      result = await createSupabaseBrowserClient().rpc('confirm_read_menu', {
+        p_request: submitted.request, p_restaurant_id: restaurantId, p_dishes: confirmedDishes(submitted, labels.section),
+        p_file_ids: submitted.files, p_size_name: labels.size,
+      });
+    } catch {
+      // A transport exception says nothing about whether the transaction committed.
+      return;
+    } finally {
+      if (alive.current) setSaving(false);
+    }
+    if (!alive.current) return;
+    const { data, error: failed } = result;
     if (!failed) {
+      if (data !== count) {
+        setError(text('The saved count could not be verified. Check your menu before trying again.', 'تعذّر التحقق من عدد الأصناف المحفوظة. راجع قائمتك قبل المحاولة مرة أخرى.'));
+        return;
+      }
       // A restored draft skips auto-reading. Don't start it now while the queue still shows unused files.
       started.current = true;
-      setSaved(count);
+      setSaved(data);
       setPictures({});
       keep(null);
       void queue.load();
       onConfirmed();
       return;
     }
+
+    if (/^(MANAGER_REQUIRED|AUTHENTICATION_REQUIRED)\b/.test(failed.message)) {
+      setError(text('Sign back in as the owner or manager and retry this confirmation.', 'سجّل الدخول مجددًا بصفتك مالكًا أو مديرًا ثم أعد التأكيد.'));
+      return;
+    }
+
+    // These database errors reject the whole import. Network errors and unknown
+    // replies keep the exact same list locked, including across a page reload.
+    if (!/^(CSV_IMPORT_INVALID|MENU_FILE_USED|INVALID_MENU|INVALID_MODIFIER_(GROUP|LIMITS|OPTION)|TOO_MANY_DEFAULTS)\b/.test(failed.message)) return;
+    keep({ ...submitted, pending: undefined });
+    if (failed.message.startsWith('MENU_FILE_USED')) void queue.load();
     const line = /row (\d+)/.exec(failed.message)?.[1];
-    const dish = line ? draft.sections.flatMap(section => section.dishes)[Number(line) - 2]?.name : undefined;
+    const dish = line ? submitted.sections.flatMap(section => section.dishes)[Number(line) - 2]?.name : undefined;
     setError(failed.message.includes('already exists') && dish ? text(`“${dish}” is already on your menu. Remove it from this list and confirm again. Nothing was saved.`, `«${dish}» موجود في قائمتك بالفعل. احذفه من هنا ثم أكد مرة أخرى. لم يُحفظ شيء.`)
-      : failed.message.includes('MENU_FILE_USED') ? text('Dishes were already made from one of these files. Open your menu to see them.', 'أُضيفت أصناف من أحد هذه الملفات بالفعل. افتح قائمتك لرؤيتها.')
-        : failed.message.includes('CSV_IMPORT_INVALID') && dish ? text(`Check “${dish}”. Nothing was saved.`, `راجع «${dish}». لم يُحفظ شيء.`)
-          : text('Could not confirm. Your list is still here. Check the connection and try again.', 'تعذّر التأكيد. القائمة ما زالت هنا. راجع الاتصال وحاول مرة أخرى.'));
+      : failed.message.startsWith('MENU_FILE_USED') ? text('A file is missing or has already been used. Check your menu before adding dishes.', 'أحد الملفات غير موجود أو استُخدم بالفعل. راجع قائمتك قبل إضافة أصناف.')
+        : dish ? text(`Check “${dish}”. Nothing was saved.`, `راجع «${dish}». لم يُحفظ شيء.`)
+          : text('Check the dishes and sizes, then confirm again. Nothing was saved.', 'راجع الأصناف والأحجام ثم أكد مرة أخرى. لم يُحفظ شيء.'));
   }
 
-  if (!ready || files === null) return null;
+  if (!ready || (files === null && !pending)) return null;
   if (progress) {
     const whole = progress.pages > 1 ? ((progress.page - 1 + progress.part) / progress.pages) : progress.part;
     return (
@@ -201,7 +244,7 @@ function Reading({ restaurantId, visible, hasMenu, onToConfirm, onConfirmed }: P
       {error && <p role="alert" className="rounded-lg bg-redsoft px-3 py-2 text-red">{error}</p>}
       {notes.map(note => <p key={note} className="rounded-lg bg-amber-50 px-3 py-2 text-amber-800">{note}</p>)}
 
-      {waiting.length > 0 && !sending.length && (
+      {!pending && waiting.length > 0 && !sending.length && (
         <div>
           <button type="button" className="min-h-12 w-full rounded-xl bg-sea px-4 py-3 font-semibold text-white" onClick={() => void read(waiting, stale ? null : draft)}>
             {draft && !stale ? text(`Read ${waiting.length} more ${waiting.length === 1 ? 'file' : 'files'}`, `اقرأ الملفات الجديدة (${waiting.length})`) : text('Make my dishes from these files', 'أنشئ أصنافي من هذه الملفات')}
@@ -224,36 +267,42 @@ function Reading({ restaurantId, visible, hasMenu, onToConfirm, onConfirmed }: P
         <section aria-label={text('Dishes from your menu', 'أصناف قائمتك')} className="flex flex-col gap-3">
           <div>
             <h2 className="text-lg font-extrabold">{text(`We found ${count} dishes`, `وجدنا ${count} صنفًا`)}</h2>
-            <p className="text-ink2">{problems.size
+            {pending && !saving && <p className="text-ink2">{text('Prices are locked until you retry confirmation below.', 'الأسعار مقفلة حتى تعيد التأكيد في نهاية القائمة.')}</p>}
+            {!pending && <p className="text-ink2">{problems.size
               ? text(`${problems.size} need you, marked in yellow. Then compare every price with your menu.`, `${problems.size} تحتاج مراجعتك، وهي بالأصفر. ثم قارن كل سعر بقائمتك.`)
-              : text('Compare every price with your menu, then confirm at the end of the list.', 'قارن كل سعر بقائمتك ثم أكد في نهاية القائمة.')}</p>
-            {!kept && <p className="mt-1 text-red">{text('This browser cannot keep the list. Finish it before you leave this page.', 'لا يمكن لهذا المتصفح حفظ القائمة. أنهِها قبل مغادرة الصفحة.')}</p>}
+              : text('Compare every price with your menu, then confirm at the end of the list.', 'قارن كل سعر بقائمتك ثم أكد في نهاية القائمة.')}</p>}
+            {!kept && <p role="alert" className="mt-1 text-red">{text('This browser cannot keep the list. Allow site storage or free up space before confirming.', 'لا يمكن لهذا المتصفح حفظ القائمة. اسمح بتخزين بيانات الموقع أو وفّر مساحة قبل التأكيد.')}</p>}
           </div>
           {draft.sections.map(section => (
-            <fieldset key={section.id} className="flex flex-col gap-2">
+            <fieldset key={section.id} disabled={pending} className="flex flex-col gap-2">
               <legend className="sr-only">{section.name || text('Section', 'قسم')}</legend>
               <input dir="auto" aria-label={text('Section name', 'اسم القسم')} className={`${field} border-line bg-bgsoft font-bold`} maxLength={120} value={section.name} placeholder={text('Section name', 'اسم القسم')}
-                onChange={event => keep({ ...draft, sections: draft.sections.map(s => (s.id === section.id ? { ...s, name: event.target.value } : s)) })} />
+                onChange={event => !pending && keep({ ...draft, sections: draft.sections.map(s => (s.id === section.id ? { ...s, name: event.target.value } : s)) })} />
               {section.dishes.map(dish => (
                 <DishRow key={dish.id} dish={dish} problem={problems.get(dish.id) ?? null} picture={pictures[dish.id]} text={text} change={how => change(dish.id, how)} />
               ))}
             </fieldset>
           ))}
           {count > MAX_DISHES && <p role="alert" className="text-red">{text(`Up to ${MAX_DISHES} dishes fit in one go. Remove some and add them later.`, `الحد الأقصى ${MAX_DISHES} صنف في المرة الواحدة. احذف بعضها وأضفها لاحقًا.`)}</p>}
-          <label className="flex items-start gap-3 rounded-xl border border-line p-3 font-semibold">
+          {pending && !saving && (
+            <p role="alert" className="rounded-xl bg-amber-50 p-3 text-amber-800">
+              {text('Your list is still here. The dishes may already be saved. Retry with the same prices to confirm them once. You can edit prices in your menu afterwards.', 'قائمتك ما زالت هنا. قد تكون الأصناف حُفظت بالفعل. أعد التأكيد بنفس الأسعار دون تكرار الأصناف. يمكنك تعديل الأسعار في قائمتك بعد ذلك.')}
+            </p>
+          )}
+          {!pending && <label className="flex items-start gap-3 rounded-xl border border-line p-3 font-semibold">
             <input type="checkbox" className="mt-1 h-5 w-5" checked={compared} disabled={problems.size > 0} onChange={event => setCompared(event.target.checked)} />
             {text('I compared every price with my menu', 'قارنت كل سعر بقائمتي')}
-          </label>
-          <p className="text-ink2">{problems.size > 0 ? text(`First settle the ${problems.size} in yellow.`, `راجع أولًا الأصناف بالأصفر (${problems.size}).`)
+          </label>}
+          {!pending && <p className="text-ink2">{problems.size > 0 ? text(`First settle the ${problems.size} in yellow.`, `راجع أولًا الأصناف بالأصفر (${problems.size}).`)
             : visible ? text('Your restaurant is already visible, so customers see these dishes as soon as you confirm.', 'مطعمك ظاهر بالفعل، لذلك يرى العملاء هذه الأصناف فور التأكيد.')
-              : text('You can still change dishes and prices after you confirm.', 'يمكنك تعديل الأصناف والأسعار بعد التأكيد.')}</p>
-          <button type="button" disabled={!compared || problems.size > 0 || saving || count > MAX_DISHES} onClick={() => void confirm()}
+              : text('You can still change dishes and prices after you confirm.', 'يمكنك تعديل الأصناف والأسعار بعد التأكيد.')}</p>}
+          <button type="button" disabled={(!pending && !compared) || problems.size > 0 || saving || count > MAX_DISHES} onClick={() => void confirm()}
             className="min-h-12 rounded-xl bg-accent px-4 py-3 font-bold text-white disabled:opacity-50">
-            {saving ? text('Saving…', 'جارٍ الحفظ…') : text(`Confirm ${count} dishes`, `أكد ${count} صنفًا`)}
+            {saving ? text('Saving…', 'جارٍ الحفظ…') : pending ? text('Retry confirmation', 'أعد التأكيد') : text(`Confirm ${count} dishes`, `أكد ${count} صنفًا`)}
           </button>
-          <button type="button" className="min-h-11 underline" onClick={() => { if (window.confirm(text('Throw this list away? Your files stay.', 'هل تريد مسح هذه القائمة؟ ستبقى ملفاتك.'))) { setPictures({}); keep(null); started.current = true; } }}>
+          {!pending && <button type="button" className="min-h-11 underline" onClick={() => { if (window.confirm(text('Throw this list away? Your files stay.', 'هل تريد مسح هذه القائمة؟ ستبقى ملفاتك.'))) { setPictures({}); keep(null); started.current = true; } }}>
             {text('Throw this list away', 'امسح هذه القائمة')}
-          </button>
+          </button>}
         </section>
       )}
     </div>

@@ -61,7 +61,10 @@ async function shop(service, papers, kind, product, price, lng) {
     assert.ok(sent.ok);
     await rpc(boss, 'review_kyc_document', { p_document_id: sql(`select id from public.kyc_documents where storage_path='${path}'`), p_approve: true, p_note: null });
   }
-  if (service === 'pharmacy') await rpc(boss, 'admin_sign_off_pharmacy', { p_restaurant_id: id, p_reference: 'Folder 1, checked in person' });
+  if (service === 'pharmacy') {
+    const { licence_document_id } = await rpc(boss, 'admin_launch_checklist', { p_restaurant_id: id });
+    await rpc(boss, 'admin_sign_off_pharmacy', { p_restaurant_id: id, p_reference: 'Folder 1, checked in person', p_licence_document_id: licence_document_id });
+  }
   const listed = await rpc(boss, 'admin_shop_products', { p_restaurant_id: id });
   const item = listed.find(p => p.name === product), hidden = listed.find(p => p.name === 'Made-up tablets');
   assert.deepEqual([item.on_sale, hidden.on_sale], [false, false]);
@@ -148,9 +151,10 @@ async function deliver(store, other, [first, second], locale, kind) {
   const ticket = await order(store.owner);
   assert.deepEqual([ticket.vertical_id, ticket.restaurant_id, ticket.items.length, ticket.items[0].itemId, ticket.items[0].quantity, ticket.items[0].notes], [store.service, store.id, 1, store.item, 2, notes]);
   assert.deepEqual(await rows(other.owner, 'orders', { id: `eq.${id}`, select: 'id' }), [], 'the other shop sees nothing');
-  await advance(store.owner, id, 'accepted');
-
+  // Both shops are in range. Have this shop's riders ready before a sweep can
+  // pick someone from the other team for the newly accepted order.
   for (const one of [first, second]) one.online();
+  await advance(store.owner, id, 'accepted');
   const declined = await offer(first, id);
   await rpc(first, 'driver_respond', { p_assignment_id: declined, p_accept: false });
   const taken = await offer(second, id);

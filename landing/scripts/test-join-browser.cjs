@@ -31,6 +31,10 @@ const STORAGE = 'sharmeats.partner-inquiry.receipt.v1';
         joins.push(body); const answer = answers.shift() ?? [200, url.endsWith('/kitchen_apply') ? '1' : { kind: body.kind === 'driver' ? 'driver' : 'restaurant', token: 'a1b2'.repeat(10), waits: false }];
         return answer === 'lost' ? route.abort('connectionreset') : say(...answer);
       }
+      if (url.endsWith('/functions/v1/partner-start')) {
+        assert.deepEqual(body, { token: 'a1b2'.repeat(10) });
+        return mode === 'expired' ? say(410, { error: 'link_ended' }) : say(200, { name: 'Test', login: 'test@fixture.invalid', password: 'fixture' });
+      }
       if (url.endsWith('/partner_rules')) return say(200, { driver_papers_first: papersFirst });
       if (url.endsWith('/submit_partner_inquiry')) {
         sends++;
@@ -107,7 +111,12 @@ const STORAGE = 'sharmeats.partner-inquiry.receipt.v1';
       const [sent] = joins; assert.equal(joins.length, 1); assert.equal(sent.kind, kind); assert.equal(sent.details.consent, true);
       assert.equal('phone' in sent.details, false, 'the number comes from the confirmed session');
       await page.locator('.start-steps').waitFor(); assert.equal(new URL(page.url()).hash, '');
-      assert.equal(await page.evaluate(() => sessionStorage.getItem('sharmeats.start-link.v1')), `#${kind === 'driver' ? 'driver' : 'restaurant'}=${token}`);
+      assert.equal(await page.evaluate(() => sessionStorage.getItem('sharmeats.start-link.v1')), `#${kind === 'driver' ? 'driver' : 'restaurant'}=${token}&join=${kind}${kind === 'driver' ? '&waits=0' : ''}`);
+      await page.getByRole('button', { name: lang === 'ar' ? 'اعرض بيانات الدخول' : 'Show my login' }).click();
+      await page.locator('#start-password').waitFor();
+      assert.doesNotMatch(await page.locator('main').innerText(), /our message|رسالتنا/);
+      assert.equal(await page.locator('a.start-again').getAttribute('href'), `/join/?lang=${lang}&for=${kind}`);
+      if (kind !== 'driver') assert.equal(await page.locator('a[href*="merchant.sharmeats.online"]').getAttribute('href'), `https://merchant.sharmeats.online/login/?lang=${lang}#start=${token}`);
       await page.context().close();
     }
 
@@ -123,10 +132,49 @@ const STORAGE = 'sharmeats.partner-inquiry.receipt.v1';
     await listed.locator('button[type=submit]').click(); await listed.waitForURL(url => url.pathname === '/start/');
     assert.equal(codes, 1); assert.equal(joins.length, 3); await listed.context().close();
 
-    // The driver's third step says what is true today.
+    // Personal review wins over the global rule, including a lost answer, a reload
+    // during app installation and a fresh link after the original has expired.
+    papersFirst = false;
+    for (const lang of ['en', 'ar']) {
+      const pending = await phone({ viewport: { width: 320, height: 700 } });
+      const wait = pending.getByRole('heading', { name: lang === 'ar' ? 'استنى الموافقة' : 'Wait for approval' });
+      const show = pending.getByRole('button', { name: lang === 'ar' ? 'اعرض بيانات الدخول' : 'Show my login' });
+      answers.push('lost', [200, { kind: 'driver', token, waits: true }]);
+      await open(pending, `/join/?lang=${lang}&for=driver`); await details(pending, 'driver');
+      await pending.locator('button[type=submit]').click(); await pending.locator('#join-code').fill('123456');
+      await pending.locator('.drive-error').waitFor(); await pending.locator('button[type=submit]').click();
+      await wait.waitFor(); assert.equal(new URL(pending.url()).search, `?lang=${lang}`);
+      await pending.reload({ waitUntil: 'networkidle' }); await wait.waitFor();
+      assert.doesNotMatch(await pending.locator('main').innerText(), /You can start without|تقدر تبدأ من غيرها|Add your papers when you can|ضيف أوراقك لما تقدر/);
+      assert.ok(await fits(pending));
+      mode = 'expired'; await show.click(); await pending.locator('section.drive-card h1').waitFor(); mode = 'ok';
+      await pending.locator('a.start-again').click(); await pending.locator('#join-vehicle').waitFor();
+      const before = codes;
+      const renewed = 'aabb'.repeat(10);
+      answers.push([200, { kind: 'driver', token: renewed, waits: true }]);
+      await details(pending, 'driver'); await pending.locator('button[type=submit]').click();
+      await pending.locator('#join-code').fill('123456'); await pending.locator('.start-steps').waitFor();
+      assert.equal(codes, before + 1); await wait.waitFor();
+      assert.equal(await pending.evaluate(() => sessionStorage.getItem('sharmeats.start-link.v1')), `#driver=${renewed}&join=driver&waits=1`);
+      // A different link in this tab must not inherit the old driver's status.
+      await pending.evaluate(value => { window.location.hash = value; }, `#driver=${token}`);
+      await pending.getByRole('heading', { name: lang === 'ar' ? 'ضيف أوراقك لما تقدر' : 'Add your papers when you can' }).waitFor();
+      assert.equal(await wait.count(), 0);
+      assert.equal(await pending.locator('a.start-again').count(), 0);
+      await pending.context().close();
+    }
+    const missing = await phone();
+    await missing.goto(`${host}/start/?lang=en`, { waitUntil: 'networkidle' });
+    assert.equal(await missing.locator('a.start-again').getAttribute('href'), '/join/?lang=en');
+    await missing.context().close();
+
+    // An admin-sent login still opens from its original WhatsApp message.
     for (const [first, words] of [[true, 'Add your papers before your first delivery'], [false, 'Add your papers when you can']]) {
       papersFirst = first; const start = await phone(); await start.goto(`${host}/start/?lang=en#driver=${token}`, { waitUntil: 'networkidle' });
-      await start.getByRole('heading', { name: words }).waitFor(); await shot(start, `en-start-papers-${first ? 'first' : 'later'}`); await start.context().close();
+      await start.getByRole('heading', { name: words }).waitFor(); await shot(start, `en-start-papers-${first ? 'first' : 'later'}`);
+      await start.getByRole('button', { name: 'Show my login' }).click();
+      await start.getByText('open the link in our message again').waitFor();
+      assert.equal(await start.locator('a.start-again').count(), 0); await start.context().close();
     }
     papersFirst = true;
 
