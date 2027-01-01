@@ -1,7 +1,7 @@
-name: tmp menu release
+name: tmp order screens release
 on:
   push:
-    branches: [deploy/menu-release]
+    branches: [deploy/order-screens-release]
 permissions:
   contents: write
 jobs:
@@ -12,8 +12,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { sha: 9c92175ffb66e880a8ad43b31bb83b4521739f7c, surface: admin }
-          - { sha: 9c92175ffb66e880a8ad43b31bb83b4521739f7c, surface: merchant }
+          - { sha: d9057c1917528be60c4a0b1d69076a7a835c5fa4, surface: admin }
+          - { sha: d9057c1917528be60c4a0b1d69076a7a835c5fa4, surface: merchant }
+          - { sha: fd5d2811e3c85485a1893bbbdf5d367ce8e8b2bd, surface: admin }
+          - { sha: b6f409ecd42a94772009030dfc195241862d8bea, surface: merchant }
     steps:
       - uses: actions/checkout@v5
         with: { path: ask }
