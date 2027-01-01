@@ -7,6 +7,7 @@ import { ShopStockNote } from './ShopStockNote';
 import { safeDisplayError } from '@/lib/displayError';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { menuSnapshot } from '../../../../../packages/dashboard-menu/snapshot';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { ITEM_FLAGS, type ItemFlag, type MenuItem, type MenuSection } from '@/lib/types';
 import { permissionDeniedCopy } from '@/lib/capabilities';
@@ -44,26 +45,24 @@ export function MenuManager({
   const [loading, setLoading] = useState(true);
 
   const [readFailed, setReadFailed] = useState(false);
-  const readVersion = useRef(0);
+  const readVersion = useRef<symbol | null>(null);
   const load: RefreshMenu = useCallback(async () => {
-    const version = ++readVersion.current;
+    const version = Symbol();
+    readVersion.current = version;
     try {
       const db = createSupabaseBrowserClient();
-      const [sectionsResult, itemsResult] = await Promise.all([
-        db.from('menu_sections').select('id, restaurant_id, name, sort_order')
-          .eq('restaurant_id', restaurantId).order('sort_order', { ascending: true }),
-        db.from('menu_items').select('id, restaurant_id, section_id, name, description, price_egp, image, flags, is_available:item_in_stock, restock_at, sort_order')
-          .eq('restaurant_id', restaurantId).order('sort_order', { ascending: true }),
-      ]);
-      if (sectionsResult.error || itemsResult.error || !Array.isArray(sectionsResult.data) || !Array.isArray(itemsResult.data)) {
-        throw new Error('Menu snapshot unavailable');
-      }
+      const snapshot = await menuSnapshot<MenuSection, MenuItem>(restaurantId, (table, from, to) =>
+        db.from(table).select(table === 'menu_sections'
+          ? 'id, restaurant_id, name, sort_order'
+          : 'id, restaurant_id, section_id, name, description, price_egp, image, flags, is_available:item_in_stock, restock_at, sort_order', { count: 'exact' })
+          .eq('restaurant_id', restaurantId)
+          .order('sort_order', { ascending: true }).order('id', { ascending: true }).range(from, to),
+      );
       if (version !== readVersion.current) return null;
-      const rows = itemsResult.data as MenuItem[];
-      setSections(sectionsResult.data as MenuSection[]);
-      setItems(rows);
+      setSections(snapshot.sections);
+      setItems(snapshot.items);
       setReadFailed(false);
-      return rows;
+      return snapshot.items;
     } catch {
       if (version === readVersion.current) setReadFailed(true);
       return null;
@@ -73,6 +72,10 @@ export function MenuManager({
   }, [restaurantId]);
 
   useEffect(() => {
+    // Retain a previous snapshot on refresh only within the same restaurant.
+    setSections([]);
+    setItems([]);
+    setReadFailed(false);
     setLoading(true);
     void load();
     const recover = () => { if (document.visibilityState === 'visible') void load(); };
@@ -80,7 +83,7 @@ export function MenuManager({
     window.addEventListener('focus', recover);
     document.addEventListener('visibilitychange', recover);
     return () => {
-      readVersion.current++;
+      readVersion.current = null;
       window.removeEventListener('online', recover);
       window.removeEventListener('focus', recover);
       document.removeEventListener('visibilitychange', recover);
@@ -120,17 +123,19 @@ export function MenuManager({
       </div>
 
       {editable && !loading && (
-        <MenuCsvImporter
-          restaurantId={restaurantId}
-          existingItems={items.flatMap((item) => {
-            const section = sections.find((candidate) => candidate.id === item.section_id);
-            return section ? [{ sectionName: section.name, itemName: item.name }] : [];
-          })}
-          onImported={async () => (await load()) !== null}
-        />
+        <fieldset className="min-w-0" disabled={readFailed}>
+          <MenuCsvImporter
+            restaurantId={restaurantId}
+            existingItems={items.flatMap((item) => {
+              const section = sections.find((candidate) => candidate.id === item.section_id);
+              return section ? [{ sectionName: section.name, itemName: item.name }] : [];
+            })}
+            onImported={async () => (await load()) !== null}
+          />
+        </fieldset>
       )}
 
-      {!loading && <ShopStockNote restaurantId={restaurantId} items={items} />}
+      {!loading && !readFailed && <ShopStockNote restaurantId={restaurantId} items={items} />}
 
       {readFailed && <div role="alert" className="rounded-lg border border-line p-3">
         {text('Could not verify the menu. Reconnecting automatically.', 'تعذّر التحقق من القائمة. جارٍ إعادة الاتصال تلقائيًا.')}

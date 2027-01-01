@@ -17,6 +17,7 @@ const sections = [
   },
 ];
 
+const readPage = vi.fn();
 function selectResult(table: string) {
   return table === 'menu_sections'
     ? { data: sections, error: null }
@@ -26,7 +27,8 @@ function selectResult(table: string) {
 const from = vi.fn((table: string) => ({
   select: vi.fn(() => ({
     eq: vi.fn(() => ({
-      order: vi.fn(async () => selectResult(table)),
+      order() { return this; },
+      range: async (start: number, end: number) => readPage(table, start, end),
     })),
   })),
   insert: directInsert,
@@ -43,11 +45,43 @@ vi.mock('../Toast', () => ({
 describe('MenuManager locked append paths', () => {
   beforeEach(() => {
     from.mockClear();
+    readPage.mockReset().mockImplementation((table: string) => {
+      const page = selectResult(table);
+      return { ...page, count: page.data.length };
+    });
     rpc.mockReset();
     rpc.mockResolvedValue({ data: 'new-id', error: null });
     directInsert.mockReset();
     directInsert.mockResolvedValue({ data: null, error: null });
     toast.mockReset();
+  });
+
+  it('does not replace a verified menu with a truncated list, even if a reload fails after 1,000 rows', async () => {
+    const product = { restaurant_id: 'restaurant-1', section_id: 'section-1', description: '', image: '', flags: [],
+      is_available: true, price_egp: 60, sort_order: 0, restock_at: null };
+    let version = 'Original';
+    readPage.mockImplementation((table: string, start: number, end: number) => {
+      if (table === 'menu_sections') return { data: sections, error: null, count: 1 };
+      if (version === 'Incomplete' && start === 1000) throw new Error('Connection lost');
+      const count = version === 'Incomplete' ? 1214 : 2;
+      const length = Math.min(count - start, end - start + 1, 500);
+      return { count, error: null, data: Array.from({ length }, (_, i) => ({
+        ...product, id: String(start + i).padStart(4, '0'), name: version + (start + i),
+      })) };
+    });
+    render(<MenuManager restaurantId="restaurant-1" editable />);
+    await screen.findByLabelText('Choices for Original1');
+    version = 'Incomplete';
+    fireEvent(window, new Event('focus'));
+    await screen.findByRole('alert');
+    expect(readPage).toHaveBeenCalledWith('menu_items', 1000, 1999);
+    expect(screen.getByLabelText('Choices for Original1')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Choices for Incomplete0')).not.toBeInTheDocument();
+    version = 'Recovered';
+    fireEvent.click(screen.getByRole('button', { name: 'Check menu' }));
+    await screen.findByLabelText('Choices for Recovered1');
+    expect(screen.queryByLabelText('Choices for Original1')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('preserves an open menu draft when staff switch from English to Arabic', async () => {

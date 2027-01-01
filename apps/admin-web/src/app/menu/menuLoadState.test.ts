@@ -76,6 +76,7 @@ describe('menu load state', () => {
   // As an admin, I need a failed refresh to keep the menu I was already
   // editing, so that a temporary read failure never looks like an empty menu.
   it.each([
+    ['malformed', { data: [], error: null }, { data: null, error: null }],
     [
       'section',
       { data: null, error: { message: 'connection interrupted' } },

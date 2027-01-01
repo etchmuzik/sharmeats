@@ -101,7 +101,9 @@ async function stubApi(context, state) {
         state.menuUploads.push({ ...meta, size: Number(request.headers()['upload-length']), have: 0 });
         return route.fulfill({ status: 201, headers: { ...headers, location: `${url.origin}/storage/v1/upload/resumable/${state.menuUploads.length - 1}` } });
       }
-      case '/rest/v1/menu_sections': case '/rest/v1/menu_items': return reply([]);
+      case '/rest/v1/menu_sections': case '/rest/v1/menu_items':
+        return route.fulfill({ status: 200, contentType: 'application/json', body: '[]',
+          headers: { ...headers, 'content-range': '*/0', 'access-control-expose-headers': 'content-range' } });
       case '/rest/v1/restaurants': return reply({ onboarding_status: state.approved ? 'approved' : 'submitted' });
       case '/rest/v1/merchant_staff': {
         if (!state.applied) return reply([]);

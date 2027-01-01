@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { menuSnapshot } from '../../../../../packages/dashboard-menu/snapshot';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { safeDisplayError } from '@/lib/displayError';
 import { ITEM_FLAGS, type ItemFlag, type MenuItem, type MenuSection } from '@/lib/types';
@@ -20,40 +21,33 @@ export function MenuManager({ restaurantId, listed }: { restaurantId: string; li
   const { sections, items, loading, loadError } = menu;
   const advisory = listed ? menuStockAdvisory(menu, restaurantId) : null;
 
+  const readVersion = useRef<symbol | null>(null);
   const load = useCallback(async () => {
+    const version = Symbol();
+    readVersion.current = version;
     setMenu(startMenuLoad);
-    const supabase = createSupabaseBrowserClient();
-    const [{ data: secs, error: sectionsError }, { data: its, error: itemsError }] = await Promise.all([
-      supabase
-        .from('menu_sections')
-        .select('id, restaurant_id, name, sort_order')
-        .eq('restaurant_id', restaurantId)
-        .order('sort_order', { ascending: true }),
-      supabase
-        .from('menu_items')
-        .select(
-          'id, restaurant_id, section_id, name, description, price_egp, image, flags, is_available, sort_order',
-        )
-        .eq('restaurant_id', restaurantId)
-        .order('sort_order', { ascending: true }),
-    ]);
-
-    const failed = Boolean(sectionsError || itemsError);
-    setMenu((current) =>
-      finishMenuLoad(
-        current,
-        { data: (secs as MenuSection[] | null) ?? null, error: sectionsError },
-        { data: (its as MenuItem[] | null) ?? null, error: itemsError },
-      ),
-    );
-    if (failed) {
+    try {
+      const db = createSupabaseBrowserClient();
+      const snapshot = await menuSnapshot<MenuSection, MenuItem>(restaurantId, (table, from, to) =>
+        db.from(table).select(table === 'menu_sections'
+          ? 'id, restaurant_id, name, sort_order'
+          : 'id, restaurant_id, section_id, name, description, price_egp, image, flags, is_available, sort_order', { count: 'exact' })
+          .eq('restaurant_id', restaurantId)
+          .order('sort_order', { ascending: true }).order('id', { ascending: true }).range(from, to),
+      );
+      if (readVersion.current !== version) return;
+      setMenu(current => finishMenuLoad(current,
+        { data: snapshot.sections, error: null }, { data: snapshot.items, error: null }));
+    } catch (error) {
+      if (readVersion.current !== version) return;
+      setMenu(current => finishMenuLoad(current, { data: null, error }, { data: null, error }));
       toast('Could not refresh the menu. Check your connection and try again.', 'error');
-      return;
     }
   }, [restaurantId, toast]);
 
   useEffect(() => {
     void load();
+    return () => { readVersion.current = null; };
   }, [load]);
 
   const addSection = async () => {
