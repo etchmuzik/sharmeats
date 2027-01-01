@@ -60,6 +60,14 @@ export function OpsShell({ children }: { children: React.ReactNode }) {
     let lastAuto = -Infinity;
     let authTimer: ReturnType<typeof setTimeout> | undefined;
     let readTimer: ReturnType<typeof setTimeout> | undefined;
+    let recheckTimer: ReturnType<typeof setTimeout> | undefined;
+
+    // The check resumes by itself. Without it the sections menu stays hidden until someone presses.
+    function stall() {
+      setAccess({ path: pathname, state: 'retry' });
+      clearTimeout(recheckTimer);
+      recheckTimer = setTimeout(() => { void verify(); }, 15_000);
+    }
 
     async function leave(path: '/login' | '/security', clearLocal = false) {
       leaving = true;
@@ -78,12 +86,13 @@ export function OpsShell({ children }: { children: React.ReactNode }) {
       const attempt = ++generation;
       const current = () => active && attempt === generation && !leaving;
       clearTimeout(readTimer);
+      clearTimeout(recheckTimer);
       const timeout = setTimeout(() => {
         if (!current()) return;
         // Let the operator retry a stalled read, and discard its eventual response.
         generation++;
         busy = false;
-        setAccess({ path: pathname, state: 'retry' });
+        stall();
       }, 12_000);
       readTimer = timeout;
       try {
@@ -91,7 +100,7 @@ export function OpsShell({ children }: { children: React.ReactNode }) {
         if (!current()) return;
         if (session.error) {
           if (invalidSession(session.error)) await leave('/login', true);
-          else setAccess({ path: pathname, state: 'retry' });
+          else stall();
           return;
         }
         if (!session.data.session) { await leave('/login'); return; }
@@ -118,9 +127,9 @@ export function OpsShell({ children }: { children: React.ReactNode }) {
         }
         const staff = resolveOpsAccess(profile);
         if (staff.state === 'unauthorized') { setAccess({ path: pathname, state: 'denied' }); return; }
-        if (staff.state === 'error' || assurance.error) { setAccess({ path: pathname, state: 'retry' }); return; }
+        if (staff.state === 'error' || assurance.error) { stall(); return; }
         const gate = mfaGate(assurance.data?.currentLevel, assurance.data?.nextLevel, { enrollmentRequired: staff.role === 'admin' });
-        if (gate === 'indeterminate') { setAccess({ path: pathname, state: 'retry' }); return; }
+        if (gate === 'indeterminate') { stall(); return; }
         const redirect = mfaRouteRedirect(pathname, staff.role, gate);
         if (redirect) { await leave(redirect, redirect === '/login'); return; }
         autoAttempts = 0;
@@ -128,7 +137,7 @@ export function OpsShell({ children }: { children: React.ReactNode }) {
       } catch (error) {
         if (!current()) return;
         if (invalidSession(error)) await leave('/login', true);
-        else setAccess({ path: pathname, state: 'retry' });
+        else stall();
       } finally {
         clearTimeout(timeout);
         if (attempt === generation) busy = false;
@@ -165,6 +174,7 @@ export function OpsShell({ children }: { children: React.ReactNode }) {
       active = false;
       clearTimeout(authTimer);
       clearTimeout(readTimer);
+      clearTimeout(recheckTimer);
       subscription.unsubscribe();
       window.removeEventListener('online', onResume);
       document.removeEventListener('visibilitychange', onResume);

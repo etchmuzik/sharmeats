@@ -10,6 +10,7 @@
 'use client';
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { fetchWithRenewalLimit } from '../../../../../packages/dashboard-reads';
 
 let cached: SupabaseClient | null = null;
 
@@ -24,6 +25,7 @@ export function createSupabaseBrowserClient(): SupabaseClient {
         autoRefreshToken: true,
         detectSessionInUrl: true,
       },
+      global: { fetch: fetchWithRenewalLimit },
     },
   );
   return cached;
