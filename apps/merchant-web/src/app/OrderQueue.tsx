@@ -22,6 +22,7 @@ import {
   notifyNewOrder,
 } from './notify';
 import { realtimeStatusAction, uniqueRealtimeChannelName } from '@/lib/webState';
+import { readLimit, readWithin } from '../../../../packages/dashboard-reads';
 import { requestScreenWakeLock, shouldRepeatRing, type ScreenWakeLock } from '@/lib/kitchenBell';
 
 /**
@@ -87,6 +88,7 @@ export function OrderQueue({
     let channelClosed = false;
     let inFlight: Promise<void> | undefined;
     let queued: Promise<void> | undefined;
+    let failures = 0;
     const changes = new Map<string, MerchantOrder>();
     const timers = new Set<ReturnType<typeof setTimeout>>();
     setRealtimeState(navigator.onLine ? 'connecting' : 'offline');
@@ -133,12 +135,15 @@ export function OrderQueue({
       const checking = [...needsReadback.current];
       try {
         const query = supabase.from('orders').select('*');
-        const { data, error } = await (restaurantIds.length === 1
+        // Every later check waits for this read, so it must end even when no answer comes.
+        const { data, error } = await readWithin(readLimit(failures), signal => (restaurantIds.length === 1
           ? query.eq('restaurant_id', restaurantIds[0]) : query.in('restaurant_id', restaurantIds))
           .or(MERCHANT_QUEUE_FILTER)
-          .order('placed_at', { ascending: true });
+          .abortSignal(signal)
+          .order('placed_at', { ascending: true }));
         if (error || !Array.isArray(data)) throw error ?? new Error('Queue snapshot unavailable');
         if (!active) return;
+        failures = 0;
         publish(reconcileTickets(data as MerchantOrder[], changes.values()));
         if (checking.length) {
           for (const orderId of checking) needsReadback.current.delete(orderId);
@@ -148,6 +153,7 @@ export function OrderQueue({
         recordQueueSnapshot(startedAt, 'success');
       } catch {
         if (!active) return;
+        failures++;
         setRealtimeState(navigator.onLine ? 'error' : 'offline');
         recordQueueSnapshot(startedAt, 'failure');
       }

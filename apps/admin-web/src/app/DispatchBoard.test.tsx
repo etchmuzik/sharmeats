@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { OpsOrder } from '@/lib/types';
 import { DispatchBoard } from './DispatchBoard';
@@ -22,7 +22,7 @@ it('keeps a linked code visible as alerts load and respects scrolling and subseq
   }, subscribe: () => channel };
   client.channel.mockReturnValue(channel);
   client.from.mockImplementation((table: string) => {
-    const query = { select: () => query, not: () => query, eq: () => query,
+    const query = { select: () => query, not: () => query, eq: () => query, abortSignal: () => query,
       order: async () => ({ data: table === 'orders' ? [order] : [], error: null }) };
     return query;
   });
@@ -76,7 +76,7 @@ it('reads again after a subscription joins mid-snapshot and recovers a closed ch
   const orderRead = vi.fn().mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
     .mockResolvedValue({ data: [order], error: null });
   client.from.mockImplementation((table: string) => {
-    const query = { select: () => query, not: () => query, eq: () => query,
+    const query = { select: () => query, not: () => query, eq: () => query, abortSignal: () => query,
       order: table === 'orders' ? orderRead : () => Promise.resolve({ data: [], error: null }) };
     return query;
   });
@@ -121,7 +121,7 @@ it('keeps a future order out of dispatch until its quoted window opens and prese
     placed_at: new Date(start - 3600_000).toISOString(), scheduled_for: new Date(start + 31 * 60_000).toISOString(), sla_minutes: 30 } as OpsOrder;
   const channel = { on: () => channel, subscribe: () => channel };
   client.from.mockImplementation((table: string) => {
-    const query = { select: () => query, not: () => query, eq: () => query, order: async () => ({ data: table === 'orders' ? [order] : [], error: null }) };
+    const query = { select: () => query, not: () => query, eq: () => query, abortSignal: () => query, order: async () => ({ data: table === 'orders' ? [order] : [], error: null }) };
     return query;
   });
   client.channel.mockReturnValue(channel);
@@ -142,4 +142,29 @@ it('keeps a future order out of dispatch until its quoted window opens and prese
     expect(ticket().querySelector('.assign-button')).toBeTruthy();
     expect(document.activeElement).toBe(ticket());
   } finally { view.unmount(); history.replaceState(null, '', '/'); vi.useRealTimers(); }
+});
+
+it.each(['orders', 'drivers'])('reads the board again by itself after a read that never answers (%s), and ignores its late answer', async stuck => {
+  vi.useFakeTimers();
+  const order = { id: 'hang-1', short_code: 'HANG1', status: 'ready', restaurant_name: 'Test kitchen', fulfillment_type: 'platform',
+    assigned_driver_id: null, payment_method: 'cash_on_delivery', total_egp: 90, placed_at: '2026-11-29T13:00:00Z' } as OpsOrder;
+  let subscribed!: (status: string) => void;
+  const channel = { on: () => channel, subscribe: (listener: typeof subscribed) => { subscribed = listener; return channel; } };
+  client.channel.mockReset().mockReturnValue(channel);
+  let late: ((value: unknown) => void) | undefined;
+  client.from.mockImplementation((table: string) => {
+    const query = { select: () => query, not: () => query, eq: () => query, abortSignal: () => query,
+      order: () => table === stuck && !late ? new Promise(resolve => { late = resolve; })
+        : Promise.resolve({ data: table === 'orders' ? [order] : [], error: null }) };
+    return query;
+  });
+  const view = render(<ToastProvider><DispatchBoard operatorId="operator-test" initialOrders={[]} initialDrivers={[]} /></ToastProvider>);
+  try {
+    await act(async () => subscribed('SUBSCRIBED'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(31_000); });
+    expect(within(view.container).getByText('HANG1')).toBeTruthy();
+    expect(within(view.container).getByText('Live updates')).toBeTruthy();
+    await act(async () => late!({ data: [], error: null }));
+    expect(within(view.container).getByText('HANG1')).toBeTruthy();
+  } finally { view.unmount(); vi.useRealTimers(); }
 });

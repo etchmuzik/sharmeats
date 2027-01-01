@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMerchantLanguage } from './MerchantLanguage';
 import { MerchantShell } from './MerchantShell';
 import { useRouter } from 'next/navigation';
@@ -28,6 +28,7 @@ import {
 } from '@/lib/capabilities';
 import { ScorecardCard } from './ScorecardCard';
 import { resolveMerchantOrders } from '@/lib/webState';
+import { readLimit, retryDelay } from '../../../../packages/dashboard-reads';
 
 type Phase =
   | { state: 'loading' }
@@ -50,10 +51,19 @@ export default function DashboardPage() {
   const [phase, setPhase] = useState<Phase>({ state: 'loading' });
   const [selected, setSelected] = useState('');
   const [reloadKey, setReloadKey] = useState(0); // [H-BIZ1] bump to retry the load
+  const failures = useRef(0);
 
   useEffect(() => {
     const supabase = createSupabaseBrowserClient();
     let cancelled = false;
+    const fail = () => {
+      if (cancelled) return;
+      // A late answer must not replace the newer attempt that follows.
+      cancelled = true;
+      failures.current++;
+      setPhase({ state: 'error' });
+    };
+    const limit = setTimeout(fail, readLimit(failures.current));
 
     (async () => {
       const {
@@ -62,7 +72,7 @@ export default function DashboardPage() {
       } = await supabase.auth.getSession();
       if (cancelled) return;
       if (sessionError) {
-        setPhase({ state: 'error' });
+        fail();
         return;
       }
       if (!session) {
@@ -76,7 +86,7 @@ export default function DashboardPage() {
       if (!brands.length) {
         const sub = resolveOnboardingPhase(first);
         if (sub === 'submitted' || sub === 'rejected') setPhase({ state: 'pending', staff: first, sub });
-        else setPhase({ state: 'error' });
+        else fail();
         return;
       }
 
@@ -94,29 +104,31 @@ export default function DashboardPage() {
         error: ordersError,
       });
       if (orderState.state === 'error') {
-        setPhase({ state: 'error' });
+        fail();
         return;
       }
+      failures.current = 0;
       setSelected(new URLSearchParams(window.location.search).get('brand') ?? '');
       setPhase({ state: 'ready', brands, initialOrders: orderState.orders });
-    })().catch(() => {
-      if (!cancelled) setPhase({ state: 'error' });
-    });
+    })().catch(fail).finally(() => clearTimeout(limit));
 
     return () => {
       cancelled = true;
+      clearTimeout(limit);
     };
   }, [router, reloadKey]);
 
   useEffect(() => {
     if (phase.state !== 'error') return;
-    const retry = () => {
-      setPhase({ state: 'loading' });
-      setReloadKey(key => key + 1);
-    };
+    // Each failure sets a new phase, so this waits again and tries until the board opens.
+    const retry = () => setReloadKey(key => key + 1);
+    const timer = setTimeout(retry, retryDelay(failures.current));
     window.addEventListener('online', retry);
-    return () => window.removeEventListener('online', retry);
-  }, [phase.state]);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('online', retry);
+    };
+  }, [phase]);
 
   if (phase.state === 'loading') return <OrderQueueSkeleton />;
 
@@ -125,7 +137,7 @@ export default function DashboardPage() {
       <main dir={direction} lang={language} className="flex min-h-screen items-center justify-center bg-bg px-4 text-center">
         <div className="max-w-md">
           <h1 className="text-xl font-bold">{text('Could not load the order board', 'تعذّر تحميل لوحة الطلبات')}</h1>
-          <p className="mt-2 text-ink2">{text('Check your connection and try again.', 'تحقق من اتصالك وحاول مجددًا.')}</p>
+          <p className="mt-2 text-ink2">{text('Check your connection. We are trying again automatically.', 'تحقق من اتصالك. نعيد المحاولة تلقائيًا.')}</p>
           <div className="mt-6 flex flex-col items-center gap-3">
             <button
               onClick={() => {

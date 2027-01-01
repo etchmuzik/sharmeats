@@ -30,7 +30,7 @@ it('recovers an unseen ticket with push denied, preserves concurrent live events
   };
   client.channel.mockReturnValue(channel);
   let finish!: (r: { data: MerchantOrder[]; error: null }) => void;
-  const query = { select: () => query, eq: () => query, not: () => query, or: () => query,
+  const query = { select: () => query, eq: () => query, not: () => query, or: () => query, abortSignal: () => query,
     order: () => new Promise(resolve => { finish = resolve; }) };
   client.from.mockReturnValue(query);
   client.rpc.mockResolvedValue({ error: { message: 'Failed to fetch' } });
@@ -57,7 +57,7 @@ it('keeps verified orders available while polling, then restores live updates wi
       restaurant_id: 'm1', payment_method: 'cash_on_delivery', payment_status: 'pending', total_egp: 90,
       items: [], placed_at: '2026-11-29T13:00:00Z' } as unknown as MerchantOrder;
     const statuses: Array<(status: string) => void> = [];
-    const query = { select: () => query, eq: () => query, or: () => query,
+    const query = { select: () => query, eq: () => query, or: () => query, abortSignal: () => query,
       order: vi.fn().mockResolvedValue({ data: [order], error: null }) };
     client.from.mockReturnValue(query);
     client.channel.mockImplementation(() => {
@@ -100,7 +100,7 @@ it('locks cash confirmation across a lost reply and a failed read, then settles 
   const channel = { on: () => channel, subscribe: () => channel };
   client.channel.mockReturnValue(channel);
   let finishOld!: (value: { data: MerchantOrder[]; error: null }) => void;
-  const query = { select: () => query, eq: () => query, or: () => query,
+  const query = { select: () => query, eq: () => query, or: () => query, abortSignal: () => query,
     order: vi.fn().mockImplementationOnce(() => new Promise(resolve => { finishOld = resolve; }))
       .mockResolvedValueOnce({ data: null, error: { message: 'Offline' } })
       .mockResolvedValue({ data: [], error: null }) };
@@ -183,7 +183,7 @@ it('shows unread chats on their ticket, lists finished orders apart, and alerts 
   } as unknown as MerchantOrder;
   const channel = { on: () => channel, subscribe: () => channel };
   client.channel.mockReturnValue(channel);
-  const query = { select: () => query, eq: () => query, or: () => query, order: () => new Promise(() => {}) };
+  const query = { select: () => query, eq: () => query, or: () => query, abortSignal: () => query, order: () => new Promise(() => {}) };
   client.from.mockReturnValue(query);
   const thread = (order_id: string, restaurant_id: string, short_code: string, unread: number): ChatThread =>
     ({ order_id, restaurant_id, short_code, unread, order_status: 'preparing', last_message_at: '2026-12-30T13:05:00Z' });
@@ -198,4 +198,30 @@ it('shows unread chats on their ticket, lists finished orders apart, and alerts 
   expect(notifyMessage).toHaveBeenCalledTimes(1);
   expect(notifyMessage).toHaveBeenCalledWith('live', 'LIVE1', 'en');
   chats.threads = [];
+});
+
+it('reads the queue again by itself after a read that never answers, and ignores its late answer', async () => {
+  vi.useFakeTimers();
+  const view = { unmount: () => {} };
+  try {
+    const order = { id: 'hang-1', short_code: 'HANG1', status: 'placed', fulfillment_type: 'platform', restaurant_id: 'm1',
+      payment_method: 'cash_on_delivery', payment_status: 'pending', total_egp: 90, items: [], placed_at: '2026-11-29T13:00:00Z' } as unknown as MerchantOrder;
+    let status!: (value: string) => void;
+    const channel = { on: () => channel, subscribe: (listener: typeof status) => { status = listener; return channel; } };
+    client.channel.mockReturnValue(channel);
+    let late!: (value: unknown) => void;
+    const query = { select: () => query, eq: () => query, or: () => query, abortSignal: () => query,
+      order: vi.fn().mockImplementationOnce(() => new Promise(resolve => { late = resolve; })).mockResolvedValue({ data: [order], error: null }) };
+    client.from.mockReturnValue(query);
+    Object.assign(view, render(<ToastProvider><OrderQueue context={{ restaurantId: 'm1', restaurantName: 'Cafe', staffRole: 'manager', isOpen: true }} initialOrders={[]} /></ToastProvider>));
+    await act(async () => status('SUBSCRIBED'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(31_000); });
+    expect(screen.getByRole('article', { name: 'Order HANG1' })).toBeInTheDocument();
+    expect(screen.getByText('Live updates')).toBeInTheDocument();
+    await act(async () => late({ data: [], error: null }));
+    expect(screen.getByRole('article', { name: 'Order HANG1' })).toBeInTheDocument();
+  } finally {
+    view.unmount();
+    vi.useRealTimers();
+  }
 });

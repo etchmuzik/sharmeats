@@ -9,6 +9,7 @@ import { verifyPhoneBoards } from './order-handoff-phone.mjs';
 import { verifyMerchantScorecards, verifyScorecards } from './scorecards-browser.mjs';
 import { signedDashboardAdmin, verifyOperatorSupportRun } from './operator-support-browser.mjs';
 import { verifyBrowserDeliveries } from './order-browser-deliveries.mjs';
+import { verifyOrderScreensRecover } from './order-screens-recover-browser.mjs';
 import { verifyMerchantItemReview } from './merchant-item-review-browser.mjs';
 import { verifyMerchantHours } from './merchant-service-hours.mjs';
 import { verifyMerchantDishStock } from './merchant-dish-stock.mjs';
@@ -119,6 +120,18 @@ async function checkOrder(browser, sites, row) {
   merchant.page.on('response', queueListener);
   const dispatchReads = [];
   const failedAssets = [];
+  // The answer that failed, never its contents or any header, so a stuck board names its cause.
+  const failedReads = [];
+  for (const [surface, page] of [['merchant', merchant.page], ['dispatch', ops.page]]) {
+    page.on('response', response => {
+      const url = new URL(response.url());
+      if (url.origin === api.origin && response.status() >= 400 && failedReads.length < 12) failedReads.push([surface, url.pathname, response.status()]);
+    });
+    page.on('requestfailed', request => {
+      const url = new URL(request.url());
+      if (url.origin === api.origin && failedReads.length < 12) failedReads.push([surface, url.pathname, request.failure()?.errorText]);
+    });
+  }
   ops.page.on('response', response => {
     if (response.request().method() === 'GET' && response.url().split('?')[0] === api.origin + '/rest/v1/orders' && dispatchReads.length < 12) {
       dispatchReads.push(response.status());
@@ -172,7 +185,8 @@ async function checkOrder(browser, sites, row) {
     for (const [name, view] of [['merchant', merchant.page], ['dispatch', ops.page]]) {
       await view.screenshot({ path: join(output, name + '-' + locale + '-handoff.png') });
     }
-    checked.push({ locale, orderId: id, viewport: desktopViewport, merchantAction: 'preparing', dispatchObserved: 'preparing' });
+    checked.push({ locale, orderId: id, viewport: desktopViewport, merchantAction: 'preparing', dispatchObserved: 'preparing', failedReads: [...failedReads] });
+    if (failedReads.length) console.log('Recovered from', locale, JSON.stringify(failedReads));
     console.log('PASS merchant and dispatch', locale);
   } catch (error) {
     // Preserve only bounded, synthetic diagnostic evidence; never log full response bodies or session settings.
@@ -187,7 +201,7 @@ async function checkOrder(browser, sites, row) {
           merchantQueue: await observe(merchant.page.locator('.merchant-queue')),
           merchantTicket: await observe(ticket),
           merchantDish: await observe(dish),
-          dispatchTicket: await observe(opsTicket), dispatchBoard: await observe(board), dispatchReads, failedAssets,
+          dispatchTicket: await observe(opsTicket), dispatchBoard: await observe(board), dispatchReads, failedAssets, failedReads,
         };
         writeFileSync(join(output, 'dashboard-failure-' + locale + '.json'), JSON.stringify(snapshot, null, 2));
       })(),
@@ -195,6 +209,7 @@ async function checkOrder(browser, sites, row) {
       ops.page.screenshot({ path: join(output, 'dispatch-' + locale + '-failure.png'), timeout: 5000 }),
     ]);
     if (diagnostics.some(result => result.status === 'rejected')) console.warn('Some dashboard diagnostics could not be captured');
+    console.log('Failed reads', locale, JSON.stringify(failedReads));
     throw error;
   } finally {
     merchant.page.off('response', queueListener);
@@ -234,6 +249,8 @@ try {
   catch (error) { failures.push(error); }
   if (readyOrders.length) {
     // Before delivery, while both orders are still on the kitchen's board.
+    try { checked.push(...await verifyOrderScreensRecover({ browser, sites, openBoard, api, rows: readyOrders })); }
+    catch (error) { failures.push(error); }
     try { await verifyMerchantChat({ browser, origin: sites.merchant.origin, openBoard, api, fixture, output, rows: readyOrders,
       finished: evidence.completed.filter(row => row.role === 'customer') }); }
     catch (error) { failures.push(error); }
