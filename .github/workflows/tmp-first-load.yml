@@ -1,7 +1,7 @@
 name: tmp first load
 on:
   push:
-    branches: [debug/order-board-first-load]
+    branches: [debug/order-board-with-fix]
 permissions:
   contents: read
 concurrency:
