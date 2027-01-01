@@ -231,6 +231,7 @@ try {
       assert.ok(row, 'No confirmed browser checkout for ' + locale);
       console.log('FIRSTLOAD start', locale, new Date().toISOString());
       try { await checkOrder(browser, sites, row); console.log('FIRSTLOAD ok'); } catch (e) { console.log('FIRSTLOAD STUCK', String(e).slice(0, 300)); }
+      try { await verifyOrderScreensRecover({ browser, sites, openBoard, api }); } catch (e) { console.log('RECOVER FAILED', e.message, String(e.cause).slice(0, 300)); }
       process.exit(0);
       await verifyPhoneBoards({ browser: phoneBrowser, sites, row, openBoard, output, api, responseTimes, checked });
       readyOrders.push(row);
