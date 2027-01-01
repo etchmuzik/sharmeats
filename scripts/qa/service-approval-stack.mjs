@@ -14,7 +14,9 @@ const people = Object.fromEntries(await Promise.all(names.map(async name => [nam
 const { admin, otherAdmin, passwordAdmin, extra, founder, groceryFriend, rider, customer } = people;
 sql(`update public.users set role='admin' where id in ('${admin.id}','${otherAdmin.id}','${passwordAdmin.id}');
   insert into private.platform_owners(user_id) values('${admin.id}')`);
-await Promise.all([admin, otherAdmin].map(withAuthenticator));
+// Keep the two independent local Auth enrollment and verification flows sequential.
+await withAuthenticator(admin);
+await withAuthenticator(otherAdmin);
 founder.phone = '+201000000021';
 sql(`insert into public.addresses(id,user_id,kind,label,street_text,building,geo) values(gen_random_uuid(),'${founder.id}','street','Home','Made-up Street','1',st_setsrid(st_makepoint(34.3310,27.9105),4326)::geography)`);
 // Both services as they are on live: switched on, private, one founder with early access.
