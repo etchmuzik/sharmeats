@@ -77,7 +77,7 @@ beforeEach(() => {
     return { data: null, error: { message: `unexpected ${name}` } };
   });
 });
-const view = () => render(<MerchantLanguageProvider><ApplicationStatus staff={staff} phase="submitted" /></MerchantLanguageProvider>);
+const view = () => render(<MerchantLanguageProvider><ApplicationStatus staff={{ ...staff, staff_role: role.value }} phase="submitted" /></MerchantLanguageProvider>);
 
 it('lets the owner add the payout they skipped and shows the menu is still needed', async () => {
   view();
@@ -214,4 +214,45 @@ it('keeps unconfirmed prices separate from the automatic listing threshold', asy
   expect(await screen.findByText('Check your dishes')).toBeVisible();
   expect(screen.getByText('check the prices of your dishes and confirm them.')).toBeVisible();
   expect(screen.queryByText(/Menu ready|Your restaurant opens by itself/)).toBeNull();
+});
+
+it('lets the company pickup manager sign for this branch and check stock, leaving payout with operations', async () => {
+  const pickup = {
+    restaurant_id: 'pickup', staff_role: 'manager',
+    restaurants: { ...staff.restaurants, merchant_type: 'own_brand', vertical_id: 'grocery', zone: 'hadaba' },
+  };
+  rpc.mockImplementation(async (name: string) => name === 'partner_onboarding_checklist'
+    ? { data: { terms_accepted: false, payout_ready: false, service: 'grocery', docs_required: false, reviewed_off_sale: 2 }, error: null }
+    : { data: null, error: null });
+  render(<MerchantLanguageProvider><ApplicationStatus staff={pickup} phase="submitted" /></MerchantLanguageProvider>);
+  expect(await screen.findByText(/Sharm Eats must complete the company payout/)).toBeVisible();
+  expect(screen.getByText(/check stock for 2 reviewed products/)).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Check branch stock' })).toHaveAttribute('href', '/menu?brand=pickup');
+  expect(screen.queryByLabelText('Registered account holder')).toBeNull();
+  expect(screen.queryByText('Menu files box')).toBeNull();
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(screen.getByRole('button', { name: /Accept/i }));
+  await waitFor(() => expect(screen.queryByRole('checkbox')).toBeNull());
+  expect(rpc).toHaveBeenCalledWith('accept_partner_terms', { p_restaurant_id: 'pickup', p_terms_version: '2026-12-31-merchant-v3' });
+  expect(rpc).not.toHaveBeenCalledWith('submit_partner_payout', expect.anything());
+});
+
+it('does not let a staff-only membership sign terms or submit a payout', async () => {
+  role.value = 'staff';
+  rpc.mockResolvedValue({ data: { terms_accepted: false, payout_ready: false }, error: null });
+  view();
+  expect(await screen.findByText(/An owner or manager must accept/)).toBeVisible();
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  expect(screen.queryByLabelText('Registered account holder')).toBeNull();
+});
+
+it('keeps company payout details with operations even for a branch owner', async () => {
+  const pickup = {
+    restaurant_id: 'pickup', staff_role: 'owner',
+    restaurants: { ...staff.restaurants, merchant_type: 'own_brand', vertical_id: 'pharmacy', zone: 'hadaba' },
+  };
+  render(<MerchantLanguageProvider><ApplicationStatus staff={pickup} phase="submitted" /></MerchantLanguageProvider>);
+  expect(await screen.findByText(/Sharm Eats must complete the company payout/)).toBeVisible();
+  expect(screen.queryByLabelText('Registered account holder')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Submit payout details' })).toBeNull();
 });

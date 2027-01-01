@@ -6,7 +6,7 @@ import DashboardPage from './page';
 const auth = vi.hoisted(() => ({ getSession: vi.fn() }));
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock('@/lib/supabase/client', () => ({ createSupabaseBrowserClient: () => ({ auth }) }));
-vi.mock('next/navigation', () => ({ useRouter: () => router }));
+vi.mock('next/navigation', () => ({ useRouter: () => router, useSearchParams: () => new URLSearchParams(location.search) }));
 
 it('offers an Arabic retry after a thrown startup error and rechecks the session automatically on reconnect', async () => {
   localStorage.setItem('sharmeats.merchant.language', 'ar');

@@ -195,6 +195,305 @@ do $visibility$ begin
 end $visibility$;
 rollback to clean;
 
+-- 339 uses the same 33 locations. Keep the 338 assertions above as the
+-- rollback contract. Stand in for the identity, MFA and publication services.
+alter table public.users add role text default 'customer',add display_name text;
+create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,
+  phone text,phone_confirmed_at timestamptz,deleted_at timestamptz,banned_until timestamptz);
+create table public.merchant_staff(profile_id uuid,restaurant_id uuid,staff_role text,
+  created_at timestamptz default now(),primary key(profile_id,restaurant_id));
+create table public.drivers(profile_id uuid);
+create table public.orders(restaurant_id uuid,vertical_id text);
+create table public.restaurant_claims(restaurant_id uuid,profile_id uuid,status text);
+create table private.menu_files(uploaded_by uuid,restaurant_id uuid);
+create table private.sample_shops(restaurant_id uuid primary key);
+create table private.removed_partners(record_id uuid primary key);
+alter table public.restaurants add name text default 'Test',add address text,add phone text,
+  add onboarding_rejection_reason text,add updated_at timestamptz,add terms_accepted_at timestamptz,add payout_holder text;
+
+create function private.is_removed(text,uuid) returns boolean language sql stable as $$
+  select exists(select from private.removed_partners where record_id=$2)
+$$;
+create function private.partner_login(uuid,text[]) returns boolean language sql stable as $$
+  select exists(select from public.users u join auth.users a on a.id=u.id where u.id=$1
+    and u.role=any($2) and not u.is_blocked and a.email_confirmed_at is not null and a.deleted_at is null
+    and (a.banned_until is null or a.banned_until<=now()))
+$$;
+create function public.require_partner_admin() returns void language plpgsql stable as $$
+begin
+  if not private.partner_login(auth.uid(),array['admin']) then raise exception 'NOT_AUTHORIZED' using errcode='23514'; end if;
+end $$;
+create function private.require_admin_with_code() returns void language plpgsql stable as $$
+begin
+  perform public.require_partner_admin();
+  if current_setting('test.factor',true) is distinct from 'verified'
+     or current_setting('test.aal',true) is distinct from 'aal2' then raise exception 'MFA_REQUIRED' using errcode='23514'; end if;
+end $$;
+create function private.partner_mobile(p_number text) returns text language sql immutable as $$
+  select '+20'||substring(p_number from '^(?:[+]20|0020|20|0)?(1[0125][0-9]{8})$')
+$$;
+-- Current 295 decision function with the 333 service expansion.
+create function public.approve_restaurant(p_restaurant_id uuid,p_decision text,p_reason text default null)
+returns void language plpgsql security definer set search_path = '' as $$
+declare venue public.restaurants%rowtype;
+begin
+  perform public.require_partner_admin();
+  select * into venue from public.restaurants where id=p_restaurant_id and onboarding_status in ('submitted','rejected')
+    and not is_active and merchant_type='third_party' and vertical_id in ('food','grocery','pharmacy') for update;
+  if not found then raise exception 'RESTAURANT_NOT_FOUND' using errcode='23514'; end if;
+  if p_decision='approve' then
+    update public.restaurants set onboarding_status='approved',is_active=true,is_open=false,
+      onboarding_rejection_reason=null,updated_at=now() where id=venue.id;
+  elsif p_decision='reject' then
+    if nullif(btrim(p_reason),'') is null then raise exception 'REASON_REQUIRED' using errcode='23514'; end if;
+    update public.restaurants set onboarding_status='rejected',is_active=false,is_open=false,
+      onboarding_rejection_reason=btrim(p_reason),updated_at=now() where id=venue.id;
+  else raise exception 'INVALID_DECISION' using errcode='23514';
+  end if;
+end $$;
+-- A real trigger on the decision write, with sentinel failures for missing
+-- terms, payee, stock, COD and pharmacy sign-off. 339 must never bypass it.
+create function private.test_publication() returns trigger language plpgsql as $$
+begin
+  if new.terms_accepted_at is null then raise exception 'TERMS_REQUIRED' using errcode='23514'; end if;
+  if new.payout_holder is null then raise exception 'PAYOUT_REQUIRED' using errcode='23514'; end if;
+  if not new.accepts_cash then raise exception 'CASH_DISABLED' using errcode='23514'; end if;
+  if not exists(select from public.menu_items m where m.restaurant_id=new.id and private.shop_product_sellable(m)) then
+    raise exception 'MENU_EMPTY' using errcode='23514';
+  end if;
+  if new.vertical_id='pharmacy' and not private.pharmacy_signed_off(new.id) then
+    raise exception 'SIGNOFF_REQUIRED' using errcode='23514';
+  end if;
+  return new;
+end $$;
+create trigger partner_publication_guard before update of is_active on public.restaurants
+  for each row when (new.is_active and not old.is_active) execute function private.test_publication();
+
+\ir ../migrations/339_store_pickups.sql
+
+set local test.admin='00000000-0000-4000-8000-000000000004';
+set local test.operator='00000000-0000-4000-8000-000000000005';
+insert into public.users(id,role,display_name) values
+  (current_setting('test.admin')::uuid,'admin','Admin'),(current_setting('test.operator')::uuid,'merchant_staff','Verified Operator');
+insert into auth.users(id,email,email_confirmed_at,phone,phone_confirmed_at) values
+  (current_setting('test.admin')::uuid,'admin@example.test',now(),null,null),
+  (current_setting('test.operator')::uuid,'operator@example.test',now(),'+201000000001',now()),
+  (auth.uid(),'customer@example.test',now(),null,null);
+update restaurants set is_open=false,is_active=false,onboarding_status='draft',geo=null;
+select set_config('test.shop',id::text,true) from restaurants where slug='sharm-eats-market-naama';
+create function pg_temp.register_pickup(
+  target uuid default current_setting('test.shop')::uuid, operator_id uuid default current_setting('test.operator')::uuid,
+  kind text default 'warehouse', proof text default 'Verified agreement 42',
+  lat float8 default 27.9001,lng float8 default 34.33, street text default 'Loading dock 3', mobile text default '01000000001'
+) returns uuid language sql as $$
+  select public.admin_register_store_pickup(target,operator_id,kind,proof,lat,lng,street,mobile)
+$$;
+create function pg_temp.refused(query text,reason text) returns void language plpgsql as $$
+begin
+  execute query;
+  raise exception 'Expected % for %',reason,query;
+exception when check_violation then
+  assert sqlerrm=reason,format('Expected %s, got %s for %s',reason,sqlerrm,query);
+end $$;
+
+do $auth$ begin
+  assert not has_function_privilege('anon','public.admin_register_store_pickup(uuid,uuid,text,text,float8,float8,text,text)','execute');
+  assert not has_function_privilege('anon','public.admin_store_operator(text)','execute');
+  assert not has_function_privilege('anon','public.admin_store_pickups()','execute');
+  assert not has_table_privilege('authenticated','private.store_pickup_registrations','select,insert,update,delete');
+  assert (select relrowsecurity from pg_class where oid='private.store_pickup_registrations'::regclass);
+  perform pg_temp.refused('select pg_temp.register_pickup()','NOT_AUTHORIZED');
+  perform pg_temp.refused('select public.admin_store_pickups()','NOT_AUTHORIZED');
+  perform pg_temp.refused('select public.admin_store_operator(''operator@example.test'')','NOT_AUTHORIZED');
+  perform set_config('test.buyer',current_setting('test.admin'),true);
+  perform set_config('test.aal','aal2',true);
+  perform pg_temp.refused('select pg_temp.register_pickup()','MFA_REQUIRED');
+  perform set_config('test.factor','verified',true),set_config('test.aal','aal1',true);
+  perform pg_temp.refused('select pg_temp.register_pickup()','MFA_REQUIRED');
+  perform pg_temp.refused('select public.admin_store_pickups()','MFA_REQUIRED');
+  perform pg_temp.refused('select public.admin_store_operator(''operator@example.test'')','MFA_REQUIRED');
+  perform set_config('test.aal','aal2',true);
+end $auth$;
+
+savepoint unregistered;
+do $eligibility$
+declare shop uuid:=current_setting('test.shop')::uuid; op uuid:=current_setting('test.operator')::uuid;
+begin
+  assert (select count(*)=33 and bool_and(not registered and not registration_current) from admin_store_pickups());
+  assert (select operator_profile_id=op and name='Verified Operator' from admin_store_operator(' Operator@EXAMPLE.TEST '));
+  assert (select operator_profile_id=op from admin_store_operator('01000000001'));
+  assert not exists(select from admin_store_operator('oper%'));
+  assert not exists(select from admin_store_operator('customer@example.test'));
+  update auth.users set phone_confirmed_at=null where id=op;
+  assert not exists(select from admin_store_operator('01000000001'));
+  update auth.users set phone_confirmed_at=now(),phone='01000000001';
+  assert not exists(select from admin_store_operator('01000000001')), 'ambiguous verified mobile';
+  perform pg_temp.refused('select pg_temp.register_pickup(operator_id=>''00000000-0000-4000-8000-000000000001'')','OPERATOR_NOT_ELIGIBLE');
+  perform pg_temp.refused('select pg_temp.register_pickup(kind=>''restaurant'')','INVALID_PICKUP_TYPE');
+  perform pg_temp.refused('select pg_temp.register_pickup(proof=>''  '')','PROOF_REQUIRED');
+  perform pg_temp.refused('select pg_temp.register_pickup(street=>null)','INVALID_ADDRESS');
+  perform pg_temp.refused('select pg_temp.register_pickup(mobile=>''1234'')','INVALID_PHONE');
+  perform pg_temp.refused('select pg_temp.register_pickup(lat=>null)','GEO_OUT_OF_AREA');
+  perform pg_temp.refused('select pg_temp.register_pickup(lat=>30.1)','GEO_OUT_OF_AREA');
+  perform pg_temp.refused('select pg_temp.register_pickup(lat=>27.904)','PICKUP_ZONE_MISMATCH');
+  update auth.users set email_confirmed_at=null where id=op;
+  perform pg_temp.refused('select pg_temp.register_pickup()','OPERATOR_NOT_ELIGIBLE');
+  update auth.users set email_confirmed_at=now() where id=op;
+  insert into public.drivers values(op);
+  perform pg_temp.refused('select pg_temp.register_pickup()','OPERATOR_NOT_ELIGIBLE');
+  delete from public.drivers;
+  insert into public.restaurant_claims values(gen_random_uuid(),op,'pending');
+  perform pg_temp.refused('select pg_temp.register_pickup()','OPERATOR_NOT_ELIGIBLE');
+  delete from public.restaurant_claims;
+  insert into private.menu_files values(op,null);
+  perform pg_temp.refused('select pg_temp.register_pickup()','OPERATOR_PENDING_UPLOADS');
+  delete from private.menu_files;
+  update restaurants set merchant_type='third_party' where id=shop;
+  perform pg_temp.refused('select pg_temp.register_pickup()','PICKUP_DRAFT_REQUIRED');
+  update restaurants set merchant_type='own_brand',slug=slug||'-extra' where id=shop;
+  perform pg_temp.refused('select pg_temp.register_pickup()','PICKUP_DRAFT_REQUIRED');
+  update restaurants set slug='sharm-eats-market-naama',vertical_id='pharmacy' where id=shop;
+  perform pg_temp.refused('select pg_temp.register_pickup()','PICKUP_DRAFT_REQUIRED');
+  update restaurants set vertical_id='grocery',onboarding_status='submitted' where id=shop;
+  perform pg_temp.refused(format('select approve_restaurant(%L,''approve'')',shop),'PICKUP_REVIEW_REQUIRED');
+  assert not exists(select from private.store_pickup_registrations);
+  assert not exists(select from merchant_staff);
+end $eligibility$;
+rollback to unregistered;
+
+set local role authenticated;
+do $$ begin
+  assert pg_temp.register_pickup()=current_setting('test.shop')::uuid;
+  assert (select count(*)=1 from admin_store_pickups() where registered and registration_current);
+end $$;
+reset role;
+
+savepoint registered;
+do $review$
+declare shop uuid:=current_setting('test.shop')::uuid; op uuid:=current_setting('test.operator')::uuid;
+  approve text:=format('select approve_restaurant(%L,''approve'')',shop);
+begin
+  assert (select onboarding_status='submitted' and not is_active and not is_open and merchant_type='own_brand'
+    and terms_accepted_at is null and payout_holder is null and phone='+201000000001' and address='Loading dock 3'
+    from restaurants where id=shop);
+  assert (select role='merchant_staff' from users where id=op);
+  assert (select count(*)=1 and bool_and(profile_id=op and restaurant_id=shop and staff_role='manager') from merchant_staff);
+  assert (select registered_by=auth.uid() and operator_profile_id=op and site_type='warehouse'
+    and proof_reference='Verified agreement 42' from private.store_pickup_registrations where restaurant_id=shop);
+  assert (select count(*)=33 from menu_items where is_available);
+  perform pg_temp.refused('select pg_temp.register_pickup()','PICKUP_DRAFT_REQUIRED');
+  perform set_config('test.aal','aal1',true);
+  perform pg_temp.refused(approve,'MFA_REQUIRED');
+  perform set_config('test.aal','aal2',true);
+  perform pg_temp.refused(format('select approve_restaurant(%L,''reject'')',shop),'REASON_REQUIRED');
+  perform approve_restaurant(shop,'reject','Check papers');
+  assert (select onboarding_status='rejected' and not is_active and not is_open and onboarding_rejection_reason='Check papers'
+    from restaurants where id=shop);
+  perform pg_temp.refused(approve,'TERMS_REQUIRED');
+  update restaurants set terms_accepted_at=now() where id=shop;
+  perform pg_temp.refused(approve,'PAYOUT_REQUIRED');
+  update restaurants set payout_holder='Fixture',accepts_cash=false where id=shop;
+  perform pg_temp.refused(approve,'CASH_DISABLED');
+  update restaurants set accepts_cash=true where id=shop;
+  update menu_items set is_available=false where restaurant_id=shop;
+  perform pg_temp.refused(approve,'MENU_EMPTY');
+  update menu_items set is_available=true where restaurant_id=shop;
+  update restaurants set phone='+201000000002' where id=shop;
+  perform pg_temp.refused(approve,'PICKUP_REVIEW_REQUIRED');
+  update restaurants set phone='+201000000001',geo=(select centroid from zones where id='naama') where id=shop;
+  perform pg_temp.refused(approve,'PICKUP_REVIEW_REQUIRED');
+  update restaurants set geo=(select geo from private.store_pickup_registrations where restaurant_id=shop) where id=shop;
+  update merchant_staff set staff_role='staff' where restaurant_id=shop;
+  perform pg_temp.refused(approve,'PICKUP_REVIEW_REQUIRED');
+  update merchant_staff set staff_role='manager' where restaurant_id=shop;
+  update auth.users set email='replacement@example.test' where id=op;
+  perform pg_temp.refused(approve,'PICKUP_REVIEW_REQUIRED');
+  update auth.users set email='operator@example.test' where id=op;
+  perform approve_restaurant(shop,'approve');
+  assert (select onboarding_status='approved' and is_active and not is_open from restaurants where id=shop);
+  update auth.users set banned_until=now()+interval '1 hour' where id=op;
+  perform pg_temp.refused(format('update restaurants set is_open=true where id=%L',shop),'PICKUP_REVIEW_REQUIRED');
+  update auth.users set banned_until=now()-interval '1 hour' where id=op;
+  update restaurants set is_open=true where id=shop;
+  insert into orders values(shop,'grocery');
+  perform set_config('test.buyer','00000000-0000-4000-8000-000000000001',true);
+  assert pg_temp.branch('market')='sharm-eats-market-naama';
+  update users set is_blocked=true where id=op;
+  assert pg_temp.branch('market') is null, 'operator suspended after the shop opened';
+  perform pg_temp.refused(format('insert into orders values(%L,''grocery'')',shop),'MERCHANT_CLOSED');
+  update users set is_blocked=false where id=op;
+  delete from merchant_staff where restaurant_id=shop;
+  assert pg_temp.branch('market') is null, 'manager removed while open';
+  perform pg_temp.refused(format('insert into orders values(%L,''grocery'')',shop),'MERCHANT_CLOSED');
+  assert (select count(*)=1 from orders), 'existing order still present';
+end $review$;
+rollback to registered;
+
+do $pharmacy$
+declare shop uuid:=(select id from restaurants where slug='sharm-eats-pharmacy-naama');
+begin
+  perform pg_temp.register_pickup(target=>shop,kind=>'partner');
+  assert (select site_type='partner' and registration_current from admin_store_pickups() where restaurant_id=shop);
+  update restaurants set terms_accepted_at=now(),payout_holder='Fixture' where id=shop;
+  delete from private.licences where restaurant_id=shop;
+  perform pg_temp.refused(format('select approve_restaurant(%L,''approve'')',shop),'SIGNOFF_REQUIRED');
+  assert (select not is_active and not is_open from restaurants where id=shop);
+end $pharmacy$;
+rollback to registered;
+
+-- Independent merchants continue to use the existing decision and order path.
+do $independent$
+declare shop uuid:=(select id from restaurants where slug='sharm-eats-groceries-hadaba');
+begin
+  update restaurants set merchant_type='third_party',onboarding_status='submitted',terms_accepted_at=now(),payout_holder='Fixture'
+    where id=shop;
+  perform approve_restaurant(shop,'approve');
+  assert (select is_active and not is_open from restaurants where id=shop);
+  update restaurants set is_open=true where id=shop;
+  insert into orders values(shop,'grocery');
+  assert not exists(select from private.store_pickup_registrations where restaurant_id=shop);
+end $independent$;
+rollback to registered;
+
+-- A tiny synthetic zone boundary lets us check a true tie and two pins on
+-- opposite sides separated by less than one reported metre. Both pickups
+-- resolve to their own zones. The customer's pin is in the first zone.
+savepoint distances;
+do $nearest$
+declare home uuid := (select id from restaurants where slug='sharm-eats-groceries-naama');
+  nearby uuid := (select id from restaurants where slug='sharm-eats-groceries-hadaba');
+  buyer constant text:='00000000-0000-4000-8000-000000000001';
+begin
+  update zones set centroid=st_setsrid(st_makepoint(case id when 'naama' then 34.3125 else 34.34375 end,27.90625),4326)::geography
+    where id in ('naama','hadaba');
+  update zones set boundary=st_makeenvelope(34.327,27.905,34.329,27.907,4326)::geography where id='naama';
+  perform pg_temp.register_pickup(target=>home,lat=>27.90625,lng=>34.3125);
+  perform pg_temp.register_pickup(target=>nearby,lat=>27.90625,lng=>34.34375,kind=>'partner');
+  update restaurants set terms_accepted_at=now(),payout_holder='Fixture' where id in (home,nearby);
+  perform approve_restaurant(home,'approve'), approve_restaurant(nearby,'approve');
+  update restaurants set is_open=true where id in (home,nearby);
+  perform set_config('test.buyer',buyer,true);
+  update addresses set geo=st_setsrid(st_makepoint(34.328125,27.90625),4326)::geography;
+  assert pg_temp.branch('groceries')='sharm-eats-groceries-naama', 'zone breaks a true distance tie';
+  update addresses set geo=st_setsrid(st_makepoint(34.3281251,27.90625),4326)::geography;
+  assert (select resolve_zone_nearest(geo)='naama' from addresses);
+  assert (select count(distinct f.distance_m)=1 from restaurants r cross join addresses a
+    cross join lateral delivery_feasibility(r.id,a.geo) f where r.id in (home,nearby));
+  assert pg_temp.branch('groceries')='sharm-eats-groceries-hadaba', 'closer partner pickup beats same zone warehouse';
+  update menu_items set is_available=false where restaurant_id=nearby;
+  assert pg_temp.branch('groceries')='sharm-eats-groceries-naama', 'sold out fallback';
+  update platform_settings set value='100' where key='max_delivery_radius_m';
+  assert pg_temp.branch('groceries') is null, 'no pickup within configured radius';
+end $nearest$;
+rollback to distances;
+
+\ir ../../scripts/rollback-339-store-pickups.sql
+do $$ begin
+  assert to_regprocedure('public.admin_store_pickups()') is null;
+  assert (select count(*)=1 from private.store_pickup_registrations), 'evidence retained';
+  assert position('private.store_pickup_current' in pg_get_functiondef('public.resolve_owned_storefronts(text,uuid)'::regprocedure))=0;
+  perform pg_temp.refused(format('select approve_restaurant(%L,''approve'')',current_setting('test.shop')),'RESTAURANT_NOT_FOUND');
+end $$;
 \ir ../../scripts/rollback-338-owned-storefronts.sql
 do $$ begin
   assert to_regprocedure('public.resolve_owned_storefronts(text,uuid)') is null;

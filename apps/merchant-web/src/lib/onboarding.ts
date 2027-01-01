@@ -15,6 +15,9 @@ export interface StaffOnboardingRow {
     onboarding_status: string;
     onboarding_rejection_reason: string | null;
     name: string;
+    zone?: string | null;
+    merchant_type?: string;
+    vertical_id?: string;
   };
 }
 
