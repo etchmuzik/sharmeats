@@ -26,16 +26,18 @@ export function PhotoFrame({ uri, style, size, restaurant, cover, dishName }: Pr
   const colors = useThemeColors();
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
   const drawing = !uri && !cover ? dishIllustration(restaurant?.slug, dishName) : undefined;
+  // Product pack shots need their full frame even in the wide item header.
+  const product = !cover && uri?.includes('/storage/v1/object/public/catalog-media/dishes/');
   const vertical = restaurant?.verticalId;
   const cuisine = cover && vertical === 'food' ? restaurant?.cuisines?.[0] : undefined;
   return (
     <View accessible={false} style={[style, {
-      alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: colors.bgSoft,
+      alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: product ? colors.white : colors.bgSoft,
     }]}>
       {drawing ? <Illustration index={drawing.index} size={size} /> : status !== 'ready' && (cuisine ? <CuisineArtwork cuisine={cuisine} size={size} /> :
         <Icon name={vertical === 'pharmacy' ? 'pill' : vertical === 'grocery' ? 'basket' : 'mealReady'} size={size} />)}
       {!!uri && status !== 'failed' && (
-        <Image accessible={false} source={{ uri }} resizeMode="cover" fadeDuration={0}
+        <Image accessible={false} source={{ uri }} resizeMode={product ? 'contain' : 'cover'} fadeDuration={0}
           style={{ position: 'absolute', width: '100%', height: '100%', opacity: status === 'ready' ? 1 : 0 }}
           onLoad={() => setStatus('ready')} onError={() => setStatus('failed')} />
       )}

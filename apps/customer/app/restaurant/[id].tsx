@@ -18,6 +18,7 @@ import { FlagBadge } from '../../src/components/FlagBadge';
 import { RxBadge } from '../../src/components/RxBadge';
 import { OwnBrandBadge } from '../../src/components/OwnBrandBadge';
 import { dishCaption } from '../../src/lib/dishIllustrations';
+import { RestaurantLogo } from '../../src/components/RestaurantThumbnail';
 import { MenuPhoto } from '../../src/components/MenuPhoto';
 import { menuGroups } from '../../src/lib/menuDiscovery';
 import { font, radius, shadow } from '../../src/theme';
@@ -222,7 +223,14 @@ export default function RestaurantDetail() {
         scrollEventThrottle={64}
         contentContainerStyle={{ paddingBottom: keyboardVisible ? 20 : (showCartBar ? cartBarHeight + 44 : 40) + insets.bottom }}>
         <View>
-          <MenuPhoto uri={restaurant.coverImage} restaurant={restaurant} size={90} cover style={styles.hero} />
+          <View>
+            <MenuPhoto uri={restaurant.coverImage} restaurant={restaurant} size={90} cover style={styles.hero} />
+            {!!restaurant.logo && (
+              <View pointerEvents="none" style={[styles.logo, dir.isRtl ? { left: 16 } : { right: 16 }]}>
+                <RestaurantLogo key={restaurant.logo} uri={restaurant.logo} size={62} />
+              </View>
+            )}
+          </View>
           <View style={styles.info}>
             <Text accessibilityRole="header" style={[styles.name, dir.text]}>{restaurant.name}</Text>
             <View style={[styles.subRow, dir.row]}>
@@ -446,6 +454,7 @@ const useStyles = makeStyles((colors) => ({
   search: { flex: 1, borderRadius: radius.pill, paddingHorizontal: 12, gap: 8, backgroundColor: colors.bgSoft, alignItems: 'center' },
   input: { flex: 1, minHeight: 44, color: colors.ink, fontSize: font.sizes.lg },
   hero: { height: 130, width: '100%' },
+  logo: { position: 'absolute', bottom: 10, borderRadius: radius.md, ...shadow.soft },
   reviewsTitle: {
     fontSize: font.sizes.sm,
     color: colors.ink2,

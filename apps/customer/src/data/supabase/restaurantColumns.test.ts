@@ -55,6 +55,15 @@ describe('restaurant storefront column scope', () => {
     expect(selected.length).toBeGreaterThan(20);
   });
 
+  it('prefers uploaded logos and keeps the public catalogue fallback', () => {
+    expect(selected).toEqual(expect.arrayContaining(['logo','logo_url']));
+    const row = Object.fromEntries(selected.map(c => [c, sampleFor(c)])) as unknown as Parameters<typeof rowToRestaurant>[0];
+    row.logo = 'https://example.org/original.png';
+    expect(rowToRestaurant({ ...row, logo_url: 'https://example.org/new.jpg' }).logo).toBe('https://example.org/new.jpg');
+    expect(rowToRestaurant({ ...row, logo_url: '  ' }).logo).toBe(row.logo);
+    expect(rowToRestaurant({ ...row, logo: 'file:///bad', logo_url: null }).logo).toBeUndefined();
+  });
+
   it('carries every field the mapper renders, so nothing shows as undefined', () => {
     // The opposite failure, and the real risk of a hand-written list: too narrow
     // silently blanks a card in the UI instead of raising. Driving the mapper

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Image } from 'react-native';
-import { RestaurantThumbnail } from './RestaurantThumbnail';
+import { RestaurantLogo, RestaurantThumbnail } from './RestaurantThumbnail';
 import { MenuPhoto, PhotoFrame } from './MenuPhoto';
 import { CuisineArtwork } from './CuisineArtwork';
 import { Icon } from './Icon';
@@ -31,6 +31,30 @@ describe('restaurant and menu photos', () => {
     const [hidden, loaded] = PhotoFrame(instance.props).props.children;
     expect(hidden).toBeFalsy();
     expect(loaded.props.style.opacity).toBe(1);
+  });
+
+  it('shows a complete logo, falls back to the venue cover and resets on a different logo', () => {
+    const card = (logo: string) => RestaurantThumbnail({
+      restaurant: { logo, coverImage: 'cover', cuisines: ['pizza'], verticalId: 'food' }, size: 96,
+    });
+    const first = card('https://example.org/logo.png');
+    expect(first.type).toBe(RestaurantLogo);
+    expect(first.key).not.toBe(card('https://example.org/other.png').key);
+    const render = () => RestaurantLogo(first.props) as { props: { children: { props: { onLoad: () => void; onError: () => void } } } };
+    const image = render().props.children;
+    expect(image.props).toMatchObject({ resizeMode: 'contain', source: { uri: first.key }, style: { opacity: 0 } });
+    image.props.onLoad();
+    expect(render().props.children.props).toMatchObject({ style: { opacity: 1 } });
+    image.props.onError();
+    expect(RestaurantLogo(first.props)).toMatchObject({ type: MenuPhoto, props: { uri: 'cover', cover: true } });
+  });
+
+  it('fits catalogue dishes without cropping, while venue covers still fill their frame', () => {
+    const uri = 'https://example.org/storage/v1/object/public/catalog-media/dishes/product.png';
+    const props = { uri, size: 40, style: { width: 100 } };
+    expect(PhotoFrame(props).props.children[1].props.resizeMode).toBe('contain');
+    expect(PhotoFrame({ ...props, cover: true }).props.children[1].props.resizeMode).toBe('cover');
+    expect(PhotoFrame({ ...props, uri: 'https://example.org/photo.jpg' }).props.children[1].props.resizeMode).toBe('cover');
   });
 
   it('keeps cuisine artwork for failed and missing covers', () => {
