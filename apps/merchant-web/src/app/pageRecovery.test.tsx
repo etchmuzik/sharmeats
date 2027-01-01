@@ -14,7 +14,7 @@ vi.mock('@/lib/supabase/client', () => ({ createSupabaseBrowserClient: () => ({
   },
 }) }));
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
-vi.mock('next/navigation', () => ({ useRouter: () => router }));
+vi.mock('next/navigation', () => ({ useRouter: () => router, useSearchParams: () => new URLSearchParams() }));
 vi.mock('./MerchantShell', () => ({ MerchantShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>, MerchantBrand: () => null }));
 vi.mock('./OrderQueue', () => ({ OrderQueue: ({ initialOrders }: { initialOrders: MerchantOrder[] }) =>
   <p>Board with {initialOrders.map(order => order.short_code).join(',')}</p> }));
