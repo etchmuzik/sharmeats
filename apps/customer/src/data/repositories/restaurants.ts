@@ -1,3 +1,4 @@
+import type { Storefront } from '../../lib/ownedStorefronts';
 import { fixtureAvailability } from '../../lib/openHours';
 import { PUBLIC_RESTAURANTS } from '../mock/restaurants';
 import type { Cuisine, Restaurant, Review, SponsoredEvent, SponsoredPlacement, SponsoredSlot, VerticalId } from '../types';
@@ -28,6 +29,11 @@ const publicRestaurantIds = new Set(PUBLIC_RESTAURANTS.map((restaurant) => resta
 export const restaurantsRepo = {
   async sponsored(_slot: SponsoredSlot): Promise<SponsoredPlacement | null> { return null; },
   async recordSponsoredEvent(_placementId: string, _event: SponsoredEvent): Promise<void> {},
+
+  // Local sample shops do not represent warehouse stock or delivery coverage.
+  async resolveOwnedStore(_key: Storefront, _addressId: string): Promise<string | null> {
+    return null;
+  },
 
   async availabilitySlots(id: string, times: number[]) {
     const restaurant = PUBLIC_RESTAURANTS.find(r => r.id === id);

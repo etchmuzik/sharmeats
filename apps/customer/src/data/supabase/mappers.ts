@@ -1,3 +1,4 @@
+import { customerRestaurant } from '../../lib/ownedStorefronts';
 import { hasValidPin } from '../../lib/nearbyAddress';
 import { timestampMs } from '../../lib/timestampMs';
 import type {
@@ -107,7 +108,7 @@ export interface RestaurantRow {
 }
 
 export function rowToRestaurant(r: RestaurantRow): Restaurant {
-  return {
+  return customerRestaurant({
     id: r.id,
     slug: r.slug,
     name: r.name,
@@ -141,7 +142,7 @@ export function rowToRestaurant(r: RestaurantRow): Restaurant {
     // Strict equality: undefined/null/'third_party' all mean "not ours", so a
     // pre-126 backend simply renders no chip.
     isOwnBrand: r.merchant_type === 'own_brand' ? true : undefined,
-  };
+  });
 }
 
 interface HotelRow {

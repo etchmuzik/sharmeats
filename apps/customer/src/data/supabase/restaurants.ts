@@ -1,3 +1,4 @@
+import { readStoreRoute, storefronts, type Storefront } from '../../lib/ownedStorefronts';
 import { catalogPages } from './catalogPages';
 import { getSupabase } from './client';
 import { availabilitySlots, withAvailability } from './availability';
@@ -45,6 +46,15 @@ export const restaurantsRepoSupabase = {
       p_placement_id: placementId, p_event: event,
     });
     if (error) throw error;
+  },
+
+  async resolveOwnedStore(key: Storefront, addressId: string): Promise<string | null> {
+    if (!addressId) return null;
+    const { data, error } = await getSupabase().rpc('resolve_owned_storefronts', {
+      p_vertical_id: storefronts[key].vertical, p_address_id: addressId,
+    });
+    if (error) throw error;
+    return readStoreRoute(key, data);
   },
 
   availabilitySlots,
