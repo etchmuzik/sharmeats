@@ -3,6 +3,16 @@ import { catalogSearchText, menuSearchWords } from '../lib/catalogSearch';
 import { storefronts, type Storefront } from '../lib/ownedStorefronts';
 import type { Locale } from '../store/session';
 
+const arUnits = new Map(Object.entries({
+  g: 'جم', kg: 'كجم', ml: 'مل', L: 'لتر', pc: 'قطعة', pcs: 'قطعة', 'tea bags': 'كيس شاي',
+  wipes: 'منديل مبلل', rolls: 'لفة', bags: 'كيس', pads: 'فوطة', tissues: 'منديل',
+}));
+
+export function packLabel(unit: string, locale: Locale) {
+  if (locale !== 'ar') return unit;
+  return unit.replace(/[a-zA-Z]+(?: [a-zA-Z]+)*$/, label => arUnits.get(label) ?? label);
+}
+
 export function productText(product: StoreProduct, locale: Locale) {
   return {
     section: (locale === 'ar' && product.sectionAr.trim()) || product.section,
@@ -18,7 +28,7 @@ export function indexProducts(products: StoreProduct[]) {
     if (!categories.has(product.section)) categories.set(product.section, product);
     const text = catalogSearchText([
       product.name, product.section, product.sectionAr, product.unit, product.sku,
-      product.description, product.descriptionAr, product.unit.replace(/\s+/g, ''),
+      product.description, product.descriptionAr, packLabel(product.unit, 'ar'), product.unit.replace(/\s+/g, ''),
     ].join(' '));
     return { product, text };
   });

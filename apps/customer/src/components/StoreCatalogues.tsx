@@ -23,8 +23,7 @@ export function useStoreCatalogues(revision: number) {
   return catalogues;
 }
 
-export function HomeStoreCatalogues({ revision }: { revision: number }) {
-  const rows = useStoreCatalogues(revision);
+export function HomeStoreCatalogues({ rows }: { rows: StoreCatalogue[] }) {
   if (!rows.length) return null;
   return <View style={{ marginHorizontal: 18, marginVertical: 14 }}><StoreCatalogues rows={rows} /></View>;
 }

@@ -9,7 +9,7 @@ import { useSession } from '../store/session';
 import { font, radius, shadow } from '../theme';
 import { makeStyles, useThemeColors } from '../themeProvider';
 import { Icon } from './Icon';
-import { productText } from './retailCatalogue';
+import { packLabel, productText } from './retailCatalogue';
 
 function ProductPhoto({ uri, large = false }: { uri: string; large?: boolean }) {
   const styles = useStyles();
@@ -49,13 +49,13 @@ export const StoreProductCard = memo(function StoreProductCard({ product, width,
   const price = formatEgp(product.priceEgp, locale);
   return (
     <Pressable accessibilityRole="button" accessibilityHint={t('retail.details')}
-      accessibilityLabel={[product.name, product.unit, t('retail.price'), price].filter(Boolean).join(', ')}
+      accessibilityLabel={[product.name, packLabel(product.unit, locale), t('retail.price'), price].filter(Boolean).join(', ')}
       onPress={() => onOpen(product)}
       style={({ pressed }) => [styles.card, { width }, pressed && styles.pressed]}>
       <ProductPhoto key={product.image} uri={product.image} />
       <View style={styles.copy}>
         <Text style={[styles.name, dir.text]} numberOfLines={2}>{product.name}</Text>
-        {!!product.unit && <Text style={[styles.unit, dir.text]}>{product.unit}</Text>}
+        {!!product.unit && <Text style={[styles.unit, dir.text]}>{packLabel(product.unit, locale)}</Text>}
         <View style={[styles.priceRow, dir.row]}>
           <Text style={[styles.price, dir.text]}>{price}</Text>
           <Icon name={dir.isRtl ? 'chevronBack' : 'chevronForward'} size={16} color={colors.sea} />
@@ -97,7 +97,7 @@ export function StoreProductDetails({ product, pharmacy, onClose }: {
               {!!product.unit && (
                 <View style={styles.fact}>
                   <Text style={[styles.unit, dir.text]}>{t('retail.pack')}</Text>
-                  <Text style={[styles.factValue, dir.text]}>{product.unit}</Text>
+                  <Text style={[styles.factValue, dir.text]}>{packLabel(product.unit, locale)}</Text>
                 </View>
               )}
               <View style={styles.fact}>

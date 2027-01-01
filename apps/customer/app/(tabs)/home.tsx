@@ -24,7 +24,7 @@ import { BeachCover } from '../../src/components/BeachCover';
 import { ActiveOrderBanner } from '../../src/components/ActiveOrderBanner';
 import { isIndependentPurchase } from '../../src/lib/independentPurchase';
 import { RestaurantCard } from '../../src/components/RestaurantCard';
-import { HomeStoreCatalogues } from '../../src/components/StoreCatalogues';
+import { HomeStoreCatalogues, useStoreCatalogues } from '../../src/components/StoreCatalogues';
 import { ServiceShelf } from '../../src/components/ServiceShelf';
 import { SkeletonRestaurantCard } from '../../src/components/SkeletonRestaurantCard';
 import { EmptyState } from '../../src/components/EmptyState';
@@ -88,6 +88,7 @@ function HomeContents() {
   const [nearbyLoading, setNearbyLoading] = useState(true);
   const [nearbyError, setNearbyError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const catalogues = useStoreCatalogues(reloadKey);
   const { review, checking: reordering } = useReorder('saved_preset');
 
   const [period, setPeriod] = useState(() => mealPeriod(new Date()));
@@ -249,9 +250,9 @@ function HomeContents() {
 
 
         <ActiveOrderBanner inline />
-        <ServiceShelf revision={reloadKey}
+        <ServiceShelf revision={reloadKey} catalogues={catalogues}
           foodAvailable={nearbyLoading || nearbyError ? undefined : restaurants.some(r => effectiveIsOpen(r) && r.acceptsCash !== false)} />
-        <HomeStoreCatalogues revision={reloadKey} />
+        <HomeStoreCatalogues rows={catalogues} />
         <CuisineShortcuts value="all" period={period} onSelect={key => {
           router.push({ pathname: '/(tabs)/browse', params: { category: key, q: '' } });
         }} />

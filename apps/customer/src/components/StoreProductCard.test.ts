@@ -41,7 +41,7 @@ it('shows full Arabic copy and a pharmacy warning with only a close button in th
   const close = vi.fn();
   const props = { product, pharmacy: true, onClose: close };
   const sheet = renderToStaticMarkup(createElement(StoreProductDetails, props));
-  for (const value of [product.name, product.unit, product.sectionAr, product.descriptionAr, 'retail.pharmacy', 'retail.notice']) {
+  for (const value of [product.name, '250 مل', product.sectionAr, product.descriptionAr, 'retail.pharmacy', 'retail.notice']) {
     expect(sheet).toContain(value);
   }
   expect(sheet).not.toContain(product.description);

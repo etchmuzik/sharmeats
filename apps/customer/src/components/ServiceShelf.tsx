@@ -4,6 +4,8 @@ import { readWithDeadline } from '../lib/readWithDeadline';
 import { useCallback, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
+import type { StoreCatalogue } from '../data/supabase/storeCatalogues';
+import { storefronts } from '../lib/ownedStorefronts';
 import type { Vertical } from '../data/types';
 import { db } from '../data';
 import { tap } from '../haptics';
@@ -25,7 +27,9 @@ const artwork = {
   chef: require('../../assets/services/chef.png'),
 };
 
-export function ServiceShelf({ revision, foodAvailable }: { revision: number; foodAvailable?: boolean }) {
+export function ServiceShelf({ revision, foodAvailable, catalogues }: {
+  revision: number; foodAvailable?: boolean; catalogues: StoreCatalogue[];
+}) {
   const t = useT();
   const router = useRouter();
   const locale = useSession(s => s.locale);
@@ -108,7 +112,9 @@ export function ServiceShelf({ revision, foodAvailable }: { revision: number; fo
         {services.map(service => {
           const kitchen = service === 'meals' || service === 'chef';
           const name = label(service);
-          const status = available[service] === false ? t('services.unavailable') : '';
+          const canBrowse = catalogues.some(row => storefronts[row.store].vertical === service);
+          const status = canBrowse && available[service] !== true ? t('retail.browseOnly') :
+            available[service] === false ? t('services.unavailable') : '';
           return (
             <View key={service} style={[styles.card, styles[service], { width: cardWidth }]}>
               <Pressable testID={kitchen ? 'kitchens-open-' + service : 'services-open-' + service}
