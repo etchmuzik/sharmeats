@@ -78,3 +78,101 @@ begin
   assert not public.claim_enqueued_order_push(msg,'new_message',ord);
 end $$;
 rollback;
+
+-- The notice is released after the approval lock, so test it in that order.
+\ir ../migrations/303_kitchen_meal_limits_and_contact.sql
+\ir ../migrations/304_blocked_kitchen_workspace.sql
+\ir ../migrations/307_chef_hours.sql
+\ir ../migrations/308_chef_catalog_hours.sql
+-- Who may review is covered by 325's own test.
+create function private.require_admin_with_code() returns void language sql as $$select$$;
+\ir ../migrations/325_cook_chef_lock.sql
+begin;
+\ir ../migrations/332_kitchen_application_notice.sql
+commit;
+\ir 332_kitchen_application_notice.test.sql
+\ir 302_kitchen_booking_alerts.test.sql
+
+-- Exercise the review trigger through the real outbox dispatcher. The local
+-- net.http_post stub above captures the entire worker payload without a send.
+begin;
+set local plpgsql.check_asserts = on;
+insert into public.platform_settings values ('functions_base_url','"http://127.0.0.1:54321/functions/v1"');
+do $$
+declare
+  cook uuid := gen_random_uuid();
+  provider uuid := gen_random_uuid();
+  decision text;
+  ev text := 'kitchen_application_reviewed';
+  msg uuid;
+  envelope jsonb;
+begin
+  insert into auth.users(id,is_anonymous) values(cook,false);
+  insert into private.kitchen_providers(id,owner_id,name,area,bio,offers_meals,offers_chef)
+    values(provider,cook,'PRIVATE name','PRIVATE area','PRIVATE bio',true,true);
+  foreach decision in array array['rejected','approved'] loop
+    update private.kitchen_providers set status='pending' where id=provider;
+    assert public.dispatch_push_outbox(10)=0;
+    update private.kitchen_providers set status=decision where id=provider;
+    update private.kitchen_providers set status=decision where id=provider;
+    assert public.dispatch_push_outbox(10)=1;
+    select m.id into strict msg from public.push_messages m
+      join private.kitchen_providers p on m.idempotency_key='cook-review:'||p.review_notice_id
+      where p.id=provider;
+    -- Exact shape keeps the result, notice ID and application out of the payload.
+    select body into strict envelope from net.captured where body->>'enqueuedMessageId'=msg::text;
+    assert envelope = jsonb_build_object('event',ev,'route','/kitchens/provider',
+      'messageId',msg,'enqueuedMessageId',msg,'recipientUserIds',jsonb_build_array(cook));
+    assert public.claim_enqueued_order_push(msg,ev,null);
+    assert not public.claim_enqueued_order_push(msg,ev,null);
+    assert public.dispatch_push_outbox(10)=0;
+  end loop;
+  assert (select count(*)=2 from net.captured);
+end $$;
+rollback;
+
+-- One alert for each decision on an application. A second service, a renewed
+-- certificate or a pause is not a new decision and sends nothing.
+begin;
+set local plpgsql.check_asserts = on;
+do $$
+declare
+  cook uuid:=gen_random_uuid(); other uuid:=gen_random_uuid(); cook_id uuid; other_id uuid;
+  form jsonb:='{"name":"Fixture","area":"Hadaba","bio":"Cook","offers_meals":true,"offers_chef":true}';
+  seen jsonb:='{"identity":true,"health_certificate":true,"payment":true,"terms":true}'::jsonb
+    || jsonb_build_object('health_valid_until',current_date+300);
+  sent text:='select count(*) from public.push_messages where event=''kitchen_application_reviewed'' and recipient_user_ids=array[$1]';
+  n integer;
+begin
+  insert into auth.users(id,is_anonymous) values(cook,false),(other,false);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',cook)::text,true);
+  cook_id:=public.kitchen_apply(form);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',other)::text,true);
+  other_id:=public.kitchen_apply(form);
+  assert not exists(select from public.push_messages where event='kitchen_application_reviewed'), 'applying alerted someone';
+  perform public.kitchen_admin_approve_service(cook_id,'meals',seen);
+  execute sent into n using cook; assert n=1, 'first approval';
+  perform public.kitchen_admin_approve_service(cook_id,'chef',seen);
+  perform public.kitchen_admin_approve_service(cook_id,'meals',seen);
+  perform public.kitchen_admin_pause_service(cook_id,'chef','Fixture reason');
+  execute sent into n using cook; assert n=1, 'second service, renewal or pause';
+  perform public.kitchen_admin_review(other_id,false);
+  perform public.kitchen_admin_review(other_id,false);
+  execute sent into n using other; assert n=1, 'decline';
+  perform public.kitchen_apply(form);
+  perform public.kitchen_admin_approve_service(other_id,'meals',seen);
+  execute sent into n using other; assert n=2, 'a new decision after applying again';
+end $$;
+rollback;
+
+-- The undo leaves bookings and approvals as they were before the notice.
+begin;
+\ir ../../scripts/rollback-332-cook-review-notice.sql
+commit;
+do $$ begin
+  assert private.kitchen_notice_route('kitchen_application_reviewed') is null
+    and not public.is_repeatable_order_push('kitchen_application_reviewed')
+    and private.kitchen_notice_route('kitchen_requested')='/kitchens/provider';
+  assert to_regprocedure('private.kitchen_review_notice()') is null;
+end $$;
+\ir 302_kitchen_booking_alerts.test.sql

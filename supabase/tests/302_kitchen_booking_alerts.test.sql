@@ -33,6 +33,11 @@ begin
   insert into auth.users(id,is_anonymous) values(cook,false),(buyer,false);
   insert into private.kitchen_providers(id,owner_id,name,area,bio,offers_meals,offers_chef,status)
   values(provider,cook,'PRIVATE cook','Hadaba','Test',true,true,'approved');
+  -- Since 325 a service is live only with its own review.
+  if to_regclass('private.kitchen_service_reviews') is not null then
+    insert into private.kitchen_service_reviews(provider_id,service,health_valid_until,approved_by,approved_at)
+      select provider,service,current_date+300,cook,now() from unnest(array['meals','chef']) service;
+  end if;
   insert into public.push_tokens(user_id,token,platform,app_surface,expo_project_id)
     values (cook,'ExpoPushToken['||gen_random_uuid()||']','ios','customer','d3628b78-b35a-4d15-a48a-c12b9579b682')
     returning id into target;
@@ -42,6 +47,12 @@ begin
 
   set local role authenticated;
   perform pg_temp.booking_actor(cook);
+  -- The isolated 302 fixture predates schedules. The full ledger requires
+  -- an explicit open window before the buyer can request a visit.
+  if to_regprocedure('public.kitchen_save_chef_hours(jsonb,jsonb,integer)') is not null then
+    perform public.kitchen_save_chef_hours(
+      to_jsonb(array_fill('[{"start":0,"end":1440}]'::jsonb,array[7])), '[]', 0);
+  end if;
   perform public.kitchen_publish_batch(jsonb_build_object('request_id',batch,'title','PRIVATE menu','description','test',
     'max_per_customer',4,'allergens','Eggs','price_egp',50,'portions',8,'cutoff_at',now()+interval '1 day','ready_at',now()+interval '2 days'));
   perform pg_temp.booking_actor(buyer);

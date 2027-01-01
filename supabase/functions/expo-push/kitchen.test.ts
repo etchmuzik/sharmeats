@@ -40,6 +40,17 @@ Deno.test('booking alert claims one queued message with no order and trusts only
   assertEquals(await claimKitchenAlert(db, 'msg', 'kitchen_requested'), null);
 });
 
+Deno.test('cook decisions stay in the signed-in workspace and respect the notification setting', () => {
+  const event = 'kitchen_application_reviewed';
+  assert(!DELIVERY_NOTICE_EVENTS.has(event));
+  assertEquals(recipientsAfterPrefs(event, ['cook'], [{ user_id: 'cook', transactional: false }]), []);
+  assertEquals(recipientsAfterPrefs(event, ['cook'], []), ['cook']);
+  for (const locale of SUPPORTED_LOCALES) {
+    assert(COPY[locale][event]?.body);
+    assertEquals(resolveCopy(event, locale), COPY[locale][event]);
+  }
+});
+
 Deno.test('all booking transitions have localized copy and stay outside the delivery-order path', () => {
   const muted = [{ user_id: 'u', transactional: false }];
   for (const event of [
