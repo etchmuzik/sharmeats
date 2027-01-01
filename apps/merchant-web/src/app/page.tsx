@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useMerchantLanguage } from './MerchantLanguage';
 import { MerchantShell } from './MerchantShell';
 import { useRouter } from 'next/navigation';
@@ -20,8 +20,8 @@ import { LegalLinks } from './LegalLinks';
 import { Join } from './onboarding/Join';
 import { ApplicationStatus } from './onboarding/ApplicationStatus';
 import { PapersCard } from './onboarding/BusinessPapers';
-import { loadBrands } from '@/lib/brands';
-import { resolveOnboardingPhase, type StaffOnboardingRow } from '@/lib/onboarding';
+import { branchTarget, loadBrands, type Application } from '@/lib/brands';
+import { ApplicationLinks, MissingBranch, useRequestedBranch } from './BranchNavigation';
 import {
   canToggleOpen,
   staffRoleLabel,
@@ -31,10 +31,8 @@ import { resolveMerchantOrders } from '@/lib/webState';
 
 type Phase =
   | { state: 'loading' }
-  | { state: 'apply' } // no merchant_staff link yet → onboarding wizard
-  | { state: 'pending'; staff: StaffOnboardingRow; sub: 'submitted' | 'rejected' }
   | { state: 'error' } // [H-BIZ1] transient fetch failure — retry, not "no restaurant"
-  | { state: 'ready'; brands: MerchantContext[]; initialOrders: MerchantOrder[] };
+  | { state: 'loaded'; brands: MerchantContext[]; applications: Application[] };
 
 /**
  * Merchant dashboard root — pure client-side (static export, no server).
@@ -45,10 +43,15 @@ type Phase =
  * server component reading the session from cookies + a middleware guard.)
  */
 export default function DashboardPage() {
+  return <Suspense fallback={<OrderQueueSkeleton />}><Dashboard /></Suspense>;
+}
+
+function Dashboard() {
+  const requested = useRequestedBranch();
   const { text, direction, language } = useMerchantLanguage();
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>({ state: 'loading' });
-  const [selected, setSelected] = useState('');
+  const onError = useCallback(() => setPhase({ state: 'error' }), []);
   const [reloadKey, setReloadKey] = useState(0); // [H-BIZ1] bump to retry the load
 
   useEffect(() => {
@@ -70,35 +73,8 @@ export default function DashboardPage() {
         return;
       }
 
-      const { brands, first } = await loadBrands(supabase, session.user.id);
-      if (cancelled) return;
-      if (!first) { setPhase({ state: 'apply' }); return; }
-      if (!brands.length) {
-        const sub = resolveOnboardingPhase(first);
-        if (sub === 'submitted' || sub === 'rejected') setPhase({ state: 'pending', staff: first, sub });
-        else setPhase({ state: 'error' });
-        return;
-      }
-
-      // Initial active queue (card orders show once paid; COD shows immediately).
-      const { data: orders, error: ordersError } = await supabase
-        .from('orders')
-        .select('*')
-        .in('restaurant_id', brands.map(brand => brand.restaurantId))
-        .or(MERCHANT_QUEUE_FILTER)
-        .order('placed_at', { ascending: true });
-
-      if (cancelled) return;
-      const orderState = resolveMerchantOrders<MerchantOrder>({
-        data: orders as MerchantOrder[] | null,
-        error: ordersError,
-      });
-      if (orderState.state === 'error') {
-        setPhase({ state: 'error' });
-        return;
-      }
-      setSelected(new URLSearchParams(window.location.search).get('brand') ?? '');
-      setPhase({ state: 'ready', brands, initialOrders: orderState.orders });
+      const memberships = await loadBrands(supabase, session.user.id);
+      if (!cancelled) setPhase({ state: 'loaded', ...memberships });
     })().catch(() => {
       if (!cancelled) setPhase({ state: 'error' });
     });
@@ -143,26 +119,66 @@ export default function DashboardPage() {
     );
   }
 
-  if (phase.state === 'apply') {
-    return <Join onLinked={() => setReloadKey((k) => k + 1)} />;
+  const target = branchTarget(phase, requested);
+  if (target.state === 'none') return <Join onLinked={() => setReloadKey((k) => k + 1)} />;
+  if (target.state === 'missing') return <MissingBranch />;
+  if (target.state === 'pending') {
+    const { application } = target;
+    return <ApplicationStatus key={application.restaurant_id} staff={application} phase={application.phase}
+      navigation={<ApplicationLinks applications={phase.applications} current={application.restaurant_id} hasBoard={phase.brands.length > 0} />} />;
   }
 
-  if (phase.state === 'pending') {
-    return <ApplicationStatus staff={phase.staff} phase={phase.sub} />;
-  }
+  return <OrderBoard brands={phase.brands} applications={phase.applications} selected={target.brand.restaurantId}
+    onError={onError} />;
+}
 
-  const { brands, initialOrders } = phase;
-  const ctx = brands.find(brand => brand.restaurantId === selected) ?? brands[0];
+// Applications have no order queue. Fetch a fresh one on returning to the board,
+// and retain it across switches between the already approved branches.
+function OrderBoard({ brands: initialBrands, applications, selected, onError }: {
+  brands: MerchantContext[]; applications: Application[]; selected: string; onError: () => void;
+}) {
+  const { text } = useMerchantLanguage();
+  const router = useRouter();
+  const [brands, setBrands] = useState(initialBrands);
+  const [initialOrders, setInitialOrders] = useState<MerchantOrder[] | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const supabase = createSupabaseBrowserClient();
+    (async () => {
+      // Initial active queue (card orders show once paid; COD shows immediately).
+      const { data: orders, error: ordersError } = await supabase
+        .from('orders')
+        .select('*')
+        .in('restaurant_id', initialBrands.map(brand => brand.restaurantId))
+        .or(MERCHANT_QUEUE_FILTER)
+        .order('placed_at', { ascending: true });
+
+      if (cancelled) return;
+      const orderState = resolveMerchantOrders<MerchantOrder>({
+        data: orders as MerchantOrder[] | null,
+        error: ordersError,
+      });
+      if (orderState.state === 'error') onError();
+      else setInitialOrders(orderState.orders);
+    })().catch(() => { if (!cancelled) onError(); });
+    return () => { cancelled = true; };
+  }, [initialBrands, onError]);
+
+  const ctx = brands.find(brand => brand.restaurantId === selected);
+  if (!ctx) return <MissingBranch />;
+  if (!initialOrders) return <OrderQueueSkeleton />;
   const mayToggleOpen = canToggleOpen(ctx.staffRole);
-  const onConfirmed = (isOpen: boolean) => setPhase(current => current.state !== 'ready' ? current : ({
-    ...current, brands: current.brands.map(brand => brand.restaurantId === ctx.restaurantId ? { ...brand, isOpen } : brand),
-  }));
+  const onConfirmed = (isOpen: boolean) => setBrands(current =>
+    current.map(brand => brand.restaurantId === ctx.restaurantId ? { ...brand, isOpen } : brand));
   const multi = brands.length > 1;
 
   return (
     <MerchantShell name={ctx.restaurantName} role={staffRoleLabel(ctx.staffRole)} page="orders"
-      brands={brands} selected={ctx.restaurantId} onSelect={setSelected}
+      brands={brands} selected={ctx.restaurantId} hasApplications={applications.length > 0}
+      onSelect={id => router.replace('/?brand=' + encodeURIComponent(id), { scroll: false })}
       action={ctx.isActive === false ? <span role="status">{text('Hidden and closed. Operations must publish before you open.', 'المطعم مخفي ومغلق. يجب أن ينشره فريق التشغيل قبل الفتح.')}</span> : <ManualIntake key={ctx.restaurantId} restaurantId={ctx.restaurantId} editable={mayToggleOpen} open={ctx.isOpen} onConfirmed={onConfirmed} />}>
+      <ApplicationLinks applications={applications} />
       <div className="shift-controls" key={ctx.restaurantId}>
         <BusyPrep restaurantId={ctx.restaurantId} editable={mayToggleOpen} />
         <ServiceHours restaurantId={ctx.restaurantId} manualOpen={ctx.isOpen} editable={mayToggleOpen} />

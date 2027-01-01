@@ -17,8 +17,9 @@ export function MerchantBrand() {
   );
 }
 
-export function MerchantShell({ name, role, page, children, action, brands, selected, onSelect }: {
+export function MerchantShell({ name, role, page, children, action, brands, selected, onSelect, hasApplications }: {
   brands?: MerchantContext[];
+  hasApplications?: boolean;
   selected?: string;
   onSelect?: (id: string) => void;
   name: string;
@@ -28,6 +29,8 @@ export function MerchantShell({ name, role, page, children, action, brands, sele
   action?: React.ReactNode;
 }) {
   const { text, language, direction } = useMerchantLanguage();
+  const branchQuery = selected && (hasApplications || (brands?.length ?? 0) > 1)
+    ? '?brand=' + encodeURIComponent(selected) : '';
   const roles: Record<string, string> = {
     Owner: text('Owner', 'مالك'), Manager: text('Manager', 'مدير'), Staff: text('Staff', 'فريق العمل'),
   };
@@ -38,10 +41,10 @@ export function MerchantShell({ name, role, page, children, action, brands, sele
         <div className="merchant-wrap merchant-mast-inner">
           <MerchantBrand />
           <nav lang={language} dir={direction} aria-label={text("Merchant navigation", "تنقل المطعم")} className="merchant-nav">
-            <Link href={brands && brands.length > 1 && selected ? `/?brand=${encodeURIComponent(selected)}` : "/"} aria-current={page === 'orders' ? 'page' : undefined}>
+            <Link href={'/' + branchQuery} aria-current={page === 'orders' ? 'page' : undefined}>
               <Icon name="board" /> {text("Order board", "لوحة الطلبات")}
             </Link>
-            <Link href={brands && brands.length > 1 && selected ? `/menu?brand=${encodeURIComponent(selected)}` : "/menu"} aria-current={page === 'menu' ? 'page' : undefined}>
+            <Link href={'/menu' + branchQuery} aria-current={page === 'menu' ? 'page' : undefined}>
               <Icon name="menu" /> {text("Menu", "القائمة")}
             </Link>
           </nav>

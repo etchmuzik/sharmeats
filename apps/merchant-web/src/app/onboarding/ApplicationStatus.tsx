@@ -13,6 +13,8 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { MERCHANT_TERMS_VERSION, type StaffOnboardingRow } from '@/lib/onboarding';
+import { branchLabel } from '@/lib/brands';
+import { isManagerPlus } from '@/lib/capabilities';
 import { type KycDocument, listMyKycDocuments, papersFor } from '@/lib/kyc';
 import { useMerchantLanguage } from '../MerchantLanguage';
 import { MerchantApplication } from '../MerchantShell';
@@ -26,8 +28,8 @@ import { PaperRows, latestPapers, usePaperUpload } from './BusinessPapers';
 interface Checklist { terms_accepted?: boolean; payout_ready?: boolean; priced_items?: number; location_set?: boolean; docs_required?: boolean; service?: string; docs_decided?: boolean; required_docs?: string[]; unreviewed_products?: number; reviewed_off_sale?: number; opens_itself?: boolean; dishes_needed?: number; options_sold_out?: number }
 
 export function ApplicationStatus({
-  staff, phase,
-}: { staff: StaffOnboardingRow; phase: 'submitted' | 'rejected' }) {
+  staff, phase, navigation,
+}: { staff: StaffOnboardingRow & { staff_role: string }; phase: 'submitted' | 'rejected'; navigation?: React.ReactNode }) {
   const { text } = useMerchantLanguage();
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const [docs, setDocs] = useState<KycDocument[] | null>(null);
@@ -38,7 +40,11 @@ export function ApplicationStatus({
   const [accepting, setAccepting] = useState(false);
   // null until the checklist loads, so no step is shown as missing by mistake.
   const [checklist, setChecklist] = useState<Checklist | null>(null);
-  const [isOwner, setIsOwner] = useState<boolean | null>(null);
+  // The membership is scoped to this branch. Being an owner elsewhere conveys no rights here.
+  const canAcceptTerms = isManagerPlus(staff.staff_role);
+  const isOwner = staff.staff_role === 'owner';
+  const companyPickup = staff.restaurants.merchant_type === 'own_brand'
+    && (staff.restaurants.vertical_id === 'grocery' || staff.restaurants.vertical_id === 'pharmacy');
   const [savingPayout, setSavingPayout] = useState(false);
   const [pin, setPin] = useState<MapPoint | null>(null);
   const [savingPin, setSavingPin] = useState(false);
@@ -75,18 +81,6 @@ export function ApplicationStatus({
     return () => clearInterval(t);
   }, [refresh]);
 
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) return;
-      const { data } = await supabase.from('merchant_staff').select('staff_role')
-        .eq('restaurant_id', staff.restaurant_id).eq('profile_id', session.user.id).maybeSingle();
-      if (!cancelled && data) setIsOwner((data as { staff_role: string }).staff_role === 'owner');
-    })();
-    return () => { cancelled = true; };
-  }, [supabase, staff.restaurant_id]);
-
   const { uploading, pick: onPick } = usePaperUpload(staff.restaurant_id, refresh, setError);
   const latestByType = latestPapers(docs ?? []);
   // Only the database can say that papers are not needed.
@@ -95,20 +89,22 @@ export function ApplicationStatus({
   const approvedCount = paperTypes
     .filter((t) => latestByType.get(t.key)?.status === 'approved').length;
 
-  // What only the owner can do, in the order of the page. Empty once it is all with the team.
+  // Only list actions this branch member can take.
   const yours: string[] = [];
-  if (termsAccepted === false) yours.push(text('accept the partner terms', 'الموافقة على شروط الشركاء'));
+  if (canAcceptTerms && termsAccepted === false) yours.push(text('accept the partner terms', 'الموافقة على شروط الشركاء'));
   if (checklist?.location_set === false) yours.push(text('put the pin on the map', 'وضع الدبوس على الخريطة'));
-  if (checklist?.payout_ready === false) yours.push(text('add your payout details', 'إضافة بيانات استلام المستحقات'));
+  if (isOwner && !companyPickup && checklist?.payout_ready === false) yours.push(text('add your payout details', 'إضافة بيانات استلام المستحقات'));
   const docsToSend = paperTypes.filter((t) => { const d = latestByType.get(t.key); return !d || d.status === 'rejected'; }).length;
   if (papersNeeded && docs !== null && docsToSend > 0) yours.push(text(`send ${docsToSend} document ${docsToSend === 1 ? 'photo' : 'photos'}`, `إرسال صور المستندات (المتبقي ${docsToSend})`));
   // Once the menu file is here, making the dishes is the team's turn.
   const toSell = checklist?.reviewed_off_sale ?? 0, toRestock = checklist?.options_sold_out ?? 0;
-  if (toSell > 0) yours.push(text(`put ${toSell} reviewed ${toSell === 1 ? 'product' : 'products'} on sale`, `عرض المنتجات التي راجعناها للبيع (العدد ${toSell.toLocaleString('ar-EG')})`));
+  if (toSell > 0) yours.push(text(`check stock for ${toSell} reviewed ${toSell === 1 ? 'product' : 'products'}`, `تحقق من مخزون المنتجات التي راجعناها (العدد ${toSell.toLocaleString('ar-EG')})`));
   if (toRestock > 0) yours.push(text(`restock the required choices of ${toRestock} ${toRestock === 1 ? 'product' : 'products'}`, `إتاحة الاختيارات المطلوبة للمنتجات (العدد ${toRestock.toLocaleString('ar-EG')})`));
   // Products that wait for our review are not the owner's to do.
   const written = toSell + toRestock + (checklist?.unreviewed_products ?? 0) > 0;
-  if (checklist && (checklist.priced_items ?? 0) < 1 && menuFiles === 0 && !written && !toConfirm) yours.push(text('send your menu', 'إرسال قائمة الطعام'));
+  if (checklist && (checklist.priced_items ?? 0) < 1 && menuFiles === 0 && !written && !toConfirm) {
+    yours.push(companyPickup ? text('check branch inventory', 'تحقق من مخزون الفرع') : text('send your menu', 'إرسال قائمة الطعام'));
+  }
   // A restaurant that opens by itself needs a few dishes first. The database counts them.
   const opensItself = checklist?.opens_itself === true;
   const more = (checklist?.dishes_needed ?? 0) - (checklist?.priced_items ?? 0);
@@ -116,7 +112,7 @@ export function ApplicationStatus({
   else if (more > 0 && (checklist?.priced_items ?? 0) > 0 && menuFiles === 0) yours.push(text(`add ${more} more ${more === 1 ? 'dish' : 'dishes'} with a price`, `إضافة أصناف أخرى بأسعارها (المتبقي ${more.toLocaleString('ar-EG')})`));
 
   async function acceptTerms() {
-    if (!termsTicked) return;
+    if (!canAcceptTerms || !termsTicked) return;
     setAccepting(true);
     setError(null);
     const { error: e } = await supabase.rpc('accept_partner_terms', {
@@ -131,6 +127,7 @@ export function ApplicationStatus({
   }
 
   async function sendPayout(payout: PayoutArgs): Promise<boolean> {
+    if (!isOwner || companyPickup) return false;
     setSavingPayout(true);
     setError(null);
     const { error: e } = await supabase.rpc('submit_partner_payout', { p_restaurant_id: staff.restaurant_id, ...payout });
@@ -162,8 +159,9 @@ export function ApplicationStatus({
 
   return (
     <MerchantApplication signOut>
+      {navigation}
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-extrabold">{staff.restaurants.name}</h1>
+        <h1 className="text-2xl font-extrabold" dir="auto">{branchLabel(staff.restaurants)}</h1>
       </div>
 
       {phase === 'rejected' && (
@@ -176,7 +174,8 @@ export function ApplicationStatus({
         </div>
       )}
 
-      {checklist && docs !== null && (phase === 'submitted' || yours.length > 0) && (
+      {checklist && docs !== null && (yours.length > 0 ||
+        (phase === 'submitted' && termsAccepted && checklist.payout_ready === true)) && (
         <div role="status" className="rounded-xl border border-line bg-white p-4 text-sm">
           <p className="font-bold">{yours.length
             ? text('Your next steps', 'خطواتك التالية')
@@ -197,7 +196,12 @@ export function ApplicationStatus({
           <span className="font-bold">{text('Application submitted.', 'تم تقديم الطلب.')}</span>
         </li>
 
-        {termsAccepted === false && (
+        {termsAccepted === false && !canAcceptTerms && (
+          <li className="rounded-xl border border-line p-4 text-sm">
+            {text('An owner or manager must accept the partner terms for this branch.', 'على المالك أو المدير الموافقة على شروط الشركاء لهذا الفرع.')}
+          </li>
+        )}
+        {termsAccepted === false && canAcceptTerms && (
           <li className="rounded-xl border border-accent p-4 text-sm">
             <p className="font-bold">{text('Accept the partner terms', 'الموافقة على شروط الشركاء')}</p>
             <label className="mt-2 flex items-start gap-2 text-ink2">
@@ -235,10 +239,12 @@ export function ApplicationStatus({
 
         {checklist?.payout_ready === false && (
           <li className="rounded-xl border border-accent p-4 text-sm">
-            <p className="font-bold">{text('Add your payout details', 'أضف بيانات استلام مستحقاتك')}</p>
-            <p className="mt-1 text-ink2">{text('We need them before your restaurant can open.', 'نحتاجها قبل فتح مطعمك.')}</p>
-            {isOwner === true && <div className="mt-3"><PayoutForm busy={savingPayout} onSubmit={sendPayout} /></div>}
-            {isOwner === false && <p className="mt-2">{text('Only the owner can add these. Ask the owner to sign in here.', 'المالك فقط يمكنه إضافتها. اطلب من المالك تسجيل الدخول هنا.')}</p>}
+            {companyPickup ? text('Sharm Eats must complete the company payout details for this branch.', 'على فريق شرم إيتس استكمال بيانات استلام مستحقات الشركة لهذا الفرع.')
+              : isOwner ? <>
+                <p className="font-bold">{text('Add your payout details', 'أضف بيانات استلام مستحقاتك')}</p>
+                <p className="mt-1 text-ink2">{text('We need them before your restaurant can open.', 'نحتاجها قبل فتح مطعمك.')}</p>
+                <div className="mt-3"><PayoutForm busy={savingPayout} onSubmit={sendPayout} /></div>
+              </> : text('Only the owner can add these payout details. Ask the owner to sign in here.', 'المالك فقط يمكنه إضافة بيانات الاستلام. اطلب من المالك تسجيل الدخول هنا.')}
           </li>
         )}
         {checklist?.payout_ready === true && (
@@ -254,7 +260,7 @@ export function ApplicationStatus({
           {checklist.service === 'pharmacy'
             ? text('Personal care and hygiene only, no medicine.', 'منتجات العناية الشخصية والنظافة فقط، بدون أدوية.')
             : text('No medicine, alcohol, tobacco or vapes.', 'بدون أدوية أو كحول أو تبغ أو سجائر إلكترونية.')}{' '}
-          {text('We review each product before it can go on sale, and again after a change. After each review, open it in your menu and choose Mark available now.', 'نراجع كل منتج قبل عرضه للبيع، ومرة أخرى بعد أي تعديل. بعد كل مراجعة افتح المنتج في قائمتك واختر «إتاحة الصنف الآن».')}{' '}
+          {text('We review each product before it can go on sale, and again after a change. Choose Mark available now only for reviewed products in stock at this branch.', 'نراجع كل منتج قبل عرضه للبيع، ومرة أخرى بعد أي تعديل. اختر «إتاحة الصنف الآن» فقط للمنتجات التي تمت مراجعتها والمتوفرة في هذا الفرع.')}{' '}
           {text('If your shop was open before, your products and reviews are kept. Once we approve it again, choose Open for orders.', 'إذا كان متجرك مفتوحًا من قبل، فمنتجاتك ومراجعاتها محفوظة. بعد موافقتنا مرة أخرى اختر «افتح لاستقبال الطلبات».')}
         </li>}
         {paperTypes.length > 0 && <li className="rounded-xl border border-line p-4 text-sm">
@@ -273,7 +279,8 @@ export function ApplicationStatus({
         </li>}
 
         <li className="rounded-xl border border-line p-4 text-sm">
-          {(checklist?.priced_items ?? 0) > 0 && toConfirm === 0
+          {companyPickup ? <p className="font-bold">{text('Branch inventory', 'مخزون الفرع')}</p>
+            : (checklist?.priced_items ?? 0) > 0 && toConfirm === 0
             ? <span className="font-bold">{text(`Menu ready: ${checklist?.priced_items} dishes with prices.`, `قائمة الطعام جاهزة: عدد الأصناف بالأسعار ${checklist?.priced_items}.`)}</span>
             : <>
               <p className="font-bold">{toConfirm > 0 ? text('Check your dishes', 'راجع أصنافك') : menuFiles > 0 ? text('We have your menu', 'وصلتنا قائمتك') : text('Menu still needed', 'قائمة الطعام مطلوبة')}</p>
@@ -284,9 +291,10 @@ export function ApplicationStatus({
                 : text('Send photos or a PDF and we make the dishes from it, or add them yourself with prices in EGP.', 'أرسل صورًا أو ملف PDF ونضيف الأصناف منه، أو أضفها بنفسك بالأسعار بالجنيه المصري.')}</p>
             </>}
           {checklist && !checklist.service && <div className="mt-3"><MenuReading restaurantId={staff.restaurant_id} visible={false} hasMenu={(checklist?.priced_items ?? 1) > 0} onToConfirm={setToConfirm} onConfirmed={() => void refresh()} /></div>}
-          <div className="mt-3"><MenuFiles restaurantId={staff.restaurant_id} onWaiting={setMenuFiles} /></div>
+          {!companyPickup && <div className="mt-3"><MenuFiles restaurantId={staff.restaurant_id} onWaiting={setMenuFiles} /></div>}
           <Link href={`/menu?brand=${encodeURIComponent(staff.restaurant_id)}`} className="mt-3 inline-block rounded-lg border border-line px-4 py-3 font-bold">
-            {(checklist?.priced_items ?? 0) > 0 ? text('Edit the menu', 'تعديل القائمة') : text('Add dishes yourself', 'أضف الأصناف بنفسك')}
+            {companyPickup ? text('Check branch stock', 'تحقق من مخزون الفرع')
+              : (checklist?.priced_items ?? 0) > 0 ? text('Edit the menu', 'تعديل القائمة') : text('Add dishes yourself', 'أضف الأصناف بنفسك')}
           </Link>
         </li>
 

@@ -19,6 +19,8 @@ import { useToast } from '../Toast';
 import { Skeleton } from '../Skeleton';
 import { ServicePapers } from './ServicePapers';
 import { ShopChecks } from './ShopChecks';
+import { needsSiteLookup, pickupIssue, siteLabel, type StorePickup } from '@/lib/storePickups';
+import { PickupRecord, StorePickups } from './StorePickups';
 
 const REQUIRED_DOCS = ['commercial_reg', 'tax_card', 'food_license'] as const;
 
@@ -68,6 +70,8 @@ export default function OnboardingQueuePage() {
   const [savingPapers, setSavingPapers] = useState(false);
   const [later, setLater] = useState<MissingPapers[]>([]);
   const [services, setServices] = useState<ServiceReadiness[]>([]);
+  const [sites, setSites] = useState<StorePickup[] | null>();
+  const byId = new Map(sites?.map((site) => [site.restaurant_id, site]));
 
   const load = useCallback(async () => {
     const supabase = createSupabaseBrowserClient();
@@ -76,14 +80,16 @@ export default function OnboardingQueuePage() {
       toast('Could not load queue', 'error');
       return;
     }
-    const [agreements, removed, setting, owing, signIns, readiness] = await Promise.all([
+    const [agreements, removed, setting, owing, signIns, readiness, pickups] = await Promise.all([
       supabase.rpc('admin_founding_recorded'),
       supabase.rpc('admin_removed_partners', { p_kind: 'restaurant' }),
       supabase.from('platform_settings').select('value').eq('key', 'restaurant_papers_required').maybeSingle(),
       supabase.rpc('admin_restaurants_missing_papers'),
       supabase.rpc('admin_login_status', { p_kind: 'restaurant' }),
       supabase.rpc('admin_service_readiness'),
+      supabase.rpc('admin_store_pickups'),
     ]);
+    setSites(pickups.error || !Array.isArray(pickups.data) ? null : pickups.data as StorePickup[]);
     setServices(readiness.error ? [] : (readiness.data ?? []) as ServiceReadiness[]);
     setLater(owing.error ? [] : (owing.data ?? []) as MissingPapers[]);
     setPapersNeeded(setting.error ? null : (setting.data as { value: unknown } | null)?.value !== false);
@@ -232,13 +238,19 @@ export default function OnboardingQueuePage() {
 
   async function decide(row: QueueRow, decision: 'approve' | 'reject') {
     const supabase = createSupabaseBrowserClient();
+    const site = byId.get(row.id);
+    const label = site ? siteLabel(site) : row.name;
+    const issue = pickupIssue(site, row, sites === null);
+    if (decision === 'approve' && issue) return toast(issue, 'error');
     let reason: string | null = null;
     if (decision === 'reject') {
-      reason = window.prompt(`Reason for rejecting ${row.name} (shown to the merchant):`);
+      reason = window.prompt(`Reason for rejecting ${label} (shown to the merchant):`);
       if (!reason?.trim()) return;
     } else if (
       !window.confirm(
-        `${thinMenuWarning(row.menuItems) ? thinMenuWarning(row.menuItems) + '\n\n' : ''}${approvalQuestion(row.name, row.applicant)}`,
+        `${thinMenuWarning(row.menuItems) ? thinMenuWarning(row.menuItems) + '\n\n' : ''}${site && row.applicant
+          ? `Approve ${label} and publish closed?\n\n${applicantLine(row.applicant)}\n\nConfirm the site, proof and manager match this branch. Opening for orders is separate.`
+          : approvalQuestion(row.name, row.applicant)}`,
       )
     ) {
       return;
@@ -253,6 +265,7 @@ export default function OnboardingQueuePage() {
     setBusyId(null);
     if (error) {
       const m = safeDisplayError(error, { fallback: 'Could not update this application. Please try again.', known: {
+        PICKUP_REVIEW_REQUIRED: 'Verify this branch’s current pickup registration before approving.',
         PAYOUT_REQUIRED: 'A valid payout account and holder are required.',
         TERMS_REQUIRED: 'Partner terms must be accepted.',
         LOCATION_REQUIRED: 'The restaurant still has no pin on the map. The owner adds it on their application page.',
@@ -277,10 +290,10 @@ export default function OnboardingQueuePage() {
       );
       return;
     }
-    toast(decision === 'approve' ? `${row.name} is visible and closed. The kitchen opens when ready.` : `${row.name} rejected`, 'success');
+    toast(decision === 'approve' ? `${label} is visible and closed. ${site ? 'Opening for orders is separate.' : 'The kitchen opens when ready.'}` : `${label} rejected`, 'success');
     const contact = await supabase.rpc('admin_partner_contact', { p_restaurant_id: row.id });
     setResult({
-      who: row.name,
+      who: label,
       phone: contact.error ? null : (contact.data as string | null),
       message: decision === 'approve' ? { kind: 'restaurant_live' } : { kind: 'restaurant_rejected', reason },
     });
@@ -367,9 +380,12 @@ export default function OnboardingQueuePage() {
           </section>
         )}
 
+        {sites !== undefined && <StorePickups sites={sites} services={services} onSaved={load} />}
+
         {services.map((s) => <div key={s.service} className="space-y-2">
           <ServicePapers key={`${s.required_docs}`} readiness={s} onSaved={load} />
-          {s.shops.map((shop) => <ShopChecks key={shop.id} shop={shop} service={s.service} onSaved={load} />)}
+          {s.shops.filter((shop) => !byId.has(shop.id) && (sites !== null || !needsSiteLookup(shop.name)))
+            .map((shop) => <ShopChecks key={shop.id} shop={shop} service={s.service} onSaved={load} />)}
         </div>)}
 
         {result && <ResultMessageBar result={result} onClose={() => setResult(null)} />}
@@ -381,23 +397,27 @@ export default function OnboardingQueuePage() {
         ) : (
           <ul className="flex flex-col gap-3">
             {rows.map((row) => {
-              const canApprove = row.missing !== null && row.missing.length === 0 && row.applicant !== null;
+              const site = byId.get(row.id);
+              const issue = pickupIssue(site, row, sites === null);
+              const isPickup = !!site || !!issue;
+              const canApprove = !issue && row.missing !== null && row.missing.length === 0 && row.applicant !== null;
               return (
                 <li key={row.id} className="rounded-2xl border border-line bg-white p-4 text-sm">
                   <div className="flex items-center justify-between">
-                    <p className="font-extrabold">{row.name}{row.service && <span className="ms-2 rounded-full border border-line px-2 py-0.5 text-xs font-semibold">{SERVICE_LABEL[row.service]}</span>}</p>
+                    <p className="font-extrabold">{site ? siteLabel(site) : row.name}{row.service && <span className="ms-2 rounded-full border border-line px-2 py-0.5 text-xs font-semibold">{SERVICE_LABEL[row.service]}</span>}</p>
                     <p className="text-ink2">{new Date(row.created_at).toLocaleDateString()}</p>
                   </div>
                   <p className="text-ink2">
                     {row.zone} · {row.phone ?? 'no phone'}
                   </p>
+                  {site?.registered && <PickupRecord site={site} />}
                   {row.login && <p className="mt-1 font-semibold">{row.login}{' '}
                     <Link className="underline" href={`/menu?restaurant=${row.id}`}>Open its logins</Link></p>}
                   <div className="mt-2 rounded-xl bg-bg p-3">
                     {row.applicant ? (
                       <>
                         <p><span className="font-semibold">Asking:</span> <bdi>{applicantLine(row.applicant)}</bdi></p>
-                        <p className="mt-1 text-ink2">{checkAdvice(row.applicant)}</p>
+                        <p className="mt-1 text-ink2">{isPickup ? 'Check this branch’s operator and pickup details against the signed authorization.' : checkAdvice(row.applicant)}</p>
                       </>
                     ) : <p className="text-amber-800">Could not load who is asking. Reload before approving.</p>}
                   </div>
@@ -429,19 +449,19 @@ export default function OnboardingQueuePage() {
                     >
                       {row.menuItems} available priced items
                     </span>
-                    <span className="text-xs font-semibold">{row.founding
+                    {!isPickup && <span className="text-xs font-semibold">{row.founding
                       ? 'Written founding agreement recorded · 12% for three months from publication, then 15%'
-                      : 'Commission ' + row.commission_pct + '% · Standard 15%'}</span>
-                    {!row.founding && row.commission_pct === 15 && filter === 'submitted' &&
+                      : 'Commission ' + row.commission_pct + '% · Standard 15%'}</span>}
+                    {!isPickup && !row.founding && row.commission_pct === 15 && filter === 'submitted' &&
                       <button className="rounded-lg border p-2 text-xs" disabled={busyId !== null} onClick={() => recordFounding(row)}>
                         Record signed founding agreement
                       </button>}
                   </div>
 
                   <p className={`mt-3 ${canApprove ? 'text-green-700' : 'text-amber-800'}`}>
-                    {row.missing === null || (row.missing.length === 0 && !row.applicant)
+                    {issue ?? (row.missing === null || (row.missing.length === 0 && !row.applicant)
                       ? 'Could not check what is missing. Reload the page before approving.'
-                      : canApprove ? 'Everything is in. Ready to approve.' : `Still missing: ${row.missing.join(', ')}.`}
+                      : canApprove ? 'Everything is in. Ready to approve.' : `Still missing: ${row.missing.join(', ')}.`)}
                   </p>
 
                   <MenuFilesLink restaurantId={row.id} />
