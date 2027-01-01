@@ -220,7 +220,7 @@ export default function JoinPage() {
       </section>}
       {direct && <p className="join-all"><button className="drive-link" type="button" data-join="all" onClick={() => setDirect(false)}>{t('See every way to join', 'شوف كل طرق الانضمام')}</button></p>}
       <aside className="drive-help"><h2>{t('Already started?', 'بدأت قبل كده؟')}</h2>
-        <p>{t('Sign in to your dashboard or app with the login we gave you. If you left your number here, open the private link you saved.', 'سجّل الدخول للوحة التحكم أو التطبيق بالحساب اللي استلمته. لو سبت رقمك هنا، افتح الرابط الخاص اللي حفظته.')}</p>
+        <p>{t('Sign in to your dashboard or app with your login. Lost it before your first sign-in? Choose the same service and verify the same number again. If you only requested a call, open your saved link.', 'سجّل الدخول للوحة التحكم أو التطبيق ببيانات حسابك. ضاعت منك قبل أول دخول؟ اختار نفس الخدمة وأكّد نفس الرقم تاني. لو طلبت مكالمة بس، افتح الرابط اللي حفظته.')}</p>
         <a href={help(lang)} target="_blank" rel="noopener noreferrer">{t('Ask us on WhatsApp ↗', 'اسألنا على واتساب ↗')}</a>
         <p>{t('Never send passwords or identity documents by WhatsApp.', 'ما تبعتش كلمات مرور أو صور مستنداتك على واتساب.')}</p></aside>
     </div>

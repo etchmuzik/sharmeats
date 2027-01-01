@@ -82,14 +82,17 @@ export default function SignUp({ kind, lang, onNoCode }: { kind: SignupKind; lan
       : { name: form.name.trim(), shop: form.shop.trim(), area: form.area, address: form.address.trim(), consent: true };
     const { data, error } = await db.functions.invoke('partner-join', { body: { kind, details } });
     const start = error ? null : startFrom(data);
-    if (!start) {
+    if (!start || start.kind !== (driver ? 'driver' : 'restaurant')) {
       const why = error ? await refusal(error) : null;
       if (why === 'phone_not_confirmed') setConfirmed('');
       setStep('details'); setProblem(why ?? 'later');
       return;
     }
     await db.auth.signOut({ scope: 'local' }).catch(() => undefined);
-    window.location.assign(`/start/?lang=${lang}#${start.kind}=${start.token}`);
+    // Keep the recovery path and the decision for this driver with this link,
+    // out of query strings and separate from the next person using this tab.
+    const wait = driver ? `&waits=${start.waits ? 1 : 0}` : '';
+    window.location.assign(`/start/?lang=${lang}#${start.kind}=${start.token}&join=${kind}${wait}`);
     await new Promise(() => {}); // stays busy until the next page is there
   }
 
