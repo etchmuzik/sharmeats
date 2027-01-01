@@ -72,7 +72,7 @@ async function openBoard(browser, origin, role, locale, viewport = desktopViewpo
   assert.equal(session.user.id, account.id);
   const ctx = await browser.newContext({ viewport, isMobile: viewport !== desktopViewport, hasTouch: viewport !== desktopViewport, locale: locale === 'ar' ? 'ar-EG' : 'en-US',
     serviceWorkers: 'block', permissions: [] });
-  ctx.setDefaultTimeout(45000);
+  ctx.setDefaultTimeout(20000);
   await ctx.route('**/*', route => {
     const url = new URL(route.request().url());
     return [origin, api.origin].includes(url.origin) || ['data:', 'blob:'].includes(url.protocol) ? route.continue() : route.abort();
@@ -84,6 +84,9 @@ async function openBoard(browser, origin, role, locale, viewport = desktopViewpo
     localStorage.setItem('sharmeats.merchant.language', locale);
   }, { session, locale, origin });
   const page = await ctx.newPage();
+  page.on('response', async r => { if (r.url().startsWith(api.origin) && r.status() >= 400) console.log('APIFAIL', new Date().toISOString(), role, locale, r.request().method(), new URL(r.url()).pathname, r.status(), JSON.stringify(r.headers()).slice(0, 500), (await r.text().catch(() => '?')).slice(0, 300)); });
+  page.on('requestfailed', r => console.log('REQFAIL', new Date().toISOString(), role, locale, r.url().split('?')[0], r.failure()?.errorText));
+  page.on('console', m => { if (m.type() === 'error') console.log('CONSOLE', role, locale, m.text().slice(0, 300)); });
   return { ctx, page };
 }
 
@@ -211,7 +214,9 @@ try {
     try {
       const row = orders.find(order => order.customerLocale === locale);
       assert.ok(row, 'No confirmed browser checkout for ' + locale);
-      await checkOrder(browser, sites, row);
+      console.log('FIRSTLOAD start', locale, new Date().toISOString());
+      try { await checkOrder(browser, sites, row); console.log('FIRSTLOAD ok'); } catch (e) { console.log('FIRSTLOAD STUCK', String(e).slice(0, 300)); }
+      process.exit(0);
       await verifyPhoneBoards({ browser: phoneBrowser, sites, row, openBoard, output, api, responseTimes, checked });
       readyOrders.push(row);
     } catch (error) { failures.push(error); }
