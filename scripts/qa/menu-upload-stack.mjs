@@ -318,10 +318,11 @@ try {
   }
   await agree.check();
   // The answer to the first try is lost on the way back. The second must not double the menu.
-  let lost = 0, original;
+  let lost = 0, original, submitted;
   const confirmUrl = '**/rest/v1/rpc/confirm_read_menu';
   await reader.route(confirmUrl, async route => {
     if (route.request().method() !== 'POST' || lost++ > 0) return route.fallback();
+    submitted = route.request().postDataJSON();
     original = await route.fetch();
     await route.abort('connectionreset');
   });
@@ -335,9 +336,17 @@ try {
   await yes.click();
   await reader.getByText(/Your list is still here/).waitFor();
   await confirmedCount(original);
+  assert.equal(await rows.first().locator('input[inputmode=numeric]').first().isDisabled(), true, 'cannot change a price before the outcome is known');
+  // The server now considers the source files used. Resolve the original request even after a reload.
+  await reader.reload();
+  const retry = reader.getByRole('button', { name: 'Retry confirmation', exact: true });
+  await retry.waitFor();
+  assert.equal(await rows.first().locator('input[inputmode=numeric]').first().isDisabled(), true);
   const retried = reader.waitForResponse(response => response.url().endsWith('/rpc/confirm_read_menu') && response.request().method() === 'POST');
-  await yes.click();
-  await confirmedCount(await retried);
+  await retry.click();
+  const receipt = await retried;
+  assert.deepEqual(receipt.request().postDataJSON(), submitted, 'same request, files and prices on retry');
+  await confirmedCount(receipt);
   await reader.getByText(`Confirmed. ${right.length} dishes are on your menu.`, { exact: true }).waitFor();
   await picture(reader, 'owner-confirmed');
   assert.ok(lost >= 2);
