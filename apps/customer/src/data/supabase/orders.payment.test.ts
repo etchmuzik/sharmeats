@@ -103,3 +103,21 @@ it('quotes and places two servings as one selection, reviews the raw name and ve
       expected_modifier_prices: { ch: 30 } })],
   }));
 });
+
+it('sends the advertised purchase price once, without another markup, and refuses a non-cash order', async () => {
+  const restaurantId = '8881c5bb-3e17-570f-8d4f-f96957e626d7';
+  const basket = {
+    ...input, restaurantId, expectedTotalEgp: 140,
+    items: [{ itemId: 'pizza', lineId: 'line1', restaurantId, name: 'Pizza', image: '',
+      basePriceEgp: 110, quantity: 1, modifierChoices: [] }],
+  };
+  await expect(ordersRepoSupabase.submitCheckout({ ...basket, payment: { kind: 'card', label: 'Card' } }))
+    .rejects.toThrow('PURCHASE_CASH_ONLY');
+  expect(mocks.rpc).not.toHaveBeenCalled();
+  mocks.rpc.mockResolvedValueOnce({ data: null, error: { message: 'purchase_service_unavailable' } });
+  await expect(ordersRepoSupabase.submitCheckout(basket)).rejects.toMatchObject({ message: 'purchase_service_unavailable' });
+  expect(mocks.rpc).toHaveBeenCalledWith('place_order', expect.objectContaining({
+    p_restaurant_id: restaurantId, p_expected_total_egp: 140, p_payment_method: 'cash_on_delivery',
+    p_cart: [expect.objectContaining({ expected_base_price_egp: 110, quantity: 1 })],
+  }));
+});

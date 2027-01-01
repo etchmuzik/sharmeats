@@ -1,3 +1,4 @@
+import { PurchaseNotice } from '../../src/components/PurchaseNotice';
 import { readWithDeadline } from '../../src/lib/readWithDeadline';
 import { useDiscoveryLocation } from '../../src/hooks/DiscoveryLocation';
 import { useSponsoredPlacement } from '../../src/hooks/useSponsoredPlacement';
@@ -562,6 +563,7 @@ export default function BrowseTab() {
                       <Text style={[styles.menuSub, dir.text]} numberOfLines={1}>
                         {m.restaurant.name}
                       </Text>
+                      <PurchaseNotice variant="badge" restaurantId={m.restaurant.id} />
                     </View>
                     <Text style={styles.menuPrice}>{formatEgp(m.item.priceEgp, locale)}</Text>
                   </Pressable>

@@ -19,7 +19,7 @@ import { makeStyles } from '../themeProvider';
 export function KitchenRequestCard({ order, now, onChanged }: { order: Order; now: number; onChanged: (decision: ItemRecovery) => void }) {
   const { id: orderId, restaurantId, status } = order;
   const { checking, review } = useReorder('kitchen_cancellation');
-  const t = trackingCopy(useT(), order.verticalId);
+  const t = trackingCopy(useT(), order.verticalId, restaurantId);
   const dir = useDirection();
   const locale = useSession(s => s.locale);
   const router = useRouter();

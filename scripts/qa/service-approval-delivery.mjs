@@ -191,6 +191,64 @@ async function deliver(store, other, [first, second], locale, kind) {
   step(`${label}: public checkout with Food’s EGP ${fee} fee for the area, declined and accepted offers, chat, delivery, and the cash booked once`);
 }
 
+// Same disposable stack, real public quote and checkout, private desk actions
+// and normal delivery. No restaurant account, signed terms or merchant payout.
+async function purchaseDelivery(courier) {
+  const branch = '8881c5bb-3e17-570f-8d4f-f96957e626d7';
+  const buyer = await account('purchase-buyer');
+  const item = randomUUID(), address = randomUUID();
+  const pin = 'st_setsrid(st_makepoint(34.3305,27.9107),4326)::geography';
+  sql(`insert into public.restaurants(id,slug,name,cover_image,zone,geo,address,vertical_id,merchant_type,
+       is_active,is_open,onboarding_status,accepts_cash,accepts_card,commission_pct)
+    values('${branch}','pizza-hut-naama-bay','Independent fixture','','naama',${pin},'Test counter',
+      'food','third_party',false,false,'draft',true,false,0);
+    insert into public.menu_sections(id,restaurant_id,name) values('${branch}','${branch}','Food');
+    insert into public.menu_items(id,restaurant_id,section_id,name,price_egp,is_available)
+      values('${item}','${branch}','${branch}','Test pizza',143,false);
+    insert into private.purchase_branches(restaurant_id,slug,name,zone,address,geo)
+      select id,slug,name,zone,address,geo from public.restaurants where id='${branch}';
+    insert into private.purchase_prices(item_id,restaurant_id,base_egp) values('${item}','${branch}',143.06);
+    update public.menu_items set is_available=true,price_egp=(select sale_egp from private.purchase_prices where item_id='${item}') where id='${item}';
+    update public.restaurants set is_active=true where id='${branch}';
+    insert into public.addresses(id,user_id,kind,label,street_text,building,geo)
+      values('${address}','${buyer.id}','street','Home','Test street','12',st_setsrid(st_makepoint(34.331,27.9105),4326)::geography);
+    update public.drivers set status='offline' where is_active and id<>'${courier.driver}';`);
+  assert.equal((await one(guest, 'menu_items', { id: `eq.${item}`, select: 'price_egp' })).price_egp, 157);
+  assert.equal((await one(guest, 'restaurants', { id: `eq.${branch}`, select: 'is_open' })).is_open, false);
+  await assert.rejects(rpc(buyer, 'independent_purchase_desk'));
+  courier.online();
+  const shop = { p_restaurant_id: branch };
+  await rpc(boss, 'set_purchase_shift', { ...shop, p_open: true });
+  const [quote] = await rpc(buyer, 'quote_checkout', { ...shop, p_address_id: address,
+    p_subtotal_egp: 157, p_tip_egp: 0, p_promo_code: null });
+  const [ticket] = await rpc(buyer, 'place_order', { ...shop, p_address_id: address,
+    p_cart: [{ item_id: item, quantity: 1, modifier_option_ids: [], expected_item_name: 'Test pizza', expected_base_price_egp: 157 }],
+    p_payment_method: 'cash_on_delivery', p_customer_phone: '+2010' + String(randomBytes(4).readUInt32BE() % 1e8).padStart(8, '0'),
+    p_idempotency_key: randomUUID(), p_expected_total_egp: quote.total_egp });
+  const id = ticket.id;
+  const action = (p_action, extra = {}) => rpc(boss, 'advance_purchase', { p_order_id: id, p_action, ...extra });
+  await assert.rejects(advance(boss, id, 'accepted'), /purchase desk/i);
+  await action('claim');
+  await assert.rejects(action('ready'), /receipt/i);
+  sql('select public.dispatch_sweep()');
+  assert.equal(sql(`select count(*) from public.order_assignments where order_id='${id}'`), '0');
+  const receipt = { p_cost_egp: 143.06, p_receipt_ref: 'only-in-private-ledger' };
+  await action('purchase', receipt);
+  await action('purchase', receipt);
+  const selected = await offer(courier, id);
+  await rpc(courier, 'driver_respond', { p_assignment_id: selected, p_accept: true });
+  await action('ready');
+  for (const next of ['picked_up', 'out_for_delivery', 'delivered']) await advance(courier, id, next);
+  await rpc(courier, 'mark_cod_collected', { p_order_id: id, p_amount: quote.total_egp });
+  const record = (await rpc(boss, 'independent_purchase_desk')).orders.find(o => o.id === id);
+  assert.deepEqual([record.status, record.subtotal_egp, record.cost_egp], ['delivered', 157, 143.06]);
+  assert.equal(sql(`select driver_ready and independent_purchase and not merchant_ready and merchant_due is null
+      from private.settlement_orders where order_id='${id}'`), 't');
+  assert.equal(sql(`select count(*) from public.order_status_events where order_id='${id}' and note like '%only-in-private-ledger%'`), '0');
+  await rpc(boss, 'set_purchase_shift', { ...shop, p_open: false });
+  step('independent purchase with one markup, one receipt, rider paid and no restaurant payable');
+}
+
 try {
   // Open orders that other checks left on this stack would take these riders.
   sql(`update public.orders set status='cancelled' where status in ('placed','accepted','preparing','ready','picked_up','out_for_delivery');
@@ -220,6 +278,7 @@ try {
   }));
   const failed = outcomes.filter(o => o.status === 'rejected');
   if (failed.length) throw failed[0].reason;
+  await purchaseDelivery(teams[0][0]);
 } finally {
   sql(`delete from private.platform_owners where user_id='${boss.id}'; update public.restaurants set is_active=false where vertical_id in ('grocery','pharmacy') and is_active;
     delete from public.delivery_fee_rules where vertical_id in ('grocery','pharmacy'); delete from private.service_paper_decisions;

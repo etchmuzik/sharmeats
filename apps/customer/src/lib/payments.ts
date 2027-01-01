@@ -1,3 +1,4 @@
+import { isIndependentPurchase } from './independentPurchase';
 import type { PaymentMethod } from '../data/types';
 
 /**
@@ -62,7 +63,9 @@ export function isPaymentMethodEnabled(pm: PaymentMethod): boolean {
  */
 export function toOrderPaymentMethod(
   kind: PaymentMethod['kind'],
+  restaurantId?: string,
 ): 'card' | 'cash_on_delivery' {
+  if (kind !== 'cash' && isIndependentPurchase(restaurantId)) throw new Error('PURCHASE_CASH_ONLY');
   if (!isPaymentMethodKindEnabled(kind)) {
     throw new Error('This payment method is not available');
   }

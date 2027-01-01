@@ -151,7 +151,7 @@ export const ordersRepo = {
     // Keep mock mode subject to the same launch policy as the live adapter.
     // Otherwise a stale local wallet could look safe in development and only
     // fail (or be mislabelled) after the app switches to Supabase.
-    toOrderPaymentMethod(input.payment.kind);
+    toOrderPaymentMethod(input.payment.kind, input.restaurantId);
 
     // The snapshot must come from the MERCHANT, exactly as mig 157's trigger
     // derives it server-side. Defaults to food only when the fixture is absent.

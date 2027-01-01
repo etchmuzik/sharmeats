@@ -84,6 +84,15 @@ describe('cash-only payment policy', () => {
     },
   );
 
+  it('still permits only cash for independent purchases when other branches accept cards', async () => {
+    const { toOrderPaymentMethod } = await loadPaymentPolicy(true);
+    const id = '74e068df-c8d1-5fb0-af29-f99a381a7e1f';
+    expect(toOrderPaymentMethod('cash', id)).toBe('cash_on_delivery');
+    expect(() => toOrderPaymentMethod('card', id)).toThrow('PURCHASE_CASH_ONLY');
+    expect(() => toOrderPaymentMethod('apple_pay', id)).toThrow('PURCHASE_CASH_ONLY');
+    expect(toOrderPaymentMethod('card', 'another-branch')).toBe('card');
+  });
+
   it('allows only implemented card rails when card payments are enabled', async () => {
     const { isPaymentMethodEnabled, toOrderPaymentMethod } = await loadPaymentPolicy(true);
 

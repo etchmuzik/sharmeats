@@ -273,4 +273,84 @@ begin
     from public.platform_revenue_report(first_day,first_day+6));
 end $test$;
 \echo Ten custody and settlement fixture cycles passed.
+
+-- 341 stamps the purchase at order creation. Keep the actual 297 statement,
+-- payment, driver and cash paths above, with a stand-in for that order marker.
+alter table public.orders add tax_egp integer default 0;
+create table private.independent_purchases(
+  order_id uuid primary key,restaurant_id uuid not null,operator_id uuid,
+  purchased_at timestamptz,cost_egp numeric(12,2),receipt_ref text
+);
+\ir ../migrations/342_independent_purchase_settlement.sql
+savepoint before_purchases;
+do $purchases$
+declare
+  first_day date:=private.cairo_sunday(now())-7;
+  a timestamptz:=first_day::timestamp at time zone 'Africa/Cairo';
+  b timestamptz:=(first_day+7)::timestamp at time zone 'Africa/Cairo';
+  d uuid:=gen_random_uuid(); m uuid:=gen_random_uuid(); buyer uuid:=gen_random_uuid();
+  first_order uuid; second_order uuid; cancelled uuid:=gen_random_uuid(); mid uuid; before_report jsonb;
+begin
+  assert not has_table_privilege('authenticated','private.settlement_orders','select');
+  assert not has_table_privilege('authenticated',
+    'private.settlement_evidence_297'::regclass, 'select');
+  assert not has_function_privilege('anon','public.independent_purchase_report(date,date)','execute');
+  perform set_config('test.aal','aal1',true);
+  begin
+    perform public.independent_purchase_report(first_day,first_day+6);
+    raise exception 'unverified session read purchase costs';
+  exception when insufficient_privilege then null; end;
+  perform set_config('test.aal','aal2',true);
+  select to_jsonb(r) into strict before_report from public.platform_revenue_report(first_day,first_day+6) r;
+  insert into public.drivers(id,name,profile_id) values(d,'Purchase rider',gen_random_uuid());
+  insert into public.restaurants(id) values(m);
+  -- Paid at the store. Customer paid 115 after a 10 discount. Driver earns
+  -- 20 delivery + 5 tip. The cost can exceed the listed food price.
+  first_order:=pg_temp.deliver(m,d,null,a,'cash_on_delivery',0);
+  insert into private.independent_purchases values(first_order,m,buyer,a,90.91,'receipt-1');
+  assert (select food_margin_egp=9.09 and contribution_egp=-0.91 and review_orders=0
+    from public.independent_purchase_report(first_day,first_day+6));
+  second_order:=pg_temp.deliver(m,d,null,a,'cash_on_delivery',0);
+  insert into private.independent_purchases values(second_order,m,buyer,a,110.25,'receipt-2');
+  assert (select completed_orders=2 and receipt_cost_egp=201.16 and food_margin_egp=-1.16
+    and customer_paid_egp=230 and driver_earnings_egp=50 and contribution_egp=-21.16
+    from public.independent_purchase_report(first_day,first_day+6));
+  assert (select count(*)=2 and bool_and(driver_ready and not merchant_ready and merchant_due is null)
+    from private.settlement_orders where restaurant_id=m);
+  assert (select to_jsonb(r)=before_report from public.platform_revenue_report(first_day,first_day+6) r);
+  perform public.generate_settlements(first_day,first_day+6),public.settlement_sweep();
+  assert not exists(select from public.restaurant_settlements where restaurant_id=m);
+  perform public.driver_settlement_sweep();
+  assert (select closing_cash_egp=230 and gross_earnings_egp=50 and not review_required
+    from public.driver_settlements where driver_id=d);
+  assert public.delivery_cash_report(a,b,null,d)->'total' @>
+    '{"collected":230,"closing":230,"earnings":50,"merchant_due":0,"commission":0,"held_orders":0}';
+
+  -- An untagged contractual sale at the very same location is still payable.
+  perform pg_temp.deliver(m,d,null,a,'cash_on_delivery',15);
+  perform public.settlement_sweep();
+  select id into strict mid from public.restaurant_settlements where restaurant_id=m
+    and order_count=1 and net_payable_egp=85 and commission_egp=15 and not review_required;
+  perform public.finalize_settlement(mid);
+  assert public.record_settlement_payment('merchant',mid,85,'outgoing','contractual-only')=0;
+  assert public.record_settlement_payment('merchant',mid,85,'outgoing','contractual-only')=0;
+  assert (select count(*)=1 from private.settlement_receipts where merchant_statement=mid);
+
+  update private.independent_purchases set receipt_ref=' ' where order_id=first_order;
+  perform public.record_driver_cash_refund(second_order,10,'purchase refund');
+  insert into public.orders(id,restaurant_id,status) values(cancelled,m,'cancelled');
+  insert into private.independent_purchases values(cancelled,m,buyer,a,40.20,'cancelled purchase');
+  assert (select completed_orders=0 and review_orders=3 and review_cost_egp=241.36 and contribution_egp=0
+    from public.independent_purchase_report(first_day,first_day+6));
+  assert (select completed_orders=0 and review_orders=0
+    from public.independent_purchase_report(first_day+7,first_day+13));
+  assert (select count(*)=1 and sum(paid_amount_egp)=85 from public.restaurant_settlements where restaurant_id=m);
+end $purchases$;
+rollback to before_purchases;
+\ir ../../scripts/rollback-342-independent-purchase-settlement.sql
+do $$ begin
+  assert to_regprocedure('public.independent_purchase_report(date,date)') is null;
+  assert (select count(*)>0 from private.merchant_period(private.cairo_sunday(now())-7,private.cairo_sunday(now())-1));
+end $$;
+\echo Independent purchase separation and rollback passed.
 rollback;

@@ -15,7 +15,8 @@ const UNDO_337 = undo('337-service-readiness');
 // 339 also patches approve_restaurant. Restore the exact pre-339 body
 // before the older rollback tries to restore the food-only predicate.
 const UNDO_PICKUPS = [undo('340-store-pickup-payee'), undo('339-store-pickups')].join('\n');
-const LATER = [UNDO_PICKUPS, UNDO_337, undo('334-partner-autopilot')].join('\n');
+const UNDO_PURCHASES = [undo('342-independent-purchase-settlement'), undo('341-independent-purchases')].join('\n');
+const LATER = [UNDO_PURCHASES, UNDO_PICKUPS, UNDO_337, undo('334-partner-autopilot')].join('\n');
 assert.doesNotMatch(LATER, /^\s*(commit|end|rollback)\s*;/im);
 const RECORDS = ['service_paper_decisions', 'shop_signoffs', 'product_reviews', 'sample_shops', 'shop_snapshots'];
 /** Runs one script in a transaction that never commits. Lines printed with "say" come back. */

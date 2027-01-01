@@ -28,6 +28,7 @@ import { Icon } from './Icon';
 
 export interface PushPrimerProps {
   verticalId?: VerticalId;
+  restaurantId?: string;
   visible: boolean;
   /** Which value moment triggered this — shapes the headline. */
   context: 'first_order' | 'marketing_opt_in';
@@ -35,9 +36,9 @@ export interface PushPrimerProps {
   onDismiss: () => void;
 }
 
-export function PushPrimer({ visible, context, onAllow, onDismiss, verticalId }: PushPrimerProps) {
+export function PushPrimer({ visible, context, onAllow, onDismiss, verticalId, restaurantId }: PushPrimerProps) {
   const styles = useStyles();
-  const t = trackingCopy(useT(), verticalId);
+  const t = trackingCopy(useT(), verticalId, restaurantId);
   const dir = useDirection();
 
   return (

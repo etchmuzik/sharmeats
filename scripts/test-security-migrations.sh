@@ -156,6 +156,7 @@ test_files=(
   "supabase/tests/336_confirm_read_menu.test.sql"
   "supabase/tests/338_owned_storefronts.test.sql"
   "supabase/tests/340_store_pickup_payee.test.sql"
+  "supabase/tests/341_independent_purchases.test.sql"
 )
 
 # Guard against silent orphaning.
