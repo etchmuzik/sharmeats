@@ -7,6 +7,8 @@ import { useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackButton } from '../../src/components/BackButton';
 import { PlayGlyph, ServiceReel } from '../../src/components/ServiceReel';
+import { StoreCatalogues, useStoreCatalogues } from '../../src/components/StoreCatalogues';
+import { storefronts, ownedStoreKey } from '../../src/lib/ownedStorefronts';
 import { StorefrontList } from '../../src/components/StorefrontList';
 import { SkeletonRestaurantCard } from '../../src/components/SkeletonRestaurantCard';
 import { EmptyState } from '../../src/components/EmptyState';
@@ -34,6 +36,10 @@ export default function VerticalLanding() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
+  // Published reference products are independent of the private ordering
+  // service. Never expose branches, duplicate a live store or infer stock.
+  const catalogues = useStoreCatalogues(revision).filter(c =>
+    storefronts[c.store].vertical === id && !merchants.some(r => ownedStoreKey(r) === c.store));
   const [watching, setWatching] = useState(false);
 
   useFocusEffect(useCallback(() => {
@@ -73,7 +79,8 @@ export default function VerticalLanding() {
     };
   }, [id, revision]));
 
-  const title = vertical ? verticalLabel(vertical, locale) : id === 'grocery' ? t('vertical.grocery') : '';
+  const title = vertical ? verticalLabel(vertical, locale) : id === 'grocery' ? t('vertical.grocery') :
+    catalogues.length ? t('retail.stores') : '';
   const channel = id === 'grocery' || (id === 'pharmacy' && vertical?.id === id) ? id : null;
 
   return (
@@ -99,12 +106,13 @@ export default function VerticalLanding() {
       )}
       <ScrollView
         contentContainerStyle={{ padding: 20, gap: 12, paddingBottom: 40 + insets.bottom }}>
+        {!loading && catalogues.length > 0 && <StoreCatalogues rows={catalogues} />}
         {loading ? (
           [0, 1, 2].map((i) => <SkeletonRestaurantCard key={i} />)
         ) : failed ? (
           <EmptyState icon="openStore" title={t('common.error')}
             cta={{ label: t('common.retry'), onPress: () => setRevision(n => n + 1) }} />
-        ) : merchants.length === 0 ? (
+        ) : merchants.length === 0 ? catalogues.length ? null : (
           <EmptyState icon={vertical?.id === 'pharmacy' ? 'pill' : id === 'grocery' ? 'basket' : 'openStore'}
             title={t('empty.generic.title')} body={id === 'grocery' ? t('grocery.empty') :
               vertical?.id === 'pharmacy' ? t('pharmacy.empty') : undefined}

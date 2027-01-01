@@ -1,0 +1,40 @@
+import type { StoreProduct } from '../data/supabase/storeCatalogues';
+import { catalogSearchText, menuSearchWords } from '../lib/catalogSearch';
+import { storefronts, type Storefront } from '../lib/ownedStorefronts';
+import type { Locale } from '../store/session';
+
+export function productText(product: StoreProduct, locale: Locale) {
+  return {
+    section: (locale === 'ar' && product.sectionAr.trim()) || product.section,
+    description: (locale === 'ar' && product.descriptionAr.trim()) || product.description,
+  };
+}
+
+// Keep the untouched product as the list item. Normalize both languages just once,
+// and include compact pack sizes so a search for ٣٣٠ml can match “330 ml”.
+export function indexProducts(products: StoreProduct[]) {
+  const categories = new Map<string, StoreProduct>();
+  const rows = products.map(product => {
+    if (!categories.has(product.section)) categories.set(product.section, product);
+    const text = catalogSearchText([
+      product.name, product.section, product.sectionAr, product.unit, product.sku,
+      product.description, product.descriptionAr, product.unit.replace(/\s+/g, ''),
+    ].join(' '));
+    return { product, text };
+  });
+  return { categories, rows };
+}
+
+export function filterProducts(index: ReturnType<typeof indexProducts>, store: Storefront, query: string, section: string | null) {
+  const words = menuSearchWords(query, storefronts[store].vertical);
+  const counts = new Map<string, number>();
+  const items: StoreProduct[] = [];
+  let total = 0;
+  for (const { product, text } of index.rows) {
+    if (!words.every(terms => terms.some(term => text.includes(term)))) continue;
+    total += 1;
+    counts.set(product.section, (counts.get(product.section) ?? 0) + 1);
+    if (section === null || section === product.section) items.push(product);
+  }
+  return { total, counts, items };
+}

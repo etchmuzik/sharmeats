@@ -24,6 +24,7 @@ import { BeachCover } from '../../src/components/BeachCover';
 import { ActiveOrderBanner } from '../../src/components/ActiveOrderBanner';
 import { isIndependentPurchase } from '../../src/lib/independentPurchase';
 import { RestaurantCard } from '../../src/components/RestaurantCard';
+import { HomeStoreCatalogues } from '../../src/components/StoreCatalogues';
 import { ServiceShelf } from '../../src/components/ServiceShelf';
 import { SkeletonRestaurantCard } from '../../src/components/SkeletonRestaurantCard';
 import { EmptyState } from '../../src/components/EmptyState';
@@ -250,6 +251,7 @@ function HomeContents() {
         <ActiveOrderBanner inline />
         <ServiceShelf revision={reloadKey}
           foodAvailable={nearbyLoading || nearbyError ? undefined : restaurants.some(r => effectiveIsOpen(r) && r.acceptsCash !== false)} />
+        <HomeStoreCatalogues revision={reloadKey} />
         <CuisineShortcuts value="all" period={period} onSelect={key => {
           router.push({ pathname: '/(tabs)/browse', params: { category: key, q: '' } });
         }} />
