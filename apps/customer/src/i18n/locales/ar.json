@@ -327,6 +327,8 @@
   "restaurant.ordersPaused": "المطعم موقف الطلبات مؤقتًا",
   "restaurant.availabilityRetry": "تقدر تتصفح المنيو وتتحقق من المواعيد تاني.",
   "restaurant.reopensAt": "يفتح {time} بتوقيت شرم الشيخ",
+  "restaurant.menuOnly": "المنيو للعرض فقط",
+  "restaurant.menuOnlyInfo": "الأسعار من قوائم الطعام المنشورة وقد تختلف. لا يمكن الطلب من هذا المطعم عبر شارم إيتس.",
   "restaurant.closed": "مغلق حاليًا",
   "restaurant.ownStore": "متجر تابع لشارم إيتس",
   "store.market": "سناكس ومشروبات ومستلزمات البيت",

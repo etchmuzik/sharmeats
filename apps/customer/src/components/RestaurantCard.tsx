@@ -39,14 +39,15 @@ export function RestaurantCard({
   const t = useT();
   const locale = useSession((s) => s.locale);
   const dir = useDirection();
+  const { menuOnly } = restaurant;
   const open = effectiveIsOpen(restaurant);
   const cuisineLabel = restaurantCuisineLabel(restaurant, locale);
-  const promotion = restaurantPromotionLabel(restaurant.promo, locale);
-  const independent = isIndependentPurchase(restaurant.id);
-  const disclosure = sponsored ? t('restaurant.sponsored') : null;
+  const promotion = !menuOnly && restaurantPromotionLabel(restaurant.promo, locale);
+  const independent = !menuOnly && isIndependentPurchase(restaurant.id);
+  const disclosure = sponsored && !menuOnly ? t('restaurant.sponsored') : null;
   const { isFav, toggle } = useFavorite(restaurant.id);
   return (
-    <View style={[styles.card, sponsored && styles.sponsored, dir.row]}>
+    <View style={[styles.card, sponsored && !menuOnly && styles.sponsored, dir.row]}>
       <PressableScale
         haptic="tap"
         onPress={() => {
@@ -54,7 +55,10 @@ export function RestaurantCard({
           router.push(`/restaurant/${restaurant.id}` as never);
         }}
         accessibilityRole="button"
-        accessibilityLabel={[disclosure, restaurant.name, independent && t('purchase.badge'), cuisineLabel, t('restaurant.ratings', { count: restaurant.ratingCount }), promotion].filter(Boolean).join(', ')}
+        accessibilityLabel={[
+          disclosure, restaurant.name, independent && t('purchase.badge'), cuisineLabel,
+          menuOnly ? t('restaurant.menuOnly') : t('restaurant.ratings', { count: restaurant.ratingCount }), promotion,
+        ].filter(Boolean).join(', ')}
         style={[styles.cardBody, dir.row]}>
         <RestaurantThumbnail restaurant={restaurant} size={96} />
         <View style={styles.body}>
@@ -66,15 +70,15 @@ export function RestaurantCard({
           {/* The name owns the full row: the closed/prayer pill lives in the
               badge row below so a long (especially Arabic) name never loses
               width to it. */}
-          <Text style={[styles.name, dir.text, dir.isRtl ? styles.nameRtl : styles.nameLtr]} numberOfLines={2}>
+          <Text style={[styles.name, dir.text, !menuOnly && (dir.isRtl ? styles.nameRtl : styles.nameLtr)]} numberOfLines={2}>
             {restaurant.name}
           </Text>
           <Text style={[styles.cuisine, dir.text]}>{cuisineLabel}</Text>
           {independent && <PurchaseNotice variant="badge" restaurantId={restaurant.id} />}
           <View style={[styles.badgeRow, dir.row]}>
             {!open && (
-              <View style={styles.closedPill}>
-                <Text style={[styles.closedText, dir.text]}>
+              <View style={menuOnly ? styles.guidePill : styles.closedPill}>
+                <Text style={[menuOnly ? styles.guideText : styles.closedText, dir.text]}>
                   {t(availabilityLabel(restaurant))}
                 </Text>
               </View>
@@ -84,41 +88,45 @@ export function RestaurantCard({
                 <Text style={styles.open24Text}>{t('restaurant.open24h')}</Text>
               </View>
             )}
-            {!independent && restaurant.isOwnBrand && <OwnBrandBadge store={restaurant.verticalId !== 'food'} />}
+            {!menuOnly && !independent && restaurant.isOwnBrand && <OwnBrandBadge store={restaurant.verticalId !== 'food'} />}
             {promotion && (
               <View style={styles.promoPill}>
                 <Text style={styles.promoText}>{promotion}</Text>
               </View>
             )}
           </View>
-          <View style={[styles.metrics, dir.row]}>
-            <IconLabel icon="star" style={styles.rating} size={13}>{formatNumber(restaurant.rating, locale)}</IconLabel>
-            <Text style={[styles.metric, dir.text]}>({formatNumber(restaurant.ratingCount, locale)})</Text>
-            <View style={styles.dot} />
-            <Text style={[styles.metric, dir.text]}>{t('journey.prep', { time: formatPrepTime(restaurant.prepTimeLow, restaurant.prepTimeHigh, locale) })}</Text>
-            <View style={styles.dot} />
-            <Text style={[styles.metric, dir.text]}>≈ {formatEgp(restaurant.deliveryFeeEgp, locale)}</Text>
-            {restaurant.distanceMeters > 0 && (
-              <>
-                <View style={styles.dot} />
-                <Text style={[styles.metric, dir.text]}>{formatKm(restaurant.distanceMeters, locale)}</Text>
-              </>
-            )}
-          </View>
+          {!menuOnly && (
+            <View style={[styles.metrics, dir.row]}>
+              <IconLabel icon="star" style={styles.rating} size={13}>{formatNumber(restaurant.rating, locale)}</IconLabel>
+              <Text style={[styles.metric, dir.text]}>({formatNumber(restaurant.ratingCount, locale)})</Text>
+              <View style={styles.dot} />
+              <Text style={[styles.metric, dir.text]}>{t('journey.prep', { time: formatPrepTime(restaurant.prepTimeLow, restaurant.prepTimeHigh, locale) })}</Text>
+              <View style={styles.dot} />
+              <Text style={[styles.metric, dir.text]}>≈ {formatEgp(restaurant.deliveryFeeEgp, locale)}</Text>
+              {restaurant.distanceMeters > 0 && (
+                <>
+                  <View style={styles.dot} />
+                  <Text style={[styles.metric, dir.text]}>{formatKm(restaurant.distanceMeters, locale)}</Text>
+                </>
+              )}
+            </View>
+          )}
         </View>
       </PressableScale>
-      <Pressable
-        onPress={() => {
-          selection();
-          toggle();
-        }}
-        hitSlop={10}
-        accessibilityRole="button"
-        accessibilityState={{ selected: isFav }}
-        accessibilityLabel={isFav ? t('fav.remove') : t('fav.add')}
-        style={[styles.heartBtn, dir.isRtl ? styles.heartBtnRtl : styles.heartBtnLtr]}>
-        <Icon name="favorite" active={isFav} size={21} color={isFav ? colors.accent : colors.ink3} />
-      </Pressable>
+      {!menuOnly && (
+        <Pressable
+          onPress={() => {
+            selection();
+            toggle();
+          }}
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityState={{ selected: isFav }}
+          accessibilityLabel={isFav ? t('fav.remove') : t('fav.add')}
+          style={[styles.heartBtn, dir.isRtl ? styles.heartBtnRtl : styles.heartBtnLtr]}>
+          <Icon name="favorite" active={isFav} size={21} color={isFav ? colors.accent : colors.ink3} />
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -152,6 +160,11 @@ const useStyles = makeStyles((colors) => ({
   rating: { fontSize: font.sizes.md, color: colors.ink, fontWeight: font.weights.bold },
   metric: { fontSize: font.sizes.md, color: colors.ink2 },
   dot: { width: 3, height: 3, borderRadius: 1.5, backgroundColor: colors.ink3 },
+  guidePill: {
+    backgroundColor: colors.accentSoft, borderRadius: radius.sm, flexShrink: 1,
+    paddingHorizontal: 9, paddingVertical: 5,
+  },
+  guideText: { fontSize: font.sizes.sm, color: colors.accentText, fontWeight: font.weights.bold },
   closedPill: {
     backgroundColor: colors.bgSoft,
     paddingHorizontal: 8,

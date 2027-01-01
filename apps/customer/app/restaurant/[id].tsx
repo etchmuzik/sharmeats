@@ -21,7 +21,7 @@ import { dishCaption } from '../../src/lib/dishIllustrations';
 import { RestaurantLogo } from '../../src/components/RestaurantThumbnail';
 import { MenuPhoto } from '../../src/components/MenuPhoto';
 import { menuGroups } from '../../src/lib/menuDiscovery';
-import { font, radius, shadow } from '../../src/theme';
+import { font, lightColors, radius, shadow } from '../../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../../src/themeProvider';
 import { Icon } from '../../src/components/Icon';
 import { db } from '../../src/data';
@@ -85,7 +85,6 @@ export default function RestaurantDetail() {
 
   useEffect(() => {
     if (!id) return;
-    let current = true;
     if (restaurant?.id !== id) {
       setSections([]);
       setItems([]);
@@ -97,6 +96,11 @@ export default function RestaurantDetail() {
     }
     track('restaurant_viewed', { restaurantId: id });
     setLoadError(false);
+  }, [id, reloadKey]);
+
+  useEffect(() => {
+    if (!id || restaurant?.id !== id || restaurant.menuOnly) return;
+    let current = true;
     db.restaurants
       .reviews(id, 10)
       // Body-less ratings feed the aggregate score, not the review rail — a
@@ -104,7 +108,7 @@ export default function RestaurantDetail() {
       .then((rs) => { if (current) setReviews(rs.filter((rv) => !!rv.comment?.trim())); })
       .catch(() => { if (current) setReviews([]); });
     return () => { current = false; };
-  }, [id, reloadKey]);
+  }, [id, reloadKey, restaurant?.id, restaurant?.menuOnly]);
 
   // Poll the merchant independently so a menu failure cannot hide a closure.
   useMenuStockRefresh(id, reloadKey, () => db.restaurants.get(id), fresh => {
@@ -171,9 +175,10 @@ export default function RestaurantDetail() {
     );
   }
 
-  const promotion = restaurantPromotionLabel(restaurant.promo, locale);
+  const { menuOnly } = restaurant;
+  const promotion = !menuOnly && restaurantPromotionLabel(restaurant.promo, locale);
   const searchHint = t(restaurant.verticalId === 'grocery' ? 'grocery.search' : 'menu.searchWithin');
-  const showCartBar = cartCount > 0 && cartRestaurantId === restaurant.id;
+  const showCartBar = !menuOnly && cartCount > 0 && cartRestaurantId === restaurant.id;
 
   // Gate ordering when the venue is closed. Without this, a customer can build a
   // full cart and only discover it's closed when place_order rejects with
@@ -194,19 +199,21 @@ export default function RestaurantDetail() {
           {!!query && <Pressable accessibilityLabel={t('browse.clearSearch')} accessibilityRole="button"
             hitSlop={8} onPress={() => search('')}><Icon name="close" size={19} /></Pressable>}
         </View>
-        <GlassControl
-          onPress={() => {
-            selection();
-            toggleFav();
-          }}
-          haptic="none"
-          size={44}
-          role="toolbar"
-          accessibilityState={{ selected: isFav }}
-          accessibilityLabel={isFav ? t('fav.remove') : t('fav.add')}
-        >
-          <Icon name="favorite" active={isFav} size={22} color={isFav ? colors.red : colors.ink} />
-        </GlassControl>
+        {!menuOnly && (
+          <GlassControl
+            onPress={() => {
+              selection();
+              toggleFav();
+            }}
+            haptic="none"
+            size={44}
+            role="toolbar"
+            accessibilityState={{ selected: isFav }}
+            accessibilityLabel={isFav ? t('fav.remove') : t('fav.add')}
+          >
+            <Icon name="favorite" active={isFav} size={22} color={isFav ? colors.red : colors.ink} />
+          </GlassControl>
+        )}
       </View>
       <ScrollView ref={scrollRef} stickyHeaderIndices={[1]} keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
@@ -223,101 +230,110 @@ export default function RestaurantDetail() {
         scrollEventThrottle={64}
         contentContainerStyle={{ paddingBottom: keyboardVisible ? 20 : (showCartBar ? cartBarHeight + 44 : 40) + insets.bottom }}>
         <View>
-          <View>
+          {restaurant.logo ? (
+            <View style={styles.logoHeader}>
+              <RestaurantLogo key={restaurant.logo} uri={restaurant.logo} size={136}
+                fallback={<Text accessible={false} style={styles.logoFallback}>{restaurant.name}</Text>} />
+            </View>
+          ) : !menuOnly && restaurant.verticalId !== 'food' && (
             <MenuPhoto uri={restaurant.coverImage} restaurant={restaurant} size={90} cover style={styles.hero} />
-            {!!restaurant.logo && (
-              <View pointerEvents="none" style={[styles.logo, dir.isRtl ? { left: 16 } : { right: 16 }]}>
-                <RestaurantLogo key={restaurant.logo} uri={restaurant.logo} size={62} />
-              </View>
-            )}
-          </View>
+          )}
           <View style={styles.info}>
             <Text accessibilityRole="header" style={[styles.name, dir.text]}>{restaurant.name}</Text>
             <View style={[styles.subRow, dir.row]}>
               <Text style={styles.sub}>{restaurantCuisineLabel(restaurant, locale)}</Text>
-              {!isIndependentPurchase(restaurant.id) && restaurant.isOwnBrand && <OwnBrandBadge store={restaurant.verticalId !== 'food'} />}
+              {!menuOnly && !isIndependentPurchase(restaurant.id) && restaurant.isOwnBrand && <OwnBrandBadge store={restaurant.verticalId !== 'food'} />}
             </View>
 
-            <PurchaseNotice restaurantId={restaurant.id} />
-            <View style={[styles.stats, dir.row]}>
-              <Pressable style={styles.stat} disabled={!reviews.length} onPress={() => setReviewsOpen(v => !v)}
-                accessibilityRole={reviews.length ? 'button' : 'text'}
-                accessibilityState={reviews.length ? { expanded: reviewsOpen } : undefined}>
-                <IconLabel icon="star" size={17} style={styles.statV}>{formatNumber(restaurant.rating, locale)}</IconLabel>
-                <View style={[dir.row, { alignItems: 'center' }]}>
-                  <Text style={[styles.statL, { flexShrink: 1 }]}>{t('restaurant.ratings', { count: restaurant.ratingCount })}</Text>
-                  {!!reviews.length && <Icon name={reviewsOpen ? 'remove' : 'chevronDown'} size={14} />}
-                </View>
-              </Pressable>
-              <View style={[styles.stat, styles.statDivider]}>
-                <Text style={styles.statV}>{formatPrepTime(restaurant.prepTimeLow, restaurant.prepTimeHigh, locale)}</Text>
-                <Text style={styles.statL}>{t('menu.prepTime')}</Text>
+            {menuOnly ? (
+              <View style={styles.guideBanner}>
+                <Text style={[styles.guideTitle, dir.text]}>{t('restaurant.menuOnly')}</Text>
+                <Text style={[styles.guideBody, dir.text]}>{t('restaurant.menuOnlyInfo')}</Text>
               </View>
-              <View style={[styles.stat, styles.statDivider]}>
-                <Text style={styles.statV}>{formatEgp(restaurant.deliveryFeeEgp, locale)}</Text>
-                <Text style={styles.statL}>{t('menu.deliveryEstimate')}</Text>
-              </View>
-            </View>
-
-            {promotion && (
-              <View style={styles.promoBanner}>
-                <IconLabel icon="promo" style={styles.promoText} numberOfLines={2}>{promotion}</IconLabel>
-              </View>
-            )}
-
-            {restaurant.minOrderEgp > 0 && <Text style={[styles.descr, dir.text]}>{t('menu.minimum', { amount: formatEgp(restaurant.minOrderEgp, locale) })}</Text>}
-            {!isIndependentPurchase(restaurant.id) && !!restaurant.description && <Text style={[styles.descr, dir.text]}>{restaurant.description}</Text>}
-
-            {!open && (
-              <View style={styles.closedBanner} accessibilityRole="alert">
-                <Text style={styles.closedTitle}>
-                  {t(availabilityLabel(restaurant))}
-                </Text>
-                <Text style={styles.closedBody}>{restaurant.availability?.nextOpenAt
-                  ? t('restaurant.reopensAt', { time: cairoTime(restaurant.availability.nextOpenAt, locale, true) })
-                  : t(restaurant.availability === null || isIndependentPurchase(restaurant.id) ? 'restaurant.availabilityRetry' : 'restaurant.closedBanner')}</Text>
-                {restaurant.availability === null && <Pressable accessibilityRole="button" onPress={() => setReloadKey(n => n + 1)}>
-                  <IconLabel icon="refresh" style={styles.closedTitle}>{t('common.retry')}</IconLabel>
-                </Pressable>}
-              </View>
-            )}
-
-            {/* Restaurant contact (phone/address) is intentionally NOT shown here:
-                customers should order through the platform, not call the venue
-                directly while browsing. The contact card lives on the order
-                tracking screen, available only once an order has been placed. */}
-
-            {reviewsOpen && reviews.length > 0 && (
-              <View style={{ marginTop: 16 }}>
-                <Text style={styles.reviewsTitle}>{t('restaurant.reviews')}</Text>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={{ gap: 10, paddingTop: 10 }}>
-                  {reviews.map((rv, i) => (
-                    <View key={`${rv.reviewer}-${rv.reviewedAt}-${i}`} style={styles.reviewCard}>
-                      <View style={styles.reviewHead}>
-                        <View accessible accessibilityLabel={t('review.ratingValue', { label: t('review.food'), value: formatNumber(rv.ratingFood, locale) })} style={[styles.reviewStars, dir.row]}>
-                          {Array.from({ length: Math.max(1, Math.min(5, rv.ratingFood)) }, (_, index) =>
-                            <Icon key={index} name="star" size={14} color={colors.star} />)}
-                        </View>
-                        <Text style={styles.reviewName} numberOfLines={1}>
-                          {rv.reviewer === 'Guest' ? t('profile.guest') : rv.reviewer}
-                        </Text>
-                      </View>
-                      {rv.comment ? (
-                        <Text style={styles.reviewBody} numberOfLines={3}>
-                          {rv.comment}
-                        </Text>
-                      ) : (
-                        <IconLabel icon="star" size={14} style={[styles.reviewBody, { color: colors.ink3 }]}>
-                          {formatNumber(rv.ratingFood, locale)}/{formatNumber(5, locale)}
-                        </IconLabel>
-                      )}
+            ) : (
+              <>
+                <PurchaseNotice restaurantId={restaurant.id} />
+                <View style={[styles.stats, dir.row]}>
+                  <Pressable style={styles.stat} disabled={!reviews.length} onPress={() => setReviewsOpen(v => !v)}
+                    accessibilityRole={reviews.length ? 'button' : 'text'}
+                    accessibilityState={reviews.length ? { expanded: reviewsOpen } : undefined}>
+                    <IconLabel icon="star" size={17} style={styles.statV}>{formatNumber(restaurant.rating, locale)}</IconLabel>
+                    <View style={[dir.row, { alignItems: 'center' }]}>
+                      <Text style={[styles.statL, { flexShrink: 1 }]}>{t('restaurant.ratings', { count: restaurant.ratingCount })}</Text>
+                      {!!reviews.length && <Icon name={reviewsOpen ? 'remove' : 'chevronDown'} size={14} />}
                     </View>
-                  ))}
-                </ScrollView>
-              </View>
+                  </Pressable>
+                  <View style={[styles.stat, styles.statDivider]}>
+                    <Text style={styles.statV}>{formatPrepTime(restaurant.prepTimeLow, restaurant.prepTimeHigh, locale)}</Text>
+                    <Text style={styles.statL}>{t('menu.prepTime')}</Text>
+                  </View>
+                  <View style={[styles.stat, styles.statDivider]}>
+                    <Text style={styles.statV}>{formatEgp(restaurant.deliveryFeeEgp, locale)}</Text>
+                    <Text style={styles.statL}>{t('menu.deliveryEstimate')}</Text>
+                  </View>
+                </View>
+
+                {promotion && (
+                  <View style={styles.promoBanner}>
+                    <IconLabel icon="promo" style={styles.promoText} numberOfLines={2}>{promotion}</IconLabel>
+                  </View>
+                )}
+
+                {restaurant.minOrderEgp > 0 && <Text style={[styles.descr, dir.text]}>{t('menu.minimum', { amount: formatEgp(restaurant.minOrderEgp, locale) })}</Text>}
+                {!isIndependentPurchase(restaurant.id) && !!restaurant.description && <Text style={[styles.descr, dir.text]}>{restaurant.description}</Text>}
+
+                {!open && (
+                  <View style={styles.closedBanner} accessibilityRole="alert">
+                    <Text style={styles.closedTitle}>
+                      {t(availabilityLabel(restaurant))}
+                    </Text>
+                    <Text style={styles.closedBody}>{restaurant.availability?.nextOpenAt
+                      ? t('restaurant.reopensAt', { time: cairoTime(restaurant.availability.nextOpenAt, locale, true) })
+                      : t(restaurant.availability === null || isIndependentPurchase(restaurant.id) ? 'restaurant.availabilityRetry' : 'restaurant.closedBanner')}</Text>
+                    {restaurant.availability === null && <Pressable accessibilityRole="button" onPress={() => setReloadKey(n => n + 1)}>
+                      <IconLabel icon="refresh" style={styles.closedTitle}>{t('common.retry')}</IconLabel>
+                    </Pressable>}
+                  </View>
+                )}
+
+                {/* Restaurant contact (phone/address) is intentionally NOT shown here:
+                    customers should order through the platform, not call the venue
+                    directly while browsing. The contact card lives on the order
+                    tracking screen, available only once an order has been placed. */}
+
+                {reviewsOpen && reviews.length > 0 && (
+                  <View style={{ marginTop: 16 }}>
+                    <Text style={styles.reviewsTitle}>{t('restaurant.reviews')}</Text>
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={{ gap: 10, paddingTop: 10 }}>
+                      {reviews.map((rv, i) => (
+                        <View key={`${rv.reviewer}-${rv.reviewedAt}-${i}`} style={styles.reviewCard}>
+                          <View style={styles.reviewHead}>
+                            <View accessible accessibilityLabel={t('review.ratingValue', { label: t('review.food'), value: formatNumber(rv.ratingFood, locale) })} style={[styles.reviewStars, dir.row]}>
+                              {Array.from({ length: Math.max(1, Math.min(5, rv.ratingFood)) }, (_, index) =>
+                                <Icon key={index} name="star" size={14} color={colors.star} />)}
+                            </View>
+                            <Text style={styles.reviewName} numberOfLines={1}>
+                              {rv.reviewer === 'Guest' ? t('profile.guest') : rv.reviewer}
+                            </Text>
+                          </View>
+                          {rv.comment ? (
+                            <Text style={styles.reviewBody} numberOfLines={3}>
+                              {rv.comment}
+                            </Text>
+                          ) : (
+                            <IconLabel icon="star" size={14} style={[styles.reviewBody, { color: colors.ink3 }]}>
+                              {formatNumber(rv.ratingFood, locale)}/{formatNumber(5, locale)}
+                            </IconLabel>
+                          )}
+                        </View>
+                      ))}
+                    </ScrollView>
+                  </View>
+                )}
+              </>
             )}
           </View>
 
@@ -350,7 +366,7 @@ export default function RestaurantDetail() {
           }}>
           {!groups.length && !stockStale && (
             <View style={styles.menuEmpty}>
-              <Text style={styles.menuEmptyText}>{!menuReady ? t('common.loading') : query.trim() ? t('browse.emptyQuery', { query }) : t('menu.empty')}</Text>
+              <Text style={styles.menuEmptyText}>{!menuReady ? t('common.loading') : query.trim() ? t('browse.emptyQuery', { query }) : t(menuOnly ? 'empty.generic.title' : 'menu.empty')}</Text>
             </View>
           )}
           {groups.map(({ section: sec, items: dishes }) => (
@@ -361,39 +377,52 @@ export default function RestaurantDetail() {
               }}
               style={{ marginBottom: 18 }}>
               <Text style={[styles.sectionH, dir.text]}>{sec.name}</Text>
-              {dishes.map((it) => (
-                <Pressable
-                  key={it.id}
-                  onPress={() => router.push(`/item/${it.id}` as never)}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [styles.item, dir.row, pressed && { opacity: 0.93 }]}>
-                  <View style={{ flex: 1, marginEnd: 12 }}>
-                    <Text style={[styles.itemName, dir.text]}>{it.name}</Text>
-                    <Text style={[styles.itemDesc, dir.text]} numberOfLines={2}>
-                      {it.description || dishCaption(t, restaurant?.slug, it.name)}
-                    </Text>
-                    <View style={styles.itemMeta}>
-                      <Text style={styles.itemPrice}>{formatEgp(it.priceEgp, locale)}</Text>
-                      {/* Sold-by unit. Meaningless for a burger, essential for
-                          groceries: 48 EGP tells you nothing until you know
-                          whether it buys 1 L or a 6-pack. */}
-                      {it.unit && <Text style={styles.itemUnit}>/ {it.unit}</Text>}
-                      {it.requiresPrescription && <RxBadge compact />}
-                      {it.flags.map((f) => (
-                        <FlagBadge key={f} flag={f} />
-                      ))}
+              {dishes.map((it) => {
+                const description = it.description || (!menuOnly && dishCaption(t, restaurant.slug, it.name));
+                const content = (
+                  <>
+                    <View style={{ flex: 1, marginEnd: 12 }}>
+                      <Text style={[styles.itemName, dir.text]}>{it.name}</Text>
+                      {!!description && (
+                        <Text style={[styles.itemDesc, dir.text]} numberOfLines={menuOnly ? undefined : 2}>{description}</Text>
+                      )}
+                      <View style={styles.itemMeta}>
+                        <Text style={styles.itemPrice}>{formatEgp(it.priceEgp, locale)}</Text>
+                        {/* Sold-by unit. Meaningless for a burger, essential for
+                            groceries: 48 EGP tells you nothing until you know
+                            whether it buys 1 L or a 6-pack. */}
+                        {it.unit && <Text style={styles.itemUnit}>/ {it.unit}</Text>}
+                        {it.requiresPrescription && <RxBadge compact />}
+                        {it.flags.map((f) => (
+                          <FlagBadge key={f} flag={f} />
+                        ))}
+                      </View>
                     </View>
-                  </View>
-                  <View style={[styles.itemPh, !open && { opacity: 0.5 }]}>
-                    <MenuPhoto dishName={it.name} uri={it.image} restaurant={restaurant} size={40} style={{ width: '100%', height: '100%' }} />
-                    {open && (
-                      <View style={styles.addCircle}>
-                        <Icon name={dir.isRtl ? 'chevronBack' : 'chevronForward'} size={17} color={colors.ink} />
+                    {(!menuOnly || !!it.image) && (
+                      <View style={[styles.itemPh, !menuOnly && !open && { opacity: 0.5 }]}>
+                        <MenuPhoto dishName={it.name} uri={it.image} restaurant={restaurant} size={40} style={{ width: '100%', height: '100%' }} />
+                        {open && (
+                          <View style={styles.addCircle}>
+                            <Icon name={dir.isRtl ? 'chevronBack' : 'chevronForward'} size={17} color={colors.ink} />
+                          </View>
+                        )}
                       </View>
                     )}
-                  </View>
-                </Pressable>
-              ))}
+                  </>
+                );
+                // A guide is a readable menu. Its entries have no order or customization screen.
+                return menuOnly ? (
+                  <View key={it.id} style={[styles.item, dir.row]}>{content}</View>
+                ) : (
+                  <Pressable
+                    key={it.id}
+                    onPress={() => router.push(`/item/${it.id}` as never)}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [styles.item, dir.row, pressed && { opacity: 0.93 }]}>
+                    {content}
+                  </Pressable>
+                );
+              })}
             </View>
           ))}
         </View>
@@ -454,7 +483,10 @@ const useStyles = makeStyles((colors) => ({
   search: { flex: 1, borderRadius: radius.pill, paddingHorizontal: 12, gap: 8, backgroundColor: colors.bgSoft, alignItems: 'center' },
   input: { flex: 1, minHeight: 44, color: colors.ink, fontSize: font.sizes.lg },
   hero: { height: 130, width: '100%' },
-  logo: { position: 'absolute', bottom: 10, borderRadius: radius.md, ...shadow.soft },
+  logoHeader: {
+    backgroundColor: '#FFFFFF', minHeight: 168, padding: 16, alignItems: 'center', justifyContent: 'center',
+  },
+  logoFallback: { textAlign: 'center', color: lightColors.ink, fontSize: 24, fontWeight: font.weights.bold },
   reviewsTitle: {
     fontSize: font.sizes.sm,
     color: colors.ink2,
@@ -502,6 +534,9 @@ const useStyles = makeStyles((colors) => ({
     borderColor: colors.accent,
   },
   promoText: { color: colors.accent, fontSize: font.sizes.lg, fontWeight: font.weights.bold },
+  guideBanner: { marginTop: 12, borderRadius: radius.lg, backgroundColor: colors.accentSoft, padding: 14, gap: 5 },
+  guideTitle: { color: colors.accentText, fontSize: font.sizes.lg, fontWeight: font.weights.bold },
+  guideBody: { color: colors.ink, fontSize: font.sizes.md, lineHeight: 20 },
   closedBanner: {
     marginTop: 14,
     paddingHorizontal: 14,

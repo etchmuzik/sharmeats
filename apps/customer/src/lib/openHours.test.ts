@@ -27,3 +27,17 @@ it('distinguishes unavailable purchasing from a closed restaurant and disallows 
   expect(checkoutTimeAvailable(venue, slot, [slot])).toBe(false);
   expect(checkoutTimeAvailable({ ...venue, isOpen: true }, null, [])).toBe(true);
 });
+
+it('keeps menu guides browse-only even with stale hours, a positive refresh or an offered slot', () => {
+  const now = Date.parse('2027-01-01T12:00:00Z');
+  const slot = now + 3_600_000;
+  const open: RestaurantAvailability = { isOpen: true, reason: 'open', scheduleConfigured: true, evaluatedAt: now, nextOpenAt: slot };
+  for (const availability of [undefined, null, open, { ...open, isOpen: false, reason: 'paused' as const }]) {
+    const guide: Restaurant = { ...RESTAURANTS[0], menuOnly: true, isOpen: true, availability };
+    expect(availabilityLabel(guide)).toBe('restaurant.menuOnly');
+    expect(effectiveIsOpen(guide)).toBe(false);
+    expect(openRestaurants([guide])).toEqual([]);
+    expect(checkoutTimeAvailable(guide, null, [])).toBe(false);
+    expect(checkoutTimeAvailable(guide, slot, [slot])).toBe(false);
+  }
+});
