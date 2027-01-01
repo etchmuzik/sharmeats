@@ -24,6 +24,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
+      # Linux hands these out to outgoing connections too, and then a test server can't start.
+      - name: Keep the test servers' ports free
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54345
       - uses: supabase/setup-cli@v1
         with:
           version: 2.99.0
