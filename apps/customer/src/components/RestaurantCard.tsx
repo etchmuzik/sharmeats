@@ -80,7 +80,7 @@ export function RestaurantCard({
                 <Text style={styles.open24Text}>{t('restaurant.open24h')}</Text>
               </View>
             )}
-            {restaurant.isOwnBrand && <OwnBrandBadge />}
+            {restaurant.isOwnBrand && <OwnBrandBadge store={restaurant.verticalId !== 'food'} />}
             {promotion && (
               <View style={styles.promoPill}>
                 <Text style={styles.promoText}>{promotion}</Text>

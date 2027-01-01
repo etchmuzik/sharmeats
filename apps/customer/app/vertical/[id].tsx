@@ -7,7 +7,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackButton } from '../../src/components/BackButton';
 import { PlayGlyph, ServiceReel } from '../../src/components/ServiceReel';
-import { RestaurantCard } from '../../src/components/RestaurantCard';
+import { StorefrontList } from '../../src/components/StorefrontList';
 import { SkeletonRestaurantCard } from '../../src/components/SkeletonRestaurantCard';
 import { EmptyState } from '../../src/components/EmptyState';
 import { ThemedStatusBar, makeStyles } from '../../src/themeProvider';
@@ -110,7 +110,7 @@ export default function VerticalLanding() {
               vertical?.id === 'pharmacy' ? t('pharmacy.empty') : undefined}
             cta={{ label: t('common.retry'), onPress: () => setRevision(n => n + 1) }} />
         ) : (
-          merchants.map((r) => <RestaurantCard key={r.id} restaurant={r} />)
+          <StorefrontList restaurants={merchants} />
         )}
       </ScrollView>
     </View>

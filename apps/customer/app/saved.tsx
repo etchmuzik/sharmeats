@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../src/components/Icon';
 import { IconLabel } from '../src/components/IconLabel';
 import { BackButton } from '../src/components/BackButton';
-import { RestaurantCard } from '../src/components/RestaurantCard';
+import { StorefrontList } from '../src/components/StorefrontList';
 import { font, radius, shadow } from '../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../src/themeProvider';
 import { useT } from '../src/i18n';
@@ -190,7 +190,7 @@ function SavedLists() {
           <ScrollView testID={`saved-list-${tab}`} contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 + insets.bottom }}>
             {tab === 'items'
               ? visibleItems.map((item) => <SavedItemRow key={item.menuItemId} item={item} onRemove={forgetDish} />)
-              : visiblePlaces.map((r) => <RestaurantCard key={r.id} restaurant={r} />)}
+              : <StorefrontList restaurants={visiblePlaces} />}
             {status.missing > 0 && <Text style={styles.emptyHint}>{t('saved.catalogUnavailable')}</Text>}
           </ScrollView>
         )}

@@ -225,7 +225,7 @@ export default function RestaurantDetail() {
             <Text accessibilityRole="header" style={[styles.name, dir.text]}>{restaurant.name}</Text>
             <View style={[styles.subRow, dir.row]}>
               <Text style={styles.sub}>{restaurantCuisineLabel(restaurant, locale)}</Text>
-              {restaurant.isOwnBrand && <OwnBrandBadge />}
+              {restaurant.isOwnBrand && <OwnBrandBadge store={restaurant.verticalId !== 'food'} />}
             </View>
 
             <View style={[styles.stats, dir.row]}>

@@ -12,12 +12,12 @@ import { useT } from '../i18n';
  * fairness problem it exists to solve (see the ranking-integrity constraint in
  * migration 126, and CPL 181/2018 on truthful presentation).
  */
-export function OwnBrandBadge() {
+export function OwnBrandBadge({ store = false }: { store?: boolean } = {}) {
   const styles = useStyles();
   const t = useT();
   return (
     <View style={styles.b}>
-      <Text style={styles.t}>{t('restaurant.ownBrand')}</Text>
+      <Text style={styles.t}>{t(store ? 'restaurant.ownStore' : 'restaurant.ownBrand')}</Text>
     </View>
   );
 }
