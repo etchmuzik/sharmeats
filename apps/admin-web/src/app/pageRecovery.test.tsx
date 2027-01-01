@@ -26,7 +26,8 @@ const good = {
   drivers: { data: [], error: null },
 };
 const names = ['session', 'users', 'orders', 'drivers'] as const;
-const badGateway = { data: null, error: { message: 'An invalid response was received from the upstream server' } };
+// What the database answered when the order handoff check got stuck: a sign-in only moments old is refused once.
+const refused = { data: null, error: { code: 'PGRST303', message: 'JWT issued at future' }, status: 401 };
 // One second at a time, so the page can react to each answer as it would on a real clock.
 const wait = async (ms: number) => {
   for (let passed = 0; passed <= ms; passed += 1_000) await act(async () => { await vi.advanceTimersByTimeAsync(Math.min(1_000, ms - passed)); });
@@ -38,7 +39,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 it.each(['users', 'orders', 'drivers'] as const)('opens the dispatch board by itself after one failed first read (%s)', async name => {
-  reads[name].mockResolvedValueOnce(badGateway);
+  reads[name].mockResolvedValueOnce(refused);
   render(<OpsPage />);
   await wait(0);
   expect(screen.getByText(/trying again automatically/i)).toBeTruthy();

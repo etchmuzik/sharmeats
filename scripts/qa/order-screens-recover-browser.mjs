@@ -9,9 +9,10 @@ export async function verifyOrderScreensRecover({ browser, sites, openBoard, api
     { surface: 'dispatch', role: 'ops', origin: sites.ops.origin, reads: ['users', 'orders'] },
   ];
   const faults = {
-    'bad gateway': route => route.fulfill({ status: 502, contentType: 'application/json',
+    // The answer that left a board stuck in this check: a sign-in only moments old, refused once.
+    'refused sign-in': route => route.fulfill({ status: 401, contentType: 'application/json',
       headers: { 'access-control-allow-origin': '*' },
-      body: '{"message":"An invalid response was received from the upstream server"}' }),
+      body: '{"code":"PGRST303","details":null,"hint":null,"message":"JWT issued at future"}' }),
     'no answer': () => {},
   };
   // The restaurant page also reads today's totals from the same table. Only the board counts here.

@@ -30,7 +30,8 @@ vi.mock('./onboarding/BusinessPapers', () => ({ PapersCard: () => null }));
 const staff = { data: [{ restaurant_id: 'm1', staff_role: 'manager', restaurants: { name: 'Cafe', is_open: true, is_active: true,
   onboarding_status: 'approved', onboarding_rejection_reason: null } }], error: null };
 const orders = { data: [{ id: 'o1', short_code: 'FIRST1', status: 'placed' }], error: null };
-const badGateway = { data: null, error: { message: 'An invalid response was received from the upstream server' } };
+// What the database answered when the order handoff check got stuck: a sign-in only moments old is refused once.
+const refused = { data: null, error: { code: 'PGRST303', message: 'JWT issued at future' }, status: 401 };
 const never = () => new Promise(() => {});
 // One second at a time, so the page can react to each answer as it would on a real clock.
 const wait = async (ms: number) => {
@@ -47,7 +48,7 @@ afterEach(() => vi.useRealTimers());
 const open = () => render(<MerchantLanguageProvider><DashboardPage /></MerchantLanguageProvider>);
 
 it.each(['staff', 'orders'] as const)('opens the board by itself after one failed first read (%s)', async read => {
-  reads[read].mockResolvedValueOnce(badGateway);
+  reads[read].mockResolvedValueOnce(refused);
   open();
   await wait(0);
   expect(screen.getByRole('heading', { name: 'Could not load the order board' })).toBeVisible();
@@ -64,7 +65,7 @@ it.each(['session', 'staff', 'orders'] as const)('opens the board by itself when
 });
 
 it('keeps trying through a long outage without a press', async () => {
-  reads.staff.mockResolvedValue(badGateway);
+  reads.staff.mockResolvedValue(refused);
   open();
   await wait(10 * 60_000);
   expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
