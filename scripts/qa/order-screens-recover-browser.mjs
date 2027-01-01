@@ -4,9 +4,10 @@ import assert from 'node:assert/strict';
 // real browser, and never presses anything. The board has to open by itself.
 export async function verifyOrderScreensRecover({ browser, sites, openBoard, api }) {
   const checked = [];
+  // Parts only an open board has: the loading placeholder shares the board's own class.
   const surfaces = [
-    { surface: 'merchant', role: 'cook', origin: sites.merchant.origin, board: '.merchant-queue', reads: ['merchant_staff', 'orders'] },
-    { surface: 'dispatch', role: 'ops', origin: sites.ops.origin, board: '.dispatch-board', reads: ['users', 'orders'] },
+    { surface: 'merchant', role: 'cook', origin: sites.merchant.origin, board: '.queue-jumps', reads: ['merchant_staff', 'orders'] },
+    { surface: 'dispatch', role: 'ops', origin: sites.ops.origin, board: '.dispatch-filters', reads: ['users', 'orders'] },
   ];
   const faults = {
     // The answer that left a board stuck in this check: a sign-in only moments old, refused once.
