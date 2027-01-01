@@ -8,34 +8,34 @@
  * MenuManager admin uses.
  */
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
-import { loadBrands } from '@/lib/brands';
-import type { MerchantContext } from '@/lib/types';
+import { branchLabel, branchTarget, loadBrands } from '@/lib/brands';
 import { canEditMenu, staffRoleLabel } from '@/lib/capabilities';
 import { MenuManager } from './MenuManager';
 import { MenyoConnection } from './MenyoConnection';
 import { menyoVisible } from '@/lib/features';
 import { useMerchantLanguage } from '../MerchantLanguage';
 import { MerchantApplication, MerchantShell } from '../MerchantShell';
-import { resolveOnboardingPhase } from '@/lib/onboarding';
+import { ApplicationLinks, MissingBranch, useRequestedBranch } from '../BranchNavigation';
 import { Skeleton } from '../Skeleton';
 
 type Phase =
   | { state: 'loading' }
-  | { state: 'blocked' }
-  // Applied and waiting for approval: approval needs a priced menu, so the owner can already write it.
-  | { state: 'applying'; restaurantId: string; name: string; staffRole: string }
   | { state: 'error' } // [M2] transient fetch failure — retry, not "not approved"
-  | { state: 'ready'; brands: MerchantContext[] };
+  | { state: 'loaded'; memberships: Awaited<ReturnType<typeof loadBrands>> };
 
 export default function MerchantMenuPage() {
+  return <Suspense fallback={<Skeleton />}><MenuPage /></Suspense>;
+}
+
+function MenuPage() {
+  const requested = useRequestedBranch();
   const { text } = useMerchantLanguage();
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>({ state: 'loading' });
   const [reloadKey, setReloadKey] = useState(0); // [M2] bump to retry the load
-  const [selected, setSelected] = useState('');
   // Bumped after a Menyo sync so the editor re-reads the catalog it changed.
   const [menuKey, setMenuKey] = useState(0);
 
@@ -45,13 +45,8 @@ export default function MerchantMenuPage() {
     (async () => {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) { router.replace('/login'); return; }
-      const { brands, first } = await loadBrands(supabase, session.user.id);
-      if (cancelled) return;
-      setSelected(new URLSearchParams(window.location.search).get('brand') ?? '');
-      const applying = first && ['submitted', 'rejected'].includes(resolveOnboardingPhase(first));
-      setPhase(brands.length ? { state: 'ready', brands }
-        : applying ? { state: 'applying', restaurantId: first.restaurant_id, name: first.restaurants.name, staffRole: first.staff_role }
-          : { state: 'blocked' });
+      const memberships = await loadBrands(supabase, session.user.id);
+      if (!cancelled) setPhase({ state: 'loaded', memberships });
     })().catch(() => { if (!cancelled) setPhase({ state: 'error' }); });
     return () => {
       cancelled = true;
@@ -79,7 +74,10 @@ export default function MerchantMenuPage() {
       </main>
     );
   }
-  if (phase.state === 'blocked') {
+  const { brands, applications } = phase.memberships;
+  const target = branchTarget(phase.memberships, requested);
+  if (target.state === 'missing') return <MissingBranch />;
+  if (target.state === 'none') {
     return (
       <main className="mx-auto max-w-lg p-6">
         <p className="text-sm">Menu editing unlocks once your restaurant is approved.</p>
@@ -87,22 +85,27 @@ export default function MerchantMenuPage() {
       </main>
     );
   }
-  if (phase.state === 'applying') {
+  if (target.state === 'pending') {
+    const { restaurant_id, restaurants, staff_role } = target.application;
+    const shop = restaurants.vertical_id === 'grocery' || restaurants.vertical_id === 'pharmacy';
     return (
       <MerchantApplication signOut>
-        <Link className="underline" href="/">{text('Back to your application', 'الرجوع إلى طلبك')}</Link>
-        <h1 className="text-2xl font-extrabold" dir="auto">{phase.name}</h1>
-        <p className="text-sm text-ink2">{text('Customers see this menu only after your restaurant is approved.', 'يرى العملاء هذه القائمة بعد الموافقة على مطعمك فقط.')}</p>
-        <MenuManager restaurantId={phase.restaurantId} editable={canEditMenu(phase.staffRole)} />
+        <Link className="underline" href={requested === null && applications.length === 1 ? '/' : '/?brand=' + encodeURIComponent(restaurant_id)}>{text('Back to your application', 'الرجوع إلى طلبك')}</Link>
+        <h1 className="text-2xl font-extrabold" dir="auto">{branchLabel(restaurants)}</h1>
+        <p className="text-sm text-ink2">{shop
+          ? text('This branch is hidden. Mark only reviewed products in stock at this location as available.', 'هذا الفرع مخفي. أتح فقط المنتجات التي تمت مراجعتها والمتوفرة في هذا الموقع.')
+          : text('Customers see this menu only after your restaurant is approved.', 'يرى العملاء هذه القائمة بعد الموافقة على مطعمك فقط.')}</p>
+        <MenuManager key={restaurant_id} restaurantId={restaurant_id} editable={canEditMenu(staff_role)} />
       </MerchantApplication>
     );
   }
-  const { brands } = phase;
-  const ctx = brands.find(brand => brand.restaurantId === selected) ?? brands[0];
+  const ctx = target.brand;
   const editable = canEditMenu(ctx.staffRole);
   return (
     <MerchantShell name={ctx.restaurantName} role={staffRoleLabel(ctx.staffRole)} page="menu"
-      brands={brands} selected={ctx.restaurantId} onSelect={setSelected}>
+      brands={brands} selected={ctx.restaurantId} hasApplications={applications.length > 0}
+      onSelect={id => router.replace('/menu?brand=' + encodeURIComponent(id), { scroll: false })}>
+      <ApplicationLinks applications={applications} />
       <div className="merchant-title-row"><h1>{text('Menu','القائمة')}</h1></div>
       {!editable && (
         <p className="mb-4 rounded-xl border border-line bg-white px-4 py-3 text-sm text-ink2">
