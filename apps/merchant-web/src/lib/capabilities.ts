@@ -53,9 +53,8 @@ export function staffRoleLabel(raw: string | null | undefined): string {
  *   · menu_items  — price_egp, name, description, image, flags, section_id
  *                   (BEFORE UPDATE trigger), plus INSERT and DELETE (policy)
  *   · menu_sections, modifiers, modifier_options — all writes (policy)
- *   · restaurants — is_open AND the five payout_* columns, since
- *                   restaurants_merchant_update gates every client-writable
- *                   column on that table (grant list at mig 126:163)
+ *   · restaurants — is_open. Payout writes have a separate owner-only
+ *                   guard for unpublished applications (295, 312).
  */
 export function isManagerPlus(raw: string | null | undefined): boolean {
   const role = parseStaffRole(raw);

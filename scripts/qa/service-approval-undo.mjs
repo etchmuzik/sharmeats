@@ -12,7 +12,10 @@ const INSTALL = '\\i supabase/migrations/333_grocery_pharmacy_approval.sql\n', U
 // Roll back dependent migrations in reverse order inside our own transaction.
 const undo = name => readFileSync(`scripts/rollback-${name}.sql`, 'utf8').replace(/^(begin|commit);\s*$/gm, '');
 const UNDO_337 = undo('337-service-readiness');
-const LATER = UNDO_337 + '\n' + undo('334-partner-autopilot');
+// 339 also patches approve_restaurant. Restore the exact pre-339 body
+// before the older rollback tries to restore the food-only predicate.
+const UNDO_PICKUPS = [undo('340-store-pickup-payee'), undo('339-store-pickups')].join('\n');
+const LATER = [UNDO_PICKUPS, UNDO_337, undo('334-partner-autopilot')].join('\n');
 assert.doesNotMatch(LATER, /^\s*(commit|end|rollback)\s*;/im);
 const RECORDS = ['service_paper_decisions', 'shop_signoffs', 'product_reviews', 'sample_shops', 'shop_snapshots'];
 /** Runs one script in a transaction that never commits. Lines printed with "say" come back. */
@@ -164,6 +167,42 @@ const reopened = `${as(admin)}select public.approve_restaurant(${shopOf('grocery
   assert.equal(snapshots, '2');
   assert.deepEqual(rolledBack, [paused, kept, decisions, snapshots]);
   step('337 pauses existing shops with missing cash or licence approval and rollback preserves the pauses, records and stock');
+}
+// Use an operator who already has an approved, independently owned store.
+// Exercise the pickup with the actual staff, payout and publication triggers.
+{
+  const site = randomUUID();
+  const check = say(`select onboarding_status||' '||is_active||' '||is_open from public.restaurants where id='${site}'`);
+  const registered = say(`select registration_current from public.admin_store_pickups() where restaurant_id='${site}'`);
+  const independent = say(`select s.staff_role::text from public.merchant_staff s
+    where s.profile_id='${owner}' and s.restaurant_id=${shopOf('grocery', store)}`);
+  const result = rehearse(`${people}${approved('grocery', store, owner, 'food_drink', [])}${as()}
+    insert into public.restaurants(id,slug,name,cover_image,zone,merchant_type,commission_pct,vertical_id,
+      onboarding_status,is_active,is_open,accepts_cash)
+      select '${site}','sharm-eats-market-'||replace(z::text,'_','-'),'Made-up pickup','',z,'own_brand',100,
+        'grocery','draft',false,false,true from public.resolve_zone_nearest(public.st_point(34.3305,27.9107,4326)::public.geography) as resolved(z);
+    insert into public.menu_sections(id,restaurant_id,name) values('${site}','${site}','Shelf');
+    insert into public.menu_items(id,restaurant_id,section_id,name,price_egp,is_available)
+      values('${site}','${site}','${site}','Rice',20,false);
+    ${as(admin)}
+    ${say(`select operator_profile_id from public.admin_store_operator('${owner}@example.test')`)}
+    select public.admin_register_store_pickup('${site}','${owner}','partner','Test reference',27.9107,34.3305,'Loading bay','01000000000');
+    ${registered}${check}
+    select public.admin_set_store_pickup_payee('${site}','Made-up company','01000000001',null,null);
+    select public.admin_review_products('${site}',jsonb_build_array(jsonb_build_object('id','${site}',
+      'version',private.product_version('${site}'))),'food_drink');
+    ${as(owner)}select public.accept_partner_terms('${site}','2026-12-31-merchant-v3');
+    select public.merchant_set_menu_item_available('${site}',true);
+    ${as(admin)}select public.approve_restaurant('${site}','approve');
+    ${check}
+    ${as(owner)}update public.restaurants set is_open=true where id='${site}';
+    ${check}${independent}
+    ${as()}update public.restaurants set is_open=false,is_active=false where id='${site}';
+    ${UNDO_PICKUPS}
+    ${say(`select count(*) from private.store_pickup_registrations where restaurant_id='${site}'`)}
+    ${independent}`, null, '');
+  assert.deepEqual(result, [owner, 'true', 'submitted false false', 'approved true false', 'approved true true', 'owner', '1', 'owner']);
+  step('a linked operator can stock and open an approved pickup without losing their independent shop or its ownership');
 }
 assert.equal(sql(`select to_regprocedure('private.assert_service_ready(public.restaurants)') is not null`), 't', '333 is still installed');
 assert.equal(sql(`select to_regprocedure('private.opening_checklist(public.restaurants)') is not null`), 't', '334 is still installed');
