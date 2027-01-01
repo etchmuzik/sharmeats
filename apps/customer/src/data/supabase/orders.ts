@@ -109,7 +109,7 @@ export const ordersRepoSupabase = {
       p_address_id: input.address.id,
       p_cart: toCartPayload(input.items),
       p_expected_total_egp: input.expectedTotalEgp ?? null,
-      p_payment_method: toOrderPaymentMethod(input.payment.kind),
+      p_payment_method: toOrderPaymentMethod(input.payment.kind, input.restaurantId),
       p_tip: input.tipEgp ?? 0,
       p_kitchen_notes: input.kitchenNotes ?? null,
       p_promo_code: input.promoCode?.trim() || null,

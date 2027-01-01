@@ -20,7 +20,7 @@ import {
 
 const arNav: Record<string, string> = {
   Operations: 'العمليات', Catalogue: 'الكتالوج', Money: 'المالية', Dispatch: 'التوزيع',
-  'Delivery operations': 'عمليات التوصيل', Support: 'الدعم', KYC: 'التحقق من الهوية',
+  'Purchase desk': 'مكتب المشتريات', 'Delivery operations': 'عمليات التوصيل', Support: 'الدعم', KYC: 'التحقق من الهوية',
   Onboarding: 'طلبات الانضمام', 'Cooks and chefs': 'الطهاة', Integrations: 'التكاملات',
   Security: 'الأمان', Menu: 'القائمة', Campaigns: 'الحملات', Scorecards: 'بطاقات الأداء',
   'Sponsored placements': 'الإعلانات المدفوعة',

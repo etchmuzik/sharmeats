@@ -12,6 +12,7 @@ import type { RestaurantSettlement } from '@/lib/types';
 import { SignOutButton } from '../SignOutButton';
 import { useToast } from '../Toast';
 import { Skeleton } from '../Skeleton';
+import { PurchaseMargin, purchaseReport } from './PurchaseMargin';
 
 type Phase =
   | { state: 'loading' }
@@ -58,6 +59,7 @@ export default function FinancePage() {
   const activePeriod = useRef(periodKey);
   const shown = rows.filter(row => stage === 'all' || row.status === stage);
   const [busy, setBusy] = useState(false);
+  const [purchases, setPurchases] = useState<ReturnType<typeof purchaseReport> | undefined>();
   const [revenue, setRevenue] = useState<RevenueReport | null>(null);
 
   const loadRows = useCallback(async () => {
@@ -70,6 +72,7 @@ export default function FinancePage() {
     // Clear the revenue panel up front: a failed reload must never leave the
     // PREVIOUS period's numbers rendered under the new period's header.
     setRevenue(null);
+    setPurchases(undefined);
     // Statements for the selected period, joined to restaurant name.
     const { data, error } = await supabase
       .from('restaurant_settlements')
@@ -90,14 +93,14 @@ export default function FinancePage() {
     setRead('ready');
     setRows(mapped);
 
-    // Platform revenue (mig 126). Settlements alone are now correct but
-    // INCOMPLETE: own brands are excluded from settlement by design, so their
-    // revenue only appears here.
-    const { data: rev, error: revErr } = await supabase.rpc('platform_revenue_report', {
-      p_period_start: start,
-      p_period_end: end,
-    });
+    // Independent purchases reconcile against counter receipts separately.
+    const period = { p_period_start: start, p_period_end: end };
+    const [{ data: rev, error: revErr }, purchase] = await Promise.all([
+      supabase.rpc('platform_revenue_report', period),
+      supabase.rpc('independent_purchase_report', period),
+    ]);
     if (!current()) return;
+    setPurchases(purchase.error ? null : purchaseReport(purchase.data));
     if (revErr) {
       // Only "the function does not exist" means the migration hasn't been
       // applied yet (web deploys independently of the DB) — hide the panel
@@ -194,6 +197,7 @@ export default function FinancePage() {
     setRead('loading');
     setRows([]);
     setRevenue(null);
+    setPurchases(undefined);
     activePeriod.current = next.start + '/' + next.end;
     setStage('all');
     setPeriod(next);
@@ -394,7 +398,7 @@ export default function FinancePage() {
           <section className="rounded-2xl border border-line bg-white p-5">
             <div className="mb-3 flex items-baseline justify-between">
               <h2 className="text-sm font-bold uppercase tracking-wide text-ink2">
-                Order revenue
+                Marketplace and own-brand revenue
               </h2>
               <span className="text-xs text-ink3">
                 delivered orders · {start} → {end}
@@ -436,6 +440,8 @@ export default function FinancePage() {
             </div>
           </section>
         )}
+
+        {purchases !== undefined && <PurchaseMargin report={purchases} />}
 
         {/* Customer compensation (mig 130) — the paved make-it-right path. */}
         <section className="rounded-2xl border border-line bg-white p-5">

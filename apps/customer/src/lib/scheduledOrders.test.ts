@@ -20,6 +20,8 @@ describe('scheduledOrdersEnabled', () => {
   it('enables scheduling only for the exact string "true"', () => {
     process.env.EXPO_PUBLIC_SCHEDULED_ORDERS_ENABLED = 'true';
     expect(scheduledOrdersEnabled()).toBe(true);
+    expect(scheduledOrdersEnabled('restaurant')).toBe(true);
+    expect(scheduledOrdersEnabled('5e9092e7-0234-5e53-9e49-caeee7b711eb')).toBe(false);
   });
 
   it('keeps scheduling dark for malformed values', () => {

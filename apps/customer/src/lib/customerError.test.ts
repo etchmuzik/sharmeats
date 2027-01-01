@@ -18,6 +18,8 @@ describe('customerErrorKey', () => {
   });
 
   it.each([
+    ['purchase_service_unavailable', 'purchase.unavailable'],
+    ['purchase_cash_only', 'purchase.cashOnly'],
     ['EMPTY_CART', 'error.emptyCart'],
     ['MERCHANT_CLOSED', 'error.merchantClosed'],
     ['SCHEDULED_SLOT_UNAVAILABLE', 'checkout.slotUnavailable'],

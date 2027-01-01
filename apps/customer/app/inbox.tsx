@@ -135,7 +135,7 @@ function InboxContent() {
                   <Icon name={reply ? 'bell' : 'deliveryRoute'} size={26} color={colors.onInk} appearance="symbol" />
                   <View style={{ flex: 1 }}>
                     <Text accessibilityLiveRegion="polite" style={[styles.headline, dir.text]}>
-                      {trackingCopy(t, order.verticalId)(reply
+                      {trackingCopy(t, order.verticalId, order.restaurantId)(reply
                         ? reply.kind === 'driver' ? 'inbox.driverReply' : 'inbox.kitchenReply'
                         : `status.${order.status}`)}
                     </Text>

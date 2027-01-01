@@ -1,3 +1,5 @@
+import { PurchaseNotice } from '../../src/components/PurchaseNotice';
+import { isIndependentPurchase } from '../../src/lib/independentPurchase';
 import { orderStatusIcon } from '../../src/lib/orderStatusIcon';
 import { IconLabel } from '../../src/components/IconLabel';
 import { receiptShowsItemDecision } from '../../src/data/orderItemRecovery';
@@ -82,7 +84,8 @@ export default function OrderTracking() {
   const dir = useDirection();
   const locale = useSession((s) => s.locale);
   const [order, setOrder] = useState<Order | null>(null);
-  const t = trackingCopy(useT(), order?.verticalId);
+  const independent = isIndependentPurchase(order?.restaurantId);
+  const t = trackingCopy(useT(), order?.verticalId, order?.restaurantId);
   // 'loading' until the first fetch resolves; 'not-found' when the order is not
   // visible to this session (signed-out, guest, or a different account — RLS
   // returns null); 'error' on a transient fetch failure (offer retry). Without
@@ -263,12 +266,14 @@ export default function OrderTracking() {
   // (phone/address) HERE — contact info is gated behind a placed order, not
   // exposed while browsing. Best-effort: a failure just hides the card.
   useEffect(() => {
-    if (!order?.restaurantId) return;
-    db.restaurants
-      .get(order.restaurantId)
-      .then(setRestaurant)
-      .catch(() => setRestaurant(null));
-  }, [order?.restaurantId]);
+    setRestaurant(null);
+    if (!order?.restaurantId || independent) return;
+    let active = true;
+    db.restaurants.get(order.restaurantId)
+      .then(venue => { if (active) setRestaurant(venue); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [order?.restaurantId, independent]);
 
   // Live driver GPS — subscribe only while the order is actually moving
   // (picked up / out for delivery). Cleans up when status changes or unmounts.
@@ -484,6 +489,7 @@ export default function OrderTracking() {
   const orderSummary = (
     <View style={styles.summary}>
       <Text style={[styles.summaryTitle, dir.text]}>{order.restaurantName}</Text>
+      <PurchaseNotice variant="receipt" restaurantId={order.restaurantId} />
       {order.items.map((it) => (
         <View key={it.lineId} testID={`receipt-line-${it.lineId}`} style={[styles.summaryLine, dir.row]}>
           <Text style={styles.summaryQ}>{formatNumber(it.quantity, locale)}×</Text>
@@ -591,7 +597,7 @@ export default function OrderTracking() {
         style={[styles.sheet, terminal && { marginTop: 10 }]}
         contentContainerStyle={{ padding: 20, paddingBottom: 60 + insets.bottom }}>
         {isBackendLive && ['accepted','preparing','ready','picked_up','out_for_delivery'].includes(order.status) && (
-          <HandoffContactCard key={order.id} orderId={order.id} address={order.addressSnapshot} verticalId={order.verticalId} />
+          <HandoffContactCard key={order.id} orderId={order.id} restaurantId={order.restaurantId} address={order.addressSnapshot} verticalId={order.verticalId} />
         )}
         {['placed','accepted','preparing','ready','cancelled','rejected'].includes(order.status) && (
           <KitchenRequestCard key={order.id} order={order} now={now} onChanged={decision => {
@@ -953,7 +959,7 @@ export default function OrderTracking() {
 
         {/* Restaurant contact — shown only here (post-order), never while
             browsing. Lets the customer reach the venue about THIS order. */}
-        {!isCancelled && restaurant && (
+        {!isCancelled && !independent && restaurant?.id === order.restaurantId && (
           <View style={styles.contactCard}>
             {restaurant.address && (
               <View style={[styles.contactAddressRow, dir.row]}>
@@ -1046,6 +1052,7 @@ export default function OrderTracking() {
 
       {/* Shown only after the celebration, so two modals never stack. */}
       <PushPrimer
+        restaurantId={order.restaurantId}
         verticalId={order.verticalId}
         visible={primerVisible && !showCelebration}
         context="first_order"
