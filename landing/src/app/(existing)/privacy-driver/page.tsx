@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 };
 
 // Static "last updated" — bump by hand when the policy materially changes.
-const LAST_UPDATED = 'December 30, 2026';
+const LAST_UPDATED = 'January 1, 2027';
 
 /**
  * Privacy Policy for the Sharm Eats Driver app (eg.sharmeats.driver).
@@ -70,6 +70,9 @@ export default function PrivacyDriverPage() {
             <ul className="mt-3 list-disc space-y-2 pl-5">
               <li>
                 <strong>Driver applications.</strong> When you apply on our website, we save your name, mobile number, area, vehicle type, application status and consent. Only our authorized onboarding team can review that information and contact you about your application. Your private status link shows only the status, not your personal details. We do not request identity documents or credentials on this form.
+              </li>
+              <li>
+                <strong>Signing up on our Join page.</strong> We save your name, mobile number, vehicle type, plate number, your statement that you hold a valid licence and registration, and when you agreed. We send a code to your number on WhatsApp to confirm it is yours. This creates your driver login. The same number also opens a customer account. Meta&rsquo;s <strong>WhatsApp</strong> and our message provider <strong>Kapso</strong> carry the code.
               </li>
               <li>
                 <strong>Account &amp; profile</strong> — your account identifier,
@@ -287,6 +290,7 @@ export default function PrivacyDriverPage() {
           <section lang="ar" dir="rtl">
             <h2 className="text-lg font-semibold text-ink">طلبات الانضمام والخصوصية</h2>
             <p className="mt-3">عند التقديم عبر موقعنا نحفظ اسمك ورقم الموبايل والمنطقة ونوع المركبة وحالة الطلب وموافقتك لمراجعة الطلب والتواصل معك فقط. فريق الانضمام المصرّح له يطّلع على هذه البيانات، ورابط المتابعة الخاص يعرض حالة الطلب فقط. لا نطلب مستندات الهوية أو كلمات المرور في الاستمارة. يمكنك طلب الاطّلاع على بيانات طلبك أو تصحيحها أو حذفها باستخدام بيانات التواصل أدناه. نحتفظ بالبيانات أثناء مراجعة الطلب وبما يلزم لحل الطلبات المرتبطة به أو الوفاء بالمتطلبات القانونية.</p>
+            <p className="mt-3">عند التسجيل من صفحة الانضمام نحفظ اسمك ورقم الموبايل ونوع المركبة ورقم اللوحة وإقرارك بأن رخصة القيادة ورخصة المركبة ساريتان ووقت موافقتك. نرسل رمزًا إلى رقمك عبر واتساب للتأكد من أنه رقمك، ثم ننشئ حساب المندوب الخاص بك. ويفتح الرقم نفسه حساب عميل أيضًا. ينقل الرمز واتساب من <bdi>Meta</bdi> ومزوّد الرسائل <bdi>Kapso</bdi>.</p>
             <h2 className="text-lg font-semibold text-ink">متى يستخدم التطبيق موقعك؟</h2>
             <p className="mt-3">
               عندما تختار الاتصال لاستقبال الطلبات وتسمح باستخدام الموقع في الخلفية،
