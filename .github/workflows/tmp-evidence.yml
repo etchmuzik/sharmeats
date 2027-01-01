@@ -1,0 +1,33 @@
+name: tmp order board evidence
+on:
+  push:
+    branches: [debug/order-board-evidence]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  read:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Read the failed test runs' own evidence
+        run: |
+          mkdir -p /tmp/a /tmp/o
+          fetch() {
+            r=$1
+            gh api "repos/$GH_REPO/actions/runs/$r/artifacts" --jq '.artifacts[]|select(.name=="order-route-screens" and .expired==false)|.id' | while read id; do
+              mkdir -p /tmp/a/$r-$id
+              gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > /tmp/a/$r-$id.zip && unzip -qo /tmp/a/$r-$id.zip '*-failure*' -d /tmp/a/$r-$id || true
+            done
+          }
+          export -f fetch
+          xargs -P 6 -I{} bash -c 'fetch {}' < runs.txt
+          for d in /tmp/a/*/; do n=$(basename $d)
+            for f in $(find $d -name 'dashboard-failure-ar.json'); do echo "=== $n"; jq -c . $f; done
+            for f in $(find $d -name '*-ar-failure.png'); do cp $f /tmp/o/$n-$(basename $f); done
+          done
+          cd /tmp/o && ls -la && git init -q -b tmp && git add -A && git -c user.name=ci -c user.email=ci@example.invalid commit -qm "Synthetic test screenshots" && git push -q -f "https://x-access-token:${{ github.token }}@github.com/$GH_REPO" tmp:debug/order-board-evidence-out
