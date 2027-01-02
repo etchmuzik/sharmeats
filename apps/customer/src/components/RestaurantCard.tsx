@@ -9,11 +9,9 @@ import { makeStyles, useThemeColors } from '../themeProvider';
 import { selection } from '../haptics';
 import { PressableScale } from './PressableScale';
 import { formatEgp, formatKm, formatNumber, formatPrepTime } from '../lib/format';
-import { availabilityLabel, effectiveIsOpen } from '../lib/openHours';
+import { restaurantStatus, effectiveIsOpen } from '../lib/openHours';
 import { useFavorite } from '../lib/favorites';
 import type { Restaurant } from '../data/types';
-import { isIndependentPurchase } from '../lib/independentPurchase';
-import { OwnBrandBadge } from './OwnBrandBadge';
 import { useT } from '../i18n';
 import { useSession } from '../store/session';
 import { useDirection } from '../lib/direction';
@@ -40,9 +38,9 @@ export function RestaurantCard({
   const dir = useDirection();
   const { menuOnly } = restaurant;
   const open = effectiveIsOpen(restaurant);
+  const status = t(restaurantStatus(restaurant));
   const cuisineLabel = restaurantCuisineLabel(restaurant, locale);
   const promotion = !menuOnly && restaurantPromotionLabel(restaurant.promo, locale);
-  const independent = !menuOnly && isIndependentPurchase(restaurant.id);
   const disclosure = sponsored && !menuOnly ? t('restaurant.sponsored') : null;
   const { isFav, toggle } = useFavorite(restaurant.id);
   return (
@@ -56,7 +54,7 @@ export function RestaurantCard({
         accessibilityRole="button"
         accessibilityLabel={[
           disclosure, restaurant.name, cuisineLabel,
-          menuOnly ? t('restaurant.menuOnly') : t('restaurant.ratings', { count: restaurant.ratingCount }), promotion,
+          status, !menuOnly && t('restaurant.ratings', { count: restaurant.ratingCount }), promotion,
         ].filter(Boolean).join(', ')}
         style={[styles.cardBody, dir.row]}>
         <RestaurantThumbnail restaurant={restaurant} size={96} />
@@ -66,7 +64,7 @@ export function RestaurantCard({
               {disclosure}
             </Text>
           )}
-          {/* The name owns the full row: the closed/prayer pill lives in the
+          {/* The name owns the full row: the status lives in the
               badge row below so a long (especially Arabic) name never loses
               width to it. */}
           <Text style={[styles.name, dir.text, !menuOnly && (dir.isRtl ? styles.nameRtl : styles.nameLtr)]} numberOfLines={2}>
@@ -77,16 +75,15 @@ export function RestaurantCard({
             {!open && (
               <View style={menuOnly ? styles.guidePill : styles.closedPill}>
                 <Text style={[menuOnly ? styles.guideText : styles.closedText, dir.text]}>
-                  {t(availabilityLabel(restaurant))}
+                  {status}
                 </Text>
               </View>
             )}
-            {open && restaurant.isOpen24h && !restaurant.availability?.scheduleConfigured && (
+            {open && (
               <View style={styles.open24Pill}>
-                <Text style={styles.open24Text}>{t('restaurant.open24h')}</Text>
+                <Text style={styles.open24Text}>{status}</Text>
               </View>
             )}
-            {!menuOnly && !independent && restaurant.isOwnBrand && <OwnBrandBadge store={restaurant.verticalId !== 'food'} />}
             {promotion && (
               <View style={styles.promoPill}>
                 <Text style={styles.promoText}>{promotion}</Text>

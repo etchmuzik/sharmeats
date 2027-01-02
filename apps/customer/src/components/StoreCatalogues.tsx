@@ -65,7 +65,7 @@ export function StoreCatalogues({ rows, matches }: { rows: StoreCatalogue[]; mat
     <View>
       <View style={[styles.titleRow, dir.row]}>
         <Text accessibilityRole="header" style={[styles.title, dir.text]}>{t('retail.stores')}</Text>
-        <Text style={[styles.label, dir.text]}>{t('retail.browseOnly')}</Text>
+        <Text style={[styles.label, dir.text]}>{t('restaurant.closed')}</Text>
       </View>
       {links.map((link, i) => i % columns === 0 && (
         <View key={link.mark} style={[styles.line, dir.row]}>
@@ -77,7 +77,7 @@ export function StoreCatalogues({ rows, matches }: { rows: StoreCatalogue[]; mat
               : t('retail.products', { count: formatLocalizedNumber(row.count, locale) });
             return (
               <Pressable key={mark} accessibilityRole="button" testID={'catalogue-' + mark}
-                accessibilityLabel={[name, hint, products, t('retail.browseOnly')].join(', ')}
+                accessibilityLabel={[name, hint, products, t('restaurant.closed')].join(', ')}
                 accessibilityHint={t('retail.viewCatalogue')}
                 onPress={() => {
                   tap();

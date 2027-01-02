@@ -65,7 +65,7 @@ describe('read-only retail catalogue', () => {
     expect(productText({ ...drink, sectionAr: '', descriptionAr: ' ' }, 'ar')).toEqual(productText(drink, 'en'));
   });
 
-  it('includes the browse-only notice, pharmacy limits and product controls in all five languages', () => {
+  it('includes the personal care description, section labels and product controls in all five languages', () => {
     for (const dictionary of [en, ar, itLocale, ru, de]) {
       for (const key of Object.keys(en).filter(key => key.startsWith('retail.'))) {
         expect(dictionary[key as keyof typeof en].trim()).not.toHaveLength(0);

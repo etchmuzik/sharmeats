@@ -108,7 +108,6 @@ export function ServiceShelf({ revision, foodAvailable, catalogues }: {
           <Text style={styles.tourText}>{t('services.tour')}</Text>
         </Pressable>
       </View>
-      {foodAvailable === false && <Text accessibilityRole="alert" style={[styles.notice, dir.text]}>{t('services.closedNow')}</Text>}
       <ScrollView key={dir.isRtl ? 'rtl' : 'ltr'} horizontal showsHorizontalScrollIndicator={false}
         style={{ direction: dir.isRtl ? 'rtl' : 'ltr' }} contentContainerStyle={styles.row}>
         {listedServices.map(service => {
@@ -171,7 +170,6 @@ const useStyles = makeStyles(colors => ({
   pharmacy: { backgroundColor: colors.seaSoft },
   link: { flex: 1, alignItems: 'center', paddingTop: 6, paddingHorizontal: 5, paddingBottom: 10, gap: 3 },
   label: { textAlign: 'center', fontSize: font.sizes.md, fontWeight: font.weights.bold, color: '#1D3327' },
-  notice: { color: colors.ink2, marginTop: 6, marginHorizontal: 18, fontSize: font.sizes.sm },
   status: { textAlign: 'center', color: '#273D2D', fontSize: font.sizes.xs, fontWeight: font.weights.semibold },
   smallLabel: { fontSize: font.sizes.sm },
   chefText: { color: colors.white },

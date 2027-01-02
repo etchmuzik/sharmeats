@@ -39,14 +39,16 @@ it('labels a whole product photo with the pack and reference price and falls bac
   expect(card('photo')).not.toContain('mark-pharmacy');
 });
 
-it('shows full Arabic copy and a pharmacy warning with only a close button in the detail sheet', () => {
+it('shows Arabic product facts with a reference price and no operational banner in the detail sheet', () => {
   state.locale = 'ar';
   const close = vi.fn();
   const props = { product, store: 'pharmacy' as const, onClose: close };
   const sheet = renderToStaticMarkup(createElement(StoreProductDetails, props));
-  for (const value of [product.name, '250 مل', product.sectionAr, product.descriptionAr, 'retail.pharmacy', 'retail.notice']) {
+  for (const value of [product.name, '250 مل', product.sectionAr, product.descriptionAr, 'retail.price']) {
     expect(sheet).toContain(value);
   }
+  expect(sheet).not.toContain('retail.notice');
+  expect(sheet).not.toContain('retail.pharmacy');
   expect(sheet).not.toContain(product.description);
   expect(sheet.match(/aria-label="[^"]+"/g)).toEqual(['aria-label="retail.close"']);
   StoreProductDetails(props).props.onRequestClose();

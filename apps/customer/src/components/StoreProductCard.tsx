@@ -114,8 +114,6 @@ export function StoreProductDetails({ product, store, onClose }: {
                 <Text style={[styles.factValue, dir.text]}>{formatEgp(product.priceEgp, locale)}</Text>
               </View>
             </View>
-            {store === 'pharmacy' && <Text style={[styles.section, dir.text]}>{t('retail.pharmacy')}</Text>}
-            <Text style={[styles.notice, dir.text]}>{t('retail.notice')}</Text>
           </ScrollView>
         </View>
       </View>
@@ -158,5 +156,4 @@ const useStyles = makeStyles(colors => ({
   facts: { backgroundColor: colors.accentSoft, padding: 16, marginVertical: 8, borderRadius: radius.lg, gap: 16, flexWrap: 'wrap' },
   fact: { flexGrow: 1, flexBasis: 110, gap: 6 },
   factValue: { color: colors.accentText, fontSize: font.sizes['2xl'], fontWeight: font.weights.bold },
-  notice: { color: colors.ink2, fontSize: font.sizes.md, lineHeight: 20 },
 }));

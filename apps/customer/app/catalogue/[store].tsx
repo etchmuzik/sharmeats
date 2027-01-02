@@ -80,7 +80,7 @@ function Snapshot({ store, startInBakery }: { store: Storefront; startInBakery: 
         <StoreBrand store={bakery ? 'bakery' : store} size={52} />
         <View style={styles.brandText}>
           <Text accessibilityRole="header" style={[styles.title, dir.text]}>{bakery ? t('retail.bakeryName') : storefronts[store].name}</Text>
-          <Text style={[styles.browseOnly, dir.text]}>{bakery ? storefronts.groceries.name + ' · ' : ''}{t('retail.browseOnly')}</Text>
+          <Text style={[styles.storeStatus, dir.text]}>{bakery ? storefronts.groceries.name + ' · ' : ''}{t('restaurant.closed')}</Text>
         </View>
       </View>
       {snapshot === null ? (
@@ -90,7 +90,6 @@ function Snapshot({ store, startInBakery }: { store: Storefront; startInBakery: 
         </View>
       ) : failed || !snapshot.length ? (
         <ScrollView contentContainerStyle={[styles.fill, { paddingBottom: insets.bottom + 24 }]}>
-          <Notice pharmacy={store === 'pharmacy'} />
           <EmptyState icon="openStore" title={t(failed ? 'retail.failed' : 'retail.empty')}
             body={failed ? t('retail.connection') : undefined}
             cta={{ label: t('common.retry'), onPress: () => setRevision(value => value + 1) }} />
@@ -99,18 +98,6 @@ function Snapshot({ store, startInBakery }: { store: Storefront; startInBakery: 
         <ProductGrid key={locale + (bakery ? '-bakery' : '')} store={store} products={bakery ? baked : snapshot}
           bakery={bakery} bakeryCount={baked.length} onDepartment={setBakery} />
       )}
-    </View>
-  );
-}
-
-function Notice({ pharmacy }: { pharmacy: boolean }) {
-  const styles = useStyles();
-  const dir = useDirection();
-  const t = useT();
-  return (
-    <View style={styles.notice}>
-      {pharmacy && <Text style={[styles.pharmacy, dir.text]}>{t('retail.pharmacy')}</Text>}
-      <Text style={[styles.caption, dir.text]}>{t('retail.notice')}</Text>
     </View>
   );
 }
@@ -229,7 +216,6 @@ function ProductGrid({ store, products, bakery, bakeryCount, onDepartment }: {
         ListHeaderComponent={
           <>
             {compact && filters}
-            <Notice pharmacy={store === 'pharmacy'} />
             <View style={[styles.summary, dir.row]}>
               <Text accessibilityLiveRegion="polite" style={[styles.resultCount, dir.text]}>
                 {t('retail.products', { count: formatNumber(items.length, locale) })}
@@ -262,7 +248,7 @@ const useStyles = makeStyles(colors => ({
   nav: { alignItems: 'center', gap: 12, paddingHorizontal: gutter, paddingBottom: 12 },
   brandText: { flex: 1, gap: 3 },
   title: { color: colors.ink, fontSize: font.sizes['3xl'], fontWeight: font.weights.extrabold },
-  browseOnly: { color: colors.sea, fontSize: font.sizes.md, fontWeight: font.weights.semibold },
+  storeStatus: { color: colors.ink2, fontSize: font.sizes.md, fontWeight: font.weights.semibold },
   loading: { flex: 1, gap: 12, alignItems: 'center', justifyContent: 'center' },
   fill: { flexGrow: 1, paddingHorizontal: gutter },
   grid: { flex: 1, minHeight: 0 },
@@ -286,8 +272,6 @@ const useStyles = makeStyles(colors => ({
   selectedCount: { color: colors.onInkMuted },
   list: { flexGrow: 1, paddingHorizontal: gutter, rowGap: gap },
   row: { gap },
-  notice: { backgroundColor: colors.seaSoft, paddingVertical: 10, paddingHorizontal: 14, borderRadius: radius.md, gap: 4 },
-  pharmacy: { fontSize: font.sizes.lg, color: colors.accentText, fontWeight: font.weights.bold },
   caption: { fontSize: font.sizes.md, color: colors.ink2, lineHeight: 20 },
   summary: { minHeight: 46, marginTop: 5, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
   expand: { maxWidth: '100%', minHeight: 44, gap: 6, alignItems: 'center', paddingHorizontal: 2 },

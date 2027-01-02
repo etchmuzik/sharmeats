@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { RESTAURANTS } from '../data/mock/restaurants';
 import type { Restaurant, RestaurantAvailability } from '../data/types';
-import { availabilityLabel, checkoutTimeAvailable, effectiveIsOpen, openRestaurants } from './openHours';
+import { availabilityLabel, checkoutTimeAvailable, effectiveIsOpen, openRestaurants, restaurantStatus, storeStatus } from './openHours';
 
 it('recommends the same kitchens that can take orders, including a local kitchen open during Friday lunch', () => {
   const at = Date.parse('2026-11-27T11:00:00Z');
@@ -16,6 +16,11 @@ it('recommends the same kitchens that can take orders, including a local kitchen
   const kitchens = [local, allDay, paused, outside, unknown];
   expect(openRestaurants(kitchens).map(restaurant => restaurant.id)).toEqual(['local', 'all-day']);
   expect(kitchens.filter(effectiveIsOpen)).toEqual(openRestaurants(kitchens));
+  expect(kitchens.map(restaurantStatus)).toEqual(['restaurant.open', 'restaurant.open', 'restaurant.closed',
+    'restaurant.closed', 'restaurant.availabilityUnknown']);
+  expect(storeStatus([paused, outside])).toBe('restaurant.closed');
+  expect(storeStatus([local, allDay])).toBe('restaurant.open');
+  for (const sites of [[local, paused], [outside, unknown], []]) expect(storeStatus(sites)).toBe('store.checkAvailability');
 });
 
 it('distinguishes unavailable purchasing from a closed restaurant and disallows stale future slots', () => {
@@ -34,7 +39,8 @@ it('keeps menu guides browse-only even with stale hours, a positive refresh or a
   const open: RestaurantAvailability = { isOpen: true, reason: 'open', scheduleConfigured: true, evaluatedAt: now, nextOpenAt: slot };
   for (const availability of [undefined, null, open, { ...open, isOpen: false, reason: 'paused' as const }]) {
     const guide: Restaurant = { ...RESTAURANTS[0], menuOnly: true, isOpen: true, availability };
-    expect(availabilityLabel(guide)).toBe('restaurant.menuOnly');
+    expect(restaurantStatus(guide)).toBe('restaurant.closed');
+    expect(availabilityLabel(guide)).toBe('restaurant.closed');
     expect(effectiveIsOpen(guide)).toBe(false);
     expect(openRestaurants([guide])).toEqual([]);
     expect(checkoutTimeAvailable(guide, null, [])).toBe(false);
