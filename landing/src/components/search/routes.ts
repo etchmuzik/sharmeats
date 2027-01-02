@@ -2,7 +2,7 @@ export const languages = ['en', 'ar', 'ru', 'it', 'de'] as const;
 export type Lang = (typeof languages)[number];
 export const origin = 'https://sharmeats.com';
 export const appStoreUrl =
-  'https://apps.apple.com/eg/app/sharm-eats/id6776864451';
+  'https://apps.apple.com/app/sharm-eats/id6776864451';
 
 export function localized(lang: Lang, path = '') {
   const clean = path.replace(/^\/+|\/+$/g, '');
