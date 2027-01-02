@@ -9,7 +9,7 @@ export type StoreProduct = {
 };
 
 export function isCatalogueStore(value: unknown): value is Storefront {
-  return typeof value === 'string' && Object.hasOwn(storefronts, value);
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(storefronts, value);
 }
 
 export async function listStoreCatalogues(): Promise<StoreCatalogue[]> {

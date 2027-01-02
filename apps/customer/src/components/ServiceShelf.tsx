@@ -12,7 +12,7 @@ import { tap } from '../haptics';
 import { useT } from '../i18n';
 import { verticalLabel } from '../lib/catalogLanguage';
 import { useDirection } from '../lib/direction';
-import { homeServices, serviceDestination, storeAvailability, type HomeService } from '../lib/homeServices';
+import { homeServices, listedHomeServices, serviceDestination, storeAvailability, type HomeService } from '../lib/homeServices';
 import type { ReelChannel } from '../lib/serviceReels';
 import { useSession } from '../store/session';
 import { font, radius } from '../theme';
@@ -75,9 +75,10 @@ export function ServiceShelf({ revision, foodAvailable, catalogues }: {
     food: foodAvailable, ...stores, ...supply,
   };
   const services = homeServices(verticals);
-  const space = width - 36 - 8 * (services.length - 1);
+  const listedServices = listedHomeServices(services, catalogues.some(c => c.store === 'pharmacy'));
+  const space = width - 36 - 8 * (listedServices.length - 1);
   const minWidth = Math.ceil((locale === 'de' ? 118 : 82) * Math.max(1, fontScale));
-  const cardWidth = Math.max(minWidth, Math.floor(space / services.length));
+  const cardWidth = Math.max(minWidth, Math.floor(space / listedServices.length));
   const imageSize = Math.min(96, cardWidth - 10);
   const compact = cardWidth < 100 * fontScale;
 
@@ -90,6 +91,7 @@ export function ServiceShelf({ revision, foodAvailable, catalogues }: {
 
   function label(service: HomeService) {
     if (service === 'chef' || service === 'meals') return t('kitchens.' + service);
+    if (service === 'grocery' && catalogues.some(c => c.store === 'market')) return t('retail.martAndGrocery');
     const row = verticals.find(v => v.id === service);
     return row ? verticalLabel(row, locale) : t('vertical.' + service);
   }
@@ -109,7 +111,8 @@ export function ServiceShelf({ revision, foodAvailable, catalogues }: {
       {foodAvailable === false && <Text accessibilityRole="alert" style={[styles.notice, dir.text]}>{t('services.closedNow')}</Text>}
       <ScrollView key={dir.isRtl ? 'rtl' : 'ltr'} horizontal showsHorizontalScrollIndicator={false}
         style={{ direction: dir.isRtl ? 'rtl' : 'ltr' }} contentContainerStyle={styles.row}>
-        {services.map(service => {
+        {listedServices.map(service => {
+          const publicOnly = service === 'pharmacy' && !services.includes(service);
           const kitchen = service === 'meals' || service === 'chef';
           const name = label(service);
           const canBrowse = catalogues.some(row => storefronts[row.store].vertical === service);
@@ -120,7 +123,9 @@ export function ServiceShelf({ revision, foodAvailable, catalogues }: {
               <Pressable testID={kitchen ? 'kitchens-open-' + service : 'services-open-' + service}
                 accessibilityRole="button" accessibilityLabel={status ? [name, status].join(', ') : name}
                 accessibilityHint={kitchen ? t('kitchens.' + service + 'Hint') : undefined}
-                onPress={() => open(service)}
+                onPress={() => publicOnly
+                  ? router.push({ pathname: '/catalogue/[store]', params: { store: 'pharmacy' } })
+                  : open(service)}
                 style={({ pressed }) => [styles.link, pressed && styles.pressed]}>
                 <View style={{ height: imageSize, justifyContent: 'center' }}>
                   {service === 'pharmacy'
@@ -132,14 +137,16 @@ export function ServiceShelf({ revision, foodAvailable, catalogues }: {
                   service === 'pharmacy' && { color: colors.ink }]}>{name}</Text>
                 {!!status && <Text style={[styles.status, service === 'chef' && styles.chefText, dir.text]}>{status}</Text>}
               </Pressable>
-              <Pressable testID={'services-watch-' + service} accessibilityRole="button"
-                accessibilityLabel={t('services.watch', { service: name })}
-                onPress={() => { tap(); setWatching(service); }}
-                style={({ pressed }) => [styles.watch, dir.isRtl ? { left: 0 } : { right: 0 }, pressed && styles.pressed]}>
-                <View style={[styles.disc, compact && styles.smallDisc, compact && { transform: [
-                  { translateX: dir.isRtl ? -4 : 4 }, { translateY: -4 },
-                ] }]}><PlayGlyph /></View>
-              </Pressable>
+              {!publicOnly && (
+                <Pressable testID={'services-watch-' + service} accessibilityRole="button"
+                  accessibilityLabel={t('services.watch', { service: name })}
+                  onPress={() => { tap(); setWatching(service); }}
+                  style={({ pressed }) => [styles.watch, dir.isRtl ? { left: 0 } : { right: 0 }, pressed && styles.pressed]}>
+                  <View style={[styles.disc, compact && styles.smallDisc, compact && { transform: [
+                    { translateX: dir.isRtl ? -4 : 4 }, { translateY: -4 },
+                  ] }]}><PlayGlyph /></View>
+                </Pressable>
+              )}
             </View>
           );
         })}

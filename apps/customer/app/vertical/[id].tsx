@@ -38,7 +38,7 @@ export default function VerticalLanding() {
   const [revision, setRevision] = useState(0);
   // Published reference products are independent of the private ordering
   // service. Never expose branches, duplicate a live store or infer stock.
-  const catalogues = useStoreCatalogues(revision).filter(c =>
+  const catalogues = useStoreCatalogues(revision).rows.filter(c =>
     storefronts[c.store].vertical === id && !merchants.some(r => ownedStoreKey(r) === c.store));
   const [watching, setWatching] = useState(false);
 

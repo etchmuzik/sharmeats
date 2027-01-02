@@ -250,9 +250,9 @@ function HomeContents() {
 
 
         <ActiveOrderBanner inline />
-        <ServiceShelf revision={reloadKey} catalogues={catalogues}
+        <ServiceShelf revision={reloadKey} catalogues={catalogues.rows}
           foodAvailable={nearbyLoading || nearbyError ? undefined : restaurants.some(r => effectiveIsOpen(r) && r.acceptsCash !== false)} />
-        <HomeStoreCatalogues rows={catalogues} />
+        <HomeStoreCatalogues {...catalogues} />
         <CuisineShortcuts value="all" period={period} onSelect={key => {
           router.push({ pathname: '/(tabs)/browse', params: { category: key, q: '' } });
         }} />
