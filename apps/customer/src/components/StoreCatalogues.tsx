@@ -4,7 +4,8 @@ import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { listStoreCatalogues, type StoreCatalogue } from '../data/supabase/storeCatalogues';
 import { formatLocalizedNumber, useT } from '../i18n';
 import { useDirection } from '../lib/direction';
-import { storefronts } from '../lib/ownedStorefronts';
+import { catalogueParams, storeLinks, type StoreLink } from './storeDirectory';
+import { tap } from '../haptics';
 import { readWithDeadline } from '../lib/readWithDeadline';
 import { useSession } from '../store/session';
 import { font, radius } from '../theme';
@@ -28,7 +29,9 @@ export function useStoreCatalogues(revision: number) {
   return { rows: catalogues, failed, retry: () => setAttempt(n => n + 1) };
 }
 
-export function HomeStoreCatalogues({ rows, failed, retry }: ReturnType<typeof useStoreCatalogues>) {
+export function HomeStoreCatalogues({ rows, failed, retry, matches }: ReturnType<typeof useStoreCatalogues> & {
+  matches?: StoreLink[];
+}) {
   const t = useT();
   const styles = useStyles();
   if (failed) return (
@@ -37,55 +40,80 @@ export function HomeStoreCatalogues({ rows, failed, retry }: ReturnType<typeof u
       <Text style={styles.label}>{t('retail.stores')} · {t('common.retry')}</Text>
     </Pressable>
   );
-  if (!rows.length) return null;
-  return <View style={{ marginHorizontal: 18, marginVertical: 14 }}><StoreCatalogues rows={rows} /></View>;
+  if (!rows.length || matches?.length === 0) return null;
+  return (
+    <View style={matches ? styles.inBrowse : styles.onHome}>
+      <StoreCatalogues rows={rows} matches={matches} />
+    </View>
+  );
 }
 
-export function StoreCatalogues({ rows }: { rows: StoreCatalogue[] }) {
+export function StoreCatalogues({ rows, matches }: { rows: StoreCatalogue[]; matches?: StoreLink[] }) {
   const t = useT();
   const locale = useSession(s => s.locale);
   const dir = useDirection();
   const styles = useStyles();
   const router = useRouter();
   const { width, fontScale } = useWindowDimensions();
-  const narrow = width < 355 || fontScale > 1.2;
-  const size = narrow ? 89 : Math.min(110, Math.floor((width - 62) / 3));
+  const links = matches ?? storeLinks(rows, t);
+  const scaledWidth = width / Math.max(1, fontScale);
+  const large = scaledWidth < (locale === 'de' ? 380 : 350);
+  const columns = large ? 1 : scaledWidth >= 760 ? 4 : 2;
+  const titleRoom = (locale === 'de' ? 124 : 111) * Math.max(1, fontScale);
+  const size = large ? 54 : Math.max(42, Math.min(70, Math.floor((width - 46) / columns - titleRoom)));
   return (
     <View>
       <View style={[styles.titleRow, dir.row]}>
         <Text accessibilityRole="header" style={[styles.title, dir.text]}>{t('retail.stores')}</Text>
         <Text style={[styles.label, dir.text]}>{t('retail.browseOnly')}</Text>
       </View>
-      <View style={narrow ? styles.stack : [styles.line, dir.row]}>
-        {rows.map(({ store, count }) => {
-          const products = t('retail.products', { count: formatLocalizedNumber(count, locale) });
-          const pharmacy = store === 'pharmacy';
-          return (
-            <Pressable key={store} accessibilityRole="button" testID={'catalogue-' + store}
-              accessibilityLabel={[storefronts[store].name, products, pharmacy && t('retail.pharmacy'),
-                t('retail.browseOnly'), t('retail.viewCatalogue')].filter(Boolean).join(', ')}
-              onPress={() => router.push({ pathname: '/catalogue/[store]', params: { store } })}
-              style={({ pressed }) => [styles.card, narrow && dir.row, pressed && styles.pressed]}>
-              <StoreBrand size={size} store={store} />
-              <Text style={[styles.count, narrow && styles.stackedCount, narrow && dir.text]}>{products}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-      {rows.some(r => r.store === 'pharmacy') &&
-        <Text style={[styles.note, dir.text]}>{'Sharm Eats Pharmacy · '}{t('retail.pharmacy')}</Text>}
+      {links.map((link, i) => i % columns === 0 && (
+        <View key={link.mark} style={[styles.line, dir.row]}>
+          {links.slice(i, i + columns).map(entry => {
+            const { mark, row } = entry;
+            const name = t('retail.' + mark + 'Name');
+            const hint = t('retail.' + mark + 'Hint');
+            const products = mark === 'bakery' ? t('retail.groceriesName')
+              : t('retail.products', { count: formatLocalizedNumber(row.count, locale) });
+            return (
+              <Pressable key={mark} accessibilityRole="button" testID={'catalogue-' + mark}
+                accessibilityLabel={[name, hint, products, t('retail.browseOnly')].join(', ')}
+                accessibilityHint={t('retail.viewCatalogue')}
+                onPress={() => {
+                  tap();
+                  router.push({ pathname: '/catalogue/[store]', params: catalogueParams(entry) });
+                }}
+                style={({ pressed }) => [styles.card, dir.row, styles[mark], pressed && styles.pressed]}>
+                <View style={styles.copy}>
+                  <Text style={[styles.name, locale === 'de' && styles.longName, dir.text]}>{name}</Text>
+                  <Text style={[styles.hint, dir.text]}>{hint}</Text>
+                </View>
+                <StoreBrand store={mark} size={size} />
+              </Pressable>
+            );
+          })}
+        </View>
+      ))}
     </View>
   );
 }
+
 const useStyles = makeStyles(c => ({
-  titleRow: { alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, marginBottom: 12 },
-  title: { fontSize: font.sizes['2xl'], fontWeight: font.weights.extrabold, color: c.ink },
-  label: { color: c.ink2, fontSize: font.sizes.sm, fontWeight: font.weights.bold },
-  stack: { gap: 8 },
-  line: { gap: 8, alignItems: 'flex-start' },
-  card: { alignItems: 'center', gap: 7, flexShrink: 1, borderRadius: radius.lg },
-  pressed: { opacity: 0.7 },
-  count: { color: c.ink2, fontSize: font.sizes.xs, fontWeight: font.weights.semibold, textAlign: 'center' },
-  stackedCount: { flex: 1, fontSize: font.sizes.md },
-  note: { color: c.ink2, fontSize: font.sizes.sm, marginTop: 10 },
+  onHome: { marginHorizontal: 18, marginTop: 8, marginBottom: 18 },
+  inBrowse: { marginBottom: 16 },
+  titleRow: { alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, marginBottom: 3 },
+  title: { fontSize: font.sizes['3xl'], fontWeight: font.weights.bold, color: c.ink },
+  label: { color: c.ink2, fontSize: font.sizes.sm, fontWeight: font.weights.semibold },
+  line: { marginTop: 8, gap: 8 },
+  card: { flex: 1, alignItems: 'center', paddingHorizontal: 9, paddingVertical: 8, gap: 2, borderRadius: radius.xl },
+  pressed: { opacity: 0.72 },
+  copy: { flex: 1, gap: 3, paddingHorizontal: 3 },
+  // Fixed, high-contrast brand inks on the four illustration backgrounds.
+  name: { fontSize: font.sizes.lg, fontWeight: font.weights.extrabold, color: '#173C31' },
+  longName: { fontSize: font.sizes.base },
+  hint: { fontSize: font.sizes.xs, fontWeight: font.weights.medium, color: '#344C40' },
+  market: { backgroundColor: '#FFDED0' },
+  groceries: { backgroundColor: '#DCEEC7' },
+  bakery: { backgroundColor: '#FFE8B7' },
+  pharmacy: { backgroundColor: '#CDEFE8' },
 }));

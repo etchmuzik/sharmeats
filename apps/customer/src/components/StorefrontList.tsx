@@ -11,6 +11,7 @@ import { readWithDeadline } from '../lib/readWithDeadline';
 import { useSession } from '../store/session';
 import { font, radius, shadow } from '../theme';
 import { makeStyles, useThemeColors } from '../themeProvider';
+import { StoreBrand } from './StoreBrand';
 import { Icon } from './Icon';
 import { OwnBrandBadge } from './OwnBrandBadge';
 import { PressableScale } from './PressableScale';
@@ -76,7 +77,7 @@ function StoreCard({ brand, ids }: { brand: Storefront; ids: string[] }) {
         <PressableScale haptic="tap" style={[styles.body, dir.row]} onPress={open}
           accessibilityRole="button" accessibilityState={{ busy, disabled: busy }} disabled={busy}
           accessibilityLabel={[store.name, t('restaurant.ownStore'), t('store.' + brand), action].join(', ')}>
-          <View style={styles.icon}><Icon name={store.icon} size={40} color={colors.ink} /></View>
+          <View style={styles.icon}><StoreBrand store={brand} size={48} /></View>
           <View style={styles.copy}>
             <Text style={[styles.name, dir.text]}>{store.name}</Text>
             <Text style={[styles.detail, dir.text]}>{t('store.' + brand)}</Text>

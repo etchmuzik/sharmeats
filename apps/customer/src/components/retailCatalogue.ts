@@ -48,3 +48,15 @@ export function filterProducts(index: ReturnType<typeof indexProducts>, store: S
   }
   return { total, counts, items };
 }
+
+// Department names are the canonical English keys in both language editions.
+// Keep the original SKU, unit, reference price and section on each item.
+const bakery = new Set(['Bakery', 'Bread', 'Toast and sliced bread']);
+
+export function isBakeryProduct(product: StoreProduct) {
+  return bakery.has(product.section);
+}
+
+export function bakeryProducts(products: StoreProduct[]) {
+  return products.filter(isBakeryProduct);
+}

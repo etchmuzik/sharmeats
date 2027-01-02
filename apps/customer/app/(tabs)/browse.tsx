@@ -20,6 +20,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { font, radius } from '../../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../../src/themeProvider';
+import { HomeStoreCatalogues, useStoreCatalogues } from '../../src/components/StoreCatalogues';
+import { storeLinks } from '../../src/components/storeDirectory';
 import { BrowseSearch } from '../../src/components/BrowseSearch';
 import { useTabsClearance, useTabsScroll } from '../../src/navigation/TabsScroll';
 import { parseMealBudget } from '../../src/lib/mealBudget';
@@ -316,6 +318,8 @@ export default function BrowseTab() {
   // different problems, and only the second one has a fix the user can act on.
   // Sort is excluded — it reorders, it never removes.
   const activeFilterCount = (openNow ? 1 : 0) + activeFlags.size + (cuisine !== 'all' ? 1 : 0);
+  const catalogues = useStoreCatalogues(catalogRefreshGeneration);
+  const stores = activeFilterCount ? [] : storeLinks(catalogues.rows, t, trimmedQuery);
   const emptyState = browseEmptyState(all.length, activeFilterCount, trimmedQuery);
 
   const clearFilters = useCallback(() => {
@@ -456,6 +460,9 @@ export default function BrowseTab() {
         ListHeaderComponent={
           // Keep the header at scroll origin so card layout includes the top inset.
           <View style={{ paddingTop: 16 }}>
+            {!activeFilterCount && (trimmedQuery ? stores.length > 0 : !searchFocused) && (
+              <HomeStoreCatalogues {...catalogues} matches={stores} />
+            )}
             {catalogStatus === 'error' && (
               <View testID="browse-catalog-error" accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.catalogError}>
                 <Text style={[styles.catalogErrorText, dir.text]}>{t('common.error')}</Text>
@@ -607,7 +614,7 @@ export default function BrowseTab() {
         )}
         ListEmptyComponent={
           // A pending or failed catalog is not an empty set of results.
-          placement.sponsor || catalogStatus !== 'ready' || searchingDishes || waitingForFlags || visibleMenuSearchFailed ? null : (
+          placement.sponsor || (trimmedQuery && stores.length > 0) || catalogStatus !== 'ready' || searchingDishes || waitingForFlags || visibleMenuSearchFailed ? null : (
             <View testID="browse-catalog-empty" style={styles.emptyWrap}>
               {emptyState === 'noRestaurants' ? (
                 <>
