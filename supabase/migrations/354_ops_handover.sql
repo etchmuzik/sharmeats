@@ -70,15 +70,18 @@ begin
   perform pg_advisory_xact_lock(hashtextextended('ops-handover:'||p_id::text,0));
   select * into task from private.ops_followups where id=p_id for update;
   if found then
-    if task.kind<>p_kind or task.subject_id is distinct from p_subject_id
-      or (not is_admin and v_actor not in (task.owner_id,task.created_by)) then
+    if task.kind<>p_kind or task.subject_id is distinct from p_subject_id then
+      raise exception 'TASK_NOT_AVAILABLE' using errcode='42501';
+    end if;
+    -- The previous owner can recover their exact receipt after reassignment.
+    if task.revision=p_revision+1 and (task.closed_at is not null)=p_close
+        and (p_close or (task.next_step=step and task.owner_id=p_owner_id and task.due_at=p_due_at))
+        and exists(select from private.ops_followup_events e where e.task_id=p_id and e.revision=task.revision and e.actor=v_actor)
+      then return task.revision; end if;
+    if not is_admin and v_actor not in (task.owner_id,task.created_by) then
       raise exception 'TASK_NOT_AVAILABLE' using errcode='42501';
     end if;
     if task.revision<>p_revision or task.closed_at is not null then
-      if task.revision=p_revision+1 and (task.closed_at is not null)=p_close
-        and (p_close or (task.next_step=step and task.owner_id=p_owner_id and task.due_at=p_due_at))
-        and exists(select from private.ops_followup_events e where e.task_id=p_id and e.revision=task.revision and e.actor=v_actor)
-        then return task.revision; end if;
       raise exception 'TASK_CHANGED' using errcode='23514';
     end if;
   elsif p_revision<>0 or p_close then

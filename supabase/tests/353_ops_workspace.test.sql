@@ -231,9 +231,16 @@ begin
     raise exception 'Stale revision accepted';
   exception when check_violation then assert sqlerrm='TASK_CHANGED'; end;
   perform set_config('test.uid',colleague::text,true);
-  assert public.save_ops_handover(followup,2,'order',ticket,null,null,null,true)=3;
-  assert public.save_ops_handover(followup,2,'order',ticket,null,null,null,true)=3;
-  assert (select count(*) from private.ops_followup_events where task_id=followup)=3;
+  assert public.save_ops_handover(followup,2,'order',ticket,agent,due,'Check arrival',false)=3;
+  assert public.save_ops_handover(followup,2,'order',ticket,agent,due,'Check arrival',false)=3;
+  begin
+    perform public.save_ops_handover(followup,3,'order',ticket,colleague,due,'Take it back',false);
+    raise exception 'Lost owner edited task';
+  exception when insufficient_privilege then assert sqlerrm='TASK_NOT_AVAILABLE'; end;
+  perform set_config('test.uid',agent::text,true);
+  assert public.save_ops_handover(followup,3,'order',ticket,null,null,null,true)=4;
+  assert public.save_ops_handover(followup,3,'order',ticket,null,null,null,true)=4;
+  assert (select count(*) from private.ops_followup_events where task_id=followup)=4;
   assert (select status from public.orders where id=ticket)='ready';
   assert public.ops_handover(false,0)->>'total'='0';
   perform set_config('test.uid',boss::text,true);
@@ -259,12 +266,12 @@ do $$ begin
   assert to_regprocedure('public.ops_waiting_position(uuid)') is null;
   assert to_regprocedure('private.require_shift_operator()') is null;
   assert (select count(*) from private.ops_followups)=16;
-  assert (select count(*) from private.ops_followup_events)=19;
+  assert (select count(*) from private.ops_followup_events)=20;
 end $$;
 \ir ../migrations/353_ops_workspace.sql
 \ir ../migrations/354_ops_handover.sql
 do $$ begin
   assert public.ops_handover(false,0)->>'total'='14';
-  assert (select count(*) from private.ops_followup_events)=19;
+  assert (select count(*) from private.ops_followup_events)=20;
 end $$;
 rollback;

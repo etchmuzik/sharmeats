@@ -11,6 +11,8 @@ on:
       - 'scripts/rollback-345-show-agreed-closed.sql'
       - 'scripts/rollback-346-join-prepared-listing.sql'
       - 'scripts/rollback-347-returning-driver-status.sql'
+      - 'scripts/rollback-350-partner-queue-pages.sql'
+      - 'scripts/rollback-351-partner-review-pages.sql'
       - 'scripts/qa/partner-join-stack.mjs'
       - 'scripts/qa/show-agreed-closed-stack.mjs'
       - 'scripts/qa/service-approval-lib.mjs'
@@ -52,6 +54,12 @@ jobs:
           run() { psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -XAtq -v ON_ERROR_STOP=1 "$@"; }
           code() { run -c "select md5(string_agg(pg_get_functiondef(p.oid)||coalesce(p.proacl::text,''),'' order by p.oid::regprocedure::text)) from pg_proc p where pronamespace in ('public'::regnamespace,'private'::regnamespace) and prokind='f'"; }
           newest=$(code)
+          # Both queue readers call the autopilot and closed-listing helpers.
+          # Remove their dependents first and check each layer again on replay.
+          run -1 -f scripts/rollback-351-partner-review-pages.sql >/dev/null
+          before351=$(code)
+          run -1 -f scripts/rollback-350-partner-queue-pages.sql >/dev/null
+          before350=$(code)
           run -f scripts/rollback-347-returning-driver-status.sql >/dev/null
           test "$(run -c "select position('driver_can_work' in pg_get_functiondef('public.partner_join_finish(uuid,uuid)'::regprocedure))")" = 0
           before347=$(code)
@@ -69,6 +77,10 @@ jobs:
           run -1 -f supabase/migrations/346_join_prepared_listing.sql >/dev/null
           test "$(code)" = "$before347"
           run -1 -f supabase/migrations/347_returning_driver_status.sql >/dev/null
+          test "$(code)" = "$before350"
+          run -1 -f supabase/migrations/350_partner_queue_pages.sql >/dev/null
+          test "$(code)" = "$before351"
+          run -1 -f supabase/migrations/351_partner_review_pages.sql >/dev/null
           test "$(code)" = "$newest"
       - name: Every way to join, open, wait or be refused
         env:
