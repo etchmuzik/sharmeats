@@ -38,6 +38,7 @@ export const FALLBACK_COPY: Record<Locale, PushCopy> = {
 // already knows them when N7 lands.
 export const COPY: Record<Locale, Record<string, PushCopy>> = {
   en: {
+    kitchen_application_reviewed: { title: 'Application reviewed', body: 'Open your cook dashboard to see the result.' },
     kitchen_requested: { title: 'New booking request', body: 'Open your cook dashboard to respond.' },
     kitchen_customer_cancelled: { title: 'Customer cancelled', body: 'Check your cook dashboard for the updated schedule.' },
     kitchen_quote_accepted: { title: 'Quote accepted', body: 'Your chef visit is confirmed. Check your cook dashboard.' },
@@ -85,6 +86,7 @@ export const COPY: Record<Locale, Record<string, PushCopy>> = {
     driver_handoff_update: { title: 'Handoff update', body: 'Open the delivery to check the latest response.' },
   },
   ar: {
+    kitchen_application_reviewed: { title: 'تمت مراجعة طلبك', body: 'افتح لوحة مقدم الخدمة لمعرفة النتيجة.' },
     kitchen_requested: { title: 'طلب حجز جديد', body: 'افتح لوحة مقدم الخدمة للرد على الطلب.' },
     kitchen_customer_cancelled: { title: 'العميل ألغى الطلب', body: 'راجع جدولك في لوحة مقدم الخدمة.' },
     kitchen_quote_accepted: { title: 'العميل وافق على العرض', body: 'تم تأكيد زيارة الشيف. راجع لوحة مقدم الخدمة.' },
@@ -130,6 +132,7 @@ export const COPY: Record<Locale, Record<string, PushCopy>> = {
     driver_handoff_update: { title: 'تحديث بشأن التسليم', body: 'افتح التوصيلة للاطلاع على آخر رد.' },
   },
   ru: {
+    kitchen_application_reviewed: { title: 'Заявка рассмотрена', body: 'Откройте кабинет повара, чтобы узнать результат.' },
     kitchen_requested: { title: 'Новая заявка', body: 'Откройте кабинет повара, чтобы ответить.' },
     kitchen_customer_cancelled: { title: 'Клиент отменил заявку', body: 'Проверьте расписание в кабинете повара.' },
     kitchen_quote_accepted: { title: 'Предложение принято', body: 'Выезд подтверждён. Проверьте кабинет повара.' },
@@ -175,6 +178,7 @@ export const COPY: Record<Locale, Record<string, PushCopy>> = {
     driver_handoff_update: { title: 'Новости о передаче заказа', body: 'Откройте доставку, чтобы увидеть ответ.' },
   },
   it: {
+    kitchen_application_reviewed: { title: 'Candidatura esaminata', body: 'Apri «Area cuoco» per vedere il risultato.' },
     kitchen_requested: { title: 'Nuova richiesta', body: 'Apri «Area cuoco» per rispondere.' },
     kitchen_customer_cancelled: { title: 'Richiesta annullata dal cliente', body: 'Controlla il calendario in «Area cuoco».' },
     kitchen_quote_accepted: { title: 'Preventivo accettato', body: 'La visita è confermata. Apri «Area cuoco».' },
@@ -220,6 +224,7 @@ export const COPY: Record<Locale, Record<string, PushCopy>> = {
     driver_handoff_update: { title: 'Aggiornamento sulla consegna', body: 'Apri la consegna per leggere la risposta.' },
   },
   de: {
+    kitchen_application_reviewed: { title: 'Bewerbung geprüft', body: 'Öffne den Kochbereich, um das Ergebnis zu sehen.' },
     kitchen_requested: { title: 'Neue Buchungsanfrage', body: 'Öffne den Kochbereich, um zu antworten.' },
     kitchen_customer_cancelled: { title: 'Anfrage vom Kunden storniert', body: 'Prüfe deinen Zeitplan im Kochbereich.' },
     kitchen_quote_accepted: { title: 'Angebot angenommen', body: 'Dein Termin ist bestätigt. Öffne den Kochbereich.' },

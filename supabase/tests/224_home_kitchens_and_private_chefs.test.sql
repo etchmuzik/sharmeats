@@ -1,4 +1,4 @@
--- Run after migrations 224 and 303 on a disposable Supabase database.
+-- Run on the disposable 303 fixture or the full local staging schema.
 \set ON_ERROR_STOP on
 begin;
 set local plpgsql.check_asserts = on;
@@ -68,6 +68,12 @@ begin
   perform pg_temp.claim(admin_id,'aal2');
   perform public.kitchen_admin_review(provider,true);
   perform pg_temp.claim(cook);
+  -- The 303 fixture predates mandatory hours. In the full schema a chef
+  -- must choose a schedule before the visits below are bookable.
+  if to_regprocedure('public.kitchen_save_chef_hours(jsonb,jsonb,integer)') is not null then
+    perform public.kitchen_save_chef_hours(
+      to_jsonb(array_fill('[{"start":0,"end":1440}]'::jsonb,array[7])), '[]', 0);
+  end if;
   assert public.kitchen_publish_batch(batch_data) = batch;
   assert public.kitchen_publish_batch(batch_data) = batch;
   perform pg_temp.expect_error(format('select public.kitchen_publish_batch(%L)', batch_data || '{"portions":7}'),'REQUEST_ID_CONFLICT');

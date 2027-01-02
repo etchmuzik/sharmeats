@@ -78,3 +78,47 @@ begin
   assert not public.claim_enqueued_order_push(msg,'new_message',ord);
 end $$;
 rollback;
+
+begin;
+\ir ../migrations/323_kitchen_application_notice.sql
+commit;
+\ir 323_kitchen_application_notice.test.sql
+\ir 302_kitchen_booking_alerts.test.sql
+
+-- Exercise the review trigger through the real outbox dispatcher. The local
+-- net.http_post stub above captures the entire worker payload without a send.
+begin;
+set local plpgsql.check_asserts = on;
+insert into public.platform_settings values ('functions_base_url','"http://127.0.0.1:54321/functions/v1"');
+do $$
+declare
+  cook uuid := gen_random_uuid();
+  provider uuid := gen_random_uuid();
+  decision text;
+  ev text := 'kitchen_application_reviewed';
+  msg uuid;
+  envelope jsonb;
+begin
+  insert into auth.users(id,is_anonymous) values(cook,false);
+  insert into private.kitchen_providers(id,owner_id,name,area,bio,offers_meals,offers_chef)
+    values(provider,cook,'PRIVATE name','PRIVATE area','PRIVATE bio',true,true);
+  foreach decision in array array['rejected','approved'] loop
+    update private.kitchen_providers set status='pending' where id=provider;
+    assert public.dispatch_push_outbox(10)=0;
+    update private.kitchen_providers set status=decision where id=provider;
+    update private.kitchen_providers set status=decision where id=provider;
+    assert public.dispatch_push_outbox(10)=1;
+    select m.id into strict msg from public.push_messages m
+      join private.kitchen_providers p on m.idempotency_key='cook-review:'||p.review_notice_id
+      where p.id=provider;
+    -- Exact shape keeps the result, notice ID and application out of the payload.
+    select body into strict envelope from net.captured where body->>'enqueuedMessageId'=msg::text;
+    assert envelope = jsonb_build_object('event',ev,'route','/kitchens/provider',
+      'messageId',msg,'enqueuedMessageId',msg,'recipientUserIds',jsonb_build_array(cook));
+    assert public.claim_enqueued_order_push(msg,ev,null);
+    assert not public.claim_enqueued_order_push(msg,ev,null);
+    assert public.dispatch_push_outbox(10)=0;
+  end loop;
+  assert (select count(*)=2 from net.captured);
+end $$;
+rollback;

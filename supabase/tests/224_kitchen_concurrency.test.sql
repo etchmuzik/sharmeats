@@ -19,6 +19,16 @@ insert into auth.users(id,is_anonymous) select cook,false from kitchen_race
   union all select buyer_a,true from kitchen_race union all select buyer_b,false from kitchen_race;
 insert into private.kitchen_providers(id,owner_id,name,area,bio,offers_meals,offers_chef,status)
   select provider,cook,'Concurrency fixture','Hadaba','',true,true,'approved' from kitchen_race;
+-- Make both quotes individually bookable, so the losing session is blocked
+-- by the competing confirmation, even if the test runs across Cairo midnight.
+do $$
+begin
+  if to_regclass('private.kitchen_chef_hours') is not null then
+    insert into private.kitchen_chef_hours(provider_id,weekly,overrides)
+      select provider,to_jsonb(array_fill('[{"start":0,"end":1440}]'::jsonb,array[7])), '[]'
+      from kitchen_race;
+  end if;
+end $$;
 insert into private.kitchen_batches(id,provider_id,request_digest,title,description,allergens,price_egp,portions,max_per_customer,cutoff_at,ready_at)
   select batch,provider,''::bytea,'One portion','','Contains milk',50,1,1,now()+interval '1 day',now()+interval '2 days'
   from kitchen_race;
