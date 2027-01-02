@@ -38,7 +38,7 @@ beforeEach(() => {
   toast.toast.mockReset();
   state.rpc.mockReset();
   state.rpc.mockImplementation(async (name: string, args: Record<string, unknown>) => {
-    if (name === 'admin_menu_files') return { data: state.files, error: null };
+    if (name === 'admin_menu_files') return { data: state.files.filter(f => !args.p_restaurant_id || args.p_restaurant_id === f.restaurant_id), error: null };
     if (name === 'admin_mark_menu_files') {
       state.files = state.files.map(entry => ((args.p_ids as string[]).includes(entry.id as string) ? { ...entry, used_at: args.p_used ? 'now' : null } : entry));
       return { data: 1, error: null };
@@ -144,4 +144,20 @@ it('reads the file on screen into the draft, leaves unsure prices open, and save
   state.read.mockRejectedValue(new Error('no memory'));
   fireEvent.click(screen.getByRole('button', { name: 'Read this file' }));
   expect(await screen.findByText(/could not be read here/)).toBeTruthy();
+});
+
+it('requests only the target menu, even for restaurants with the same name', async () => {
+  state.files = [file('first'), file('second', { restaurant_id: 'r2', storage_path: 'u2/r2/second.jpg' })];
+  window.history.replaceState(null, '', '/menu-files/?restaurant=r2');
+  render(<MenuFilesPage />);
+  await screen.findByLabelText(/One dish per line/);
+  expect(state.rpc).toHaveBeenCalledWith('admin_menu_files', { p_restaurant_id: 'r2' });
+  fireEvent.click(screen.getByRole('button', { name: 'All menus' }));
+  expect(await screen.findAllByRole('button', { name: /Fixture Grill/ })).toHaveLength(2);
+  expect(window.location.search).toBe('');
+  cleanup();
+  window.history.replaceState(null, '', '/menu-files/?restaurant=missing');
+  render(<MenuFilesPage />);
+  expect(await screen.findByText(/No menu files match/)).toBeTruthy();
+  expect(screen.queryByLabelText(/One dish per line/)).toBeNull();
 });

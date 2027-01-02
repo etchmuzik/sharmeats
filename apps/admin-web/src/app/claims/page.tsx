@@ -6,8 +6,9 @@ import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import {
   type ReviewStatus, claimReady, type ClaimStatus, type RestaurantClaimRow,
-  decideErrorCopy, googleMapsLink, loadRestaurantClaims, samePhone,
+  decideErrorCopy, googleMapsLink, samePhone,
 } from '@/lib/restaurantClaims';
+import { changeView, checkedPage, QueuePages, usePartnerPage, usePartnerView } from '@/lib/partnerPages';
 import { MenuFilesLink } from '@/components/MenuFilesLink';
 import { SignOutButton } from '../SignOutButton';
 import { type ReadyResult, ResultMessageBar } from '../ResultMessageBar';
@@ -38,40 +39,22 @@ export default function RestaurantClaimsPage() {
   const router = useRouter();
   const { toast } = useToast();
   const [phase, setPhase] = useState<Phase>({ state: 'loading' });
-  const [filter, setFilter] = useState<ClaimStatus>('pending');
-  const [rows, setRows] = useState<RestaurantClaimRow[] | null>(null);
-  const [reviews, setReviews] = useState<Record<string, ReviewStatus>>({});
-  /** Visible listings an admin showed as closed while the owner signs up. Any other visible listing stays blocked. */
-  const [shown, setShown] = useState<Record<string, boolean>>({});
+  const { key, tab, page, id } = usePartnerView();
+  const filter = FILTERS.find(f => f.key === tab)?.key ?? 'pending';
   const [busyId, setBusyId] = useState<string | null>(null);
   const [result, setResult] = useState<ReadyResult | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const client = createSupabaseBrowserClient();
-      const claims = await loadRestaurantClaims(client, filter);
-      setRows(claims);
-      setReviews({});
-      setShown({});
-      if (filter === 'pending') {
-        const entries = await Promise.all(claims.map(async row => {
-          const { data } = await client.rpc('claim_review_status', { p_claim_id: row.claim_id });
-          return [row.claim_id, data] as const;
-        }));
-        setReviews(Object.fromEntries(entries));
-        const visible = await Promise.all(claims.filter(row => row.restaurant_is_active).map(async row => {
-          const { data } = await client.rpc('admin_shown_closed_state', { p_restaurant_id: row.restaurant_id });
-          return [row.claim_id, (data as { shown?: boolean } | null)?.shown === true] as const;
-        }));
-        setShown(Object.fromEntries(visible));
-      }
-    } catch (e: unknown) {
-      setRows([]);
-      const message = String((e as { message?: string } | null)?.message ?? '');
-      const copy = decideErrorCopy(message);
-      toast(copy.startsWith('Could not update') ? 'Could not load claims. Please try again.' : copy, 'error');
-    }
-  }, [filter, toast]);
+  const read = useCallback(async () => {
+    const { data, error } = await createSupabaseBrowserClient().rpc('admin_claims_page', {
+      p_status: filter, p_page: page, p_restaurant_id: id,
+    });
+    if (error) throw error;
+    const result = checkedPage<RestaurantClaimRow & { review: ReviewStatus; shown: boolean }>(data, page);
+    if (result.items.some(r => r.status !== filter || (id !== null && r.restaurant_id !== id)
+      || typeof r.shown !== 'boolean' || (filter === 'pending' && !r.review))) throw new Error('Incomplete claim');
+    return result;
+  }, [filter, page, id]);
+  const { data, load, state } = usePartnerPage(key, phase.state === 'ready', read);
 
   useEffect(() => {
     const supabase = createSupabaseBrowserClient();
@@ -90,10 +73,6 @@ export default function RestaurantClaimsPage() {
     return () => { cancelled = true; };
   }, [router]);
 
-  useEffect(() => {
-    if (phase.state === 'ready') { setRows(null); void load(); }
-  }, [phase.state, load]);
-
   async function verify(row: RestaurantClaimRow) {
     const ref = window.prompt(`Call ${row.restaurant_name} on a number you found yourself${row.listing_phone ? ` (the listing has ${row.listing_phone})` : ''}, not only the one ${row.contact_name} typed. Did they confirm this person runs it?\n\nWrite how you checked (6–160 characters). This does not give access yet.`);
     if (!ref?.trim()) return;
@@ -107,11 +86,11 @@ export default function RestaurantClaimsPage() {
     void load();
   }
 
-  async function decide(row: RestaurantClaimRow, approve: boolean) {
+  async function decide(row: RestaurantClaimRow & { review: ReviewStatus }, approve: boolean) {
     let reason: string | null = null;
     if (approve) {
       if (!window.confirm(
-        `Give ${row.contact_name} (${reviews[row.claim_id]?.email ?? row.claimant_email ?? 'no email'}) ${row.claimant_role} access to ${row.restaurant_name}?\n\n`
+        `Give ${row.contact_name} (${row.review?.email ?? row.claimant_email ?? 'no email'}) ${row.claimant_role} access to ${row.restaurant_name}?\n\n`
         + 'Confirm you checked this person with the restaurant, and that the payout name fits. The restaurant stays closed.',
       )) return;
     } else {
@@ -152,7 +131,7 @@ export default function RestaurantClaimsPage() {
           <h1 className="text-xl font-bold">Admin only</h1>
           <p className="mt-2 text-ink2">Restaurant claims need an admin account.</p>
           <div className="mt-6 flex justify-center gap-3">
-            <Link href="/" className="rounded-lg border border-line px-4 py-2 text-sm font-semibold">Back to dispatch</Link>
+            <Link href="/" className="min-h-[44px] rounded-lg border border-line px-4 py-2 text-sm font-semibold">Back to dispatch</Link>
             <SignOutButton />
           </div>
         </div>
@@ -174,29 +153,31 @@ export default function RestaurantClaimsPage() {
           Before you give anyone access, call the restaurant on a number you found yourself and ask if this person runs it.
           Record how you checked. They then add payout details, and you check those and the priced menu.
           Approval grants dashboard access only. Publish the listing closed in Menu when ready. The kitchen then opens for orders.
-          <button className="ms-2 underline" onClick={() => void load()}>Refresh checks</button>
+          <button disabled={!!busyId} className="ms-2 min-h-[44px] underline" onClick={() => void load()}>Refresh checks</button>
         </p>
 
         {result && <ResultMessageBar result={result} onClose={() => setResult(null)} />}
 
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Claim status">
           {FILTERS.map((f) => (
-            <button key={f.key} type="button" onClick={() => setFilter(f.key)} aria-pressed={filter === f.key}
-              className={`rounded-lg px-3.5 py-2 text-sm font-semibold ${filter === f.key ? 'bg-accent text-white' : 'border border-line'}`}>
+            <button key={f.key} type="button" disabled={!!busyId} onClick={() => changeView(f.key)} aria-pressed={filter === f.key}
+              className={`min-h-[44px] rounded-lg px-3.5 py-2 text-sm font-semibold ${filter === f.key ? 'bg-accent text-white' : 'border border-line'}`}>
               {f.label}
             </button>
           ))}
         </div>
 
-        {rows === null ? (
+        {id !== null && <button disabled={!!busyId} className="min-h-[44px] underline" onClick={() => changeView(tab, 0, true)}>All restaurants</button>}
+        {state === 'ready' && data && <QueuePages total={data.total} busy={!!busyId} label="Claim pages" />}
+        {state === 'failed' ? <p role="alert">Could not verify claims. Use Refresh checks to try again.</p> : state !== 'ready' || !data ? (
           <Skeleton className="h-24 w-full" />
-        ) : rows.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-line bg-white p-10 text-center text-ink3">No claims here.</div>
+        ) : data.total === 0 ? (
+          <div className="rounded-2xl border border-dashed border-line bg-white p-10 text-center text-ink3">{id !== null ? 'No matching claim for this restaurant in this queue.' : 'No claims here.'}</div>
         ) : (
           <ul className="flex flex-col gap-3">
-            {rows.map((row) => {
-              const review = reviews[row.claim_id];
-              const blocked = row.restaurant_is_active && !shown[row.claim_id];
+            {data.items.map((row) => {
+              const review = row.review;
+              const blocked = row.restaurant_is_active && !row.shown;
               const maps = googleMapsLink(row.restaurant_name, row.listing_place_id);
               const phoneMatches = samePhone(row.contact_phone, row.listing_phone);
               return (
@@ -207,11 +188,11 @@ export default function RestaurantClaimsPage() {
                   </div>
                   <p className="text-ink2">
                     {[row.restaurant_zone, row.restaurant_address].filter(Boolean).join(' · ')}
-                    {!row.restaurant_is_active ? ' · hidden from customers' : shown[row.claim_id] ? ' · shown to customers as closed' : ' · visible to customers'}
+                    {!row.restaurant_is_active ? ' · hidden from customers' : row.shown ? ' · shown to customers as closed' : ' · visible to customers'}
                   </p>
                   <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
                     <dt className="text-ink3">Claimant</dt>
-                    <dd>{row.contact_name} · {row.claimant_role} · {reviews[row.claim_id]?.email ?? row.claimant_email ?? 'no email'}</dd>
+                    <dd>{row.contact_name} · {row.claimant_role} · {row.review?.email ?? row.claimant_email ?? 'no email'}</dd>
                     <dt className="text-ink3">Their phone</dt>
                     <dd>
                       {row.contact_phone}
@@ -235,20 +216,20 @@ export default function RestaurantClaimsPage() {
                           'Call the restaurant and record how you checked.'}
                       </p>
                       <Link href={`/menu?restaurant=${row.restaurant_id}`} className="underline">Menu and visibility</Link>
-                      {(review?.docs_required !== false || Object.keys(review.docs).length > 0) && <Link href="/kyc" className="underline">Review documents</Link>}
-                      {!review?.verified && <button type="button" className="rounded-lg border border-line px-3 py-1.5 text-xs font-bold disabled:opacity-40"
+                      {(review?.docs_required !== false || Object.keys(review.docs).length > 0) && <Link href={`/kyc/?restaurant=${row.restaurant_id}`} className="underline">Review documents</Link>}
+                      {!review?.verified && <button type="button" className="min-h-[44px] rounded-lg border border-line px-3 py-1.5 text-xs font-bold disabled:opacity-40"
                         disabled={!!busyId || row.restaurant_has_staff || blocked || !review?.account_ready}
                         onClick={() => void verify(row)}>Record authority check</button>}
                       <button type="button"
-                        className="rounded-lg bg-ink px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40"
+                        className="min-h-[44px] rounded-lg bg-ink px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40"
                         disabled={!!busyId || row.restaurant_has_staff || blocked || !claimReady(review)}
                         title={row.restaurant_has_staff ? 'This restaurant already has an owner account' : ''}
                         onClick={() => void decide(row, true)}>
                         {busyId === row.claim_id ? '…' : 'Approve'}
                       </button>
                       <button type="button"
-                        className="rounded-lg border border-red-400 px-3 py-1.5 text-xs font-bold text-red-600 disabled:opacity-40"
-                        disabled={busyId === row.claim_id}
+                        className="min-h-[44px] rounded-lg border border-red-400 px-3 py-1.5 text-xs font-bold text-red-600 disabled:opacity-40"
+                        disabled={!!busyId}
                         onClick={() => void decide(row, false)}>
                         Turn down
                       </button>

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
+import './shift/shift.css';
 import { ToastProvider } from './Toast';
 import { SentryInit } from './SentryInit';
 import { OpsShell } from './OpsShell';

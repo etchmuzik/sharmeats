@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
-import { MenuManager } from './MenuManager';
+import { MenuManager, type MenuGuard } from './MenuManager';
 import { RestaurantEditor } from './RestaurantEditor';
 
 const { from, toast } = vi.hoisted(() => ({ from: vi.fn(), toast: vi.fn() }));
@@ -10,7 +10,7 @@ vi.mock('../Toast', () => ({ useToast: () => ({ toast }) }));
 vi.mock('./ShowClosed', () => ({ ShowClosed: () => null }));
 vi.mock('./RestaurantAccess', () => ({ RestaurantAccess: () => null, RESTAURANT_REFUSED: {} }));
 vi.mock('@/lib/supabase/client', () => ({ createSupabaseBrowserClient: () => ({ from }) }));
-afterEach(() => { cleanup(); from.mockReset(); });
+afterEach(() => { cleanup(); from.mockReset(); vi.restoreAllMocks(); });
 
 it('follows saved visibility without extra reads and drops the first venue’s menu on switch', async () => {
   const section = { id: 'section', restaurant_id: 'first', name: 'Mains', sort_order: 0 };
@@ -87,4 +87,85 @@ it('keeps the last complete menu after a later page fails and replaces it only o
   await screen.findByText('Recovered1');
   expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.queryByText('Saved1')).toBeNull();
+});
+
+async function loadedMenu(save = vi.fn(async () => new Response(null, { status: 204 })), guard?: { current: MenuGuard | null }) {
+  const writes: { path: string; body: unknown; id: string | null; method: string }[] = [];
+  const section = { id: 's', restaurant_id: 'cafe', name: 'Mains', sort_order: 0 };
+  const soup = { id: 'soup', restaurant_id: 'cafe', section_id: 's', name: 'Soup', price_egp: 45,
+    is_available: true, flags: ['spicy'], image: 'soup.jpg', description: 'Hot', sort_order: 0 };
+  const salad = { ...soup, id: 'salad', name: 'Salad', price_egp: 90, is_available: false,
+    flags: ['vegan'], image: 'greens.jpg', description: 'Cold', sort_order: 1 };
+  const fetcher: typeof fetch = async (input, options) => {
+    const url = new URL(String(input));
+    if (options?.method !== 'GET') {
+      writes.push({ path: url.pathname, body: JSON.parse(String(options?.body)),
+        id: url.searchParams.get('id'), method: String(options?.method) });
+      return save();
+    }
+    const rows = url.pathname.endsWith('/menu_sections') ? [section] : [soup, salad];
+    return Response.json(rows, { headers: { 'content-range': '0-' + (rows.length - 1) + '/' + rows.length } });
+  };
+  const db = createClient('http://127.0.0.1:54321', 'test-public-key', {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }, global: { fetch: fetcher },
+  });
+  from.mockImplementation((table: string) => db.from(table));
+  render(<MenuManager restaurantId="cafe" listed guard={guard} />);
+  await screen.findByLabelText('Section name · Mains');
+  return writes;
+}
+
+const action = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+
+it('sends the second dish’s own fields and starts New with no inherited values or flags', async () => {
+  const writes = await loadedMenu();
+  fireEvent.click(action('Edit item Soup'));
+  fireEvent.click(action('Edit item Salad'));
+  expect(document.activeElement?.textContent).toContain('Salad');
+  expect(action('vegan').getAttribute('aria-pressed')).toBe('true');
+  expect(action('Out of stock · Salad').disabled).toBe(true);
+  fireEvent.click(action('Update item'));
+  await vi.waitFor(() => expect(screen.queryByText('Saving…')).toBeNull());
+  expect(writes).toEqual([{ path: '/rest/v1/menu_items', id: 'eq.salad', method: 'PATCH', body: {
+    restaurant_id: 'cafe', section_id: 's', name: 'Salad', price_egp: 90, image: 'greens.jpg',
+    description: 'Cold', flags: ['vegan'], is_available: false,
+  } }]);
+  fireEvent.click(action('Edit item Soup'));
+  fireEvent.click(action('Add item to Mains'));
+  expect((screen.getByLabelText(/Item name/) as HTMLInputElement).value).toBe('');
+  expect((screen.getByLabelText('Price (EGP)') as HTMLInputElement).value).toBe('0');
+  fireEvent.change(screen.getByLabelText(/Item name/), { target: { value: 'Tea' } });
+  fireEvent.click(action('Add item'));
+  await vi.waitFor(() => expect(screen.queryByText('Saving…')).toBeNull());
+  expect(writes[1]).toEqual({ path: '/rest/v1/menu_items', id: null, method: 'POST', body: {
+    restaurant_id: 'cafe', section_id: 's', name: 'Tea', price_egp: 0, image: '',
+    description: '', flags: [], is_available: true, sort_order: 2,
+  } });
+});
+
+it('confirms discards including flags, locks switching through a save, and unlocks an unsuccessful edit', async () => {
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  let finish!: (response: Response) => void;
+  const save = vi.fn(() => new Promise<Response>(resolve => { finish = resolve; }));
+  const guard: { current: MenuGuard | null } = { current: null };
+  await loadedMenu(save, guard);
+  fireEvent.click(action('Edit item Soup'));
+  fireEvent.click(action('vegan'));
+  fireEvent.click(action('Edit item Salad'));
+  expect(confirm).toHaveBeenCalledWith(expect.stringContaining('Soup'));
+  expect((screen.getByLabelText(/Item name/) as HTMLInputElement).value).toBe('Soup');
+  fireEvent.click(action('Cancel'));
+  expect(guard.current?.canLeave()).toBe(false);
+  expect(confirm).toHaveBeenCalledTimes(3);
+  confirm.mockReturnValue(true);
+  fireEvent.click(action('Edit item Salad'));
+  fireEvent.click(action('Update item'));
+  await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+  expect(guard.current?.canLeave()).toBe(false);
+  expect(action('Edit item Soup').disabled).toBe(true);
+  expect(action('Add item to Mains').disabled).toBe(true);
+  expect(action('Cancel').matches(':disabled')).toBe(true);
+  await act(async () => { finish(Response.json({ message: 'bad' }, { status: 400 })); });
+  expect(action('Edit item Soup').disabled).toBe(false);
+  expect((screen.getByLabelText(/Item name/) as HTMLInputElement).value).toBe('Salad');
 });

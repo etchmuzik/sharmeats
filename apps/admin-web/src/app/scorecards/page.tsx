@@ -7,6 +7,7 @@ import { mfaGate, mfaRouteRedirect } from '@/lib/mfa';
 import { useOpsLanguage } from '@/lib/opsLanguage';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { SignOutButton } from '../SignOutButton';
+import { ScorecardOrders, type Drilldown } from './ScorecardOrders';
 import './scorecards.css';
 
 interface Scorecard {
@@ -26,6 +27,7 @@ type State = 'loading' | 'ready' | 'error' | 'offline';
 
 export default function ScorecardsPage() {
   const router = useRouter();
+  const [detail, open] = useState<Drilldown>();
   const { arabic, label, toggleLanguage } = useOpsLanguage();
   const [access, setAccess] = useState<Access>('checking');
   const [days, setDays] = useState(30);
@@ -90,6 +92,7 @@ export default function ScorecardsPage() {
         setAccess('denied');
         router.replace('/login');
       } else {
+        open(undefined);
         setAccess('checking');
         setAccountRevision(value => value + 1);
       }
@@ -135,7 +138,7 @@ export default function ScorecardsPage() {
     </section> : <>
       <div className="scorecards-tools">
         <div role="group" aria-label={label('Reporting period', 'فترة التقرير')} className="scorecards-periods">
-          {[7, 30, 90].map(value => <button type="button" key={value} aria-pressed={value === days} onClick={() => setDays(value)}>
+          {[7, 30, 90].map(value => <button type="button" key={value} aria-pressed={value === days} onClick={() => { open(undefined); setDays(value); }}>
             {integer.format(value)} {label('days', value === 7 ? 'أيام' : 'يومًا')}
           </button>)}
         </div>
@@ -151,6 +154,7 @@ export default function ScorecardsPage() {
           {current.at.toLocaleString(locale, { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} {label('Cairo time', 'بتوقيت القاهرة')}
         </time></span>}
       </div>
+      {current && detail && <ScorecardOrders restaurant={detail} days={days} close={()=>open(undefined)} />}
       {current && (current.rows.length === 0
         ? <p className="scorecards-notice">{label('No restaurant orders in this period.', 'لا توجد طلبات للمطاعم في هذه الفترة.')}</p>
         : <table role="table" className="scorecards-table" aria-label={label('Restaurant performance', 'أداء المطاعم')}>
@@ -161,10 +165,15 @@ export default function ScorecardsPage() {
               formatted(row.avg_prep_minutes, number, label(' min', ' د')), formatted(row.avg_food_rating, number, ' / ' + integer.format(5))];
             const attention = [false, false, (row.reject_rate ?? 0) >= .1, (row.cancel_rate ?? 0) >= .1,
               row.on_time_rate !== null && row.on_time_rate < .8, false, row.avg_food_rating !== null && row.avg_food_rating < 4];
+            function inspect(metric: string) { open({ id:row.restaurant_id, name:row.restaurant_name, metric }); }
+            const metrics = ['all','all','rejected','cancelled','late','all','rating'];
             return <tr key={row.restaurant_id}><th scope="row"><bdi>{row.restaurant_name}</bdi></th>
               {values.map((value, i) => <td key={headings[i]} className={attention[i] ? 'scorecards-attention' : undefined}>
                 <span className="scorecards-cell-label" aria-hidden>{headings[i]}</span>
-                {value === null ? <><span aria-hidden>—</span><span className="sr-only">{unavailable}</span></> : <bdi>{value}</bdi>}
+                {value === null ? <><span aria-hidden>—</span><span className="sr-only">{unavailable}</span></> :
+                  i===0 || attention[i] ? <button className="scorecard-open" type="button" onClick={()=>inspect(metrics[i])}
+                    aria-label={label('View orders','عرض الطلبات')+' · '+row.restaurant_name+' · '+headings[i]+' '+value}>
+                    <bdi>{value}</bdi></button> : <bdi>{value}</bdi>}
               </td>)}</tr>;
           })}</tbody>
         </table>)}

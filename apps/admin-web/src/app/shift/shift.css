@@ -1,0 +1,102 @@
+.shift-tools, .ops-permission {
+  color: var(--deep);
+  padding: 10px clamp(12px, 3vw, 36px);
+  border-bottom: 1px solid var(--line);
+  background: var(--card);
+  font-size: .9rem;
+}
+.shift-bar, .shift-tools > header, .shift-modal > header, .shift-actions, .shift-query, .ops-permission {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.shift-bar { justify-content: flex-end; }
+.shift-bar kbd { font: inherit; color: var(--muted); font-size: .78rem; margin-inline-start: 12px; }
+.shift-tools > header, .shift-modal > header { margin-block: 6px; }
+.shift-tools h2, .shift-modal h2 { font-size: 1.16rem; font-weight: 750; margin-inline-end: auto; }
+.shift-tools button, dialog.shift-modal button, .shift-actions a, .ops-permission :is(button,a) {
+  min-height: 44px;
+  display: inline-flex;
+  gap: .4rem;
+  justify-content: center;
+  align-items: center;
+  padding: .45rem .8rem;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--deep);
+  font-weight: 650;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.shift-tools :is(a,button):hover, .shift-modal button:hover, .shift-tools button[aria-expanded=true] {
+  background: #e3ece5;
+  border-color: var(--sea);
+}
+.shift-tools small, .shift-modal small { color: var(--muted); font-size: .83rem; }
+.shift-lanes { display: grid; grid-template-columns: repeat(auto-fit,minmax(148px,1fr)); gap: 6px; }
+.shift-lanes :is(a,button) {
+  display: flex;
+  gap: 10px;
+  min-height: 56px;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  text-align: start;
+  font-weight: 600;
+  background: #fff;
+  line-height: 1.22;
+}
+.shift-lanes strong { font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+.shift-tools .shift-late, .shift-modal .shift-late, .shift-modal [role=alert] { color: var(--coral); font-weight: 750; }
+.shift-tickets, .shift-actions { margin-block-start: 10px; }
+.shift-tickets button { margin-inline-start: auto; }
+.shift-modal {
+  margin: auto;
+  width: min(600px, calc(100% - 20px));
+  max-height: 90dvh;
+  overscroll-behavior: contain;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  border-radius: 16px;
+  padding: 0 clamp(14px,3vw,24px) 22px;
+  color: var(--ink);
+  background: var(--card);
+  box-shadow: 0 16px 55px #0b231d40;
+}
+.shift-modal::backdrop { background: #132a23a8; }
+.shift-modal > header { position: sticky; top:0; z-index:1; background:var(--card); padding-block:10px; margin:0 0 10px; }
+.shift-modal h3 { font-size:1.05rem; font-weight:700; }
+.shift-modal article { padding-block: 14px; margin-top:10px; border-top:1px solid var(--line); }
+.shift-modal p { margin-top: 8px; }
+.shift-modal input, .shift-modal textarea, .shift-modal select {
+  display:block;
+  min-height: 46px;
+  min-width:0;
+  width:100%;
+  margin-block:6px;
+  background:white;
+  border:1px solid #899d8b;
+  padding:8px;
+  font-size:16px;
+  font-weight:400;
+  border-radius:8px;
+}
+.shift-modal textarea { min-height:88px; }
+.shift-modal label { display:block; margin-block:12px; font-weight:650; }
+.shift-query input { flex: 2 0 200px; }
+.shift-query select { flex: 1 0 125px; }
+dialog.shift-modal :is(button[aria-pressed=true],.shift-primary) { background: var(--deep); color:white; }
+.shift-modal button:disabled { opacity:.6; }
+.scorecards-table button.scorecard-open { border:0; background:transparent; color:inherit; text-decoration:underline; padding-inline:.2rem; }
+@media (max-width: 540px) {
+  .shift-bar { display:grid; grid-template-columns: 1fr 1fr; }
+  .shift-bar kbd { display:none; }
+  .shift-lanes { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .shift-lanes :is(a,button) { font-size:.85rem; padding:6px 8px; min-height:48px; }
+  .shift-tools > header small { order:3; width:100%; }
+  .shift-tools h2 { font-size:1rem; }
+}

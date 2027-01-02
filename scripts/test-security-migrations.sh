@@ -159,6 +159,12 @@ test_files=(
   "supabase/tests/341_independent_purchases.test.sql"
   "supabase/tests/343_menu_guides.test.sql"
   "supabase/tests/344_store_catalogues.test.sql"
+  "supabase/tests/348_admin_credit_receipts.test.sql"
+  "supabase/tests/349_guard_ops_decisions.test.sql"
+  "supabase/tests/350_partner_queue_pages.test.sql"
+  "supabase/tests/351_partner_review_pages.test.sql"
+  "supabase/tests/352_dispatch_purchase_status.test.sql"
+  "supabase/tests/353_ops_workspace.test.sql"
 )
 
 # Guard against silent orphaning.

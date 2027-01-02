@@ -1,28 +1,22 @@
 'use client';
 
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { safeDisplayError } from '@/lib/displayError';
 import { cashEntryKey, pendingCashEntry, saveCashEntry, type CashReason } from '@/lib/cashEntry';
 import { toCsv } from '@/lib/csv';
 import type { DriverCashBalance } from '@/lib/types';
-import { SignOutButton } from '../SignOutButton';
 import { useToast } from '../Toast';
-import { Skeleton } from '../Skeleton';
-
-type Phase =
-  | { state: 'loading' }
-  | { state: 'unauthorized' }
-  | { state: 'ready'; displayName: string; operatorId: string };
+import { FinanceAccess, type FinanceOperator } from '../finance/FinanceAccess';
 
 const money = (egp: number | null) => `${(egp ?? 0).toLocaleString('en-US')} EGP`;
 
 export default function CashPage() {
-  const router = useRouter();
+  return <FinanceAccess>{operator => <CashWorkspace operator={operator} />}</FinanceAccess>;
+}
+
+function CashWorkspace({ operator }: { operator: FinanceOperator }) {
   const { toast } = useToast();
-  const [phase, setPhase] = useState<Phase>({ state: 'loading' });
   const [balances, setRows] = useState<DriverCashBalance[]>([]);
   const [search, setSearch] = useState('');
   const [scope, setScope] = useState('all');
@@ -56,36 +50,14 @@ export default function CashPage() {
     setRows((data ?? []) as DriverCashBalance[]);
   }, [toast]);
 
-  useEffect(() => {
-    const supabase = createSupabaseBrowserClient();
-    let cancelled = false;
-    (async () => {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (!session) {
-        router.replace('/login');
-        return;
-      }
-      const { data: me } = await supabase.from('users').select('role, display_name').eq('id', session.user.id).single();
-      if ((me?.role as string | undefined) !== 'admin') {
-        if (!cancelled) setPhase({ state: 'unauthorized' });
-        return;
-      }
-      await loadRows();
-      if (!cancelled) setPhase({ state: 'ready', operatorId: session.user.id, displayName: me?.display_name ?? 'Admin' });
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [router, loadRows]);
+  useEffect(() => { void loadRows(); }, [loadRows]);
 
   const [submitting, setSubmitting] = useState(false);
 
   const recordCash = async (row: DriverCashBalance, reason: CashReason) => {
     const driverId = row.driver_id;
-    if (!(snapshot instanceof Date) || !driverId || phase.state !== 'ready') return;
-    const key = cashEntryKey(phase.operatorId, driverId, reason);
+    if (!(snapshot instanceof Date) || !driverId) return;
+    const key = cashEntryKey(operator.operatorId, driverId, reason);
     const label = reason === 'hand_in' ? 'hand-in' : 'adjustment';
     const driver = row.driver_name ?? 'driver';
     try {
@@ -162,38 +134,6 @@ export default function CashPage() {
     URL.revokeObjectURL(url);
   };
 
-  if (phase.state === 'loading') {
-    return (
-      <main className="min-h-screen bg-bg">
-        <header className="flex items-center justify-between border-b border-line bg-white px-6 py-4">
-          <Skeleton className="h-5 w-40" />
-        </header>
-        <div className="mx-auto max-w-5xl space-y-3 p-6">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <Skeleton key={i} className="h-16 w-full" />
-          ))}
-        </div>
-      </main>
-    );
-  }
-
-  if (phase.state === 'unauthorized') {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-bg px-4 text-center">
-        <div className="max-w-md">
-          <h1 className="text-xl font-bold">Admin only</h1>
-          <p className="mt-2 text-ink2">Driver cash reconciliation requires an admin account.</p>
-          <div className="mt-6 flex justify-center gap-3">
-            <Link href="/" className="rounded-lg border border-line px-4 py-2 text-sm font-semibold">
-              Back to dispatch
-            </Link>
-            <SignOutButton />
-          </div>
-        </div>
-      </main>
-    );
-  }
-
   const totalOutstanding = rows.reduce((s, r) => s + Math.max(0, r.balance_egp ?? 0), 0);
   const negative = rows.reduce((s, r) => s + Math.min(0, r.balance_egp ?? 0), 0);
   const holdingCount = rows.filter((r) => (r.balance_egp ?? 0) > 0).length;
@@ -205,7 +145,7 @@ export default function CashPage() {
           <div className="text-lg font-extrabold">
             Cash
           </div>
-          <div className="text-xs text-ink3">Driver cash reconciliation · {phase.displayName}</div>
+          <div className="text-xs text-ink3">Driver cash reconciliation · {operator.displayName}</div>
         </div>
       </header>
 

@@ -172,3 +172,18 @@ it('says the one next step for each driver', () => {
   expect(nextForRider({ ...base, is_verified: true, readiness: papers('approved', true) })).toBe('Approved. They have not gone online yet.');
   expect(nextForRider({ ...base, is_verified: true, last_ping_at: '2026-01-02T00:00:00Z', readiness: papers('approved', true) })).toBe('Ready to work.');
 });
+
+it('limits a selected rider to their own record and document link', async () => {
+  window.history.replaceState(null, '', '/riders/?driver=d2');
+  try {
+    roster.rows = [driver('d1', 'Other rider'), driver('d2', 'Selected rider')];
+    answer({});
+    render(<RidersPage />);
+    expect(await screen.findByText('Selected rider')).toBeTruthy();
+    expect(screen.queryByText('Other rider')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Review documents' }).getAttribute('href')).toBe('/kyc?driver=d2');
+    expect(screen.queryByText('Generate login')).toBeNull();
+  } finally {
+    window.history.replaceState(null, '', '/riders/');
+  }
+});

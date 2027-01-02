@@ -24,6 +24,24 @@ export default function PurchaseDesk() {
   const { arabic, label: t } = useOpsLanguage();
   const [phase, setPhase] = useState<'checking' | 'denied' | 'error' | 'ready'>('checking');
   const [desk, setDesk] = useState<Desk | null>(null);
+  const [linked, setLinked] = useState('');
+  useEffect(() => {
+    const sync = () => setLinked(window.location.hash.startsWith('#order-') ? window.location.hash.slice(7) : '');
+    sync();
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
+  // Focus once when the requested ticket appears. Periodic desk reads should
+  // never move focus out of an operator's receipt field.
+  const targetId = linked && desk?.orders.some(o => o.id === linked) ? 'order-' + linked : '';
+  useEffect(() => {
+    if (!targetId) return;
+    const target = document.getElementById(targetId);
+    const details = target?.closest('details');
+    if (details) details.open = true;
+    target?.focus();
+    target?.scrollIntoView?.({ block: 'start' });
+  }, [targetId]);
   const [checked, setChecked] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
@@ -138,6 +156,9 @@ export default function PurchaseDesk() {
       </div>
       <button className={button} disabled={busy} onClick={() => void refresh()}>{t('Refresh', 'تحديث')}</button>
     </header>
+    {linked && !targetId && <p role="status" className="rounded-lg border border-line p-3">
+      {t('This purchase is no longer on the desk.', 'لم يعد طلب الشراء هذا متاحًا في المكتب.')}
+    </p>}
     <section aria-labelledby="shifts" className="space-y-3">
       <h2 id="shifts" className="text-xl font-bold">{t('Staffed shifts', 'ورديات العمل')}</h2>
       <p className="text-sm text-ink2">{t('Before opening, check the pickup pin, menu availability and pricing. Stay on duty for the full two hours or close early.', 'قبل الفتح تحقق من موقع الاستلام وتوافر الأصناف وأسعارها. ابقَ في الوردية لمدة ساعتين أو أغلق مبكرًا.')}</p>
@@ -217,7 +238,7 @@ function Order({ order: o, branch, busy, act }: Control & { order: Ticket; branc
       : t('Is the complete order physically ready at this branch for the rider?', 'هل الطلب بالكامل جاهز فعليًا في هذا الفرع ليستلمه السائق؟');
     if (window.confirm(identity + '\n' + prompt)) act({ kind, id: o.id });
   };
-  return <article className="overflow-hidden rounded-xl border border-line bg-white" aria-label={identity}>
+  return <article id={`order-${o.id}`} tabIndex={-1} className="scroll-mt-24 overflow-hidden rounded-xl border border-line bg-white target:border-sea" aria-label={identity}>
     <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
       <div>
         <h3 className="font-bold"><bdi>#{o.short_code}</bdi> · <bdi>{name}</bdi></h3>

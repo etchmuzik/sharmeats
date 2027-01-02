@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useOpsLanguage } from '@/lib/opsLanguage';
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -15,8 +16,7 @@ export default function SupportInboxPage() {
   const router = useRouter();
   const [access, setAccess] = useState<Access>({ state: 'loading' });
   const [retry, setRetry] = useState(0);
-  const [ar, setAr] = useState(false);
-  useEffect(() => { setAr(localStorage.getItem('dispatch-language') === 'ar'); }, []);
+  const { arabic: ar, toggleLanguage } = useOpsLanguage();
   useEffect(() => {
     let active = true;
     const sb = createSupabaseBrowserClient();
@@ -39,9 +39,7 @@ export default function SupportInboxPage() {
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
         <div><h1 className="text-xl font-extrabold">{ar ? 'صندوق الدعم' : 'Support inbox'}</h1>
           {access.state === 'ready' && <span className="text-sm text-ink2">{access.name}</span>}</div>
-        <button className={secondary} lang={ar ? 'en' : 'ar'} onClick={() => {
-          setAr(!ar); localStorage.setItem('dispatch-language', ar ? 'en' : 'ar');
-        }}>{ar ? 'English' : 'العربية'}</button>
+        <button className={secondary} lang={ar ? 'en' : 'ar'} onClick={toggleLanguage}>{ar ? 'English' : 'العربية'}</button>
       </div>
     </header>
     {access.state === 'ready' ? <CaseInbox actor={access.id} ar={ar} /> :
@@ -67,6 +65,22 @@ function CaseInbox({ actor, ar }: { actor: string; ar: boolean }) {
   const [revision, setRevision] = useState(0);
   const [failed, setFailed] = useState(false);
   const [realtime, setRealtime] = useState(false);
+  const [missing, setMissing] = useState(false);
+  useEffect(() => {
+    const task = new URLSearchParams(location.search).get('task');
+    if (!task || !/^[a-f0-9-]{36}$/i.test(task)) return;
+    let active = true;
+    void (async () => {
+      try {
+        const { data, error } = await createSupabaseBrowserClient().rpc('ops_waiting_position', { p_task: task })
+          .abortSignal(AbortSignal.timeout(12000));
+        if (!active) return;
+        if (error || !Number.isInteger(data?.page) || !data?.subject) throw new Error('Unavailable');
+        setPage(data.page); setSelected(data.subject);
+      } catch { if (active) setMissing(true); }
+    })();
+    return () => { active = false; };
+  }, []);
   const [connection, setConnection] = useState(0);
   useEffect(() => {
     const sb = createSupabaseBrowserClient();
@@ -146,6 +160,12 @@ function CaseInbox({ actor, ar }: { actor: string; ar: boolean }) {
           <button className={secondary} disabled={(current?.length ?? 0)<=25} onClick={() => changePage(page + 1)}>{ar ? 'التالي' : 'Next'}</button></div>}
       </aside>
       <section className="min-w-0 rounded-2xl border border-line bg-white p-4">
+        {(missing || (view==='waiting' && current && selected && !row)) && <p role="status">
+          {ar ? 'تعذّر العثور على المحادثة في قائمة الانتظار.' : 'Could not locate this conversation in the waiting queue.'}
+        </p>}
+        {row?.waiting_since && <button className={secondary} onClick={()=>window.dispatchEvent(new CustomEvent('sharmeats:handover', {
+          detail:{ kind:'support', id:queueKey(row), title:ar ? 'محادثة دعم' : 'Support conversation' },
+        }))}>{ar ? 'تسليم للوردية' : 'Hand over'}</button>}
         {row ? <CaseConversation key={queueKey(row)} row={row} actor={actor} ar={ar} revision={revision}
           refresh={refresh} onResolved={() => { setView('closed'); setPage(0); refresh(); }} /> :
           <p className="py-12 text-center text-ink2">{ar ? 'اختر محادثة لعرض تفاصيلها.' : 'Select a conversation to see its details.'}</p>}

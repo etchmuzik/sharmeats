@@ -7,9 +7,9 @@ import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { readyForApproval, type RiderReadiness } from '@/lib/adminAccounts';
 import { groupApplicants, thinMenuWarning, type Applicant, type DocumentRow } from '@/lib/documentReview';
 import { safeDisplayError } from '@/lib/displayError';
-import { missingForApproval, type PartnerChecklist } from '@/lib/onboardingQueue';
+import { missingForApproval } from '@/lib/onboardingQueue';
 import { applicantLine, approvalQuestion, checkAdvice, type PartnerApplicant } from '@/lib/partnerApplicant';
-import { loadRestaurantClaims, type RestaurantClaimRow } from '@/lib/restaurantClaims';
+import { changeView, checkedPage, QueuePages, usePartnerPage, usePartnerView, verifiedReview, type PartnerReview } from '@/lib/partnerPages';
 import { SignOutButton } from '../SignOutButton';
 import { type ReadyResult, ResultMessageBar } from '../ResultMessageBar';
 import { useToast } from '../Toast';
@@ -21,11 +21,17 @@ type Phase =
   | { state: 'unauthorized' }
   | { state: 'ready'; displayName: string };
 
-interface RiderRow { id: string; name: string; phone: string | null; vehicle: string; plate: string | null; is_verified: boolean; is_active: boolean; last_ping_at: string | null }
-interface VenueRow { id: string; name: string; zone: string | null; address: string | null; phone: string | null; onboarding_status: string; is_active: boolean }
-
-/** A view plus what the actions need, so a press never has to look anything up again. */
-interface Entry extends ApplicantView { phone: string | null; finished: boolean; asking?: PartnerApplicant | null }
+interface RiderRow extends Pick<RiderReadiness, 'login_ok' | 'documents_ok' | 'can_start'> {
+  id: string; name: string; phone: string | null; vehicle: string; plate: string | null; is_verified: boolean; last_ping_at: string | null;
+}
+interface VenueRow {
+  id: string; name: string; zone: string | null; address: string | null; phone: string | null; onboarding_status: string; is_active: boolean;
+  shown: boolean;
+  claim: { contact_name: string; claimant_role: string; contact_phone: string } | null;
+  review: PartnerReview | null;
+}
+interface KycItem { id: string; kind: Applicant['type']; documents: DocumentRow[]; venue: VenueRow | null; rider: RiderRow | null }
+interface Entry extends ApplicantView { phone: string | null; asking?: PartnerApplicant | null }
 
 /** Signed links last five minutes; reuse one for four so approving a photo does not reload the others. */
 const LINK_SECONDS = 300;
@@ -46,127 +52,92 @@ const DECISION_COPY = {
 const plain = (value: string | null | undefined) => value?.replace(/_/g, ' ').trim() || null;
 const known = (parts: (string | null | undefined)[]) => parts.filter((part): part is string => !!part);
 
+function entryFor(item: KycItem): Entry {
+  const [applicant] = groupApplicants(item.documents);
+  if (!applicant || applicant.id !== item.id || applicant.type !== item.kind ||
+    item.documents.some(doc => doc.subject_id !== item.id || doc.subject_type !== item.kind)) throw new Error('Wrong documents');
+  if (item.kind === 'driver') {
+    const rider = item.rider;
+    if (!rider || rider.id !== item.id) throw new Error('Missing rider');
+    const ready: RiderReadiness = { ...rider, driver_id: rider.id,
+      documents: Object.fromEntries(applicant.documents.map(d => [d.doc_type, d.status])) };
+    const missing = known([
+      !ready.login_ok && 'a working rider login',
+      !applicant.allApproved && `approved documents (${applicant.documents.filter(d => d.status === 'approved').length} of 3)`,
+      applicant.allApproved && ready.login_ok && !readyForApproval(ready) && 'a document file that opens',
+    ].map(part => part || null));
+    const last: LastStep = rider.is_verified ? { kind: 'done', text: 'This rider is approved.' }
+      : { kind: 'decide', missing, label: 'Approve this rider',
+        warning: rider.last_ping_at ? 'This rider was approved before. Check why it was removed.' : null };
+    return { applicant, name: rider.name, phone: rider.phone, last,
+      details: known([rider.phone, plain(rider.vehicle), rider.plate ? `plate ${rider.plate}` : 'no plate saved']) };
+  }
+
+  const venue = item.venue;
+  if (!venue || venue.id !== item.id) throw new Error('Missing restaurant');
+  const { claim, shown, onboarding_status: status } = venue;
+  const applied = status === 'submitted' || status === 'rejected';
+  const review = verifiedReview(venue.id, venue.review);
+  const asking = review?.applicant;
+  let last: LastStep;
+  let visibleDocs = applicant;
+  if (typeof shown !== 'boolean' || claim === undefined) last = { kind: 'unknown' };
+  else if (claim) last = { kind: 'claim', shown };
+  else if (shown || (venue.is_active && applied)) last = { kind: 'pending', shown, status };
+  else if (applied) {
+    const own = review?.checklist;
+    if (own?.service) visibleDocs = { ...applicant, allApproved: own.docs_decided === true && !own.missing_docs?.length,
+      missing: (own.missing_docs ?? []).filter(type => !applicant.documents.some(d => d.doc_type === type)) };
+    last = !own || !asking ? { kind: 'unknown' } : {
+      kind: 'decide', papersNeeded: own.docs_required !== false,
+      advice: `Asking: ${applicantLine(asking)}. ${checkAdvice(asking)}`, missing: missingForApproval(own),
+      warning: thinMenuWarning(own.priced_items), label: 'Approve and publish closed', status,
+    };
+  } else if (status === 'approved') last = { kind: 'done', text: venue.is_active
+    ? 'This restaurant is approved and visible to customers.' : 'The owner is linked. Publish it closed in Menu when it is ready.' };
+  else if (venue.is_active && status !== 'live') last = { kind: 'unknown' };
+  else last = { kind: 'done', text: 'No application or claim is open for this restaurant.' };
+  return {
+    applicant: visibleDocs, name: venue.name, phone: claim?.contact_phone ?? null, last, asking,
+    details: known([claim && `${claim.contact_name} (${claim.claimant_role}) ${claim.contact_phone}`, plain(venue.zone), venue.address, venue.phone]),
+  };
+}
+
 export default function DocumentReviewPage() {
   const router = useRouter();
   const { toast } = useToast();
   const [phase, setPhase] = useState<Phase>({ state: 'loading' });
-  const [filter, setFilter] = useState<'waiting' | 'all'>('waiting');
-  const [entries, setEntries] = useState<Entry[]>([]);
-  const [failed, setFailed] = useState(false);
+  const { key, tab: selected, page, id, kind } = usePartnerView();
+  const filter = selected === 'all' || kind ? 'all' : 'waiting';
   const [busy, setBusy] = useState(false);
-  const [photoAttempt, setPhotoAttempt] = useState(0);
-  const [urls, setUrls] = useState<Record<string, string>>({});
   const [result, setResult] = useState<ReadyResult | null>(null);
   const links = useRef(new Map<string, { url: string; at: number }>());
-  const sequence = useRef(0);
+  const photoAttempt = useRef(0);
 
-  const load = useCallback(async (freshLinks = false) => {
-    const request = ++sequence.current;
+  const read = useCallback(async (freshLinks: boolean) => {
     const supabase = createSupabaseBrowserClient();
-    try {
-      const { data, error } = await supabase.from('kyc_documents')
-        .select('id, subject_type, subject_id, doc_type, storage_path, status, review_note, created_at')
-        .order('created_at', { ascending: false }).limit(1000);
-      if (error || !Array.isArray(data)) throw error ?? new Error('Missing documents');
-      const applicants = groupApplicants(data as DocumentRow[]);
-      const ids = (type: Applicant['type']) => applicants.filter(a => a.type === type).map(a => a.id);
-      const [riderIds, venueIds] = [ids('driver'), ids('restaurant')];
-
-      const [riders, readiness, venues, claims, deleted, closed] = await Promise.all([
-        riderIds.length ? supabase.from('drivers').select('id, name, phone, vehicle, plate, is_verified, is_active, last_ping_at').in('id', riderIds) : { data: [], error: null },
-        riderIds.length ? supabase.rpc('admin_rider_readiness') : { data: [], error: null },
-        venueIds.length ? supabase.from('restaurants').select('id, name, zone, address, phone, onboarding_status, is_active').in('id', venueIds) : { data: [], error: null },
-        venueIds.length ? loadRestaurantClaims(supabase, 'pending') : [] as RestaurantClaimRow[],
-        riderIds.length ? supabase.rpc('admin_removed_partners', { p_kind: 'driver' }) : { data: [], error: null },
-        venueIds.length ? supabase.rpc('admin_removed_partners', { p_kind: 'restaurant' }) : { data: [], error: null },
-      ]);
-      if (riders.error || readiness.error || venues.error || deleted.error || closed.error) throw riders.error ?? readiness.error ?? venues.error ?? deleted.error ?? closed.error;
-      const hidden = new Set([...(deleted.data ?? []), ...(closed.data ?? [])] as string[]);
-      const riderById = new Map((riders.data as RiderRow[]).map(row => [row.id, row]));
-      const readyById = new Map((readiness.data as RiderReadiness[]).map(row => [row.driver_id, row]));
-      const venueById = new Map((venues.data as VenueRow[]).map(row => [row.id, row]));
-      const claimByVenue = new Map(claims.map(row => [row.restaurant_id, row]));
-
-      const next = await Promise.all(applicants.map(async (applicant): Promise<Entry | null> => {
-        if (applicant.type === 'driver') {
-          const rider = riderById.get(applicant.id);
-          if (!rider || hidden.has(rider.id)) return null;
-          const ready = readyById.get(rider.id);
-          const missing = known([
-            !ready?.login_ok && 'a working rider login',
-            !applicant.allApproved && `approved documents (${applicant.documents.filter(d => d.status === 'approved').length} of 3)`,
-            applicant.allApproved && ready?.login_ok && !readyForApproval(ready) && 'a document file that opens',
-          ].map(part => part || null));
-          const last: LastStep = rider.is_verified ? { kind: 'done', text: 'This rider is approved.' }
-            : {
-              kind: 'decide', missing, label: 'Approve this rider',
-              // Approval is only ever taken away on purpose, or because they sent a new photo.
-              warning: rider.last_ping_at ? 'This rider was approved before. Check why it was removed.' : null,
-            };
-          return {
-            applicant, name: rider.name, phone: rider.phone, finished: rider.is_verified || (!!rider.last_ping_at && applicant.waiting === 0), last,
-            details: known([rider.phone, plain(rider.vehicle), rider.plate ? `plate ${rider.plate}` : 'no plate saved']),
-          };
-        }
-        const venue = venueById.get(applicant.id);
-        if (!venue || hidden.has(venue.id)) return null;
-        const claim = claimByVenue.get(venue.id);
-        const applied = venue.onboarding_status === 'submitted' || venue.onboarding_status === 'rejected';
-        let last: LastStep;
-        let asking: PartnerApplicant | null = null;
-        let shown = applicant;
-        if (venue.is_active) last = { kind: 'done', text: 'This restaurant is approved and visible to customers.' };
-        else if (applied) {
-          const [{ data: checklist, error: checkError }, who] = await Promise.all([
-            supabase.rpc('partner_onboarding_checklist', { p_restaurant_id: venue.id }),
-            supabase.rpc('admin_partner_applicant', { p_restaurant_id: venue.id }),
-          ]);
-          asking = who.error ? null : (who.data as PartnerApplicant | null);
-          // A grocery or pharmacy has its own list of papers (migration 333).
-          const own = checklist as PartnerChecklist | null;
-          if (own?.service) shown = { ...applicant, allApproved: own.docs_decided === true && !own.missing_docs?.length,
-            missing: (own.missing_docs ?? []).filter(type => !applicant.documents.some(d => d.doc_type === type)) };
-          last = checkError || !checklist || !asking ? { kind: 'unknown' } : {
-            kind: 'decide', papersNeeded: (checklist as PartnerChecklist).docs_required !== false,
-            advice: `Asking: ${applicantLine(asking)}. ${checkAdvice(asking)}`, missing: missingForApproval(checklist as PartnerChecklist),
-            warning: thinMenuWarning((checklist as PartnerChecklist).priced_items), label: 'Approve and publish closed',
-          };
-        } else if (claim) last = { kind: 'claim' };
-        else last = {
-          kind: 'done', text: venue.onboarding_status === 'approved'
-            ? 'The owner is linked. Publish it closed in Menu when it is ready.' : 'No application or claim is open for this restaurant.',
-        };
-        return {
-          applicant: shown, name: venue.name, phone: claim?.contact_phone ?? null, last, asking,
-          finished: last.kind === 'done',
-          details: known([claim && `${claim.contact_name} (${claim.claimant_role}) ${claim.contact_phone}`, plain(venue.zone), venue.address, venue.phone]),
-        };
-      }));
-      const found = next.filter((entry): entry is Entry => entry !== null);
-
-      // Only the photos that are shown get a link, and only for a few minutes.
-      const now = Date.now();
-      const wanted = found.filter(entry => filter === 'all' || entry.applicant.waiting > 0 || !entry.finished)
-        .flatMap(entry => entry.applicant.documents.map(d => d.storage_path));
-      const stale = wanted.filter(path => freshLinks || now - (links.current.get(path)?.at ?? 0) > REUSE_MS);
-      if (stale.length) {
-        const signed = await supabase.storage.from('kyc').createSignedUrls(stale, LINK_SECONDS);
-        for (const path of stale) links.current.delete(path);
-        for (const row of signed.data ?? []) if (row.path && row.signedUrl) links.current.set(row.path, { url: row.signedUrl, at: now });
-      }
-      if (sequence.current !== request) return;
-      // A refresh can return the same signed URL. Retry the image even then.
-      if (freshLinks) setPhotoAttempt(request);
-      setUrls(Object.fromEntries(wanted.flatMap(path => { const link = links.current.get(path); return link ? [[path, link.url]] : []; })));
-      setEntries(found);
-      setFailed(false);
-    } catch (error) {
-      if (sequence.current !== request) return;
-      setEntries([]);
-      setFailed(true);
-      toast(safeDisplayError(error, { fallback: 'Could not load the documents. Refresh, or sign in again with your authenticator code.' }), 'error');
+    const { data, error } = await supabase.rpc('admin_kyc_page', {
+      p_waiting: filter === 'waiting', p_page: page, p_kind: kind, p_id: id,
+    });
+    if (error) throw error;
+    const { items, total } = checkedPage<KycItem>(data, page);
+    if (items.some(row => kind && (row.kind !== kind || row.id !== id)) ||
+      !Number.isSafeInteger(data.waiting) || data.waiting < 0 || data.waiting > total ||
+      (filter === 'waiting' && data.waiting !== total)) throw new Error('Invalid document page');
+    const entries = items.map(entryFor);
+    const now = Date.now();
+    const wanted = entries.flatMap(entry => entry.applicant.documents.map(d => d.storage_path));
+    const stale = wanted.filter(path => freshLinks || now - (links.current.get(path)?.at ?? 0) > REUSE_MS);
+    if (stale.length) {
+      const signed = await supabase.storage.from('kyc').createSignedUrls(stale, LINK_SECONDS);
+      for (const path of stale) links.current.delete(path);
+      for (const row of signed.data ?? []) if (row.path && row.signedUrl) links.current.set(row.path, { url: row.signedUrl, at: now });
     }
-  }, [filter, toast]);
+    if (freshLinks) photoAttempt.current++;
+    const urls = Object.fromEntries(wanted.flatMap(path => { const link = links.current.get(path); return link ? [[path, link.url]] : []; }));
+    return { entries, total, waiting: data.waiting as number, urls, attempt: photoAttempt.current };
+  }, [filter, page, id, kind]);
+  const { load, state, data } = usePartnerPage(key, phase.state === 'ready', read);
 
   useEffect(() => {
     const supabase = createSupabaseBrowserClient();
@@ -188,7 +159,6 @@ export default function DocumentReviewPage() {
   const ready = phase.state === 'ready';
   useEffect(() => {
     if (!ready) return;
-    void load();
     // Coming back from WhatsApp or another tab is when new photos have arrived.
     const refresh = () => { if (document.visibilityState === 'visible') void load(); };
     document.addEventListener('visibilitychange', refresh);
@@ -203,43 +173,53 @@ export default function DocumentReviewPage() {
   };
 
   const review = async (entry: Entry, doc: DocumentRow, approve: boolean, reason: string | null) => {
-    if (busy) return;
+    if (busy || state !== 'ready' || !data?.entries.includes(entry)) return;
     setBusy(true);
     setResult(null);
-    const { error } = await createSupabaseBrowserClient().rpc('review_kyc_document', {
-      p_document_id: doc.id, p_approve: approve, p_note: reason,
-    });
-    if (error) toast(safeDisplayError(error, { fallback: 'Could not review this document. Refresh and try again.', known: DECISION_COPY }), 'error');
-    else {
-      toast(approve ? 'Approved' : 'Rejected', 'success');
-      if (!approve) setResult({
-        who: entry.name, phone: await contactFor(entry),
-        message: { kind: 'document_rejected', subject: doc.subject_type, document: doc.doc_type, reason },
+    try {
+      const { error } = await createSupabaseBrowserClient().rpc('review_kyc_document', {
+        p_document_id: doc.id, p_approve: approve, p_note: reason,
       });
+      if (error) toast(safeDisplayError(error, { fallback: 'Could not review this document. Refresh and try again.', known: DECISION_COPY }), 'error');
+      else {
+        toast(approve ? 'Approved' : 'Rejected', 'success');
+        if (!approve) setResult({
+          who: entry.name, phone: await contactFor(entry),
+          message: { kind: 'document_rejected', subject: doc.subject_type, document: doc.doc_type, reason },
+        });
+      }
+    } catch {
+      toast('Could not confirm the decision. Check the current status before trying again.', 'error');
+    } finally {
+      await load();
+      setBusy(false);
     }
-    await load();
-    setBusy(false);
   };
 
   const finish = async (entry: Entry) => {
-    if (busy || entry.last.kind !== 'decide' || entry.last.missing.length) return;
+    if (busy || state !== 'ready' || !data?.entries.includes(entry) || entry.last.kind !== 'decide' || entry.last.missing.length) return;
     const rider = entry.applicant.type === 'driver';
     if (!window.confirm(rider
       ? `${entry.last.warning ? entry.last.warning + '\n\n' : ''}Approve ${entry.name} to deliver? They can go online as soon as you do.`
       : `${entry.last.warning ? entry.last.warning + '\n\n' : ''}${approvalQuestion(entry.name, entry.asking ?? null)}`)) return;
     setBusy(true);
     setResult(null);
-    const supabase = createSupabaseBrowserClient();
-    const { error } = rider
-      ? await supabase.rpc('admin_set_driver_state', { p_driver_id: entry.applicant.id, p_verified: true, p_active: true })
-      : await supabase.rpc('approve_restaurant', { p_restaurant_id: entry.applicant.id, p_decision: 'approve', p_reason: null });
-    if (error) toast(safeDisplayError(error, { fallback: 'Could not approve. Refresh and check what is missing.', known: DECISION_COPY }), 'error');
-    else {
-      toast(rider ? `${entry.name} can deliver now.` : `${entry.name} is visible and closed. The kitchen opens when ready.`, 'success');
-      setResult({ who: entry.name, phone: await contactFor(entry), message: { kind: rider ? 'rider_approved' : 'restaurant_live' } });
+    try {
+      const supabase = createSupabaseBrowserClient();
+      const { error } = rider
+        ? await supabase.rpc('admin_set_driver_state', { p_driver_id: entry.applicant.id, p_verified: true, p_active: true })
+        : await supabase.rpc('approve_restaurant', { p_restaurant_id: entry.applicant.id, p_decision: 'approve', p_reason: null });
+      if (error) toast(safeDisplayError(error, { fallback: 'Could not approve. Refresh and check what is missing.', known: DECISION_COPY }), 'error');
+      else {
+        toast(rider ? `${entry.name} can deliver now.` : `${entry.name} is visible and closed. The kitchen opens when ready.`, 'success');
+        setResult({ who: entry.name, phone: await contactFor(entry), message: { kind: rider ? 'rider_approved' : 'restaurant_live' } });
+      }
+    } catch {
+      toast('Could not confirm the decision. Check the current status before trying again.', 'error');
+    } finally {
+      await load();
+      setBusy(false);
     }
-    await load();
-    setBusy(false);
   };
 
   if (phase.state === 'loading') {
@@ -270,10 +250,9 @@ export default function DocumentReviewPage() {
     );
   }
 
-  const shown = entries.filter(entry => filter === 'all' || entry.applicant.waiting > 0 || !entry.finished);
   const tab = (value: 'waiting' | 'all', label: string) => (
-    <button type="button" onClick={() => setFilter(value)} aria-pressed={filter === value}
-      className={`rounded-lg px-3.5 py-2 text-sm font-semibold ${filter === value ? 'bg-accent text-white' : 'border border-line'}`}>{label}</button>
+    <button type="button" disabled={busy} onClick={() => { setResult(null); changeView(value, 0, true); }} aria-pressed={filter === value}
+      className={`min-h-[44px] rounded-lg px-3.5 py-2 text-sm font-semibold ${filter === value ? 'bg-accent text-white' : 'border border-line'}`}>{label}</button>
   );
 
   return (
@@ -285,24 +264,30 @@ export default function DocumentReviewPage() {
         </div>
       </header>
 
-      <div className="mx-auto max-w-5xl space-y-5 p-6">
+      <div className="mx-auto max-w-5xl space-y-3 p-3 [overflow-wrap:anywhere] sm:space-y-5 sm:p-6">
         <div className="flex flex-wrap items-center gap-2">
           {tab('waiting', 'To do')}
           {tab('all', 'All')}
-          <button type="button" disabled={busy} className="rounded-lg border border-line px-3.5 py-2 text-sm disabled:opacity-40" onClick={() => void load(true)}>Refresh</button>
-          <Link className="ms-auto text-sm underline" href="/riders">Riders &amp; logins</Link>
+          <button type="button" disabled={busy} className="min-h-[44px] rounded-lg border border-line px-3.5 py-2 text-sm disabled:opacity-40" onClick={() => void load(true)}>Refresh</button>
+          <Link className="ms-auto text-sm underline" href={kind === 'driver' ? `/riders/?driver=${id}` : '/riders'}>Riders &amp; logins</Link>
         </div>
 
         {result && <ResultMessageBar result={result} onClose={() => setResult(null)} />}
 
-        {failed ? (
-          <p role="alert" className="rounded-2xl border border-line bg-white p-6 text-center">Could not load the documents. Nothing was approved. Refresh to try again.</p>
-        ) : shown.length === 0 ? (
+        {kind && <button disabled={busy} className="min-h-[44px] underline" onClick={() => changeView('all', 0, true)}>All applicants</button>}
+        {data && <div className="flex flex-wrap items-center gap-2 text-sm">
+          <strong>{data.waiting} to do</strong>
+          <QueuePages total={data.total} busy={busy} label="Document pages" />
+        </div>}
+        {state === 'loading' && <p role="status">Checking documents…</p>}
+        {state === 'failed' ? (
+          <p role="alert" className="rounded-2xl border border-line bg-white p-6 text-center">Could not verify the documents. Refresh to check the latest decisions.</p>
+        ) : !data ? null : data.total === 0 ? (
           <div className="rounded-2xl border border-dashed border-line bg-white p-10 text-center text-ink3">
-            {filter === 'waiting' ? 'Nothing is waiting for you.' : 'No documents yet.'}
+            {kind ? 'No current documents for this applicant. They may have been removed or have no uploads.' : filter === 'waiting' ? 'Nothing is waiting for you.' : 'No documents yet.'}
           </div>
-        ) : shown.map(entry => (
-          <ApplicantCard key={entry.applicant.key} view={entry} urls={urls} photoAttempt={photoAttempt} busy={busy}
+        ) : data.entries.map(entry => (
+          <ApplicantCard key={entry.applicant.key} view={entry} urls={data.urls} photoAttempt={data.attempt} busy={busy || state !== 'ready'}
             onReview={(doc, approve, reason) => void review(entry, doc, approve, reason)}
             onFinish={() => void finish(entry)} onReload={() => void load(true)} />
         ))}

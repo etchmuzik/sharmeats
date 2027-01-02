@@ -196,3 +196,23 @@ it('withholds expense entry on unclaimed orders, other operators’ claims and p
   expect(screen.queryByText('Record prior expense')).toBeNull();
   expect(screen.queryByLabelText('Receipt amount (EGP)')).toBeNull();
 });
+
+it('opens the exact dispatch ticket after loading and leaves receipt focus alone on refresh', async () => {
+  history.replaceState(null, '', '#order-two');
+  desk.orders = [ticket, { ...claimed, id: 'two', short_code: 'SE5678' }];
+  try {
+    render(<PurchaseDesk />);
+    const amount = await screen.findByLabelText('Receipt amount (EGP)');
+    expect(document.activeElement).toBe(amount.closest('article'));
+    amount.focus();
+    fireEvent.change(amount, { target: { value: '110.50' } });
+    desk = { ...desk };
+    fireEvent.click(screen.getByText('Refresh'));
+    await waitFor(() => expect(mocks.rpc).toHaveBeenCalledTimes(2));
+    expect(document.activeElement).toBe(amount);
+    expect((amount as HTMLInputElement).value).toBe('110.50');
+    desk = { ...desk, orders: [] };
+    fireEvent.click(screen.getByText('Refresh'));
+    expect(await screen.findByText(/no longer on the desk/)).toBeTruthy();
+  } finally { history.replaceState(null, '', '/'); }
+});

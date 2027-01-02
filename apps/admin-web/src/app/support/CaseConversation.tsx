@@ -22,6 +22,8 @@ export function CaseConversation({ row, ar, actor, revision, refresh, onResolved
   const [draft, setDraft] = useState('');
   const [code, setCode] = useState('');
   const [note, setNote] = useState('');
+  const [reviewed, setReviewed] = useState<string | null | undefined>();
+  const [earlierCustomer, setEarlierCustomer] = useState<Message | null>(null);
   const [transfer, setTransfer] = useState<string | null>(null);
   const lock = useRef(false);
   const sb = createSupabaseBrowserClient();
@@ -40,6 +42,18 @@ export function CaseConversation({ row, ar, actor, revision, refresh, onResolved
         if (!active) return;
         const data = (result.data ?? []) as Message[];
         const visible = data.slice(0,100).reverse();
+        // A long run of staff replies can put the last customer message off page one.
+        // Display that message too before allowing a resolution.
+        let earlier: Message | null = null;
+        if (!historyPage && caseId && data.length > 100 && !visible.some(m => !m.from_support)) {
+          const latest = await sb.from('support_messages').select('id,body,from_support,automatic,read_at,created_at')
+            .eq('user_id',customerId).eq('case_id',caseId).eq('from_support',false)
+            .order('created_at',{ ascending: false }).order('id',{ ascending: false }).limit(1).maybeSingle();
+          if (latest.error) throw latest.error;
+          if (!active) return;
+          earlier = latest.data as Message | null;
+        }
+        setEarlierCustomer(earlier);
         setMessages(visible); setMore(data.length>100); setHistoryError(false);
         const ids = visible.filter(m => !m.from_support && !m.read_at).map(m => m.id);
         if (ids.length) {
@@ -57,7 +71,14 @@ export function CaseConversation({ row, ar, actor, revision, refresh, onResolved
     if (lock.current) return;
     lock.current = true; setBusy(true); setError(null);
     try { await action(); }
-    catch (err) { setError(err); }
+    catch (err) {
+      if (hasErrorMarker(err,'NEW_MESSAGE')) {
+        setHistoryPage(0);
+        setMessages(null);
+        setEarlierCustomer(null);
+      }
+      setError(err);
+    }
     finally { lock.current = false; setBusy(false); refresh(); }
   };
   async function rpc(name: string, args: Record<string, unknown>) {
@@ -76,11 +97,23 @@ export function CaseConversation({ row, ar, actor, revision, refresh, onResolved
     setDraft(''); setHistoryPage(0); sessionStorage.removeItem(storageKey);
   });
   // The newest customer message on screen; the server refuses if a newer one has arrived.
-  const seenThrough = historyPage === 0 ? messages?.findLast(m => !m.from_support)?.created_at : undefined;
-  const canDismiss = !!row.waiting_since && !!seenThrough && (!caseId || !!row.first_responded_at);
+  const latestCustomer = historyPage === 0 ? messages?.findLast(m => !m.from_support) ?? earlierCustomer : null;
+  const seenThrough = latestCustomer?.created_at;
+  const seenId = latestCustomer?.id ?? null;
+  const currentHistory = historyPage === 0 && messages !== null && !historyError;
+  const needsReview = hasErrorMarker(error,'NEW_MESSAGE') || (reviewed !== undefined && reviewed !== seenId);
+  const showReview = currentHistory && needsReview && !!caseId && mine && !closed;
+  const canDismiss = currentHistory && !!row.waiting_since && !!seenThrough && (!caseId || !!row.first_responded_at);
   const noReplyNeeded = () => run(async () => {
     const cleared = await rpc('support_no_reply_needed', { p_customer_id: customerId, p_case_id: caseId, p_seen_through: seenThrough });
     if (!cleared) throw new Error('NEW_MESSAGE');
+  });
+  const resolve = () => run(async () => {
+    if (!caseId || !mine || closed || !currentHistory || needsReview || !code) return;
+    await rpc('resolve_support_case', {
+      p_case_id: caseId, p_resolution_code: code, p_seen_message_id: seenId, p_note: note.trim() || null,
+    });
+    onResolved();
   });
   const date = (v: string) => new Intl.DateTimeFormat(ar ? 'ar-EG' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Cairo' }).format(new Date(v));
   function deadline(value: string | null, done: boolean) {
@@ -121,6 +154,10 @@ export function CaseConversation({ row, ar, actor, revision, refresh, onResolved
         <button className={button} onClick={refresh}>{ar ? 'إعادة المحاولة' : 'Retry'}</button></p>}
       {messages === null && !historyError && <p role="status">{ar ? 'جارٍ تحميل المحادثة…' : 'Loading conversation…'}</p>}
       {messages?.length === 0 && <p>{ar ? 'لا توجد رسائل بعد.' : 'No messages yet.'}</p>}
+      {earlierCustomer && currentHistory && <div className="rounded-xl bg-bg p-3 text-sm">
+        <strong>{ar ? 'آخر رسالة من العميل' : 'Latest customer message'}</strong>
+        <p className="whitespace-pre-wrap break-words" dir="auto">{earlierCustomer.body}</p>
+      </div>}
       <ol className="max-h-[42vh] space-y-2 overflow-y-auto" ref={el => {
         if (el && !historyPage && el.dataset.last !== (messages?.at(-1)?.id ?? '')) {
           el.dataset.last=messages?.at(-1)?.id ?? ''; el.scrollTop=el.scrollHeight;
@@ -143,18 +180,26 @@ export function CaseConversation({ row, ar, actor, revision, refresh, onResolved
         {canDismiss && <button type="button" className={button} disabled={busy || !!draft.trim()} onClick={() => void noReplyNeeded()}>{ar ? 'لا تحتاج إلى رد' : 'No reply needed'}</button>}
       </div>
     </form>}
+    {showReview && <div role="alert">
+      <p>{ar ? 'وصلت رسالة جديدة من العميل. اقرأها أولًا.' : 'The customer has just written again. Read the new message first.'}</p>
+      <button type="button" className={button} disabled={busy} onClick={() => { setReviewed(seenId); setError(null); }}>
+        {ar ? 'راجعت أحدث رسالة' : 'I reviewed the latest message'}
+      </button>
+    </div>}
     {caseId && mine && !closed && <details className="rounded-lg border border-line p-3">
       <summary className="cursor-pointer font-semibold">{ar ? 'تسجيل الحل' : 'Record resolution'}</summary>
-      <form className="mt-3 space-y-2" onSubmit={e => {
-        e.preventDefault(); void run(async () => { await rpc('resolve_support_case',{ p_case_id: caseId,p_resolution_code: code,p_note: note.trim() || null }); onResolved(); });
-      }}>
+      <form className="mt-3 space-y-2" onChange={() => {
+        if (currentHistory && reviewed === undefined) setReviewed(seenId);
+      }} onSubmit={e => { e.preventDefault(); void resolve(); }}>
         <p className="text-sm text-ink2">{ar ? 'سجّل النتيجة بعد إتمام أي استرداد أو إضافة رصيد أو إعادة توصيل.' : 'Record the outcome after completing any refund, credit, or redelivery.'}</p>
         <label className="block text-sm">{ar ? 'النتيجة' : 'Outcome'}<select aria-label={ar ? 'النتيجة' : 'Outcome'} className={field} required value={code} onChange={e => setCode(e.target.value)}>
           <option value="">{ar ? 'اختر النتيجة' : 'Choose an outcome'}</option>{resolutions.map(r => <option key={r} value={r}>{label(r,ar)}</option>)}</select></label>
         <label className="block text-sm">{ar ? 'الإجراء المتخذ' : 'Action taken'}<textarea dir="auto" className={field} value={note} onChange={e => setNote(e.target.value)} maxLength={2000} required={row.reason_code==='food_safety'} /></label>
-        <button className={button} disabled={busy || !code || (row.reason_code==='food_safety' && !note.trim())}>{ar ? 'حل البلاغ' : 'Resolve case'}</button>
+        {historyPage > 0 && <p>{ar ? 'ارجع إلى أحدث الرسائل قبل الحل.' : 'Return to the newest messages before resolving.'}</p>}
+        <button className={button} disabled={busy || !currentHistory || needsReview || !code || (row.reason_code==='food_safety' && !note.trim())}>{ar ? 'حل البلاغ' : 'Resolve case'}</button>
       </form>
     </details>}
-    {error != null && <p role="alert" className="text-sm font-semibold text-red">{actionError}</p>}
+    {error != null && !(showReview && hasErrorMarker(error,'NEW_MESSAGE')) &&
+      <p role="alert" className="text-sm font-semibold text-red">{actionError}</p>}
   </div>;
 }

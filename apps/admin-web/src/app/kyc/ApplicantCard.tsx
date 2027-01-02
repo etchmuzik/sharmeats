@@ -18,10 +18,11 @@ const DOC_LABEL: Record<string, string> = {
 /** What the last step needs, worked out by the page from the database's own checks. */
 export type LastStep =
   | { kind: 'done'; text: string }
-  | { kind: 'claim' }
+  | { kind: 'claim'; shown: boolean }
+  | { kind: 'pending'; shown: boolean; status: string }
   | { kind: 'unknown' }
   | {
-    kind: 'decide'; missing: string[]; warning: string | null; label: string;
+    kind: 'decide'; status?: string; missing: string[]; warning: string | null; label: string;
     /** False while restaurants join without papers; what they sent is then extra. */
     papersNeeded?: boolean;
     /** Who is asking and how to check them. */
@@ -39,7 +40,7 @@ export interface ApplicantView {
 const STATUS: Record<DocumentRow['status'], string> = {
   approved: 'bg-green-100 text-green-700', rejected: 'bg-red-100 text-red-700', pending: 'bg-amber-100 text-amber-700',
 };
-const small = 'rounded-lg border border-line px-3 py-1.5 text-sm font-semibold disabled:opacity-40';
+const small = 'min-h-[44px] rounded-lg border border-line px-3 py-1.5 text-sm font-semibold disabled:opacity-40';
 
 function RejectForm({ busy, onReject, onCancel }: { busy: boolean; onReject: (reason: string) => void; onCancel: () => void }) {
   const [own, setOwn] = useState('');
@@ -59,7 +60,7 @@ function RejectForm({ busy, onReject, onCancel }: { busy: boolean; onReject: (re
       </label>
       <div className="flex gap-2">
         <button type="button" disabled={busy || own.trim().length < MIN_REASON} onClick={() => onReject(own.trim())}
-          className="rounded-lg border border-red-300 px-3 py-1.5 text-sm font-bold text-red-600 disabled:opacity-40">Send this reason</button>
+          className="min-h-[44px] rounded-lg border border-red-300 px-3 py-1.5 text-sm font-bold text-red-600 disabled:opacity-40">Send this reason</button>
         <button type="button" className={small} onClick={onCancel}>Cancel</button>
       </div>
     </div>
@@ -81,6 +82,7 @@ export function ApplicantCard({ view, urls, photoAttempt, busy, onReview, onFini
   onReload: () => void;
 }) {
   const { applicant, last } = view;
+  const onboarding = `/onboarding/?restaurant=${applicant.id}${'status' in last && last.status === 'rejected' ? '&tab=rejected' : ''}`;
   const [loaded, setLoaded] = useState<Record<string, { url: string; attempt: number; ok: boolean }>>({});
   const [rejecting, setRejecting] = useState<string | null>(null);
 
@@ -130,11 +132,11 @@ export function ApplicantCard({ view, urls, photoAttempt, busy, onReview, onFini
                 <button type="button" onClick={onReload} className="mt-2 text-sm underline">Photo did not open. Load it again</button>
               )}
               {doc.status === 'pending' && rejecting !== doc.id && (
-                <div className="mt-3 flex gap-2">
+                <div className="mt-3 flex flex-wrap justify-between gap-3">
                   <button type="button" disabled={busy || !url || !opened(doc)} onClick={() => onReview(doc, true, null)}
-                    className="rounded-lg bg-green-600 px-3 py-1.5 text-sm font-bold text-white disabled:opacity-40">Approve</button>
+                    className="min-h-[44px] rounded-lg bg-green-600 px-3 py-1.5 text-sm font-bold text-white disabled:opacity-40">Approve</button>
                   <button type="button" disabled={busy} onClick={() => setRejecting(doc.id)}
-                    className="rounded-lg border border-red-300 px-3 py-1.5 text-sm font-bold text-red-600 disabled:opacity-40">Reject</button>
+                    className="min-h-[44px] rounded-lg border border-red-300 px-3 py-1.5 text-sm font-bold text-red-600 disabled:opacity-40">Reject</button>
                 </div>
               )}
               {doc.status === 'pending' && rejecting === doc.id && (
@@ -154,8 +156,16 @@ export function ApplicantCard({ view, urls, photoAttempt, busy, onReview, onFini
       <footer className="mt-4 border-t border-line pt-3 text-sm">
         {last.kind === 'done' && <p className="text-green-700">{last.text}</p>}
         {last.kind === 'unknown' && <p className="text-amber-800">Could not check the last step. Refresh before approving.</p>}
+        {(last.kind === 'claim' || last.kind === 'pending') && last.shown && (
+          <p className="font-semibold text-amber-800">Listed closed · approval pending</p>
+        )}
+        {last.kind === 'pending' && (
+          <p className="text-ink2">{last.status === 'submitted' || last.status === 'rejected'
+            ? <>Review this application on <Link className="underline" href={onboarding}>Onboarding</Link>.</>
+            : <>Waiting for the owner to apply. <Link className="underline" href={`/menu/?restaurant=${applicant.id}`}>Check listing</Link></>}</p>
+        )}
         {last.kind === 'claim' && (
-          <p className="text-ink2">This owner is claiming an existing listing. Finish on <Link className="underline" href="/claims">Restaurant claims</Link>.</p>
+          <p className="text-ink2">This owner is claiming an existing listing. Finish on <Link className="underline" href={`/claims/?restaurant=${applicant.id}`}>Restaurant claims</Link>.</p>
         )}
         {last.kind === 'decide' && (
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -166,11 +176,11 @@ export function ApplicantCard({ view, urls, photoAttempt, busy, onReview, onFini
               {last.warning && <p className="text-amber-800">{last.warning}</p>}
               {last.advice && <p className="text-ink2">{last.advice}</p>}
               {applicant.type === 'restaurant' && (
-                <p className="text-ink3">Commission starts at the standard 15%. Record a signed rate on <Link className="underline" href="/onboarding">Onboarding</Link> before this step.</p>
+                <p className="text-ink3">Commission starts at the standard 15%. Record a signed rate on <Link className="underline" href={onboarding}>Onboarding</Link> before this step.</p>
               )}
             </div>
             <button type="button" disabled={busy || last.missing.length > 0 || !photosReady} onClick={onFinish}
-              className="rounded-lg bg-ink px-4 py-2 text-sm font-bold text-white disabled:opacity-40">{last.label}</button>
+              className="min-h-[44px] rounded-lg bg-ink px-4 py-2 text-sm font-bold text-white disabled:opacity-40">{last.label}</button>
           </div>
         )}
       </footer>

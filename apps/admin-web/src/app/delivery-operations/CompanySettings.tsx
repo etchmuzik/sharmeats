@@ -4,10 +4,12 @@ import { safeDisplayError } from '@/lib/displayError';
 import type { CompanyOption, DriverOption } from '@/lib/deliveryOperations';
 
 export function CompanySettings({
+  available,
   companies,
   drivers,
   refresh,
 }: {
+  available: boolean;
   companies: CompanyOption[];
   drivers: DriverOption[];
   refresh: () => void;
@@ -31,7 +33,7 @@ export function CompanySettings({
   }
   async function save(e: FormEvent, assignment: boolean) {
     e.preventDefault();
-    if (busy) return;
+    if (busy || !available) return;
     setBusy(true);
     setNotice('');
     try {
@@ -58,6 +60,7 @@ export function CompanySettings({
       setBusy(false);
     }
   }
+  if (!available) return <details hidden />;
   return (
     <details className="delivery-details">
       <summary>Manage delivery companies</summary>

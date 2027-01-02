@@ -3,6 +3,7 @@
 import Image from 'next/image';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { ShiftTools } from './shift/ShiftTools';
 import { Icon } from './Icon';
 import { usePathname, useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -18,16 +19,9 @@ import {
   type NavItem,
 } from './navItems';
 
-const arNav: Record<string, string> = {
-  Operations: 'العمليات', Catalogue: 'الكتالوج', Money: 'المالية', Dispatch: 'التوزيع',
-  'Purchase desk': 'مكتب المشتريات', 'Delivery operations': 'عمليات التوصيل', Support: 'الدعم', KYC: 'التحقق من الهوية',
-  Onboarding: 'طلبات الانضمام', 'Cooks and chefs': 'الطهاة', Integrations: 'التكاملات',
-  Security: 'الأمان', Menu: 'القائمة', Campaigns: 'الحملات', Scorecards: 'بطاقات الأداء',
-  'Sponsored placements': 'الإعلانات المدفوعة',
-  Finance: 'الحسابات', 'Driver payouts': 'مستحقات السائقين', Cash: 'النقدية', 'Founding rates': 'نسب التأسيس',
-};
+const arNav = { Operations: 'العمليات', Catalogue: 'الكتالوج', Money: 'المالية' };
 
-type Access = { path: string; state: 'allowed'; role: 'admin' | 'dispatcher'; name: string }
+type Access = { path: string; state: 'allowed'; role: 'admin' | 'dispatcher'; name: string; id: string; permissions: 'offline' | 'verify' | string[] }
   | { path: string; state: 'retry' | 'denied' | 'redirecting' };
 
 function invalidSession(error: unknown) {
@@ -82,7 +76,6 @@ export function OpsShell({ children }: { children: React.ReactNode }) {
     async function verify() {
       if (!active || busy || leaving) return;
       busy = true;
-      setAccess(previous => previous?.state === 'allowed' ? null : previous);
       const attempt = ++generation;
       const current = () => active && attempt === generation && !leaving;
       clearTimeout(readTimer);
@@ -132,8 +125,18 @@ export function OpsShell({ children }: { children: React.ReactNode }) {
         if (gate === 'indeterminate') { stall(); return; }
         const redirect = mfaRouteRedirect(pathname, staff.role, gate);
         if (redirect) { await leave(redirect, redirect === '/login'); return; }
+        let permissions: 'offline' | 'verify' | string[] = 'offline';
+        if (gate !== 'enrollment_required') {
+          try {
+            const { data, error } = await supabase.rpc('my_ops_access');
+            if (!error && data?.role === staff.role && Array.isArray(data.capabilities)) {
+              permissions = data.mfa_satisfied === true ? data.capabilities : 'verify';
+            }
+          } catch { /* A transport failure must not be mistaken for a denial. */ }
+          if (!current()) return;
+        }
         autoAttempts = 0;
-        setAccess(gate === 'enrollment_required' ? null : { path: pathname, state: 'allowed', role: staff.role, name: staff.displayName });
+        setAccess(gate === 'enrollment_required' ? null : { path: pathname, state: 'allowed', role: staff.role, name: staff.displayName, id: session.data.session.user.id, permissions });
       } catch (error) {
         if (!current()) return;
         if (invalidSession(error)) await leave('/login', true);
@@ -184,7 +187,10 @@ export function OpsShell({ children }: { children: React.ReactNode }) {
   const current = !chromeless && access?.path === pathname ? access : null;
   const role = current?.state === 'allowed' ? current.role : null;
   const name = current?.state === 'allowed' ? current.name : '';
-  const items = visibleNavItems(role);
+  const permissions = current?.state === 'allowed' ? current.permissions : [];
+  const canDispatch = Array.isArray(permissions) && permissions.includes('dispatch_orders');
+  const canReport = canDispatch || (Array.isArray(permissions) && permissions.includes('view_analytics'));
+  const items = visibleNavItems(role).filter(item => item.href !== '/delivery-operations' || canReport);
   const showNav = items.length > 0;
   const active = activeNavHref(pathname ?? '');
 
@@ -204,7 +210,7 @@ export function OpsShell({ children }: { children: React.ReactNode }) {
         <ul>
           {links.map((item) => (
             <li key={item.href}>
-              <NavLink item={{ ...item, label: label(item.label, arNav[item.label]) }} active={item.href === active} onNavigate={() => setMenuPath(null)} />
+              <NavLink item={{ ...item, label: label(item.label, item.arabic || item.label) }} active={item.href === active} onNavigate={() => setMenuPath(null)} />
             </li>
           ))}
         </ul>
@@ -263,6 +269,14 @@ export function OpsShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
       <div id="ops-content" className={showNav ? 'ops-workspace' : undefined} tabIndex={showNav ? -1 : undefined}>
+        {current?.state === 'allowed' && (
+          permissions === 'offline' ? <div role="status" className="ops-permission">
+            {label('Could not check access to shift tools.', 'تعذّر التحقق من صلاحيات أدوات الوردية.')}
+            <button onClick={() => setRetry(n => n + 1)}>{label('Try again', 'إعادة المحاولة')}</button>
+          </div> : permissions === 'verify' ? <div className="ops-permission">
+            <Link href="/security/">{label('Verify your account to use shift tools', 'تحقّق من حسابك لاستخدام أدوات الوردية')}</Link>
+          </div> : canDispatch ? <ShiftTools key={current.id} actor={current.id} admin={role === 'admin'} home={pathname === '/'} /> : null
+        )}
         {current?.state !== 'denied' && current?.state !== 'redirecting' && children}
       </div>
     </>

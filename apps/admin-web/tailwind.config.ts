@@ -9,6 +9,7 @@ const config: Config = {
     extend: {
       colors: {
         bg: '#f7f5e9',
+        surface: '#fffef8',
         bgsoft: '#efeddf',
         sand: '#e8e6d6',
         ink: '#20372b',

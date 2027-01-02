@@ -14,11 +14,13 @@ export async function cancelDispatchOrder(client: SupabaseClient, order: Pick<Op
   const before = await currentStatus(client, order.id);
   if (before !== order.status || ['cancelled', 'delivered', 'rejected'].includes(before)) return before;
   try {
-    const { error } = await client.rpc('advance_order_status', {
-      p_order_id: order.id, p_new_status: 'cancelled', p_note: reason,
+    const { data, error } = await client.rpc('cancel_dispatch_order', {
+      p_order_id: order.id, p_expected_status: order.status, p_note: reason,
     });
     if (error) throw error;
-    return 'cancelled';
+    if (typeof data !== 'string' || !['placed', 'accepted', 'preparing', 'ready', 'picked_up',
+      'out_for_delivery', 'delivered', 'cancelled', 'rejected'].includes(data)) throw new Error('Missing cancellation receipt');
+    return data as OrderStatus;
   } catch (error) {
     const after = await currentStatus(client, order.id);
     if (after === before) throw error;

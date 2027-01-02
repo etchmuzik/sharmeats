@@ -15,7 +15,7 @@ import {
   isPingStale,
   lastSeenLabel,
 } from '@/lib/dispatch';
-import { dispatchLane, lanes, type Lane } from '@/lib/dispatchQueue';
+import { dispatchLane, lanes, purchaseAllowsOffer, purchaseStatus, type Lane, type PurchaseSnapshot } from '@/lib/dispatchQueue';
 import { Icon, type IconName } from './Icon';
 import { useToast } from './Toast';
 import { OrderHistory } from './OrderHistory';
@@ -100,6 +100,9 @@ export function DispatchBoard({
   const supabase = createSupabaseBrowserClient();
   const { toast } = useToast();
   const [orders, setOrders] = useState<OpsOrder[]>(initialOrders);
+  const [purchases, setPurchases] = useState<PurchaseSnapshot | null>(null);
+  const [purchaseFailed, setPurchaseFailed] = useState(false);
+  const purchaseCleared = (order: OpsOrder) => purchaseAllowsOffer(order, purchaseStatus(purchases, order.id));
   const [drivers, setDrivers] = useState<OpsDriver[]>(initialDrivers);
   const [realtimeState, setRealtimeState] = useState<
     'connecting' | 'connected' | 'reconnecting' | 'polling' | 'offline' | 'error'
@@ -133,6 +136,39 @@ export function DispatchBoard({
     let readAgain = false;
     let failures = 0;
     let channelClosed = false;
+    // This read is independent of the roster. A failed check must stop offers,
+    // without blocking status updates, history or cancellation. New Realtime
+    // IDs stay under review until a snapshot explicitly includes them.
+    let verified: PurchaseSnapshot | null = null;
+    let checkingPurchases = false;
+    let checkAgain = false;
+    let purchaseFailures = 0;
+    async function checkPurchases() {
+      if (!active || !navigator.onLine || document.visibilityState === 'hidden') return;
+      if (checkingPurchases) { checkAgain = true; return; }
+      checkingPurchases = true;
+      try {
+        const { data, error } = await readWithin(readLimit(purchaseFailures),
+          signal => supabase.rpc('dispatch_purchase_status').abortSignal(signal));
+        if (!active) return;
+        if (error || typeof data?.can_open !== 'boolean' || !data?.orders
+          || typeof data.orders !== 'object' || Array.isArray(data.orders)) throw new Error('Purchase status unavailable');
+        verified = data;
+        purchaseFailures = 0;
+        setPurchases(verified);
+        setPurchaseFailed(false);
+      } catch {
+        if (!active) return;
+        purchaseFailures++;
+        verified = null;
+        setPurchases(null);
+        setPurchaseFailed(true);
+        setSelectedOrder(null);
+      } finally {
+        checkingPurchases = false;
+        if (checkAgain) { checkAgain = false; void checkPurchases(); }
+      }
+    }
     const orderUpdates = new Map<string, OpsOrder | null>();
     const driverUpdates = new Map<string, OpsDriver | null>();
     function applyUpdates<T extends {id: string}>(rows: T[], changes: Map<string,T|null>): T[] {
@@ -151,6 +187,7 @@ export function DispatchBoard({
         return;
       }
       reading = true;
+      void checkPurchases();
       const startedAt = document.visibilityState === 'visible' ? performance.now() : null;
       orderUpdates.clear();
       driverUpdates.clear();
@@ -194,6 +231,10 @@ export function DispatchBoard({
         if (!id) return;
         const next = event.eventType === 'DELETE' || ['delivered','cancelled','rejected'].includes(row.status) ? null : row;
         if (reading) orderUpdates.set(id,next);
+        if (next && (purchaseStatus(verified, id) === 'unverified'
+          || (purchaseStatus(verified, id) === 'purchase_pending' && ['preparing', 'ready'].includes(next.status)))) {
+          void checkPurchases();
+        }
         setOrders((prev) => applyUpdates(prev,new Map([[id,next]])).sort((a,b) => a.placed_at.localeCompare(b.placed_at)));
       })
       .on('postgres_changes', {event:'*',schema:'public',table:'drivers'}, (event) => {
@@ -233,6 +274,7 @@ export function DispatchBoard({
     void refresh();
     const retry = setInterval(() => {
       if (dispatchSnapshotDue(connected, lastSnapshotAt, Date.now())) recover();
+      else if (purchaseFailures && !checkingPurchases) void checkPurchases();
     }, 15_000);
     window.addEventListener('online', recover);
     window.addEventListener('offline', onOffline);
@@ -251,14 +293,14 @@ export function DispatchBoard({
   const [search, setSearch] = useState('');
   const groups = useMemo(() => {
     const grouped: Record<Lane, OpsOrder[]> = {
-      needs: [], waiting: [], accepted: [], payment: [], self: [], scheduled: [], review: [],
+      needs: [], waiting: [], accepted: [], payment: [], purchase: [], self: [], scheduled: [], review: [],
     };
     for (const order of orders) {
-      grouped[dispatchLane(order, nowMs, !!offers.pending[order.id])].push(order);
+      grouped[dispatchLane(order, nowMs, !!offers.pending[order.id], purchaseStatus(purchases, order.id))].push(order);
     }
     grouped.scheduled.sort((a, b) => dispatchOfferAt(a)! - dispatchOfferAt(b)!);
     return grouped;
-  }, [orders, nowMs, offers.pending]);
+  }, [orders, nowMs, offers.pending, purchases]);
   const firstUpcoming = groups.scheduled.length ? dispatchOfferAt(groups.scheduled[0]) : null;
   useEffect(() => {
     if (!firstUpcoming || !Number.isFinite(firstUpcoming)) return;
@@ -269,6 +311,11 @@ export function DispatchBoard({
     return () => window.clearTimeout(timer);
   }, [firstUpcoming, nowMs]);
   const [linkedTicket, setLinkedTicket] = useState('');
+  const [linkedDriver, setLinkedDriver] = useState('');
+  const driverTarget = drivers.some(driver => 'driver-' + driver.id === linkedDriver) ? linkedDriver : '';
+  useEffect(() => {
+    if (driverTarget) document.getElementById(driverTarget)?.scrollIntoView?.({ block: 'center' });
+  }, [driverTarget]);
   useEffect(() => {
     const readFragment = () => {
       const hash = window.location.hash;
@@ -282,6 +329,7 @@ export function DispatchBoard({
         setSearch('');
         setSelectedOrder(null);
       }
+      setLinkedDriver(/^#driver-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(hash) ? hash.slice(1).toLowerCase() : '');
       setLinkedTicket(/^#order-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(hash) ? hash.slice(1).toLowerCase() : '');
     };
     readFragment();
@@ -347,7 +395,7 @@ export function DispatchBoard({
 
   const driverName = (id: string | null) => drivers.find((d) => d.id === id)?.name ?? '—';
 
-  const selected = previousOffer ? groups.waiting.find((order) => order.id === selectedOrder && order.fulfillment_type === 'platform' && !offers.pending[order.id] && (dispatchOfferAt(order) ?? 0) <= nowMs &&
+  const selected = previousOffer ? groups.waiting.find((order) => order.id === selectedOrder && purchaseCleared(order) && order.fulfillment_type === 'platform' && !offers.pending[order.id] && (dispatchOfferAt(order) ?? 0) <= nowMs &&
     (order.payment_method === 'cash_on_delivery' || order.payment_status === 'paid') &&
     ['placed','accepted','preparing','ready'].includes(order.status)) : groups.needs.find(order => order.id === selectedOrder);
   const roster = [...drivers].sort((a, b) =>
@@ -362,7 +410,8 @@ export function DispatchBoard({
   }).format(nowMs);
 
   function chooseOrder(orderId: string, expected: string|null = null) {
-    if (offers.pending[orderId]) return;
+    const order = orders.find(o => o.id === orderId);
+    if (!order || !purchaseCleared(order) || offers.pending[orderId]) return;
     setPreviousOffer(expected);
     if (selected?.id === orderId) {
       setSelectedOrder(null);
@@ -379,18 +428,21 @@ export function DispatchBoard({
     needs: label('Needs a driver', 'تحتاج إلى سائق'),
     waiting: label('Awaiting driver', 'بانتظار قبول السائق'),
     accepted: label('Driver accepted', 'قبلها السائق'),
+    purchase: label('Purchase hold', 'بانتظار الشراء'),
     payment: label('Payment hold', 'الدفع غير مكتمل'),
     scheduled: label('Scheduled orders', 'طلبات مجدولة'),
     self: label('Self-delivery', 'توصيل المطعم'),
     review: label('Check status', 'مراجعة الحالة'),
   };
   const term = search.trim().toLowerCase();
-  const visible = lanes.filter(lane => filter === 'all' || filter === lane).map(lane => ({
+  const matches = lanes.map(lane => ({
     lane, rows: groups[lane].filter(order => !term || [
       order.short_code, order.restaurant_name, order.zone, readable(order.zone ?? '', arabic),
       order.assigned_driver_id && driverName(order.assigned_driver_id),
     ].some(value => value?.toLowerCase().includes(term))),
-  })).filter(group => group.rows.length);
+  }));
+  const visible = matches.filter(group => group.rows.length && (filter === 'all' || filter === group.lane));
+  const matching = visible.reduce((total, group) => total + group.rows.length, 0);
   const filters = ['all', ...lanes] as const;
 
 
@@ -426,6 +478,12 @@ export function DispatchBoard({
         </div>
       )}
 
+      {purchaseFailed && <div role="status" className="dispatch-notice is-error">
+        <span>{label('Purchase checks unavailable. Driver offers paused. Retrying automatically.',
+          'تعذّر التحقق من المشتريات. توقفت عروض السائقين مؤقتًا. نعيد المحاولة تلقائيًا.')}</span>
+        <button type="button" onClick={() => setRealtimeRetryKey(key => key + 1)}>{label('Retry purchase checks', 'إعادة التحقق من المشتريات')}</button>
+      </div>}
+
       {linkedTicket && !linkedQueue && (realtimeState === 'polling' || realtimeState === 'connected') && (
         <p role="status" className="mb-3 rounded-lg border border-line p-3">
           {label('This order is no longer on the dispatch board.', 'هذا الطلب لم يعد موجودًا في لوحة التوزيع.')}
@@ -435,15 +493,18 @@ export function DispatchBoard({
         {pendingOffers.map(({ attempt, state }) => {
           const waiting = state === 'checking' || state === 'sending';
           const rider = drivers.find(driver => driver.id === attempt.driverId)?.name;
+          const order = orders.find(o => o.id === attempt.orderId);
+          const retryAllowed = order && purchaseCleared(order);
           return <article key={attempt.orderId} className="order-ticket" data-testid={`offer-recovery-${attempt.orderId}`}>
             <div className="ticket-top"><strong className="ticket-code">{attempt.shortCode}</strong>{rider && <span dir="auto">{rider}</span>}</div>
             <p role="status">{state === 'sending' ? label('Sending the offer…', 'جارٍ إرسال العرض…') :
               state === 'checking' ? label('Checking the original offer…', 'جارٍ التحقق من العرض الأصلي…') :
+              state === 'missing' && !retryAllowed ? label('Check this order before retrying the offer.', 'راجع الطلب قبل إعادة محاولة إرسال العرض.') :
               state === 'missing' ? label('No receipt yet. You can retry this same offer.', 'لا يوجد تأكيد حتى الآن. يمكنك إعادة محاولة إرسال نفس العرض.') :
               label('Waiting for confirmation. We’ll check again when connected.', 'في انتظار التأكيد. سنعاود التحقق عند الاتصال.')}</p>
             <div className="ticket-actions">
               <button type="button" className="cancel-link" disabled={waiting} onClick={() => void offers.check(attempt)}>{label('Check offer', 'تحقّق من العرض')}</button>
-              {state === 'missing' && <button type="button" className="assign-button" onClick={() => void offers.retry(attempt)}>{label('Retry original offer', 'أعد محاولة العرض الأصلي')}</button>}
+              {state === 'missing' && retryAllowed && <button type="button" className="assign-button" onClick={() => void offers.retry(attempt)}>{label('Retry original offer', 'أعد محاولة العرض الأصلي')}</button>}
             </div>
           </article>;
         })}
@@ -453,16 +514,26 @@ export function DispatchBoard({
         {filters.map(key => {
           const count = key === 'all' ? orders.length : groups[key].length;
           if (!count && filter !== key && key !== 'needs' && key !== 'all') return null;
+          const found = key === 'all' ? matches.reduce((n, g) => n + g.rows.length, 0)
+            : matches.find(g => g.lane === key)!.rows.length;
           return <button key={key} type="button" aria-pressed={filter === key}
-            onClick={() => { setSearch(''); setSelectedOrder(null); setFilter(key); }}>
-            {titles[key]} <b>{number(count)}</b>
+            onClick={() => { setSelectedOrder(null); setFilter(key); }}>
+            {titles[key]} <b>{term ? `${number(found)} / ${number(count)}` : number(count)}</b>
           </button>;
         })}
       </nav>
 
+      {term && <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+        <span role="status">{label(`${number(matching)} matching orders`, `${number(matching)} طلبات مطابقة`)}</span>
+        <button type="button" className="min-h-11 px-2 font-semibold underline"
+          onClick={() => { setSearch(''); setSelectedOrder(null); searchField.current?.focus(); }}>
+          {label('Clear search', 'مسح البحث')}
+        </button>
+      </div>}
+
       <div className="dispatch-columns">
         <div className="dispatch-orders">
-          <DispatchExceptions pendingOffers={offers.pending} orders={orders} driverName={driverName} select={chooseOrder} arabic={arabic} refreshKey={realtimeRetryKey} />
+          <DispatchExceptions purchases={purchases} pendingOffers={offers.pending} orders={orders} driverName={driverName} select={chooseOrder} arabic={arabic} refreshKey={realtimeRetryKey} />
           <OfferNotificationIssues orders={orders} onFind={code => {
             setSearch(code);
             setFilter('all');
@@ -497,6 +568,13 @@ export function DispatchBoard({
                     </div>
                     {order.assigned_driver_id && <span className="assigned-rider"><Icon name="scooter" size={15} />
                       {order.rider ? label('Accepted','قَبِل السائق') : label('Awaiting driver','بانتظار قبول السائق')} · <bdi>{driverName(order.assigned_driver_id)}</bdi></span>}
+                    {lane === 'purchase' && <p className="text-sm font-semibold text-amber">
+                      {label('Waiting for purchase confirmation', 'بانتظار تأكيد الشراء')}
+                    </p>}
+                    {lane === 'review' && !offers.pending[order.id] && !purchaseFailed
+                      && purchaseStatus(purchases, order.id) === 'unverified' && <p className="text-sm">
+                      {label('Checking purchase status…', 'جارٍ التحقق من حالة الشراء…')}
+                    </p>}
                     {lane === 'payment' && <p className="text-sm text-amber">{order.payment_status === 'failed' ? label('Failed','فشل الدفع') :
                       order.payment_status === 'refunded' ? label('Refunded','تم رد المبلغ') : label('Awaiting payment','بانتظار الدفع')}</p>}
                     {lane === 'scheduled' && <div className="assigned-progress text-sm">
@@ -512,6 +590,10 @@ export function DispatchBoard({
                       aria-pressed={chosen} aria-controls="driver-roster">
                       {chosen ? label('Choose a driver','اختر سائقًا') : label('Offer to driver','أرسل عرضًا لسائق')} <Icon name="chevronRight" size={15} />
                     </button>}
+                    {purchases?.can_open && ['purchase_pending', 'purchased'].includes(purchaseStatus(purchases, order.id))
+                      && <a className="min-h-11 content-center font-semibold underline" href={`/purchase-desk/#order-${order.id}`}>
+                        {label('Open purchase', 'فتح طلب الشراء')}
+                      </a>}
                     <OrderHistory id={order.id} code={order.short_code} />
                     {lane !== 'self' && <button className="cancel-link" onClick={() => setCancelling(order)} aria-label={label(`Cancel order ${order.short_code}`,`إلغاء الطلب ${order.short_code}`)}>{label('Cancel','إلغاء')}</button>}
                   </div>
@@ -524,15 +606,17 @@ export function DispatchBoard({
         <section className="board-panel roster" id="driver-roster">
           <div className="panel-heading"><h2 ref={rosterHeading} tabIndex={-1}>{label('Driver roster','قائمة السائقين')}</h2><span className="section-count">{number(onlineDrivers.length)} / {number(roster.length)} {label('available', 'متاح')}</span></div>
           {selected && <p role="status" className="roster-prompt">{label('Choose an available driver for','اختر سائقًا متاحًا للطلب')} <strong>{selected.short_code}</strong>.</p>}
+          {linkedDriver && !driverTarget && (realtimeState === 'connected' || realtimeState === 'polling') &&
+            <p role="status" className="roster-prompt">{label('This driver is no longer on the roster.', 'لم يعد هذا السائق في القائمة.')}</p>}
           {!roster.length && <EmptyHint icon="users">{label('No active drivers on the roster.','لا يوجد سائقون نشطون في القائمة.')}</EmptyHint>}
           {roster.map((driver) => {
             const stale = driver.status === 'online' && isPingStale(driver.last_ping_at, nowMs, maxPingAgeSeconds);
             const assignable = Boolean(selected) && selected?.assigned_driver_id !== driver.id && onlineDrivers.includes(driver);
             return (
-              <button type="button" key={driver.id} disabled={!assignable}
+              <button type="button" id={`driver-${driver.id}`} key={driver.id} disabled={!assignable}
                 onClick={() => { if (selected) { offers.offer(selected.id, selected.short_code, driver.id, previousOffer); setSelectedOrder(null); } }}
                 title={stale ? label('Last seen','آخر اتصال') + ' ' + lastSeenLabel(driver.last_ping_at, nowMs, arabic) : undefined}
-                className={`driver-row ${assignable ? 'is-available' : ''}`}>
+                className={`driver-row target:ring-2 target:ring-inset target:ring-sea ${assignable ? 'is-available' : ''}`}>
                 <span className="driver-avatar" aria-hidden>{driver.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('')}</span>
                 <span className="driver-content">
                   <strong dir="auto">{driver.name}</strong>
