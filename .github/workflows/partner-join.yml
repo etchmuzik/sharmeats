@@ -8,7 +8,9 @@ on:
       - 'supabase/functions/partner-join/**'
       - 'supabase/functions/partner-start/**'
       - 'scripts/rollback-334-partner-autopilot.sql'
+      - 'scripts/rollback-345-show-agreed-closed.sql'
       - 'scripts/qa/partner-join-stack.mjs'
+      - 'scripts/qa/show-agreed-closed-stack.mjs'
       - 'scripts/qa/service-approval-lib.mjs'
       - '.github/workflows/partner-join.yml'
   workflow_dispatch:
@@ -43,11 +45,22 @@ jobs:
       - name: The undo script leaves nothing behind
         run: |
           run() { psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -XAtq -v ON_ERROR_STOP=1 "$@"; }
+          code() { run -c "select md5(string_agg(pg_get_functiondef(p.oid)||coalesce(p.proacl::text,''),'' order by p.oid::regprocedure::text)) from pg_proc p where pronamespace in ('public'::regnamespace,'private'::regnamespace) and prokind='f'"; }
+          with=$(code)
+          run -f scripts/rollback-345-show-agreed-closed.sql >/dev/null
+          without=$(code)
           run -f scripts/rollback-334-partner-autopilot.sql >/dev/null
           test "$(run -c "select count(*) from pg_proc where prosrc ~ 'partner_switch|driver_papers_ok|self_opening|papers_seen'")" = 0
           test "$(run -c "select count(*) from pg_class where relnamespace='private'::regnamespace and relname in ('partner_joins','self_opening','papers_seen')")" = 0
           run -1 -f supabase/migrations/334_partner_autopilot.sql >/dev/null
+          test "$(code)" = "$without"
+          run -1 -f supabase/migrations/345_show_agreed_closed.sql >/dev/null
+          test "$(code)" = "$with"
       - name: Every way to join, open, wait or be refused
         env:
           STACK_DIR: ${{ runner.temp }}/stack
         run: node scripts/qa/partner-join-stack.mjs
+      - name: An agreed restaurant is shown closed while its owner signs up
+        env:
+          STACK_DIR: ${{ runner.temp }}/stack
+        run: node scripts/qa/show-agreed-closed-stack.mjs

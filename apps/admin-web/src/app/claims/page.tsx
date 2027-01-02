@@ -32,7 +32,7 @@ const FILTERS: { key: ClaimStatus; label: string }[] = [
  * An owner found their existing listing at sign-up and asked to manage it.
  * Before approving, call the number on the listing (from Google) and confirm
  * the person. Approving gives them the restaurant dashboard only; the
- * restaurant stays hidden from customers until it is switched on separately.
+ * restaurant stays as customers see it now: hidden, or shown as closed.
  */
 export default function RestaurantClaimsPage() {
   const router = useRouter();
@@ -41,6 +41,8 @@ export default function RestaurantClaimsPage() {
   const [filter, setFilter] = useState<ClaimStatus>('pending');
   const [rows, setRows] = useState<RestaurantClaimRow[] | null>(null);
   const [reviews, setReviews] = useState<Record<string, ReviewStatus>>({});
+  /** Visible listings an admin showed as closed while the owner signs up. Any other visible listing stays blocked. */
+  const [shown, setShown] = useState<Record<string, boolean>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [result, setResult] = useState<ReadyResult | null>(null);
 
@@ -50,12 +52,18 @@ export default function RestaurantClaimsPage() {
       const claims = await loadRestaurantClaims(client, filter);
       setRows(claims);
       setReviews({});
+      setShown({});
       if (filter === 'pending') {
         const entries = await Promise.all(claims.map(async row => {
           const { data } = await client.rpc('claim_review_status', { p_claim_id: row.claim_id });
           return [row.claim_id, data] as const;
         }));
         setReviews(Object.fromEntries(entries));
+        const visible = await Promise.all(claims.filter(row => row.restaurant_is_active).map(async row => {
+          const { data } = await client.rpc('admin_shown_closed_state', { p_restaurant_id: row.restaurant_id });
+          return [row.claim_id, (data as { shown?: boolean } | null)?.shown === true] as const;
+        }));
+        setShown(Object.fromEntries(visible));
       }
     } catch (e: unknown) {
       setRows([]);
@@ -104,7 +112,7 @@ export default function RestaurantClaimsPage() {
     if (approve) {
       if (!window.confirm(
         `Give ${row.contact_name} (${reviews[row.claim_id]?.email ?? row.claimant_email ?? 'no email'}) ${row.claimant_role} access to ${row.restaurant_name}?\n\n`
-        + 'Confirm you checked this person with the restaurant, and that the payout name fits. The restaurant stays hidden and closed.',
+        + 'Confirm you checked this person with the restaurant, and that the payout name fits. The restaurant stays closed.',
       )) return;
     } else {
       reason = window.prompt(`Why are you turning down this claim for ${row.restaurant_name}? The claimant will see this.`);
@@ -188,6 +196,7 @@ export default function RestaurantClaimsPage() {
           <ul className="flex flex-col gap-3">
             {rows.map((row) => {
               const review = reviews[row.claim_id];
+              const blocked = row.restaurant_is_active && !shown[row.claim_id];
               const maps = googleMapsLink(row.restaurant_name, row.listing_place_id);
               const phoneMatches = samePhone(row.contact_phone, row.listing_phone);
               return (
@@ -198,7 +207,7 @@ export default function RestaurantClaimsPage() {
                   </div>
                   <p className="text-ink2">
                     {[row.restaurant_zone, row.restaurant_address].filter(Boolean).join(' · ')}
-                    {row.restaurant_is_active ? ' · visible to customers' : ' · hidden from customers'}
+                    {!row.restaurant_is_active ? ' · hidden from customers' : shown[row.claim_id] ? ' · shown to customers as closed' : ' · visible to customers'}
                   </p>
                   <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
                     <dt className="text-ink3">Claimant</dt>
@@ -220,7 +229,7 @@ export default function RestaurantClaimsPage() {
                   {row.status === 'pending' && (
                     <div className="mt-3 flex flex-wrap gap-2">
                       <p className="w-full text-ink2">
-                        {row.restaurant_is_active ? 'Visible listing. Resolve with operations before access changes.' :
+                        {blocked ? 'Visible listing. Resolve with operations before access changes.' :
                           !review ? 'Readiness unavailable. Refresh checks.' : !review.account_ready ? 'Account or terms need review.' :
                           review.verified ? `Authority checked · ${review.docs_required === false ? '' : `${Object.values(review.docs).filter(s => s === 'approved').length}/3 documents approved · `}${review.payout_ready ? 'Payout ' + review.method + ' · ' + review.holder + ' ••••' + review.last4 : 'Payout missing'} · ${review.priced_menu ? 'Priced menu ready' : 'Add priced menu'}` :
                           'Call the restaurant and record how you checked.'}
@@ -228,11 +237,11 @@ export default function RestaurantClaimsPage() {
                       <Link href={`/menu?restaurant=${row.restaurant_id}`} className="underline">Menu and visibility</Link>
                       {(review?.docs_required !== false || Object.keys(review.docs).length > 0) && <Link href="/kyc" className="underline">Review documents</Link>}
                       {!review?.verified && <button type="button" className="rounded-lg border border-line px-3 py-1.5 text-xs font-bold disabled:opacity-40"
-                        disabled={!!busyId || row.restaurant_has_staff || row.restaurant_is_active || !review?.account_ready}
+                        disabled={!!busyId || row.restaurant_has_staff || blocked || !review?.account_ready}
                         onClick={() => void verify(row)}>Record authority check</button>}
                       <button type="button"
                         className="rounded-lg bg-ink px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40"
-                        disabled={!!busyId || row.restaurant_has_staff || row.restaurant_is_active || !claimReady(review)}
+                        disabled={!!busyId || row.restaurant_has_staff || blocked || !claimReady(review)}
                         title={row.restaurant_has_staff ? 'This restaurant already has an owner account' : ''}
                         onClick={() => void decide(row, true)}>
                         {busyId === row.claim_id ? '…' : 'Approve'}

@@ -17,6 +17,7 @@ export interface StaffOnboardingRow {
     name: string;
     zone?: string | null;
     merchant_type?: string;
+    is_active?: boolean;
     vertical_id?: string;
   };
 }

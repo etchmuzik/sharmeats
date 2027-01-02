@@ -185,6 +185,8 @@ export function ApplicationStatus({
             ? yours.join(text(', ', '، ')) + '.'
             : opensItself && more <= 0
               ? text('Customers see it about half an hour after your last menu change. It stays closed until you choose Open for orders.', 'يراه العملاء بعد نحو نصف ساعة من آخر تعديل في القائمة، ويبقى مغلقًا حتى تختار «افتح لاستقبال الطلبات».')
+            : staff.restaurants.is_active
+              ? text('Customers already see your restaurant as closed. We check your details, then you can open for orders. This page updates by itself.', 'يرى العملاء مطعمك مغلقًا بالفعل. نراجع بياناتك ثم يمكنك فتحه لاستقبال الطلبات. هذه الصفحة تتحدّث تلقائيًا.')
             : papersNeeded
               ? text('We check your documents and menu, then your restaurant appears as closed. This page updates by itself.', 'نراجع المستندات والقائمة، ثم يظهر مطعمك مغلقًا. هذه الصفحة تتحدّث تلقائيًا.')
               : text('We check your details and menu, then your restaurant appears as closed. This page updates by itself.', 'نراجع بياناتك والقائمة، ثم يظهر مطعمك مغلقًا. هذه الصفحة تتحدّث تلقائيًا.')}</p>
@@ -290,7 +292,7 @@ export function ApplicationStatus({
                 ? text('We make the dishes from it and check every price. You can still add files.', 'نضيف الأصناف منها ونراجع كل سعر. يمكنك إضافة ملفات أخرى.')
                 : text('Send photos or a PDF and we make the dishes from it, or add them yourself with prices in EGP.', 'أرسل صورًا أو ملف PDF ونضيف الأصناف منه، أو أضفها بنفسك بالأسعار بالجنيه المصري.')}</p>
             </>}
-          {checklist && !checklist.service && <div className="mt-3"><MenuReading restaurantId={staff.restaurant_id} visible={false} hasMenu={(checklist?.priced_items ?? 1) > 0} onToConfirm={setToConfirm} onConfirmed={() => void refresh()} /></div>}
+          {checklist && !checklist.service && <div className="mt-3"><MenuReading restaurantId={staff.restaurant_id} visible={staff.restaurants.is_active === true} hasMenu={(checklist?.priced_items ?? 1) > 0} onToConfirm={setToConfirm} onConfirmed={() => void refresh()} /></div>}
           {!companyPickup && <div className="mt-3"><MenuFiles restaurantId={staff.restaurant_id} onWaiting={setMenuFiles} /></div>}
           <Link href={`/menu?brand=${encodeURIComponent(staff.restaurant_id)}`} className="mt-3 inline-block rounded-lg border border-line px-4 py-3 font-bold">
             {companyPickup ? text('Check branch stock', 'تحقق من مخزون الفرع')
