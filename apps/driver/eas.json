@@ -31,6 +31,21 @@
       "android": {
         "buildType": "app-bundle"
       }
+    },
+    "rider-private": {
+      "extends": "production",
+      "environment": "production",
+      "distribution": "internal",
+      "channel": "rider-private",
+      "credentialsSource": "remote",
+      "env": {
+        "SHARMEATS_RIDER_PRIVATE": "1",
+        "EXPO_PUBLIC_RIDER_PRIVATE_BUILD": "1"
+      },
+      "android": {
+        "buildType": "apk",
+        "resourceClass": "medium"
+      }
     }
   },
   "submit": {

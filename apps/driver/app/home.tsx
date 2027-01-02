@@ -64,8 +64,33 @@ export default function Home() {
   const { session, signOut } = useAuth();
   if (!session) return null;
   // Branch before mounting any subscriptions, permissions or production reads.
-  if (isReviewAccount(session.user)) return <ReviewShift key={session.user.id} onSignOut={signOut} />;
+  if (isReviewAccount(session.user)) {
+    // A review account remains barred from the live app on every platform;
+    // on the private rider build it cannot open a sample shift either.
+    if (process.env.EXPO_PUBLIC_RIDER_PRIVATE_BUILD === '1') return <PrivateReviewBlocked onSignOut={signOut} />;
+    return <ReviewShift key={session.user.id} onSignOut={signOut} />;
+  }
   return <LiveHome key={session.user.id} />;
+}
+
+function PrivateReviewBlocked({ onSignOut }: { onSignOut: () => Promise<void> }) {
+  const colors = useThemeColors();
+  const insets = useSafeAreaInsets();
+  const { t } = useI18n();
+  const { toast } = useToast();
+  const [leaving, setLeaving] = useState(false);
+  async function exit() {
+    if (leaving) return;
+    setLeaving(true);
+    try { await onSignOut(); }
+    catch { toast(t('common.connectionRetry'), 'error'); setLeaving(false); }
+  }
+  return <View style={{ flex: 1, paddingTop: insets.top + spacing.xl, paddingHorizontal: spacing.xl, backgroundColor: colors.bg }}>
+    <Text accessibilityRole="alert" style={{ color: colors.ink, fontSize: font.sizes.lg }}>{t('signin.privateReviewBlocked')}</Text>
+    <Pressable accessibilityRole="button" disabled={leaving} onPress={() => void exit()} style={{ marginTop: spacing.lg, paddingVertical: spacing.md }}>
+      <Text style={{ color: colors.accentText, fontWeight: '600' }}>{leaving ? t('common.signOut') + '…' : t('common.signOut')}</Text>
+    </Pressable>
+  </View>;
 }
 
 function LiveHome() {

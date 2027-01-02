@@ -13,7 +13,7 @@ it('does not expose a sample shift from any rider entry point', () => {
 it('keeps the review shift behind sign-in and all dispatch routes behind live access', () => {
   const home = readFileSync(new URL('../app/home.tsx', import.meta.url), 'utf8');
   const layout = readFileSync(new URL('../app/_layout.tsx', import.meta.url), 'utf8');
-  expect(home).toMatch(/if \(!session\) return null;[\s\S]*if \(isReviewAccount\(session.user\)\) return <ReviewShift[\s\S]*return <LiveHome/);
+  expect(home).toMatch(/if \(!session\) return null;[\s\S]*if \(isReviewAccount\(session.user\)\) \{[\s\S]*EXPO_PUBLIC_RIDER_PRIVATE_BUILD === '1'\) return <PrivateReviewBlocked[\s\S]*return <ReviewShift[\s\S]*return <LiveHome/);
   expect(layout).toContain('const profileId = liveDriverProfileId(session?.user)');
   const restricted = layout.split('<Stack.Protected guard={Boolean(profileId)}>')[1]?.split('</Stack.Protected>')[0];
   for (const route of ['job/[id]', 'job/[id]/chat', 'history', 'tier', 'kyc']) {
