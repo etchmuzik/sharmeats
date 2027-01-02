@@ -1,4 +1,3 @@
-import { PurchaseNotice } from '../../src/components/PurchaseNotice';
 import { isIndependentPurchase } from '../../src/lib/independentPurchase';
 import { restaurantCuisineLabel, restaurantPromotionLabel } from '../../src/lib/catalogLanguage';
 import { IconLabel } from '../../src/components/IconLabel';
@@ -252,7 +251,6 @@ export default function RestaurantDetail() {
               </View>
             ) : (
               <>
-                <PurchaseNotice restaurantId={restaurant.id} />
                 <View style={[styles.stats, dir.row]}>
                   <Pressable style={styles.stat} disabled={!reviews.length} onPress={() => setReviewsOpen(v => !v)}
                     accessibilityRole={reviews.length ? 'button' : 'text'}

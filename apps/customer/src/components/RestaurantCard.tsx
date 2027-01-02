@@ -12,7 +12,6 @@ import { formatEgp, formatKm, formatNumber, formatPrepTime } from '../lib/format
 import { availabilityLabel, effectiveIsOpen } from '../lib/openHours';
 import { useFavorite } from '../lib/favorites';
 import type { Restaurant } from '../data/types';
-import { PurchaseNotice } from './PurchaseNotice';
 import { isIndependentPurchase } from '../lib/independentPurchase';
 import { OwnBrandBadge } from './OwnBrandBadge';
 import { useT } from '../i18n';
@@ -56,7 +55,7 @@ export function RestaurantCard({
         }}
         accessibilityRole="button"
         accessibilityLabel={[
-          disclosure, restaurant.name, independent && t('purchase.badge'), cuisineLabel,
+          disclosure, restaurant.name, cuisineLabel,
           menuOnly ? t('restaurant.menuOnly') : t('restaurant.ratings', { count: restaurant.ratingCount }), promotion,
         ].filter(Boolean).join(', ')}
         style={[styles.cardBody, dir.row]}>
@@ -74,7 +73,6 @@ export function RestaurantCard({
             {restaurant.name}
           </Text>
           <Text style={[styles.cuisine, dir.text]}>{cuisineLabel}</Text>
-          {independent && <PurchaseNotice variant="badge" restaurantId={restaurant.id} />}
           <View style={[styles.badgeRow, dir.row]}>
             {!open && (
               <View style={menuOnly ? styles.guidePill : styles.closedPill}>

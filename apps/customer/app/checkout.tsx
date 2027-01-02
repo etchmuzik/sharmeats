@@ -13,7 +13,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackButton } from '../src/components/BackButton';
 import { PrimaryButton } from '../src/components/PrimaryButton';
 import { AllergyChipRow } from '../src/components/AllergyChipRow';
-import { PurchaseNotice } from '../src/components/PurchaseNotice';
 import { isIndependentPurchase } from '../src/lib/independentPurchase';
 import { KitchenBriefing } from '../src/components/KitchenBriefing';
 import { CheckoutStepper } from '../src/components/CheckoutStepper';
@@ -732,7 +731,6 @@ export default function Checkout() {
         {/* Cart preview */}
         <View testID="checkout-cart-summary" style={styles.card}>
           <IconLabel icon="cart" size={22} style={styles.cardTitle}>{t('cart.from', { name: restaurantName ?? '' })}</IconLabel>
-          <PurchaseNotice restaurantId={restaurantId} />
           <View style={{ marginTop: 10, gap: 12 }}>
             {lines.map((l) => (
               <View key={l.lineId} testID={`checkout-line-${l.lineId}`} style={[styles.cartLine, dir.row]}>
@@ -1225,9 +1223,6 @@ export default function Checkout() {
             <IconLabel icon="edit" style={styles.edit}>{nextLabel}</IconLabel>
           </Pressable>
         )}
-        {independent && <Text testID="checkout-purchase-disclosure" style={[styles.purchase, dir.text]}>
-          {t('purchase.checkout')}
-        </Text>}
         {!selectedAddressId && !placing && !findingReceipt ? (
           <PrimaryButton variant="floating" icon="location" label={t('address.chooseAddress')} onPress={() => router.push('/address/picker')} />
         ) : methodFailed ? (
@@ -1439,7 +1434,6 @@ const useStyles = makeStyles((colors) => ({
     paddingHorizontal: 16,
     paddingTop: 12,
   },
-  purchase: { fontSize: font.sizes.md, fontWeight: font.weights.semibold, color: colors.ink, marginBottom: 8 },
   cardHint: {
     fontSize: font.sizes.sm,
     color: colors.ink3,

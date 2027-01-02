@@ -1,4 +1,3 @@
-import { PurchaseNotice } from '../../src/components/PurchaseNotice';
 import { isIndependentPurchase } from '../../src/lib/independentPurchase';
 import { IconLabel } from '../../src/components/IconLabel';
 import { effectiveIsOpen, availabilityLabel, cairoTime } from '../../src/lib/openHours';
@@ -451,7 +450,6 @@ function ItemDraft() {
             ))}
           </View>
 
-          <PurchaseNotice restaurantId={restaurant.id} />
           {item.requiresPrescription ? (
             <View style={[styles.rxNotice, { alignItems: dir.alignStart }]} accessibilityRole="alert">
               <RxBadge />

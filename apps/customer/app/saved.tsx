@@ -17,7 +17,6 @@ import { syncFavoriteRestaurantsFromServer, useFavoriteItem } from '../src/lib/f
 import { useDirection } from '../src/lib/direction';
 import { useOrderAlert } from '../src/components/OrderAlert';
 import { useReorder } from '../src/hooks/useReorder';
-import { PurchaseNotice } from '../src/components/PurchaseNotice';
 import { isIndependentPurchase } from '../src/lib/independentPurchase';
 import { mealSummary } from '../src/lib/orderExperience';
 import type { Restaurant, SavedOrder } from '../src/data/types';
@@ -256,7 +255,6 @@ function SavedMeals() {
       <Text style={[styles.itemName, dir.text]}>{meal.isAvailable ? meal.name : t('savedOrder.unavailable')}</Text>
       {meal.isAvailable && <>
         <Text style={[styles.itemMeta, dir.text]}>{meal.restaurantName}</Text>
-        <PurchaseNotice variant="badge" restaurantId={meal.restaurantId} />
         <Text style={[styles.itemMeta, dir.text]}>{mealSummary(meal.items, locale).names}</Text>
       </>}
       <View style={[dir.row, { flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }]}>
@@ -299,7 +297,7 @@ function SavedItemRow({ item, onRemove }: { item: SavedDish; onRemove: (id: stri
           router.push(`/item/${item.menuItemId}`);
         }}
         testID={`saved-dish-${item.menuItemId}`}
-        accessibilityRole="button" accessibilityLabel={[item.name, item.restaurantName, isIndependentPurchase(item.restaurantId) && t('purchase.badge'), formatEgp(item.priceEgp, locale), reason].filter(Boolean).join(', ')}
+        accessibilityRole="button" accessibilityLabel={[item.name, item.restaurantName, formatEgp(item.priceEgp, locale), reason].filter(Boolean).join(', ')}
         style={[styles.rowBody, dir.row, dir.isRtl ? { paddingLeft: 52 } : { paddingRight: 52 }]}>
         {item.image ? (
           <Image source={{ uri: item.image }} style={[styles.thumb, !orderable && styles.thumbDim]} />
@@ -315,7 +313,6 @@ function SavedItemRow({ item, onRemove }: { item: SavedDish; onRemove: (id: stri
           <Text style={[styles.itemMeta, dir.text]} numberOfLines={2}>
             {item.restaurantName}
           </Text>
-          <PurchaseNotice variant="badge" restaurantId={item.restaurantId} />
           {reason ? <Text style={[styles.itemReason, dir.text]}>{reason}</Text> : null}
         </View>
         <View style={styles.rowRight}>

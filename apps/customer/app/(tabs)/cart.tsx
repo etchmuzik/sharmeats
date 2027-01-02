@@ -1,4 +1,3 @@
-import { PurchaseNotice } from '../../src/components/PurchaseNotice';
 import { isIndependentPurchase } from '../../src/lib/independentPurchase';
 import { useDiscoveryLocation } from '../../src/hooks/DiscoveryLocation';
 import { discover } from '../../src/lib/discovery';
@@ -332,14 +331,13 @@ export default function CartTab() {
                     router.push(`/restaurant/${r.id}` as never);
                   }}
                   accessibilityRole="button"
-                  accessibilityLabel={[r.name, restaurantCuisineLabel(r, locale), isIndependentPurchase(r.id) && t('purchase.badge')].filter(Boolean).join(', ')}
+                  accessibilityLabel={[r.name, restaurantCuisineLabel(r, locale)].filter(Boolean).join(', ')}
                   style={[styles.nearbyRow, dir.row]}>
                   <RestaurantThumbnail restaurant={r} size={48} />
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.nearbyName, dir.text]} numberOfLines={1}>
                       {r.name}
                     </Text>
-                    <PurchaseNotice variant="badge" restaurantId={r.id} />
                     <IconLabel icon="star" size={13} style={styles.nearbySub} numberOfLines={1}>
                       {formatNumber(r.rating, locale)} · {restaurantCuisineLabel(r, locale)}
                     </IconLabel>
@@ -394,7 +392,6 @@ export default function CartTab() {
           <Text style={[styles.cardTitle, dir.text]}>
             {t('cart.from', { name: restaurantName ?? '' })}
           </Text>
-          <PurchaseNotice restaurantId={restaurantId} />
           <View style={{ marginTop: 6 }}>
             {lines.map((l) => (
               <CartLineRow

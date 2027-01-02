@@ -1,4 +1,3 @@
-import { PurchaseNotice } from '../../src/components/PurchaseNotice';
 import { isIndependentPurchase } from '../../src/lib/independentPurchase';
 import { orderStatusIcon } from '../../src/lib/orderStatusIcon';
 import { IconLabel } from '../../src/components/IconLabel';
@@ -489,7 +488,6 @@ export default function OrderTracking() {
   const orderSummary = (
     <View style={styles.summary}>
       <Text style={[styles.summaryTitle, dir.text]}>{order.restaurantName}</Text>
-      <PurchaseNotice variant="receipt" restaurantId={order.restaurantId} />
       {order.items.map((it) => (
         <View key={it.lineId} testID={`receipt-line-${it.lineId}`} style={[styles.summaryLine, dir.row]}>
           <Text style={styles.summaryQ}>{formatNumber(it.quantity, locale)}×</Text>
