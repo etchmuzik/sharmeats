@@ -8,7 +8,7 @@
 // Never log the person, the login or the secret.
 
 import { createClient } from 'jsr:@supabase/supabase-js@2';
-import { joinRefusal, temporaryPassword } from './logic.ts';
+import { joinRefusal, listedPlaces, temporaryPassword } from './logic.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -39,10 +39,10 @@ Deno.serve(async (req: Request) => {
     if (typeof body?.kind !== 'string' || typeof body.details !== 'object' || body.details === null || JSON.stringify(body.details).length > 2000) {
       return json({ error: 'join_invalid' }, 400);
     }
-    const refuse = (error: { code?: string; message?: string }) => {
+    const refuse = (error: { code?: string; message?: string; details?: string }) => {
       const known = joinRefusal(error);
       if (!known) console.error('[partner-join] database', { code: error.code });
-      return json({ error: known ?? 'failed' }, known ? 409 : 503);
+      return json({ error: known ?? 'failed', ...(known === 'maybe_listed' ? { places: listedPlaces(error.details) } : {}) }, known ? 409 : 503);
     };
 
     const begun = await admin.rpc('partner_join_begin', { p_asker: user.id, p_kind: body.kind, p_details: body.details });

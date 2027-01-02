@@ -62,11 +62,19 @@ export function startFrom(data: unknown): JoinStart | null {
     ? { kind: row.kind, token: row.token, waits: row.waits !== false } : null;
 }
 
+export type Listed = { name: string; area: string };
+/** The listings a refusal names, if it is one the page can show. */
+export function listedFrom(data: unknown): Listed[] {
+  const places = (data as { places?: unknown } | null)?.places;
+  return Array.isArray(places) ? places.filter((p): p is Listed => typeof p?.name === 'string' && p.name !== '' && typeof p?.area === 'string').slice(0, 3) : [];
+}
+
 /** What the page says when the sign-up is refused. Anything else is "try again". */
 export const REFUSED: Record<string, Words> = {
   join_invalid: { en: 'Check what you filled in, then try again.', ar: 'راجع البيانات اللي كتبتها وجرّب تاني.' },
   location_required: { en: 'Write the street or a landmark.', ar: 'اكتب الشارع أو علامة مميزة.' },
   already_listed: { en: 'This place is already on our list. Ask to manage it instead.', ar: 'المكان ده موجود عندنا. اطلب إدارته بدل ما تسجّله من جديد.' },
+  maybe_listed: { en: 'Is it one of these? We may have prepared it for you already.', ar: 'هل هو واحد من دول؟ ممكن نكون جهّزناه ليك.' },
   account_exists: { en: 'This number already has a login. Sign in with it, or ask us for a new link.', ar: 'الرقم ده ليه حساب عندنا. سجّل الدخول بيه، أو اطلب مننا رابط جديد.' },
   join_unavailable: { en: 'Too many tries for today. Message us and we will help.', ar: 'محاولات كتير النهارده. كلّمنا وهنساعدك.' },
   phone_not_confirmed: { en: 'Confirm your number again with a new code.', ar: 'أكّد رقمك تاني بكود جديد.' },

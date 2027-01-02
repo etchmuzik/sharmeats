@@ -9,6 +9,7 @@ on:
       - 'supabase/functions/partner-start/**'
       - 'scripts/rollback-334-partner-autopilot.sql'
       - 'scripts/rollback-345-show-agreed-closed.sql'
+      - 'scripts/rollback-346-join-prepared-listing.sql'
       - 'scripts/qa/partner-join-stack.mjs'
       - 'scripts/qa/show-agreed-closed-stack.mjs'
       - 'scripts/qa/service-approval-lib.mjs'
@@ -46,6 +47,8 @@ jobs:
         run: |
           run() { psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -XAtq -v ON_ERROR_STOP=1 "$@"; }
           code() { run -c "select md5(string_agg(pg_get_functiondef(p.oid)||coalesce(p.proacl::text,''),'' order by p.oid::regprocedure::text)) from pg_proc p where pronamespace in ('public'::regnamespace,'private'::regnamespace) and prokind='f'"; }
+          newest=$(code)
+          run -f scripts/rollback-346-join-prepared-listing.sql >/dev/null
           with=$(code)
           run -f scripts/rollback-345-show-agreed-closed.sql >/dev/null
           without=$(code)
@@ -56,6 +59,8 @@ jobs:
           test "$(code)" = "$without"
           run -1 -f supabase/migrations/345_show_agreed_closed.sql >/dev/null
           test "$(code)" = "$with"
+          run -1 -f supabase/migrations/346_join_prepared_listing.sql >/dev/null
+          test "$(code)" = "$newest"
       - name: Every way to join, open, wait or be refused
         env:
           STACK_DIR: ${{ runner.temp }}/stack

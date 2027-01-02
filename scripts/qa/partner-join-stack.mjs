@@ -6,7 +6,7 @@
 //   STACK_DIR=<stack> DENO=deno node scripts/qa/partner-join-stack.mjs --serve  keep the gateway up
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import http from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { account, anon, API, call, rpc, service, sql, withAuthenticator } from './service-approval-lib.mjs';
@@ -186,16 +186,38 @@ try {
   await check('one number can be a driver and an owner, and an account made elsewhere is never taken over', async () => {
     const p = await person();
     assert.equal((await join(driver(), p)).status, 200);
-    assert.equal((await join(shop(`Fixture Both ${run}`), p)).status, 200);
+    assert.equal((await join(shop(`Bothways ${run}`), p)).status, 200);
     const q = await person();
     await call(service, '/auth/v1/admin/users', { email: `owner-${q.phone.slice(1)}@owners.sharmeats.online`, password: randomBytes(9).toString('hex'), email_confirm: true });
-    await refused(join(shop(`Fixture Taken ${run}`), q), 'account_exists');
-    assert.equal(sql(`select count(*) from public.restaurants where name='Fixture Taken ${run}'`), '0');
+    await refused(join(shop(`Takenplace ${run}`), q), 'account_exists');
+    assert.equal(sql(`select count(*) from public.restaurants where name='Takenplace ${run}'`), '0');
   });
 
   await check('a listing we already have is not signed up twice', async () => {
     const name = sql(`select name from public.restaurants where vertical_id='food' and merchant_type='third_party' and onboarding_status='live' limit 1`) || (await complete(`Zafferano ${run}`), `Zafferano ${run}`);
     await refused(join(shop(` ${name.toUpperCase()} Restaurant `), await person()), 'already_listed');
+  });
+
+  await check('an owner who types a shorter name is led to the listing we prepared, and can say it is another place', async () => {
+    const name = `Tamarisk ${run}`, prepared = randomUUID();
+    sql(`insert into public.restaurants(id,slug,name,cover_image,zone,vertical_id,merchant_type,phone,is_active,is_open,onboarding_status)
+      values('${prepared}','tamarisk-${run}','${name} Grill House','','${zone}','food','third_party','010${run}77',false,false,'live')`);
+    const p = await person();
+    const asked = await join(shop(name), p);
+    assert.deepEqual([asked.status, asked.error, asked.places], [409, 'maybe_listed', [{ name: `${name} Grill House`, area: zone }]]);
+    assert.equal(sql(`select count(*) from private.partner_joins where phone='${p.phone}'`), '0');
+    // The phone on the listing finds it too, whatever was typed. A store isn’t asked.
+    assert.equal((await join(shop(`Marjoram ${run}`), await person(`2010${run}77`))).places?.[0]?.name, `${name} Grill House`);
+    assert.equal((await join(shop(name, 'grocery'), await person())).status, 200);
+    // Another place goes on, and doesn't open by itself.
+    const owner = await start(await join(shop(name, 'restaurant', { different: true }), p)), id = owned(owner.login);
+    assert.notEqual(id, prepared);
+    assert.equal(sql(`select 'similar_name'=any(private.opening_doubts(r)) from public.restaurants r where id='${id}'`), 't');
+    assert.equal(sql(`select count(*) from public.merchant_staff where restaurant_id='${prepared}'`), '0');
+    // Once it has an owner nobody is pointed to it.
+    sql(`insert into public.merchant_staff(profile_id,restaurant_id,staff_role) values('${boss.id}','${prepared}','owner')`);
+    assert.equal((await join(shop(`${name} Grill`), await person())).status, 200);
+    sql(`delete from public.merchant_staff where restaurant_id='${prepared}'`);
   });
 
   await check('a complete restaurant waits for a tap while the switch is off, and says so once', async () => {
