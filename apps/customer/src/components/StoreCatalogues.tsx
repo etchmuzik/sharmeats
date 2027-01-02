@@ -1,3 +1,5 @@
+import { useCatalogueDelivery } from './useCatalogueDelivery';
+import type { Storefront } from '../lib/ownedStorefronts';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, Text, useWindowDimensions, View } from 'react-native';
@@ -12,7 +14,7 @@ import { font, radius } from '../theme';
 import { makeStyles } from '../themeProvider';
 import { StoreBrand } from './StoreBrand';
 
-export function useStoreCatalogues(revision: number) {
+export function useStoreCatalogues(revision: number, checkDelivery = false) {
   const [pending, setPending] = useState(true);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -29,10 +31,11 @@ export function useStoreCatalogues(revision: number) {
       .finally(() => { if (current) setPending(false); });
     return () => { current = false; };
   }, [revision, attempt]));
-  return { rows: catalogues, pending, failed, retry: () => setAttempt(n => n + 1) };
+  const delivery = useCatalogueDelivery(checkDelivery ? revision + attempt : null);
+  return { rows: catalogues, pending, failed, delivery, retry: () => setAttempt(n => n + 1) };
 }
 
-export function HomeStoreCatalogues({ rows, failed, retry, matches }: ReturnType<typeof useStoreCatalogues> & {
+export function HomeStoreCatalogues({ rows, failed, retry, matches, delivery }: ReturnType<typeof useStoreCatalogues> & {
   matches?: StoreLink[];
 }) {
   const t = useT();
@@ -46,12 +49,12 @@ export function HomeStoreCatalogues({ rows, failed, retry, matches }: ReturnType
   if (!rows.length || matches?.length === 0) return null;
   return (
     <View style={matches ? styles.inBrowse : styles.onHome}>
-      <StoreCatalogues rows={rows} matches={matches} />
+      <StoreCatalogues rows={rows} matches={matches} delivery={delivery} />
     </View>
   );
 }
 
-export function StoreCatalogues({ rows, matches }: { rows: StoreCatalogue[]; matches?: StoreLink[] }) {
+export function StoreCatalogues({ rows, matches, delivery }: { rows: StoreCatalogue[]; matches?: StoreLink[]; delivery?: Storefront[] }) {
   const t = useT();
   const locale = useSession(s => s.locale);
   const dir = useDirection();
@@ -59,6 +62,7 @@ export function StoreCatalogues({ rows, matches }: { rows: StoreCatalogue[]; mat
   const router = useRouter();
   const { width, fontScale } = useWindowDimensions();
   const links = matches ?? storeLinks(rows, t);
+  const mixed = links.some(link => delivery?.includes(link.row.store));
   const scaledWidth = width / Math.max(1, fontScale);
   const large = scaledWidth < (locale === 'de' ? 380 : 350);
   const columns = large ? 1 : scaledWidth >= 760 ? 4 : 2;
@@ -75,12 +79,14 @@ export function StoreCatalogues({ rows, matches }: { rows: StoreCatalogue[]; mat
           {links.slice(i, i + columns).map(entry => {
             const { mark, row } = entry;
             const name = t('retail.' + mark + 'Name');
+            const status = delivery?.includes(row.store) ? t('store.checkAvailability')
+              : delivery ? t('restaurant.closed') : '';
             const hint = t('retail.' + mark + 'Hint');
             const products = mark === 'bakery' ? t('retail.groceriesName')
               : t('retail.products', { count: formatLocalizedNumber(row.count, locale) });
             return (
               <Pressable key={mark} accessibilityRole="button" testID={'catalogue-' + mark}
-                accessibilityLabel={[name, hint, products, t('restaurant.closed')].join(', ')}
+                accessibilityLabel={[name, hint, products, status].filter(Boolean).join(', ')}
                 accessibilityHint={t('retail.viewCatalogue')}
                 onPress={() => {
                   tap();
@@ -90,6 +96,7 @@ export function StoreCatalogues({ rows, matches }: { rows: StoreCatalogue[]; mat
                 <View style={styles.copy}>
                   <Text style={[styles.name, locale === 'de' && styles.longName, dir.text]}>{name}</Text>
                   <Text style={[styles.hint, dir.text]}>{hint}</Text>
+                  {mixed && <Text style={[styles.hint, dir.text]}>{status}</Text>}
                 </View>
                 <StoreBrand store={mark} size={size} />
               </Pressable>

@@ -17,9 +17,21 @@ export function ownedStoreKey(r: Restaurant): Storefront | undefined {
 
 export function customerRestaurant(r: Restaurant): Restaurant {
   const key = ownedStoreKey(r);
-  // Keep the actual ID for stock, prices and checkout. No pickup address or
-  // map shortcut in the customer's contact panel for our delivery-only shops.
-  return key ? { ...r, name: storefronts[key].name, address: undefined, distanceMeters: 0 } : r;
+  // Keep the fulfillment ID and GPS for routing and distance ranking. Pickup
+  // contact details aren't public contact channels for delivery-only shops.
+  return key ? {
+    ...r, name: storefronts[key].name, distanceMeters: 0,
+    phone: undefined, address: undefined, website: undefined,
+  } : r;
+}
+
+export type OrderRestaurantContact = Pick<Restaurant, 'id' | 'name' | 'phone' | 'address'>;
+
+/** Even an unfiltered venue should only offer in-app order chat for our stores. */
+export function orderRestaurantContact(r: Restaurant): OrderRestaurantContact {
+  const key = ownedStoreKey(r);
+  if (key) return { id: r.id, name: storefronts[key].name };
+  return { id: r.id, name: r.name, phone: r.phone, address: r.address };
 }
 
 export type Listing = { kind: 'merchant'; restaurant: Restaurant }

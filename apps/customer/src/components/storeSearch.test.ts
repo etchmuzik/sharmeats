@@ -36,6 +36,44 @@ describe('Browse public store lookup', () => {
     });
   });
 
+  it('allows explicit lookups alongside store cards and when food search is unavailable', () => {
+    for (const patch of [{ query: 'bread', matches: 1 }, { restaurantsReady: false }]) {
+      expect(plan(patch)).toMatchObject({ searchProducts: false, offerProducts: true });
+      expect(plan({ ...patch, requested: true })).toMatchObject({ searchProducts: true, offerProducts: false });
+    }
+    for (const blocker of [{ failed: true }, { pending: true }, { published: false }, { filters: 1 },
+      { query: 'under EGP 200' }, { query: 'x' }, { query: '' }]) {
+      for (const requested of [true, false]) {
+        expect(plan({ restaurantsReady: false, matches: 1, requested, ...blocker }))
+          .toMatchObject({ searchProducts: false, offerProducts: false });
+      }
+    }
+  });
+
+  it('finds everyday products by local names in the correct stores, preserving packs and word boundaries', () => {
+    const water = { ...can, name: 'Aquafina Mineral Water', unit: '600 ml' };
+    const baby = { ...can, name: "Johnson's Baby Shampoo Gold", unit: '200 ml' };
+    const shampoo = { ...can, store: 'pharmacy' as const, name: 'Dove Shampoo Nourishing Oil Care', unit: '180 ml' };
+    const bread = { ...milk, name: 'Rich Bake Bread Balady with Bran Sourdough', unit: '4 pcs' };
+    const oil = { ...milk, name: 'Shahd Corn Oil', unit: '800 ml' };
+    const names = indexStoreNames([milk, water, baby, shampoo, bread, oil,
+      { ...can, name: 'Kinder Tronky Milk Chocolate Filled With Cream' },
+      { ...can, name: 'Sparkling Drink with Watermelon' },
+      { ...can, name: 'Easy Care Baby Water Wipes' }, { ...can, name: 'Pioneer Children Water Canister' },
+      { ...milk, name: 'Rich Bake Toast with Milk' }, { ...milk, name: 'Afia Tuna Chunks in Oil' },
+      { ...milk, name: 'Aluminium Foil' }, { ...milk, name: 'Breadway Plain Toast' },
+    ]);
+    const find = (q: string) => matchStoreNames(names, q);
+    for (const q of ['لَبَن المراعي', 'حليب المراعى ١ لتر', 'Milch', 'latte', 'молоко']) expect(find(q)).toEqual([milk]);
+    for (const q of ['مياه معدنية', 'اكوافينا ٦٠٠ مل', 'Wasser', 'acqua', 'вода']) expect(find(q)).toEqual([water]);
+    for (const q of ['عيش بلدي', 'خبز', 'Brot', 'pane', 'хлеб']) expect(find(q)).toEqual([bread]);
+    for (const q of ['زيت', 'Öl', 'olio']) expect(find(q)).toEqual([oil]);
+    expect(find('شامبو')).toEqual([baby, shampoo]);
+    expect(find('شامبو دوف ١٨٠ مل')).toEqual([shampoo]);
+    expect(find('шампунь 200ml')).toEqual([baby]);
+    expect(find('شامبو المراعي')).toEqual([]);
+  });
+
   it('finds products on different shelves by name, SKU, aliases and pack without matching across items', () => {
     expect(matchStoreNames(index, '  ALMARAI  ')).toEqual([milk, juice]);
     expect(matchStoreNames(index, 'milk 1L')).toEqual([milk]);

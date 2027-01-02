@@ -1,3 +1,4 @@
+import { useCatalogueDelivery, useStoreRoute } from '../../src/components/useCatalogueDelivery';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
@@ -71,6 +72,9 @@ function Snapshot({ store, startInBakery }: { store: Storefront; startInBakery: 
     };
   }, [store, revision]));
 
+  const delivery = useCatalogueDelivery(revision, store);
+  const canCheck = delivery?.includes(store);
+  const route = useStoreRoute(store);
   const failed = snapshot === 'failed';
   const baked = useMemo(() => Array.isArray(snapshot) && store === 'groceries' ? bakeryProducts(snapshot) : [],
     [snapshot, store]);
@@ -81,9 +85,25 @@ function Snapshot({ store, startInBakery }: { store: Storefront; startInBakery: 
         <StoreBrand store={bakery ? 'bakery' : store} size={52} />
         <View style={styles.brandText}>
           <Text accessibilityRole="header" style={[styles.title, dir.text]}>{bakery ? t('retail.bakeryName') : storefronts[store].name}</Text>
-          <Text style={[styles.storeStatus, dir.text]}>{bakery ? storefronts.groceries.name + ' · ' : ''}{t('restaurant.closed')}</Text>
+          {delivery && !canCheck && (
+            <Text style={[styles.storeStatus, dir.text]}>{bakery ? storefronts.groceries.name + ' · ' : ''}{t('restaurant.closed')}</Text>
+          )}
         </View>
       </View>
+      {canCheck && (
+        <View style={styles.delivery}>
+          {route.state === 'unavailable' &&
+            <Text accessibilityLiveRegion="polite" style={[styles.storeStatus, dir.text]}>{t('store.unavailable')}</Text>}
+          <Pressable accessibilityRole="button" testID={'check-delivery-' + store} disabled={route.busy}
+            accessibilityState={{ busy: route.busy, disabled: route.busy }}
+            onPress={route.state === 'unavailable' ? route.chooseAddress : route.open} style={styles.checkDelivery}>
+            <Text style={[styles.checkText, dir.text]}>
+              {t(route.busy ? 'store.checking' : route.state === 'failed' ? 'common.retry'
+                : !route.addressId || route.state === 'unavailable' ? 'address.chooseAddress' : 'store.checkAvailability')}
+            </Text>
+          </Pressable>
+        </View>
+      )}
       {snapshot === null ? (
         <View style={styles.loading} accessibilityState={{ busy: true }}>
           <ActivityIndicator color={colors.sea} />
@@ -251,6 +271,9 @@ const useStyles = makeStyles(colors => ({
   nav: { alignItems: 'center', gap: 12, paddingHorizontal: gutter, paddingBottom: 12 },
   brandText: { flex: 1, gap: 3 },
   title: { color: colors.ink, fontSize: font.sizes['3xl'], fontWeight: font.weights.extrabold },
+  delivery: { gap: 6, marginHorizontal: gutter, marginBottom: 10 },
+  checkDelivery: { minHeight: 46, paddingHorizontal: 14, paddingVertical: 9, borderRadius: radius.lg, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.bgSoft },
+  checkText: { color: colors.accentText, fontSize: font.sizes.md, fontWeight: font.weights.bold },
   storeStatus: { color: colors.ink2, fontSize: font.sizes.md, fontWeight: font.weights.semibold },
   loading: { flex: 1, gap: 12, alignItems: 'center', justifyContent: 'center' },
   fill: { flexGrow: 1, paddingHorizontal: gutter },

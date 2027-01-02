@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Restaurant, Zone } from '../data/types';
-import { customerRestaurant, ownedStoreKey, readStoreRoute, storeListings, storefronts, type Storefront } from './ownedStorefronts';
+import { customerRestaurant, orderRestaurantContact, ownedStoreKey, readStoreRoute, storeListings, storefronts, type Storefront } from './ownedStorefronts';
 
 const areas: Zone[] = ['naama', 'hadaba', 'nabq', 'old_market', 'soho', 'sharks_bay', 'el_salam',
   'mubarak_7', 'el_rowaisat', 'hay_el_nour', 'el_hadaba_residential'];
@@ -41,10 +41,31 @@ describe('Company storefronts', () => {
 
   it.each([['market', 'Sharm Eats Mart'], ['groceries', 'Sharm Eats Grocery'], ['pharmacy', 'Sharm Eats Pharmacy']] as const)(
     'keeps the %s fulfillment ID and price but removes pickup details', (key, name) => {
-      const store = branch(key, 'el_hadaba_residential');
-      expect(customerRestaurant(store)).toMatchObject({ id: store.id, name, address: undefined, distanceMeters: 0, deliveryFeeEgp: 25 });
+      const store = {
+        ...branch(key, 'el_hadaba_residential'), lat: 27.91, lng: 34.33,
+        phone: '+201000000000', website: 'https://warehouse.invalid',
+      };
+      const mapped = customerRestaurant(store);
+      expect(mapped).toMatchObject({
+        id: store.id, name, address: undefined, phone: undefined, website: undefined,
+        lat: 27.91, lng: 34.33, distanceMeters: 0, deliveryFeeEgp: 25,
+      });
+      for (const venue of [store, mapped]) {
+        expect(orderRestaurantContact(venue)).toStrictEqual({ id: store.id, name });
+      }
       expect(store.address).toBe('Warehouse entrance');
     });
+
+  it('keeps partner calls and map directions even for a matching store slug', () => {
+    const partner = {
+      ...branch('market', 'nabq'), isOwnBrand: false, name: 'Sharm Eats Mart',
+      address: 'Shop 2', phone: '+201000000000', website: 'https://partner.invalid',
+    };
+    expect(customerRestaurant(partner)).toBe(partner);
+    expect(orderRestaurantContact(partner)).toEqual({
+      id: partner.id, name: partner.name, phone: partner.phone, address: partner.address,
+    });
+  });
 
   it('never substitutes an ineligible store or the other grocery brand', () => {
     const routes = [{ storefront: 'market', restaurant_id: 'nearby-mart' }, { storefront: 'groceries', restaurant_id: 'other-site' }];

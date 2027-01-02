@@ -1,7 +1,7 @@
 import type { StoreCatalogue, StoreProductName, StoreProduct } from '../data/supabase/storeCatalogues';
-import { catalogSearchText, menuSearchWords } from '../lib/catalogSearch';
+import { catalogSearchText, productMatcher, productNameTokens } from '../lib/catalogSearch';
 import { parseMealBudget } from '../lib/mealBudget';
-import { storefronts } from '../lib/ownedStorefronts';
+import type { Storefront } from '../lib/ownedStorefronts';
 import { packLabel } from './retailCatalogue';
 
 export function editionKey(rows: StoreCatalogue[]) {
@@ -18,19 +18,22 @@ export function storeSearchPlan(input: {
   const { query, focused, filters, matches, failed, pending, published, restaurantsReady, hasFood, requested } = input;
   const allowed = !filters && !parseMealBudget(query);
   const directory = allowed && (failed || (query ? matches > 0 : !focused));
-  const search = allowed && !failed && !pending && published && !matches && restaurantsReady
+  // A store shortcut or an unavailable food search must not prevent an
+  // explicit product lookup. Only settled, unmatched searches auto-load.
+  const search = allowed && !failed && !pending && published
     && catalogSearchText(query).length >= 2;
+  const automatic = restaurantsReady && !matches && !hasFood;
   return {
     directory,
     awaitingDirectory: allowed && !!query && (failed || pending || matches > 0),
-    searchProducts: search && (!hasFood || requested),
-    offerProducts: search && hasFood && !requested,
+    searchProducts: search && (automatic || requested),
+    offerProducts: search && !automatic && !requested,
   };
 }
 
 export function indexStoreNames(products: StoreProductName[]) {
   return products.map(product => ({
-    product,
+    product, nameTokens: productNameTokens(product.name),
     text: catalogSearchText([product.name, product.unit, product.unit.replace(/\s+/g, ''), packLabel(product.unit, 'ar'),
       product.sku].join(' ')),
   }));
@@ -41,15 +44,14 @@ export function matchStoreNames(index: ReturnType<typeof indexStoreNames>, query
   if (normalized.length < 2) return [];
   const matches: StoreProductName[] = [];
   const exact: StoreProductName[] = [];
-  const words = new Map<string, string[][]>();
-  for (const { product, text } of index) {
-    const vertical = storefronts[product.store].vertical;
-    let terms = words.get(vertical);
-    if (!terms) {
-      terms = menuSearchWords(query, vertical);
-      words.set(vertical, terms);
+  const matchers = new Map<Storefront, ReturnType<typeof productMatcher>>();
+  for (const { product, text, nameTokens } of index) {
+    let match = matchers.get(product.store);
+    if (!match) {
+      match = productMatcher(query, product.store);
+      matchers.set(product.store, match);
     }
-    if (!terms.every(group => group.some(term => text.includes(term)))) continue;
+    if (!match(text, nameTokens)) continue;
     if (text.startsWith(normalized) || catalogSearchText(product.sku) === normalized) exact.push(product);
     else matches.push(product);
   }

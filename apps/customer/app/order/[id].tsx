@@ -1,4 +1,5 @@
 import { isIndependentPurchase } from '../../src/lib/independentPurchase';
+import { orderRestaurantContact, type OrderRestaurantContact } from '../../src/lib/ownedStorefronts';
 import { orderStatusIcon } from '../../src/lib/orderStatusIcon';
 import { IconLabel } from '../../src/components/IconLabel';
 import { receiptShowsItemDecision } from '../../src/data/orderItemRecovery';
@@ -26,7 +27,7 @@ import { trackingCopy } from '../../src/lib/trackingCopy';
 import { useDirection } from '../../src/lib/direction';
 import { db, isBackendLive } from '../../src/data';
 import { SavedOrdersCapError } from '../../src/data/repositories/savedOrders';
-import type { Order, OrderStatus, Restaurant } from '../../src/data/types';
+import type { Order, OrderStatus } from '../../src/data/types';
 import { formatEgp, formatNumber } from '../../src/lib/format';
 import { cairoTime } from '../../src/lib/openHours';
 import { timestampMs } from '../../src/lib/timestampMs';
@@ -96,7 +97,7 @@ export default function OrderTracking() {
   const [syncStatus, setSyncStatus] = useState<OrderSyncStatus>('live');
   const [recovery, setRecovery] = useState<OrderRecoveryStage | null>(null);
   const [showCelebration, setShowCelebration] = useState(shouldCelebrate(celebrate));
-  const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
+  const [restaurant, setRestaurant] = useState<OrderRestaurantContact | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const [now, setNow] = useState(Date.now());
   const [copied, setCopied] = useState(false);
@@ -269,7 +270,7 @@ export default function OrderTracking() {
     if (!order?.restaurantId || independent) return;
     let active = true;
     db.restaurants.get(order.restaurantId)
-      .then(venue => { if (active) setRestaurant(venue); })
+      .then(venue => { if (active && venue) setRestaurant(orderRestaurantContact(venue)); })
       .catch(() => {});
     return () => { active = false; };
   }, [order?.restaurantId, independent]);

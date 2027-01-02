@@ -1,13 +1,10 @@
-import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useStoreRoute } from './useCatalogueDelivery';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
-import { db } from '../data';
 import type { Restaurant } from '../data/types';
 import { useT } from '../i18n';
 import { useDirection } from '../lib/direction';
 import { toggleFavoriteRestaurant } from '../lib/favorites';
 import { storeListings, storefronts, type Storefront } from '../lib/ownedStorefronts';
-import { readWithDeadline } from '../lib/readWithDeadline';
 import { useSession } from '../store/session';
 import { font, radius, shadow } from '../theme';
 import { makeStyles, useThemeColors } from '../themeProvider';
@@ -34,44 +31,9 @@ function StoreCard({ brand, ids, status }: {
   const dir = useDirection();
   const styles = useStyles();
   const colors = useThemeColors();
-  const router = useRouter();
-  const addressId = useSession(s => s.selectedAddressId);
-  const owner = useSession(s => s.favoriteIdentityVersion);
   const favorites = useSession(s => s.favoriteIds);
   const saved = ids.filter(id => favorites.includes(id));
-  const active = useRef<AbortController | null>(null);
-  const [state, setState] = useState<'idle' | 'loading' | 'unavailable' | 'failed'>('idle');
-
-  useFocusEffect(useCallback(() => {
-    setState('idle');
-    return () => {
-      active.current?.abort();
-      active.current = null;
-    };
-  }, [addressId, owner]));
-
-  const chooseAddress = () => router.push('/address/picker');
-  async function open() {
-    if (active.current) return;
-    if (!addressId) { chooseAddress(); return; }
-    const request = new AbortController();
-    active.current = request;
-    const current = () => !request.signal.aborted && useSession.getState().selectedAddressId === addressId &&
-      useSession.getState().favoriteIdentityVersion === owner;
-    setState('loading');
-    try {
-      const id = await readWithDeadline(() => db.restaurants.resolveOwnedStore(brand, addressId), request.signal);
-      if (!current()) return;
-      setState(id ? 'idle' : 'unavailable');
-      if (id) router.push({ pathname: '/restaurant/[id]', params: { id } });
-    } catch {
-      if (current()) setState('failed');
-    } finally {
-      if (active.current === request) active.current = null;
-    }
-  }
-
-  const busy = state === 'loading';
+  const { state, busy, addressId, chooseAddress, open } = useStoreRoute(brand);
   const label = t(state === 'unavailable' ? 'store.unavailable' : status);
   const action = !addressId ? t('address.chooseAddress') : state === 'idle' ? t('store.open')
     : busy ? t('store.checking') : t('common.retry');

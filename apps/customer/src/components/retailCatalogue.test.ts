@@ -27,6 +27,21 @@ describe('read-only retail catalogue', () => {
     expect(find('   ')).toEqual([drink, other, snack]);
   });
 
+  it('shares public product translations without broadening the selected shelf', () => {
+    const milk = { ...drink, name: 'Almarai Full Cream Milk', section: 'Milk', unit: '1 L' };
+    const oil = { ...drink, name: 'Borges Olive Oil Classic', section: 'Oils and ghee', unit: '500 ml' };
+    const shampoo = { ...drink, name: 'Dove Shampoo Nourishing Oil Care', section: 'Hair care', unit: '180 ml' };
+    const paste = { ...drink, name: 'Signal Original Complete 8 Toothpaste', section: 'Oral care', unit: '75 ml' };
+    const groceries = indexProducts([milk, oil]);
+    const pharmacy = indexProducts([shampoo, paste]);
+    expect(filterProducts(groceries, 'groceries', 'لبن المراعي ١ لتر', null).items).toEqual([milk]);
+    expect(filterProducts(groceries, 'groceries', 'زيت زيتون', null).items).toEqual([oil]);
+    expect(filterProducts(groceries, 'groceries', 'Молоко', oil.section)).toMatchObject({ total: 1, items: [] });
+    expect(filterProducts(pharmacy, 'pharmacy', 'شامبو دوف', null).items).toEqual([shampoo]);
+    expect(filterProducts(pharmacy, 'pharmacy', 'معجون أسنان', null).items).toEqual([paste]);
+    expect(filterProducts(pharmacy, 'pharmacy', 'Zahnpasta', null).items).toEqual([paste]);
+  });
+
   it('counts the current query across categories even if the selected shelf is empty', () => {
     const index = indexProducts([drink, other, snack]);
     expect([...index.categories.keys()]).toEqual(['Drinks', 'Snacks']);
