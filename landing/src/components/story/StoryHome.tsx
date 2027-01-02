@@ -167,7 +167,7 @@ function Panels({ lang, t, path, appLinks, nav }: Content) {
       <button className="motion-option" aria-pressed="true" data-on={t.on} data-off={t.off}>{t.motion} <span aria-hidden="true">{t.on}</span></button>
     </>)}
     {panel('download', t.download, <>
-      <img src="/app-store/qr.svg" width="158" height="158" alt={t.qr}/>
+      <img src="/app-store/qr-ios-global-v2.svg" width="158" height="158" alt={t.qr}/>
       <p><RestaurantStatus lang={lang} /></p>
       <p>{t.scan}</p>
       <a href={appLinks.iphone}>iPhone <Icon name="diagonal"/></a>
