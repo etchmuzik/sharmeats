@@ -9,7 +9,7 @@ import { EmptyState } from '../../src/components/EmptyState';
 import { Icon } from '../../src/components/Icon';
 import { StoreBrand } from '../../src/components/StoreBrand';
 import { StoreProductCard, StoreProductDetails } from '../../src/components/StoreProductCard';
-import { filterProducts, indexProducts, productText } from '../../src/components/retailCatalogue';
+import { bakeryProducts, filterProducts, indexProducts, productText } from '../../src/components/retailCatalogue';
 import { isCatalogueStore, listStoreProducts, type StoreProduct } from '../../src/data/supabase/storeCatalogues';
 import { useT } from '../../src/i18n';
 import { useDirection } from '../../src/lib/direction';
@@ -21,8 +21,11 @@ import { font, radius } from '../../src/theme';
 import { makeStyles, ThemedStatusBar, useThemeColors } from '../../src/themeProvider';
 
 export default function StoreCatalogue() {
-  const { store: param } = useLocalSearchParams<{ store?: string | string[] }>();
+  const { store: param, department } = useLocalSearchParams<{
+    store?: string | string[]; department?: string | string[];
+  }>();
   const store = isCatalogueStore(param) ? param : null;
+  const bakery = store === 'groceries' && department === 'bakery';
   const insets = useSafeAreaInsets();
   const styles = useStyles();
   const dir = useDirection();
@@ -30,7 +33,7 @@ export default function StoreCatalogue() {
   return (
     <View style={[styles.screen, { paddingTop: insets.top + 6, paddingLeft: insets.left, paddingRight: insets.right }]}>
       <ThemedStatusBar />
-      {store ? <Snapshot key={store} store={store} /> : (
+      {store ? <Snapshot key={bakery ? 'bakery' : store} store={store} startInBakery={bakery} /> : (
         <View style={styles.body}>
           <View style={[styles.nav, dir.row]}><BackButton size={44} /></View>
           <EmptyState icon="openStore" title={t('retail.invalid')} />
@@ -40,7 +43,8 @@ export default function StoreCatalogue() {
   );
 }
 
-function Snapshot({ store }: { store: Storefront }) {
+function Snapshot({ store, startInBakery }: { store: Storefront; startInBakery: boolean }) {
+  const [bakery, setBakery] = useState(startInBakery);
   const t = useT();
   const locale = useSession(s => s.locale);
   const styles = useStyles();
@@ -67,14 +71,16 @@ function Snapshot({ store }: { store: Storefront }) {
   }, [store, revision]));
 
   const failed = snapshot === 'failed';
+  const baked = useMemo(() => Array.isArray(snapshot) && store === 'groceries' ? bakeryProducts(snapshot) : [],
+    [snapshot, store]);
   return (
     <View style={styles.body}>
       <View style={[styles.nav, dir.row]}>
         <BackButton size={44} material="toolbar" />
-        <StoreBrand store={store} size={52} />
+        <StoreBrand store={bakery ? 'bakery' : store} size={52} />
         <View style={styles.brandText}>
-          <Text accessibilityRole="header" style={[styles.title, dir.text]}>{storefronts[store].name}</Text>
-          <Text style={[styles.browseOnly, dir.text]}>{t('retail.browseOnly')}</Text>
+          <Text accessibilityRole="header" style={[styles.title, dir.text]}>{bakery ? t('retail.bakeryName') : storefronts[store].name}</Text>
+          <Text style={[styles.storeStatus, dir.text]}>{bakery ? storefronts.groceries.name + ' · ' : ''}{t('restaurant.closed')}</Text>
         </View>
       </View>
       {snapshot === null ? (
@@ -84,26 +90,14 @@ function Snapshot({ store }: { store: Storefront }) {
         </View>
       ) : failed || !snapshot.length ? (
         <ScrollView contentContainerStyle={[styles.fill, { paddingBottom: insets.bottom + 24 }]}>
-          <Notice pharmacy={store === 'pharmacy'} />
           <EmptyState icon="openStore" title={t(failed ? 'retail.failed' : 'retail.empty')}
             body={failed ? t('retail.connection') : undefined}
             cta={{ label: t('common.retry'), onPress: () => setRevision(value => value + 1) }} />
         </ScrollView>
       ) : (
-        <ProductGrid key={locale} store={store} products={snapshot} />
+        <ProductGrid key={locale + (bakery ? '-bakery' : '')} store={store} products={bakery ? baked : snapshot}
+          bakery={bakery} bakeryCount={baked.length} onDepartment={setBakery} />
       )}
-    </View>
-  );
-}
-
-function Notice({ pharmacy }: { pharmacy: boolean }) {
-  const styles = useStyles();
-  const dir = useDirection();
-  const t = useT();
-  return (
-    <View style={styles.notice}>
-      {pharmacy && <Text style={[styles.pharmacy, dir.text]}>{t('retail.pharmacy')}</Text>}
-      <Text style={[styles.caption, dir.text]}>{t('retail.notice')}</Text>
     </View>
   );
 }
@@ -111,7 +105,10 @@ function Notice({ pharmacy }: { pharmacy: boolean }) {
 const gutter = 16;
 const gap = 12;
 
-function ProductGrid({ store, products }: { store: Storefront; products: StoreProduct[] }) {
+function ProductGrid({ store, products, bakery, bakeryCount, onDepartment }: {
+  store: Storefront; products: StoreProduct[]; bakery: boolean; bakeryCount: number;
+  onDepartment: (bakery: boolean) => void;
+}) {
   const t = useT();
   const dir = useDirection();
   const locale = useSession(s => s.locale);
@@ -122,6 +119,7 @@ function ProductGrid({ store, products }: { store: Storefront; products: StorePr
   const list = useRef<FlatList<StoreProduct>>(null);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
   const [detail, setDetail] = useState<StoreProduct | null>(null);
   const index = useMemo(() => indexProducts(products), [products]);
   const { items, counts, total } = useMemo(() => filterProducts(index, store, query, category), [index, store, query, category]);
@@ -134,9 +132,10 @@ function ProductGrid({ store, products }: { store: Storefront; products: StorePr
     setDetail(product);
   }, []);
   const renderItem = useCallback(({ item }: { item: StoreProduct }) =>
-    <StoreProductCard product={item} width={cardWidth} onOpen={openDetails} />, [cardWidth, openDetails]);
+    <StoreProductCard store={store} product={item} width={cardWidth} onOpen={openDetails} />, [cardWidth, openDetails, store]);
   const resetScroll = () => list.current?.scrollToOffset({ animated: false, offset: 0 });
   const changeQuery = (value: string) => {
+    setExpanded(false);
     setQuery(value);
     resetScroll();
   };
@@ -147,7 +146,7 @@ function ProductGrid({ store, products }: { store: Storefront; products: StorePr
     return (
       <Pressable key={key ?? '__all__'} accessibilityRole="button" accessibilityState={{ selected }}
         accessibilityLabel={[label, number].join(', ')}
-        onPress={() => { setCategory(key); resetScroll(); }}
+        onPress={() => { setCategory(key); setExpanded(false); resetScroll(); }}
         style={({ pressed }) => [styles.chip, dir.row, selected && styles.selected, pressed && styles.pressed]}>
         <Text style={[styles.chipText, dir.text, selected && styles.selectedText]}>{label}</Text>
         <Text style={[styles.chipCount, selected && styles.selectedCount]}>{number}</Text>
@@ -155,12 +154,32 @@ function ProductGrid({ store, products }: { store: Storefront; products: StorePr
     );
   }
 
+  const sections = Array.from(index.categories, ([key, product]) => ({
+    key, label: store === 'groceries' && key === 'Bakery' ? t('retail.pastries') : productText(product, locale).section,
+  }));
+  const showBakeryLink = !bakery && bakeryCount > 0 && !query.trim();
+  // Keep the named department distinct from its smaller handful of sub-sections.
+  const shortcuts = sections.filter(s => !showBakeryLink || s.key !== 'Bakery' || category === s.key);
+  const active = shortcuts.findIndex(s => s.key === category);
+  if (active > 0) shortcuts.unshift(...shortcuts.splice(active, 1));
+  const sectionChips = (all: boolean) => (all
+    ? sections.sort((a, b) => a.label.localeCompare(b.label, locale))
+    : shortcuts.slice(0, 6)
+  ).map(({ key, label }) => chip(key, label, counts.get(key) ?? 0));
   const filters = (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+    <ScrollView key={category} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled"
       style={[styles.categories, { direction: dir.isRtl ? 'rtl' : 'ltr' }]} contentContainerStyle={styles.chips}>
       {chip(null, t('retail.all'), total)}
-      {Array.from(index.categories, ([key, product]) =>
-        chip(key, productText(product, locale).section, counts.get(key) ?? 0))}
+      {(bakery || showBakeryLink) && (
+        <Pressable accessibilityRole="button" testID="bakery-switch"
+          onPress={() => { Keyboard.dismiss(); onDepartment(!bakery); }}
+          style={({ pressed }) => [styles.chip, dir.row, pressed && styles.pressed]}>
+          <StoreBrand store={bakery ? 'groceries' : 'bakery'} size={26} />
+          <Text style={[styles.chipText, dir.text]}>{t(bakery ? 'retail.backToGrocery' : 'retail.bakeryName')}</Text>
+          {!bakery && <Text style={styles.chipCount}>{formatNumber(bakeryCount, locale)}</Text>}
+        </Pressable>
+      )}
+      {sectionChips(false)}
     </ScrollView>
   );
   const compact = height < 570 || fontScale > 1.35;
@@ -197,10 +216,20 @@ function ProductGrid({ store, products }: { store: Storefront; products: StorePr
         ListHeaderComponent={
           <>
             {compact && filters}
-            <Notice pharmacy={store === 'pharmacy'} />
-            <Text accessibilityLiveRegion="polite" style={[styles.resultCount, dir.text]}>
-              {t('retail.products', { count: formatNumber(items.length, locale) })}
-            </Text>
+            <View style={[styles.summary, dir.row]}>
+              <Text accessibilityLiveRegion="polite" style={[styles.resultCount, dir.text]}>
+                {t('retail.products', { count: formatNumber(items.length, locale) })}
+              </Text>
+              {sections.length > 6 && (
+                <Pressable testID="catalogue-sections" accessibilityRole="button" accessibilityState={{ expanded }}
+                  onPress={() => { Keyboard.dismiss(); setExpanded(!expanded); }}
+                  style={({ pressed }) => [styles.expand, dir.row, pressed && styles.pressed]}>
+                  <Text style={[styles.expandLabel, dir.text]}>{t('retail.sections')}</Text>
+                  <Text style={styles.expandLabel}>{expanded ? '−' : '+'}</Text>
+                </Pressable>
+              )}
+            </View>
+            {expanded && <View style={[styles.allSections, dir.row]}>{sectionChips(true)}</View>}
           </>
         }
         ListEmptyComponent={
@@ -208,7 +237,7 @@ function ProductGrid({ store, products }: { store: Storefront; products: StorePr
             cta={{ label: t('browse.clearFilters'), onPress: () => { setCategory(null); changeQuery(''); } }} />
         }
       />
-      {detail && <StoreProductDetails product={detail} pharmacy={store === 'pharmacy'} onClose={() => setDetail(null)} />}
+      {detail && <StoreProductDetails product={detail} store={store} onClose={() => setDetail(null)} />}
     </View>
   );
 }
@@ -219,7 +248,7 @@ const useStyles = makeStyles(colors => ({
   nav: { alignItems: 'center', gap: 12, paddingHorizontal: gutter, paddingBottom: 12 },
   brandText: { flex: 1, gap: 3 },
   title: { color: colors.ink, fontSize: font.sizes['3xl'], fontWeight: font.weights.extrabold },
-  browseOnly: { color: colors.sea, fontSize: font.sizes.md, fontWeight: font.weights.semibold },
+  storeStatus: { color: colors.ink2, fontSize: font.sizes.md, fontWeight: font.weights.semibold },
   loading: { flex: 1, gap: 12, alignItems: 'center', justifyContent: 'center' },
   fill: { flexGrow: 1, paddingHorizontal: gutter },
   grid: { flex: 1, minHeight: 0 },
@@ -237,14 +266,16 @@ const useStyles = makeStyles(colors => ({
   },
   selected: { backgroundColor: colors.ink, borderColor: colors.ink },
   pressed: { opacity: 0.75 },
-  chipText: { color: colors.ink, fontWeight: font.weights.semibold, fontSize: font.sizes.md },
+  chipText: { flexShrink: 1, color: colors.ink, fontWeight: font.weights.semibold, fontSize: font.sizes.md },
   chipCount: { color: colors.ink2, fontSize: font.sizes.sm, fontVariant: ['tabular-nums'] },
   selectedText: { color: colors.onInk },
   selectedCount: { color: colors.onInkMuted },
   list: { flexGrow: 1, paddingHorizontal: gutter, rowGap: gap },
   row: { gap },
-  notice: { backgroundColor: colors.seaSoft, paddingVertical: 10, paddingHorizontal: 14, borderRadius: radius.md, gap: 4 },
-  pharmacy: { fontSize: font.sizes.lg, color: colors.accentText, fontWeight: font.weights.bold },
   caption: { fontSize: font.sizes.md, color: colors.ink2, lineHeight: 20 },
-  resultCount: { marginTop: 14, fontSize: font.sizes['2xl'], fontWeight: font.weights.bold, color: colors.ink },
+  summary: { minHeight: 46, marginTop: 5, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
+  expand: { maxWidth: '100%', minHeight: 44, gap: 6, alignItems: 'center', paddingHorizontal: 2 },
+  expandLabel: { flexShrink: 1, fontSize: font.sizes.md, fontWeight: font.weights.bold, color: colors.accentText },
+  allSections: { flexWrap: 'wrap', gap: 8, paddingBottom: 12 },
+  resultCount: { fontSize: font.sizes['2xl'], fontWeight: font.weights.bold, color: colors.ink },
 }));

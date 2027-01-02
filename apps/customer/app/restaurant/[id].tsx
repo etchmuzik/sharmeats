@@ -15,7 +15,6 @@ import { BackButton } from '../../src/components/BackButton';
 import { GlassActionDock, GlassControl } from '../../src/components/GlassSurface';
 import { FlagBadge } from '../../src/components/FlagBadge';
 import { RxBadge } from '../../src/components/RxBadge';
-import { OwnBrandBadge } from '../../src/components/OwnBrandBadge';
 import { dishCaption } from '../../src/lib/dishIllustrations';
 import { RestaurantLogo } from '../../src/components/RestaurantThumbnail';
 import { MenuPhoto } from '../../src/components/MenuPhoto';
@@ -34,7 +33,7 @@ import { useDirection } from '../../src/lib/direction';
 import { useCart } from '../../src/store/cart';
 import { tap, selection } from '../../src/haptics';
 import { useFavorite } from '../../src/lib/favorites';
-import { effectiveIsOpen, availabilityLabel, cairoTime } from '../../src/lib/openHours';
+import { effectiveIsOpen, restaurantStatus, cairoTime } from '../../src/lib/openHours';
 import { track } from '../../src/lib/analytics';
 import { useSession } from '../../src/store/session';
 
@@ -241,15 +240,21 @@ export default function RestaurantDetail() {
             <Text accessibilityRole="header" style={[styles.name, dir.text]}>{restaurant.name}</Text>
             <View style={[styles.subRow, dir.row]}>
               <Text style={styles.sub}>{restaurantCuisineLabel(restaurant, locale)}</Text>
-              {!menuOnly && !isIndependentPurchase(restaurant.id) && restaurant.isOwnBrand && <OwnBrandBadge store={restaurant.verticalId !== 'food'} />}
-            </View>
-
-            {menuOnly ? (
-              <View style={styles.guideBanner}>
-                <Text style={[styles.guideTitle, dir.text]}>{t('restaurant.menuOnly')}</Text>
-                <Text style={[styles.guideBody, dir.text]}>{t('restaurant.menuOnlyInfo')}</Text>
+              <View style={[styles.status, open && styles.openStatus]}>
+                <Text style={[styles.statusText, open && styles.openText, dir.text]}>{t(restaurantStatus(restaurant))}</Text>
               </View>
-            ) : (
+              {!menuOnly && !open && !!restaurant.availability?.nextOpenAt && (
+                <Text style={[styles.reopening, dir.text]}>
+                  {t('restaurant.reopensAt', { time: cairoTime(restaurant.availability.nextOpenAt, locale, true) })}
+                </Text>
+              )}
+              {!menuOnly && restaurant.availability === null && (
+                <Pressable accessibilityRole="button" style={styles.retryHours} onPress={() => setReloadKey(n => n + 1)}>
+                  <IconLabel icon="refresh" style={styles.statusText}>{t('common.retry')}</IconLabel>
+                </Pressable>
+              )}
+            </View>
+            {!menuOnly && (
               <>
                 <View style={[styles.stats, dir.row]}>
                   <Pressable style={styles.stat} disabled={!reviews.length} onPress={() => setReviewsOpen(v => !v)}
@@ -279,20 +284,6 @@ export default function RestaurantDetail() {
 
                 {restaurant.minOrderEgp > 0 && <Text style={[styles.descr, dir.text]}>{t('menu.minimum', { amount: formatEgp(restaurant.minOrderEgp, locale) })}</Text>}
                 {!isIndependentPurchase(restaurant.id) && !!restaurant.description && <Text style={[styles.descr, dir.text]}>{restaurant.description}</Text>}
-
-                {!open && (
-                  <View style={styles.closedBanner} accessibilityRole="alert">
-                    <Text style={styles.closedTitle}>
-                      {t(availabilityLabel(restaurant))}
-                    </Text>
-                    <Text style={styles.closedBody}>{restaurant.availability?.nextOpenAt
-                      ? t('restaurant.reopensAt', { time: cairoTime(restaurant.availability.nextOpenAt, locale, true) })
-                      : t(restaurant.availability === null || isIndependentPurchase(restaurant.id) ? 'restaurant.availabilityRetry' : 'restaurant.closedBanner')}</Text>
-                    {restaurant.availability === null && <Pressable accessibilityRole="button" onPress={() => setReloadKey(n => n + 1)}>
-                      <IconLabel icon="refresh" style={styles.closedTitle}>{t('common.retry')}</IconLabel>
-                    </Pressable>}
-                  </View>
-                )}
 
                 {/* Restaurant contact (phone/address) is intentionally NOT shown here:
                     customers should order through the platform, not call the venue
@@ -506,7 +497,7 @@ const useStyles = makeStyles((colors) => ({
   reviewBody: { marginTop: 6, color: colors.ink, fontSize: font.sizes.md, lineHeight: 18 },
   info: { paddingHorizontal: 18, paddingVertical: 12 },
   name: { fontSize: 25, fontWeight: font.weights.extrabold, letterSpacing: -0.5, color: colors.ink },
-  subRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
+  subRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 6 },
   sub: { flexShrink: 1, color: colors.ink2, fontSize: font.sizes.lg },
   stats: {
     marginTop: 14,
@@ -532,20 +523,12 @@ const useStyles = makeStyles((colors) => ({
     borderColor: colors.accent,
   },
   promoText: { color: colors.accent, fontSize: font.sizes.lg, fontWeight: font.weights.bold },
-  guideBanner: { marginTop: 12, borderRadius: radius.lg, backgroundColor: colors.accentSoft, padding: 14, gap: 5 },
-  guideTitle: { color: colors.accentText, fontSize: font.sizes.lg, fontWeight: font.weights.bold },
-  guideBody: { color: colors.ink, fontSize: font.sizes.md, lineHeight: 20 },
-  closedBanner: {
-    marginTop: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderRadius: radius.lg,
-    backgroundColor: colors.sand,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  closedTitle: { color: colors.ink, fontSize: font.sizes.lg, fontWeight: font.weights.bold },
-  closedBody: { color: colors.ink2, fontSize: font.sizes.md, lineHeight: 18, marginTop: 4 },
+  status: { backgroundColor: colors.bgSoft, paddingHorizontal: 9, paddingVertical: 4, borderRadius: radius.pill },
+  statusText: { color: colors.ink, fontSize: font.sizes.sm, fontWeight: font.weights.bold },
+  openStatus: { backgroundColor: colors.green },
+  openText: { color: colors.onStatus },
+  reopening: { color: colors.ink2, fontSize: font.sizes.md },
+  retryHours: { minHeight: 44, justifyContent: 'center' },
   menuNav: {
     borderTopWidth: 1,
     borderBottomWidth: 1,

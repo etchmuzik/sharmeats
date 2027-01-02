@@ -104,7 +104,7 @@ export function ServiceReel({ initial, services, label, onOpen, onClose }: Props
           <Icon name={dir.isRtl ? 'chevronBack' : 'chevronForward'} color="#1D3327" size={20} />
         </Pressable>
       ) : services && channel === 'pharmacy' ? (
-        <Text style={styles.preview}>{t('services.previewOnly')}</Text>
+        <Text style={styles.preview}>{t('restaurant.closed')}</Text>
       ) : null}
     </View>
   );

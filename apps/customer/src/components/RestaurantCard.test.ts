@@ -19,7 +19,6 @@ vi.mock('./Icon', () => ({ Icon: 'Icon' }));
 vi.mock('./IconLabel', () => ({ IconLabel: 'IconLabel' }));
 vi.mock('./RestaurantThumbnail', () => ({ RestaurantThumbnail: 'RestaurantThumbnail' }));
 vi.mock('./PressableScale', () => ({ PressableScale: 'PressableScale' }));
-vi.mock('./OwnBrandBadge', () => ({ OwnBrandBadge: 'OwnBrandBadge' }));
 
 function visibleContent(node: ReactNode): string[] {
   const content: string[] = [];
@@ -41,9 +40,9 @@ it('opens a guide without showing or announcing delivery, purchasing or favorite
   const restaurant = { ...venue, menuOnly: true };
   const card = RestaurantCard({ restaurant });
   const [body] = card.props.children;
-  expect(body.props.accessibilityLabel).toBe('Example, Italian, restaurant.menuOnly');
+  expect(body.props.accessibilityLabel).toBe('Example, Italian, restaurant.closed');
   expect(visibleContent(card).filter(text => !['View', 'Text'].includes(text))).toEqual([
-    'PressableScale', 'RestaurantThumbnail', 'Example', 'Italian', 'restaurant.menuOnly',
+    'PressableScale', 'RestaurantThumbnail', 'Example', 'Italian', 'restaurant.closed',
   ]);
   body.props.onPress();
   expect(push).toHaveBeenCalledWith('/restaurant/' + venue.id);
@@ -62,4 +61,20 @@ it('keeps any sponsored label without presenting the restaurant as a Sharm Eats 
   expect(visibleContent(card)).toContain('restaurant.sponsored');
   expect(visibleContent(card)).not.toContain('OwnBrandBadge');
   expect(card.props.children[0].props.accessibilityLabel).toContain('restaurant.sponsored');
+});
+
+it('shows and announces one availability status without internal routing or ownership badges', () => {
+  for (const [changes, key] of [
+    [{ isOpen: false }, 'restaurant.closed'],
+    [{ isOpen: true, isOpen24h: false }, 'restaurant.open'],
+    [{ isOpen: true, isOpen24h: true }, 'restaurant.open24h'],
+    [{ availability: null }, 'restaurant.availabilityUnknown'],
+  ] as const) {
+    const card = RestaurantCard({ restaurant: { ...venue, ...changes, isOwnBrand: true } });
+    const text = visibleContent(card);
+    expect(text.filter(s => s === key)).toHaveLength(1);
+    expect(card.props.children[0].props.accessibilityLabel).toContain(key);
+    expect(text).not.toContain('purchase.paused');
+    expect(text).not.toContain('restaurant.ownStore');
+  }
 });

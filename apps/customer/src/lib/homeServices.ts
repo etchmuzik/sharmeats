@@ -34,13 +34,11 @@ export function homeServices(verticals: Vertical[]): HomeService[] {
   return [...ids];
 }
 
-// Catalogue access is separate from ordering and video access. Only a
-// published personal care catalogue can add this extra browse shortcut.
-export function listedHomeServices(services: HomeService[], pharmacyPublished: boolean): HomeService[] {
-  if (!pharmacyPublished || services.includes('pharmacy')) return services;
-  const listed = [...services];
-  listed.splice(listed.indexOf('grocery') + 1, 0, 'pharmacy');
-  return listed;
+// The store directory has direct links. Keep an extra shopping route only
+// for accounts with partner access, or when the directory is unavailable.
+export function listedHomeServices(services: HomeService[], directoryHasGrocery: boolean, partnerAccess: boolean) {
+  if (!directoryHasGrocery || partnerAccess) return services;
+  return services.filter(service => service !== 'grocery');
 }
 
 export function serviceDestination(service: HomeService) {

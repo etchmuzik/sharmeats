@@ -9,9 +9,14 @@ import { useSession } from '../store/session';
 import { font, radius, shadow } from '../theme';
 import { makeStyles, useThemeColors } from '../themeProvider';
 import { Icon } from './Icon';
-import { packLabel, productText } from './retailCatalogue';
+import type { Storefront } from '../lib/ownedStorefronts';
+import { StoreBrand } from './StoreBrand';
+import type { StoreMark } from './storeMarks';
+import { isBakeryProduct, packLabel, productText } from './retailCatalogue';
 
-function ProductPhoto({ uri, large = false }: { uri: string; large?: boolean }) {
+function ProductPhoto({ product, store, large = false }: { product: StoreProduct; store: Storefront; large?: boolean }) {
+  const uri = product.image;
+  const mark: StoreMark = store === 'groceries' && isBakeryProduct(product) ? 'bakery' : store;
   const styles = useStyles();
   const t = useT();
   const [failed, setFailed] = useState(false);
@@ -28,7 +33,10 @@ function ProductPhoto({ uri, large = false }: { uri: string; large?: boolean }) 
             else setFailed(true);
           }} style={styles.image} />
       ) : (
-        <Text style={styles.missing}>{t('retail.noPhoto')}</Text>
+        <View style={styles.fallback}>
+          <StoreBrand store={mark} size={large ? 84 : 48} />
+          <Text style={styles.missing}>{t('retail.noPhoto')}</Text>
+        </View>
       )}
     </View>
   );
@@ -36,11 +44,12 @@ function ProductPhoto({ uri, large = false }: { uri: string; large?: boolean }) 
 
 type CardProps = {
   product: StoreProduct;
+  store: Storefront;
   width: number;
   onOpen: (product: StoreProduct) => void;
 };
 
-export const StoreProductCard = memo(function StoreProductCard({ product, width, onOpen }: CardProps) {
+export const StoreProductCard = memo(function StoreProductCard({ product, store, width, onOpen }: CardProps) {
   const styles = useStyles();
   const colors = useThemeColors();
   const t = useT();
@@ -52,7 +61,7 @@ export const StoreProductCard = memo(function StoreProductCard({ product, width,
       accessibilityLabel={[product.name, packLabel(product.unit, locale), t('retail.price'), price].filter(Boolean).join(', ')}
       onPress={() => onOpen(product)}
       style={({ pressed }) => [styles.card, { width }, pressed && styles.pressed]}>
-      <ProductPhoto key={product.image} uri={product.image} />
+      <ProductPhoto key={product.image} product={product} store={store} />
       <View style={styles.copy}>
         <Text style={[styles.name, dir.text]} numberOfLines={2}>{product.name}</Text>
         {!!product.unit && <Text style={[styles.unit, dir.text]}>{packLabel(product.unit, locale)}</Text>}
@@ -65,9 +74,9 @@ export const StoreProductCard = memo(function StoreProductCard({ product, width,
   );
 });
 
-export function StoreProductDetails({ product, pharmacy, onClose }: {
+export function StoreProductDetails({ product, store, onClose }: {
   product: StoreProduct;
-  pharmacy: boolean;
+  store: Storefront;
   onClose: () => void;
 }) {
   const styles = useStyles();
@@ -89,7 +98,7 @@ export function StoreProductDetails({ product, pharmacy, onClose }: {
             </Pressable>
           </View>
           <ScrollView contentContainerStyle={[styles.sheetBody, { paddingBottom: insets.bottom + 24 }]}>
-            <ProductPhoto key={product.image} uri={product.image} large />
+            <ProductPhoto key={product.image} product={product} store={store} large />
             <Text style={[styles.section, dir.text]}>{section}</Text>
             <Text accessibilityRole="header" style={[styles.fullName, dir.text]}>{product.name}</Text>
             {!!description && <Text style={[styles.description, dir.text]}>{description}</Text>}
@@ -105,8 +114,6 @@ export function StoreProductDetails({ product, pharmacy, onClose }: {
                 <Text style={[styles.factValue, dir.text]}>{formatEgp(product.priceEgp, locale)}</Text>
               </View>
             </View>
-            {pharmacy && <Text style={[styles.section, dir.text]}>{t('retail.pharmacy')}</Text>}
-            <Text style={[styles.notice, dir.text]}>{t('retail.notice')}</Text>
           </ScrollView>
         </View>
       </View>
@@ -126,6 +133,7 @@ const useStyles = makeStyles(colors => ({
   },
   largeFrame: { aspectRatio: 1.15, maxHeight: 310, padding: 18, marginBottom: 8, borderRadius: radius.xl },
   image: { width: '100%', height: '100%' },
+  fallback: { alignItems: 'center', gap: 4 },
   missing: { color: '#465A49', fontSize: font.sizes.sm, textAlign: 'center' },
   copy: { flexGrow: 1, gap: 5, paddingHorizontal: 8, paddingTop: 10, paddingBottom: 8 },
   name: { color: colors.ink, fontSize: font.sizes.base, fontWeight: font.weights.bold },
@@ -148,5 +156,4 @@ const useStyles = makeStyles(colors => ({
   facts: { backgroundColor: colors.accentSoft, padding: 16, marginVertical: 8, borderRadius: radius.lg, gap: 16, flexWrap: 'wrap' },
   fact: { flexGrow: 1, flexBasis: 110, gap: 6 },
   factValue: { color: colors.accentText, fontSize: font.sizes['2xl'], fontWeight: font.weights.bold },
-  notice: { color: colors.ink2, fontSize: font.sizes.md, lineHeight: 20 },
 }));

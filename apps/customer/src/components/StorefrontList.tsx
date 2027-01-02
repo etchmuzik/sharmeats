@@ -11,20 +11,24 @@ import { readWithDeadline } from '../lib/readWithDeadline';
 import { useSession } from '../store/session';
 import { font, radius, shadow } from '../theme';
 import { makeStyles, useThemeColors } from '../themeProvider';
+import { StoreBrand } from './StoreBrand';
 import { Icon } from './Icon';
-import { OwnBrandBadge } from './OwnBrandBadge';
+import { storeStatus } from '../lib/openHours';
 import { PressableScale } from './PressableScale';
 import { RestaurantCard } from './RestaurantCard';
 
 export function StorefrontList({ restaurants }: { restaurants: Restaurant[] }) {
   return storeListings(restaurants).map(row => row.kind === 'merchant'
     ? <RestaurantCard key={row.restaurant.id} restaurant={row.restaurant} />
-    : <StoreCard key={row.key} brand={row.key} ids={row.ids} />);
+    : <StoreCard key={row.key} brand={row.key} ids={row.ids}
+        status={storeStatus(restaurants.filter(r => row.ids.includes(r.id)))} />);
 }
 
 /** Resolve on tap, including in Saved. The original saved site is never a fallback.
  * The menu, inventory, quote and order all use the single ID returned by the server. */
-function StoreCard({ brand, ids }: { brand: Storefront; ids: string[] }) {
+function StoreCard({ brand, ids, status }: {
+  brand: Storefront; ids: string[]; status: ReturnType<typeof storeStatus>;
+}) {
   const store = storefronts[brand];
   const t = useT();
   const dir = useDirection();
@@ -68,6 +72,7 @@ function StoreCard({ brand, ids }: { brand: Storefront; ids: string[] }) {
   }
 
   const busy = state === 'loading';
+  const label = t(state === 'unavailable' ? 'store.unavailable' : status);
   const action = !addressId ? t('address.chooseAddress') : state === 'idle' ? t('store.open')
     : busy ? t('store.checking') : t('common.retry');
   return (
@@ -75,11 +80,12 @@ function StoreCard({ brand, ids }: { brand: Storefront; ids: string[] }) {
       <View style={[styles.top, dir.row]}>
         <PressableScale haptic="tap" style={[styles.body, dir.row]} onPress={open}
           accessibilityRole="button" accessibilityState={{ busy, disabled: busy }} disabled={busy}
-          accessibilityLabel={[store.name, t('restaurant.ownStore'), t('store.' + brand), action].join(', ')}>
-          <View style={styles.icon}><Icon name={store.icon} size={40} color={colors.ink} /></View>
+          accessibilityLabel={[store.name, label, t('store.' + brand), action].join(', ')}>
+          <View style={styles.icon}><StoreBrand store={brand} size={48} /></View>
           <View style={styles.copy}>
             <Text style={[styles.name, dir.text]}>{store.name}</Text>
             <Text style={[styles.detail, dir.text]}>{t('store.' + brand)}</Text>
+            <Text style={[styles.status, dir.text]}>{label}</Text>
             <View style={[styles.action, dir.row]}>
               {busy ? <ActivityIndicator color={colors.accentText} /> : null}
               <Text style={styles.link}>{action}</Text>
@@ -97,12 +103,9 @@ function StoreCard({ brand, ids }: { brand: Storefront; ids: string[] }) {
           <Icon name="favorite" size={21} active={!!saved.length} color={saved.length ? colors.accent : colors.ink3} />
         </Pressable>
       </View>
-      <View style={[styles.badge, dir.row]}><OwnBrandBadge store /></View>
       {(state === 'failed' || state === 'unavailable') && (
         <View style={styles.notice}>
-          <Text style={[styles.detail, dir.text]} accessibilityRole="alert">
-            {t(state === 'failed' ? 'common.error' : 'store.unavailable')}
-          </Text>
+          {state === 'failed' && <Text style={[styles.detail, dir.text]} accessibilityRole="alert">{t('common.error')}</Text>}
           {state === 'unavailable' && (
             <Pressable onPress={chooseAddress} accessibilityRole="button" style={styles.address}>
               <Text style={[styles.link, dir.text]}>{t('address.chooseAddress')}</Text>
@@ -122,10 +125,10 @@ const useStyles = makeStyles(colors => ({
   copy: { flex: 1, gap: 5 },
   name: { fontSize: font.sizes['2xl'], fontWeight: font.weights.bold, color: colors.ink },
   detail: { fontSize: font.sizes.md, color: colors.ink2 },
+  status: { fontSize: font.sizes.sm, fontWeight: font.weights.bold, color: colors.ink },
   action: { alignItems: 'center', gap: 4, marginTop: 4 },
   link: { flexShrink: 1, fontSize: font.sizes.md, fontWeight: font.weights.bold, color: colors.accentText },
   save: { width: 38, height: 42, justifyContent: 'center', alignItems: 'center' },
-  badge: { paddingHorizontal: 12, paddingBottom: 12 },
   notice: { padding: 14, borderTopWidth: 1, borderColor: colors.line },
   address: { paddingTop: 12 },
 }));

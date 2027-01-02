@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { StoreProduct } from '../data/supabase/storeCatalogues';
-import { filterProducts, indexProducts, productText } from './retailCatalogue';
+import { bakeryProducts, filterProducts, indexProducts, productText } from './retailCatalogue';
 import en from '../i18n/locales/en.json';
 import ar from '../i18n/locales/ar.json';
 import itLocale from '../i18n/locales/it.json';
@@ -37,6 +37,17 @@ describe('read-only retail catalogue', () => {
     expect(filterProducts(index, 'market', '', 'Snacks').items).toEqual([snack]);
   });
 
+  it('includes only finished bakery sections, keeping the original products and prices', () => {
+    const baked = ['Bakery', 'Bread', 'Toast and sliced bread'].map((section, i) => ({
+      ...snack, section, sku: 'b' + i, name: 'Bakery item ' + i, priceEgp: 14 + i,
+    }));
+    const mixed = [...baked, ...['Baking', 'Sugar and baking', 'Dessert ingredients'].map(section => ({ ...snack, section }))];
+    expect(bakeryProducts(mixed)).toEqual(baked);
+    expect(bakeryProducts(mixed)[0]).toBe(mixed[0]);
+    expect(bakeryProducts([])).toEqual([]);
+    expect(filterProducts(indexProducts(bakeryProducts(mixed)), 'groceries', 'b2', null).items).toEqual([baked[2]]);
+  });
+
   it('retains the last SKU in a large snapshot and keeps snapshots independent', () => {
     const first = indexProducts(Array.from({ length: 1159 }, (_, i) => ({ ...drink, sku: 'can-' + i })));
     const second = indexProducts([snack]);
@@ -54,7 +65,7 @@ describe('read-only retail catalogue', () => {
     expect(productText({ ...drink, sectionAr: '', descriptionAr: ' ' }, 'ar')).toEqual(productText(drink, 'en'));
   });
 
-  it('includes the browse-only notice, pharmacy limits and product controls in all five languages', () => {
+  it('includes the personal care description, section labels and product controls in all five languages', () => {
     for (const dictionary of [en, ar, itLocale, ru, de]) {
       for (const key of Object.keys(en).filter(key => key.startsWith('retail.'))) {
         expect(dictionary[key as keyof typeof en].trim()).not.toHaveLength(0);

@@ -18,6 +18,7 @@ vi.mock('../themeProvider', () => ({ makeStyles: () => () => ({}), useThemeColor
 vi.mock('../store/session', () => ({ useSession: () => state.locale }));
 vi.mock('../lib/direction', () => ({ useDirection: () => ({ isRtl: state.locale === 'ar' }) }));
 vi.mock('../i18n', () => ({ useT: () => (key: string) => key }));
+vi.mock('./StoreBrand', () => ({ StoreBrand: ({store}: {store: string}) => 'mark-' + store }));
 vi.mock('./Icon', () => ({ Icon: () => null }));
 
 const product = {
@@ -29,21 +30,25 @@ const product = {
 it('labels a whole product photo with the pack and reference price and falls back on missing photos', () => {
   state.locale = 'en';
   const card = (image: string) => renderToStaticMarkup(createElement(StoreProductCard, {
-    product: { ...product, image }, width: 170, onOpen: vi.fn(),
+    product: { ...product, image }, store: 'pharmacy', width: 170, onOpen: vi.fn(),
   }));
   expect(card('photo')).toContain('aria-label="Sensitive skin wash, 250 ml, retail.price, EGP 170"');
   expect(card('photo')).toContain('contain');
   expect(card('')).toContain('retail.noPhoto');
+  expect(card('')).toContain('mark-pharmacy');
+  expect(card('photo')).not.toContain('mark-pharmacy');
 });
 
-it('shows full Arabic copy and a pharmacy warning with only a close button in the detail sheet', () => {
+it('shows Arabic product facts with a reference price and no operational banner in the detail sheet', () => {
   state.locale = 'ar';
   const close = vi.fn();
-  const props = { product, pharmacy: true, onClose: close };
+  const props = { product, store: 'pharmacy' as const, onClose: close };
   const sheet = renderToStaticMarkup(createElement(StoreProductDetails, props));
-  for (const value of [product.name, '250 مل', product.sectionAr, product.descriptionAr, 'retail.pharmacy', 'retail.notice']) {
+  for (const value of [product.name, '250 مل', product.sectionAr, product.descriptionAr, 'retail.price']) {
     expect(sheet).toContain(value);
   }
+  expect(sheet).not.toContain('retail.notice');
+  expect(sheet).not.toContain('retail.pharmacy');
   expect(sheet).not.toContain(product.description);
   expect(sheet.match(/aria-label="[^"]+"/g)).toEqual(['aria-label="retail.close"']);
   StoreProductDetails(props).props.onRequestClose();

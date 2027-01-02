@@ -46,13 +46,14 @@ describe('Home services', () => {
     expect(homeServices([food])).toEqual(homeServices([]));
   });
 
-  it('adds a public pharmacy catalogue without opening private services or duplicating a live pharmacy', () => {
+  it('shows each public store once and keeps authorized partner routes and video channels', () => {
     const available = homeServices([food]);
-    const published = listedHomeServices(available, true);
-    expect(published).toEqual(['food', 'grocery', 'pharmacy', 'meals', 'chef']);
-    expect(available).not.toContain('pharmacy');
-    expect(listedHomeServices(available, false)).toEqual(available);
-    expect(listedHomeServices(homeServices([food, pharmacy]), true)).toEqual(published);
+    expect(listedHomeServices(available, true, false)).toEqual(['food', 'meals', 'chef']);
+    expect(available).toContain('grocery');
+    expect(listedHomeServices(available, false, false)).toEqual(available);
+    const partner = homeServices([food, grocery, pharmacy]);
+    expect(listedHomeServices(partner, true, true)).toEqual(partner);
+    expect(listedHomeServices(homeServices([food, pharmacy]), true, false)).toContain('pharmacy');
   });
 
   it('reflects only the extra categories returned for the current account', () => {
