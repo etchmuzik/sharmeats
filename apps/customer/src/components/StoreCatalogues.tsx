@@ -49,12 +49,12 @@ export function HomeStoreCatalogues({ rows, failed, retry, matches, delivery }: 
   if (!rows.length || matches?.length === 0) return null;
   return (
     <View style={matches ? styles.inBrowse : styles.onHome}>
-      <StoreCatalogues rows={rows} matches={matches} delivery={delivery} />
+      <StoreCatalogues rows={rows} matches={matches} delivery={delivery ?? null} />
     </View>
   );
 }
 
-export function StoreCatalogues({ rows, matches, delivery }: { rows: StoreCatalogue[]; matches?: StoreLink[]; delivery?: Storefront[] }) {
+export function StoreCatalogues({ rows, matches, delivery = [] }: { rows: StoreCatalogue[]; matches?: StoreLink[]; delivery?: Storefront[] | null }) {
   const t = useT();
   const locale = useSession(s => s.locale);
   const dir = useDirection();
@@ -72,7 +72,7 @@ export function StoreCatalogues({ rows, matches, delivery }: { rows: StoreCatalo
     <View>
       <View style={[styles.titleRow, dir.row]}>
         <Text accessibilityRole="header" style={[styles.title, dir.text]}>{t('retail.stores')}</Text>
-        <Text style={[styles.label, dir.text]}>{t('restaurant.closed')}</Text>
+        {delivery && !mixed && <Text style={[styles.label, dir.text]}>{t('restaurant.closed')}</Text>}
       </View>
       {links.map((link, i) => i % columns === 0 && (
         <View key={link.mark} style={[styles.line, dir.row]}>
