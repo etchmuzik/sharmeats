@@ -40,12 +40,11 @@ describe('store directory', () => {
     expect(storeLinks([rows[0]], t, 'pharmacy')).toEqual([]);
   });
 
-  it('has a distinct embedded mark for every destination', () => {
+  it('reuses the original 3D storefront and basket and gives the other entries their own artwork', () => {
     const artwork = storeLinks(rows, t).map(l => storeMarks[l.mark]);
     expect(new Set(artwork).size).toBe(4);
-    for (const svg of artwork) {
-      expect(svg).toContain('viewBox="0 0 96 96"');
-      expect(svg).not.toMatch(/<image|href=|<script/);
-    }
+    expect(artwork.map(source => String(source).split('/').pop())).toEqual([
+      'openStore.png', 'basket.png', 'bakery.png', 'pharmacy.png',
+    ]);
   });
 });

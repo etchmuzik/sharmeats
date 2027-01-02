@@ -16,7 +16,7 @@ import type { ReelChannel } from '../lib/serviceReels';
 import { useSession } from '../store/session';
 import { font, radius } from '../theme';
 import { makeStyles, useThemeColors } from '../themeProvider';
-import { Icon } from './Icon';
+import { StoreBrand } from './StoreBrand';
 import { PlayGlyph, ServiceReel } from './ServiceReel';
 
 const artwork = {
@@ -124,7 +124,7 @@ export function ServiceShelf({ revision, foodAvailable, catalogues }: {
                 style={({ pressed }) => [styles.link, pressed && styles.pressed]}>
                 <View style={{ height: imageSize, justifyContent: 'center' }}>
                   {service === 'pharmacy'
-                    ? <Icon name="pill" color={colors.ink} size={44} />
+                    ? <StoreBrand store="pharmacy" size={imageSize} />
                     : <Image accessible={false} source={artwork[service]} resizeMode="contain"
                         style={{ width: imageSize, height: imageSize }} />}
                 </View>

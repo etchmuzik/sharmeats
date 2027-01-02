@@ -112,8 +112,8 @@ const useStyles = makeStyles(c => ({
   name: { fontSize: font.sizes.lg, fontWeight: font.weights.extrabold, color: '#173C31' },
   longName: { fontSize: font.sizes.base },
   hint: { fontSize: font.sizes.xs, fontWeight: font.weights.medium, color: '#344C40' },
-  market: { backgroundColor: '#FFDED0' },
-  groceries: { backgroundColor: '#DCEEC7' },
-  bakery: { backgroundColor: '#FFE8B7' },
-  pharmacy: { backgroundColor: '#CDEFE8' },
+  market: { backgroundColor: '#F7E6CE' },
+  groceries: { backgroundColor: '#DFEECF' },
+  bakery: { backgroundColor: '#FCEBC7' },
+  pharmacy: { backgroundColor: '#D6EDE6' },
 }));
