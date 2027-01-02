@@ -15,6 +15,7 @@ import { useToast } from '../Toast';
 import { Field, NumberField, Toggle, TextArea } from './fields';
 import { RESTAURANT_REFUSED, RestaurantAccess } from './RestaurantAccess';
 import { MenuManager } from './MenuManager';
+import { ShowClosed } from './ShowClosed';
 import { buildAdminRestaurantDetailsPayload } from './restaurantUpdatePayload';
 
 /**
@@ -78,7 +79,9 @@ export function RestaurantEditor({
         APPROVAL_REQUIRED: 'Review this application in Onboarding first.',
         PAYOUT_REQUIRED: 'Verify the payout account before publishing.',
         TERMS_REQUIRED: 'The restaurant must accept the partner terms.',
-        MERCHANT_LOGIN_REQUIRED: 'An eligible owner or manager must open from the kitchen dashboard.',
+        MERCHANT_LOGIN_REQUIRED: form.is_active && !restaurant.is_active
+          ? 'It has no owner login yet. To show it meanwhile, use Show it as closed.'
+          : 'An eligible owner or manager must open from the kitchen dashboard.',
       } }), 'error');
       return;
     }
@@ -157,6 +160,9 @@ export function RestaurantEditor({
           onChange={(v) => set('featured_manual', v)}
         />
       </div>
+
+      <ShowClosed key={`shown-${restaurant.id}`} restaurantId={restaurant.id} name={restaurant.name} visible={restaurant.is_active}
+        unsaved={JSON.stringify(form) !== JSON.stringify(restaurant)} onChanged={onSaved} />
 
       {/* Details */}
       <section className="space-y-4 rounded-2xl border border-line bg-white p-5">

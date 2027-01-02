@@ -126,7 +126,7 @@ export default function OnboardNowPage() {
     setIssued({ restaurantId: result.restaurantId, name: picked?.name ?? name });
     setLogin({ kind: 'restaurant', who: ownerName.trim(), phone: ownerPhone, recordId: result.restaurantId, profileId: result.profileId,
       email: result.email, linkToken: result.linkToken, password: result.password });
-    toast('Owner login made and linked. The restaurant stays hidden.', 'success');
+    toast('Owner login made and linked. The restaurant stays closed.', 'success');
   }
 
   async function showHere() {
@@ -304,7 +304,7 @@ export default function OnboardNowPage() {
               className="rounded-xl bg-accent px-4 py-4 text-lg font-bold text-white disabled:opacity-40">
               {busy ? 'Making the login…' : 'Generate login'}
             </button>
-            <p className="text-xs text-ink2">This links the login to the restaurant, which stays hidden and closed. The owner accepts the partner terms on their own phone.</p>
+            <p className="text-xs text-ink2">This links the login to the restaurant, which stays closed. The owner accepts the partner terms on their own phone.</p>
           </>
         )}
 
@@ -313,7 +313,7 @@ export default function OnboardNowPage() {
             {login && <LoginCard key={login.linkToken ?? login.password} issued={login} busy={busy} onShowHere={() => void showHere()} onClose={() => setLogin(null)} />}
             <section className="rounded-2xl border border-accent bg-white p-4">
               <h2 className="text-base font-bold">{issued.name} is linked</h2>
-              <p className="mt-1 text-sm text-ink2">It stays hidden and closed until you publish it.</p>
+              <p className="mt-1 text-sm text-ink2">It stays closed until you approve it and the owner opens it.</p>
               <ol className="mt-3 list-decimal ps-5 text-sm text-ink2">
                 <li>The owner opens the link you send, or you show them the login here.</li>
                 <li>Owner accepts the partner terms there.</li>

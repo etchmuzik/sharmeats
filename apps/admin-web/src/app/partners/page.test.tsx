@@ -41,6 +41,19 @@ it('says whose turn it is for every shop', () => {
   expect(placeShop(shop({ stopped_why: 'hidden' })).turn).toBe('off');
 });
 
+it('keeps chasing an owner whose restaurant customers already see as closed', async () => {
+  const shown = shop({ visible: true, opens_itself: false });
+  expect(placeShop({ ...shown, missing: ['terms', 'payout'] })).toEqual({ turn: 'them', says: 'Customers see it as closed. Still needs: partner terms and payout details.' });
+  expect(placeShop(shown).turn).toBe('you');
+  expect(reminder({ ...shown, missing: ['terms'] })).toContain('before customers can order from Coral Grill');
+  board.shops = [{ ...shown, missing: ['terms'] }, { ...shown, id: 's2', name: 'Reef Grill' }];
+  render(<Partners />);
+  expect(within(await screen.findByRole('article', { name: 'Coral Grill' })).getByRole('link', { name: 'Remind on WhatsApp' })).toBeTruthy();
+  const ready = within(screen.getByRole('article', { name: 'Reef Grill' }));
+  expect(ready.getByRole('link', { name: 'Open on Onboarding' })).toBeTruthy();
+  expect(ready.getByRole('button', { name: 'Hide' })).toBeTruthy();
+});
+
 it('never calls a driver ready while nobody has seen their papers', () => {
   expect(placeDriver(driver(), false)).toEqual({ turn: 'unseen', says: 'Can work. Nobody has seen their papers.' });
   expect(placeDriver(driver({ papers_seen_at: at }), false).turn).toBe('ready');
