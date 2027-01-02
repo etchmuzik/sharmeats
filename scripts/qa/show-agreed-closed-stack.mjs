@@ -6,7 +6,7 @@
 //   STACK_DIR=<stack> node scripts/qa/show-agreed-closed-stack.mjs
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { account, anon, call, rpc, sql, withAuthenticator } from './service-approval-lib.mjs';
+import { account, anon, call, rpc, service, sql, withAuthenticator } from './service-approval-lib.mjs';
 
 const run = randomUUID().slice(0, 6);
 const zone = sql("select id from public.zones where is_active and id='naama'") || sql('select id from public.zones where is_active order by id limit 1');
@@ -165,6 +165,24 @@ await check('way two: the owner asks to manage it at sign-up, and only the admin
   assert.deepEqual([state(id), listed(id)], [[true, false, 'approved'], false]);
   await login(owner); await openFor(owner, id);
   assert.equal((await order(id)).length, 1);
+});
+
+await check('an owner who signs up alone with a shorter name asks for the prepared one, in English and in Arabic', async () => {
+  for (const [full, typed] of [[`Oleander ${run} Grill House`, `Oleander ${run}`], [`مطعم ياسمين ${run} البحر`, `ياسمين ${run}`]]) {
+    const id = listing(full); await show(id);
+    const owner = await account('alone'), places = sql('select count(*) from public.restaurants');
+    sql(`update auth.users set phone='2012${String(Date.now()).slice(-8)}',phone_confirmed_at=now() where id='${owner.id}'`);
+    const said = await call(service, '/rest/v1/rpc/partner_join_begin', { p_asker: owner.id, p_kind: 'restaurant',
+      p_details: { name: 'Fixture Owner', shop: typed, area: zone, lat: 27.9108, lng: 34.3306, consent: true } }).then(() => '', e => e.message);
+    assert.ok(said.startsWith('MAYBE_LISTED') && said.includes(`${full} ${run}`), said);
+    // The same short name finds it at the dashboard's sign-up, where they ask for it.
+    assert.deepEqual((await rpc(owner, 'list_claimable_restaurants', { p_search: typed })).map(r => r.restaurant_id), [id]);
+    await rpc(owner, 'request_restaurant_claim', { p_restaurant_id: id, p_contact_name: 'Fixture Owner', p_contact_phone: '01001234567', p_claimant_role: 'owner', p_note: null, p_terms_version: TERMS });
+    assert.deepEqual([state(id), listed(id)], [[true, false, 'live'], true], 'asking approves nothing');
+    assert.equal(sql(`select count(*) from public.merchant_staff where restaurant_id='${id}' or profile_id='${owner.id}'`), '0');
+    assert.equal(sql('select count(*) from public.restaurants'), places, 'no second listing');
+    await closedToEveryone(id);
+  }
 });
 
 await check('a hidden restaurant whose claim is approved stays hidden, as today', async () => {

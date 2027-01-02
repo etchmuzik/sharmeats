@@ -183,6 +183,21 @@ try {
     assert.equal(sql(`select is_verified from public.drivers where phone='${p.phone}'`), 'f');
   });
 
+  await check('a driver who comes back with the same number hears how things stand now', async () => {
+    await flip('driver_papers_first', true);
+    const p = await person();
+    assert.equal((await join(driver(), p)).waits, true);
+    const id = sql(`select id from public.drivers where phone='${p.phone}'`);
+    await flip('driver_papers_first', false);
+    assert.equal((await join(driver(), p)).waits, true, 'not let in yet');
+    await rpc(boss, 'admin_set_driver_state', { p_driver_id: id, p_verified: true, p_active: true });
+    assert.equal((await join(driver(), p)).waits, false, 'let in since');
+    sql(`insert into public.kyc_documents(subject_type,subject_id,doc_type,storage_path,status) values('driver','${id}','driving_license','${id}/driver-driving_license-1.jpg','rejected')`);
+    assert.equal((await join(driver(), p)).waits, true, 'a paper was refused since');
+    sql(`delete from public.kyc_documents where subject_id='${id}'`);
+    assert.equal(sql(`select count(*) from public.drivers where phone='${p.phone}'`), '1');
+  });
+
   await check('one number can be a driver and an owner, and an account made elsewhere is never taken over', async () => {
     const p = await person();
     assert.equal((await join(driver(), p)).status, 200);

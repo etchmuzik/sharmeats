@@ -10,6 +10,7 @@ on:
       - 'scripts/rollback-334-partner-autopilot.sql'
       - 'scripts/rollback-345-show-agreed-closed.sql'
       - 'scripts/rollback-346-join-prepared-listing.sql'
+      - 'scripts/rollback-347-returning-driver-status.sql'
       - 'scripts/qa/partner-join-stack.mjs'
       - 'scripts/qa/show-agreed-closed-stack.mjs'
       - 'scripts/qa/service-approval-lib.mjs'
@@ -26,6 +27,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
+      # Linux hands these out to outgoing connections too, and then a test server can't start.
+      - name: Keep the test servers' ports free
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54345
       - uses: supabase/setup-cli@v1
         with:
           version: 2.99.0
@@ -48,6 +52,9 @@ jobs:
           run() { psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -XAtq -v ON_ERROR_STOP=1 "$@"; }
           code() { run -c "select md5(string_agg(pg_get_functiondef(p.oid)||coalesce(p.proacl::text,''),'' order by p.oid::regprocedure::text)) from pg_proc p where pronamespace in ('public'::regnamespace,'private'::regnamespace) and prokind='f'"; }
           newest=$(code)
+          run -f scripts/rollback-347-returning-driver-status.sql >/dev/null
+          test "$(run -c "select position('driver_can_work' in pg_get_functiondef('public.partner_join_finish(uuid,uuid)'::regprocedure))")" = 0
+          before347=$(code)
           run -f scripts/rollback-346-join-prepared-listing.sql >/dev/null
           with=$(code)
           run -f scripts/rollback-345-show-agreed-closed.sql >/dev/null
@@ -60,6 +67,8 @@ jobs:
           run -1 -f supabase/migrations/345_show_agreed_closed.sql >/dev/null
           test "$(code)" = "$with"
           run -1 -f supabase/migrations/346_join_prepared_listing.sql >/dev/null
+          test "$(code)" = "$before347"
+          run -1 -f supabase/migrations/347_returning_driver_status.sql >/dev/null
           test "$(code)" = "$newest"
       - name: Every way to join, open, wait or be refused
         env:
