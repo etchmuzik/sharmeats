@@ -31,7 +31,7 @@ import { EmptyState } from '../../src/components/EmptyState';
 import { Icon } from '../../src/components/Icon';
 import { db } from '../../src/data';
 import { discover, mealPeriod, recentMeals } from '../../src/lib/discovery';
-import { effectiveIsOpen } from '../../src/lib/openHours';
+import { effectiveIsOpen, restaurantStatus } from '../../src/lib/openHours';
 import { RestaurantThumbnail } from '../../src/components/RestaurantThumbnail';
 import type { Restaurant, Order, SavedOrder } from '../../src/data/types';
 import { formatLocalizedNumber, useT } from '../../src/i18n';
@@ -392,7 +392,7 @@ function HomeContents() {
                     router.push(`/restaurant/${item.id}` as never);
                   }}
                   accessibilityRole="button"
-                  accessibilityLabel={item.name}
+                  accessibilityLabel={[item.name, t(restaurantStatus(item))].join(', ')}
                   style={styles.reorderChip}>
                   <RestaurantThumbnail restaurant={item} size={56} />
                   <View style={{ flex: 1 }}>
@@ -401,8 +401,12 @@ function HomeContents() {
                       <Text style={[styles.reorderName, dir.text]} numberOfLines={1}>{item.name}</Text>
                     </View>
                     <View style={[styles.metricIcons, dir.row]}>
-                      <Icon name="star" size={12} color={styles.reorderSub.color} />
-                      <Text style={[styles.reorderSub, dir.text]} numberOfLines={1}>{formatNumber(item.rating, locale)} · {formatPrepTime(item.prepTimeLow, item.prepTimeHigh, locale)}</Text>
+                      {effectiveIsOpen(item) ? <>
+                        {item.ratingCount > 0 && <Icon name="star" size={12} color={styles.reorderSub.color} />}
+                        <Text style={[styles.reorderSub, dir.text]} numberOfLines={1}>
+                          {item.ratingCount > 0 && formatNumber(item.rating, locale) + ' · '}{formatPrepTime(item.prepTimeLow, item.prepTimeHigh, locale)}
+                        </Text>
+                      </> : <Text style={[styles.reorderSub, dir.text]}>{t(restaurantStatus(item))}</Text>}
                     </View>
                   </View>
                 </Pressable>
@@ -443,8 +447,10 @@ function HomeContents() {
                       </View>
                       <Text style={styles.reorderName} numberOfLines={1}>{item.name}</Text>
                       <View style={[styles.metricIcons, dir.row]}>
-                        <Icon name="star" size={12} color={styles.reorderSub.color} />
-                        <Text style={[styles.reorderSub, dir.text]} numberOfLines={1}>{formatNumber(item.rating, locale)} · {formatPrepTime(item.prepTimeLow, item.prepTimeHigh, locale)}</Text>
+                        {item.ratingCount > 0 && <Icon name="star" size={12} color={styles.reorderSub.color} />}
+                        <Text style={[styles.reorderSub, dir.text]} numberOfLines={1}>
+                          {item.ratingCount > 0 && formatNumber(item.rating, locale) + ' · '}{formatPrepTime(item.prepTimeLow, item.prepTimeHigh, locale)}
+                        </Text>
                       </View>
                     </View>
                   </Pressable>
@@ -484,7 +490,7 @@ function HomeContents() {
                     router.push(`/restaurant/${item.id}` as never);
                   }}
                   accessibilityRole="button"
-                  accessibilityLabel={item.name}
+                  accessibilityLabel={[item.name, t(restaurantStatus(item))].join(', ')}
                   style={styles.feat}>
                   <View style={styles.featLogo}><RestaurantThumbnail restaurant={item} size={66} /></View>
                   <View style={styles.featMeta}>
@@ -494,7 +500,7 @@ function HomeContents() {
                     <Text style={styles.featName}>{item.name}</Text>
                     <View style={[styles.featureMeta, dir.row]}>
                       <Text style={[styles.featSub, dir.text]}>{restaurantCuisineLabel(item, locale)} · {formatPrepTime(item.prepTimeLow, item.prepTimeHigh, locale)}</Text>
-                      <IconLabel icon="star" size={13} style={styles.featSub}>{formatNumber(item.rating, locale)}</IconLabel>
+                      {item.ratingCount > 0 && <IconLabel icon="star" size={13} style={styles.featSub}>{formatNumber(item.rating, locale)}</IconLabel>}
                     </View>
                   </View>
                 </Pressable>

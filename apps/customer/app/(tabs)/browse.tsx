@@ -21,6 +21,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { font, radius } from '../../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../../src/themeProvider';
 import { HomeStoreCatalogues, useStoreCatalogues } from '../../src/components/StoreCatalogues';
+import { StoreBrand } from '../../src/components/StoreBrand';
+import { packLabel } from '../../src/components/retailCatalogue';
+import { moreProducts, storeSearchPlan } from '../../src/components/storeSearch';
+import { useStoreProductSearch } from '../../src/components/useStoreProductSearch';
 import { storeLinks } from '../../src/components/storeDirectory';
 import { BrowseSearch } from '../../src/components/BrowseSearch';
 import { useTabsClearance, useTabsScroll } from '../../src/navigation/TabsScroll';
@@ -33,7 +37,7 @@ import { RestaurantCard } from '../../src/components/RestaurantCard';
 import { Icon, type IconName } from '../../src/components/Icon';
 import { db } from '../../src/data';
 import type { Cuisine, ItemFlag, MenuItem, Restaurant } from '../../src/data/types';
-import { useT } from '../../src/i18n';
+import { formatLocalizedNumber, useT } from '../../src/i18n';
 import { useDirection } from '../../src/lib/direction';
 import { formatEgp } from '../../src/lib/format';
 import { effectiveIsOpen } from '../../src/lib/openHours';
@@ -320,6 +324,18 @@ export default function BrowseTab() {
   const activeFilterCount = (openNow ? 1 : 0) + activeFlags.size + (cuisine !== 'all' ? 1 : 0);
   const catalogues = useStoreCatalogues(catalogRefreshGeneration);
   const stores = activeFilterCount ? [] : storeLinks(catalogues.rows, t, trimmedQuery);
+  const [productRequest, setProductRequest] = useState('');
+  const [productLimit, setProductLimit] = useState(6);
+  useEffect(() => { setProductRequest(''); setProductLimit(6); }, [trimmedQuery]);
+  const plan = storeSearchPlan({
+    query: trimmedQuery, focused: searchFocused, filters: activeFilterCount, matches: stores.length,
+    pending: catalogues.pending, failed: catalogues.failed, published: catalogues.rows.length > 0,
+    restaurantsReady: catalogStatus === 'ready' && trimmedQuery === debouncedQuery.trim()
+      && !searchingDishes && !visibleMenuSearchFailed,
+    hasFood: filtered.length > 0 || displayedMenuMatches.length > 0,
+    requested: productRequest === trimmedQuery,
+  });
+  const products = useStoreProductSearch(catalogues.rows, trimmedQuery, plan.searchProducts);
   const emptyState = browseEmptyState(all.length, activeFilterCount, trimmedQuery);
 
   const clearFilters = useCallback(() => {
@@ -460,8 +476,51 @@ export default function BrowseTab() {
         ListHeaderComponent={
           // Keep the header at scroll origin so card layout includes the top inset.
           <View style={{ paddingTop: 16 }}>
-            {!activeFilterCount && (trimmedQuery ? stores.length > 0 : !searchFocused) && (
-              <HomeStoreCatalogues {...catalogues} matches={stores} />
+            {(plan.directory || products.failed) && (
+              <HomeStoreCatalogues {...catalogues} failed={catalogues.failed || products.failed} matches={stores} />
+            )}
+            {plan.offerProducts && (
+              <Pressable testID="browse-product-search" accessibilityRole="button"
+                style={[styles.budgetPrompt, dir.row]} onPress={() => setProductRequest(trimmedQuery)}>
+                <Icon name="search" size={16} color={colors.sea} />
+                <Text style={[styles.budgetText, dir.text]}>{t('retail.search')}</Text>
+              </Pressable>
+            )}
+            {products.pending && (
+              <Text accessibilityLiveRegion="polite" style={[styles.menuSub, dir.text]}>{t('common.loading')}</Text>
+            )}
+            {plan.searchProducts && !products.pending && !products.failed && !products.matches.length && productRequest === trimmedQuery && (
+              <Text accessibilityLiveRegion="polite" style={[styles.menuSub, dir.text]}>{t('retail.noResults')}</Text>
+            )}
+            {products.matches.length > 0 && (
+              <View style={styles.menuMatchWrap}>
+                <Text accessibilityRole="header" style={[styles.sectionTitle, dir.text]}>
+                  {t('retail.products', { count: formatLocalizedNumber(products.matches.length, locale) })}
+                </Text>
+                {products.matches.slice(0, productLimit).map(product => (
+                  <Pressable key={product.sku} testID={'browse-product-' + product.sku} accessibilityRole="button"
+                    onPress={() => {
+                      tap();
+                      commitSearch(trimmedQuery);
+                      router.push({ pathname: '/catalogue/[store]', params: { store: product.store, sku: product.sku } });
+                    }}
+                    style={({ pressed }) => [styles.menuRow, dir.row, pressed && { opacity: 0.85 }]}>
+                    <StoreBrand store={product.store} size={44} />
+                    <View style={{ flex: 1 }}>
+                      <Text {...dir.nameProps} style={[styles.menuName, dir.nameText]}>{product.name}</Text>
+                      <Text style={[styles.menuSub, dir.text]}>
+                        {t('retail.' + product.store + 'Name')} · {packLabel(product.unit, locale)} · {t('restaurant.closed')}
+                      </Text>
+                    </View>
+                    <Icon name={dir.isRtl ? 'chevronBack' : 'chevronForward'} size={16} color={colors.sea} />
+                  </Pressable>
+                ))}
+                {products.matches.length > productLimit && (
+                  <Pressable accessibilityRole="button" onPress={() => setProductLimit(n => n + 12)} style={styles.retryButton}>
+                    <Text style={styles.retryText}>{moreProducts[locale]}</Text>
+                  </Pressable>
+                )}
+              </View>
             )}
             {catalogStatus === 'error' && (
               <View testID="browse-catalog-error" accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.catalogError}>
@@ -567,7 +626,7 @@ export default function BrowseTab() {
                     style={({ pressed }) => [styles.menuRow, dir.row, pressed && { opacity: 0.85 }]}>
                     <MenuPhoto uri={m.item.image} style={styles.menuImg} size={25} restaurant={m.restaurant} />
                     <View style={{ flex: 1 }}>
-                      <Text style={[styles.menuName, dir.text]} numberOfLines={1}>
+                      <Text {...dir.nameProps} style={[styles.menuName, dir.nameText]} numberOfLines={1}>
                         {m.item.name}
                       </Text>
                       <Text style={[styles.menuSub, dir.text]} numberOfLines={1}>
@@ -614,7 +673,8 @@ export default function BrowseTab() {
         )}
         ListEmptyComponent={
           // A pending or failed catalog is not an empty set of results.
-          placement.sponsor || (trimmedQuery && stores.length > 0) || catalogStatus !== 'ready' || searchingDishes || waitingForFlags || visibleMenuSearchFailed ? null : (
+          placement.sponsor || plan.awaitingDirectory || products.pending || products.failed || products.matches.length > 0 ||
+          catalogStatus !== 'ready' || searchingDishes || waitingForFlags || visibleMenuSearchFailed ? null : (
             <View testID="browse-catalog-empty" style={styles.emptyWrap}>
               {emptyState === 'noRestaurants' ? (
                 <>

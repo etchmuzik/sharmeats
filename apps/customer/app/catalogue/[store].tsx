@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackButton } from '../../src/components/BackButton';
 import { EmptyState } from '../../src/components/EmptyState';
 import { Icon } from '../../src/components/Icon';
+import { initialProductSelection } from '../../src/components/storeSearch';
 import { StoreBrand } from '../../src/components/StoreBrand';
 import { StoreProductCard, StoreProductDetails } from '../../src/components/StoreProductCard';
 import { bakeryProducts, filterProducts, indexProducts, productText } from '../../src/components/retailCatalogue';
@@ -117,10 +118,12 @@ function ProductGrid({ store, products, bakery, bakeryCount, onDepartment }: {
   const insets = useSafeAreaInsets();
   const { width, height, fontScale } = useWindowDimensions();
   const list = useRef<FlatList<StoreProduct>>(null);
-  const [query, setQuery] = useState('');
+  const { sku } = useLocalSearchParams<{ sku?: string | string[] }>();
+  const [selection] = useState(() => initialProductSelection(products, sku));
+  const [query, setQuery] = useState(selection.query);
   const [category, setCategory] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
-  const [detail, setDetail] = useState<StoreProduct | null>(null);
+  const [detail, setDetail] = useState<StoreProduct | null>(selection.detail);
   const index = useMemo(() => indexProducts(products), [products]);
   const { items, counts, total } = useMemo(() => filterProducts(index, store, query, category), [index, store, query, category]);
 

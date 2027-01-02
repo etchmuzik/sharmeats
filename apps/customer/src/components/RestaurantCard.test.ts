@@ -78,3 +78,15 @@ it('shows and announces one availability status without internal routing or owne
     expect(text).not.toContain('restaurant.ownStore');
   }
 });
+
+it('omits zero ratings and never offers prep estimates or promotions while closed', () => {
+  const unrated = RestaurantCard({ restaurant: { ...venue, ratingCount: 0, rating: 0 } });
+  expect(unrated.props.children[0].props.accessibilityLabel).not.toContain('restaurant.ratings');
+  expect(visibleContent(unrated)).toContain('journey.prep');
+  for (const state of [{ isOpen: false }, { availability: null }]) {
+    const card = RestaurantCard({ restaurant: { ...venue, ratingCount: 2, ...state } });
+    expect(card.props.children[0].props.accessibilityLabel).not.toContain('restaurant.ratings');
+    expect(visibleContent(card)).not.toContain('journey.prep');
+    expect(visibleContent(card)).not.toContain('Special offer');
+  }
+});

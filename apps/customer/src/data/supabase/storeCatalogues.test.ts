@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { isCatalogueStore, listStoreCatalogues, listStoreProducts } from './storeCatalogues';
+import { isCatalogueStore, listStoreCatalogues, listStoreProductNames, listStoreProducts } from './storeCatalogues';
 
 const rpc = vi.hoisted(() => vi.fn());
 const getPublicUrl = vi.hoisted(() => vi.fn((path: string) => ({ data: { publicUrl: 'preview/' + path } })));
@@ -47,4 +47,37 @@ it('discards withdrawn, repeated and mixed pages', async () => {
       .mockResolvedValueOnce({ data: next });
     await expect(listStoreProducts('groceries')).rejects.toThrow();
   }
+});
+
+it('projects only public names, SKU and units for discovery, across every page without building photo URLs', async () => {
+  const rows = Array.from({ length: 251 }, (_, i) => product(i));
+  const signal = new AbortController().signal;
+  rpc.mockImplementation((name, { p_after }) => ({
+    select(fields: string) {
+      expect(name).toBe('store_catalogue_products');
+      expect(fields).toBe('store,position,sku,name,unit');
+      return { abortSignal: (s: AbortSignal) => {
+        expect(s).toBe(signal);
+        return { data: rows.slice(p_after + 1, p_after + 251) };
+      } };
+    },
+  }));
+  const matches = await listStoreProductNames([{ store: 'groceries', count: rows.length, edition: 'frozen' }], signal);
+  expect(matches).toHaveLength(251);
+  expect(matches[250]).toEqual({ store: 'groceries', sku: 'item-250', name: 'Tea', unit: '50 g' });
+  expect(rpc.mock.calls.map(args => args[1])).toEqual([-1, 249].map(p_after => ({
+    p_after, p_store: 'groceries', p_edition: 'frozen',
+  })));
+  expect(getPublicUrl).not.toHaveBeenCalled();
+});
+
+it('rejects partial search indexes and makes no calls after cancellation', async () => {
+  const rows = [{ store: 'groceries', edition: 'frozen', count: 2 }] as const;
+  const request = new AbortController();
+  rpc.mockImplementation(() => ({ select: () => ({ abortSignal: () => ({ data: [product(0)] }) }) }));
+  await expect(listStoreProductNames([...rows], request.signal)).rejects.toThrow();
+  expect(rpc).toHaveBeenCalledTimes(2);
+  request.abort();
+  await expect(listStoreProductNames([...rows], request.signal)).rejects.toThrow();
+  expect(rpc).toHaveBeenCalledTimes(2);
 });

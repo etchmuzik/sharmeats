@@ -43,6 +43,18 @@ export function tabMenuMetrics(availableWidth: number, fontScale: number, longes
   return { innerWidth, tabWidth, scrollable: tabWidth * MAIN_TABS.length > innerWidth + 0.5 };
 }
 
+// Keep the full destination names for screen readers and at larger widths.
+export function tabCaptions(locale: string, labels: string[], width: number, scale: number) {
+  const measure = (names: string[]) => tabMenuMetrics(width, scale, Math.max(...names.map(name => Array.from(name).length)));
+  const metrics = measure(labels);
+  if (locale !== 'de' || !metrics.scrollable) return { captions: labels, ...metrics };
+  const compact: Partial<Record<typeof MAIN_TABS[number]['key'], string>> = {
+    browse: 'Suche', cart: 'Korb', orders: 'Bestellt',
+  };
+  const captions = MAIN_TABS.map((tab, index) => compact[tab.key] ?? labels[index]);
+  return { captions, ...measure(captions) };
+}
+
 export function tabCapsuleX(index: number, rtl: boolean, tabWidth: number) {
   return (rtl ? MAIN_TABS.length - 1 - index : index) * tabWidth;
 }
@@ -87,8 +99,8 @@ export function TabBar({ compact = false, onHeightChange }: {
   const scroll = useRef<ScrollView>(null);
   const rtl = locale === 'ar';
   const availableWidth = width - insets.left - insets.right - 2 * SIDE_MARGIN;
-  const longestLabel = Math.max(...MAIN_TABS.map(tab => Array.from(t(tab.tKey)).length));
-  const { innerWidth, tabWidth, scrollable } = tabMenuMetrics(availableWidth, fontScale, longestLabel);
+  const labels = MAIN_TABS.map(tab => t(tab.tKey));
+  const { captions, innerWidth, tabWidth, scrollable } = tabCaptions(locale, labels, availableWidth, fontScale);
   const selectedIndex = MAIN_TABS.findIndex(tab => tab.key === activeKey);
   const reveal = useCallback((index: number) => {
     if (scrollable && index >= 0) {
@@ -187,16 +199,16 @@ export function TabBar({ compact = false, onHeightChange }: {
     prevCount.current = cartCount;
   }, [cartCount, reduceMotion, scale]);
 
-  const tabs = MAIN_TABS.map(tab => {
+  const tabs = MAIN_TABS.map((tab, index) => {
     const count = tab.key === 'cart' ? cartCount : tab.key === 'orders' ? unread.orders :
       tab.key === 'profile' ? unread.support : 0;
-    const label = t(tab.tKey);
+    const label = labels[index];
     const badgeText = count > 99 ? `${formatLocalizedNumber(99, locale)}+` : formatLocalizedNumber(count, locale);
     const badgeDescription = count > 0 ? (
       tab.key === 'cart' ? t('orders.itemsCount', { n: count }) :
         t(tab.key === 'orders' ? 'tabBar.unreadOrders' : 'tabBar.unreadSupport', { count })
     ) : undefined;
-    return { ...tab, label, badgeText, count, badgeDescription, active: activeKey === tab.key };
+    return { ...tab, label, caption: captions[index], badgeText, count, badgeDescription, active: activeKey === tab.key };
   });
 
   const contents = (tab: typeof tabs[number], onCapsule: boolean) => {
@@ -213,7 +225,7 @@ export function TabBar({ compact = false, onHeightChange }: {
         )}
       </View>
       <Motion.Text key={fontScale} numberOfLines={eligible ? 1 : undefined} style={[styles.label, labelStyle, { color: onCapsule ? material.onSelected : material.ink }, tab.active && styles.labelOn]}>
-        {tab.label}
+        {tab.caption}
       </Motion.Text>
     </>;
   };

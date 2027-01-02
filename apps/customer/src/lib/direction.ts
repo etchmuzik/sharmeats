@@ -28,6 +28,13 @@ export function useDirection() {
       textAlign: rtl ? 'right' : 'left',
       writingDirection: rtl ? 'rtl' : 'ltr',
     } as TextStyle,
+    // Product names keep the UI alignment, but the first strong character
+    // determines reading order, e.g. "7 UP - Can" on an Arabic screen.
+    nameProps: { dir: 'auto' } as const,
+    nameText: {
+      textAlign: rtl ? 'right' : 'left',
+      writingDirection: 'auto',
+    } as TextStyle,
     /** Start-edge alignment for an items container (e.g. alignItems). */
     alignStart: (rtl ? 'flex-end' : 'flex-start') as ViewStyle['alignItems'],
   };

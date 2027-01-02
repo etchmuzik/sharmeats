@@ -26,7 +26,8 @@ import { CartConflictSheet } from '../../src/components/CartConflictSheet';
 import { ActiveOrderBanner } from '../../src/components/ActiveOrderBanner';
 import { decideRestore } from '../../src/lib/cartSync';
 import { basketQuantitiesValid, MAX_LINE_QUANTITY } from '../../src/lib/cartQuantity';
-import { cartCheckoutAction } from '../../src/lib/cartCheckoutAction';
+import { basketTiming, cartCheckoutAction } from '../../src/lib/cartCheckoutAction';
+import { useCheckoutAvailability } from '../../src/lib/useCheckoutAvailability';
 import { CARD_PAYMENTS_ENABLED } from '../../src/lib/payments';
 import { serviceDestination } from '../../src/lib/homeServices';
 import { restoreServerCart, restoreFailureReason } from '../../src/lib/cartRestore';
@@ -62,12 +63,16 @@ export default function CartTab() {
   // Plain clear() is local-only and belongs to sign-out — see the store.
   const clearEverywhere = useCart((s) => s.clearEverywhere);
   const showAlert = useOrderAlert();
-  const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
+  // Recheck on focus, resume and while the basket stays open. Checkout owns
+  // the address-specific schedule lookup and the final placement checks.
+  const availability = useCheckoutAvailability(restaurantId, null, false);
+  const venue = availability.restaurant;
+  const timing = basketTiming(venue, availability.checked);
+  const open = timing === 'open';
   const addressId = useSession(s => s.selectedAddressId);
   const [preview, setPreview] = useState<{key: string; quote: CheckoutQuote; inRange: boolean; eta: number | null} | null>(null);
   const quoteKey = JSON.stringify([restaurantId, addressId, subtotal]);
-  const current = preview?.key === quoteKey ? preview : null;
-  const venue = restaurant?.id === restaurantId ? restaurant : null;
+  const current = open && preview?.key === quoteKey ? preview : null;
   const cashUnavailable = (!CARD_PAYMENTS_ENABLED || isIndependentPurchase(restaurantId)) && venue?.acceptsCash === false;
   const isStore = !!venue && venue.verticalId !== 'food';
   const shortBy = current && !current.quote.belowMinimum ? 0
@@ -78,7 +83,7 @@ export default function CartTab() {
   // Quote only while the cart is visible. A menu price is not a delivery guarantee.
   useFocusEffect(useCallback(() => {
     setPreview(null);
-    if (!restaurantId || !addressId) return;
+    if (!restaurantId || !addressId || !open) return;
     let active = true;
     const timer = setTimeout(async () => {
       try {
@@ -93,16 +98,7 @@ export default function CartTab() {
       }
     }, 300);
     return () => { active = false; clearTimeout(timer); };
-  }, [restaurantId, addressId, subtotal, quoteKey]));
-
-  useEffect(() => {
-    let active = true;
-    setRestaurant(null);
-    if (restaurantId) db.restaurants.get(restaurantId)
-      .then(value => { if (active) setRestaurant(value); })
-      .catch(() => { /* The unquoted subtotal remains usable offline. */ });
-    return () => { active = false; };
-  }, [restaurantId]);
+  }, [restaurantId, addressId, subtotal, quoteKey, open]));
 
   const confirmClear = () => {
     const snapshot = useCart.getState();
@@ -284,7 +280,7 @@ export default function CartTab() {
     .filter(item => item.restaurantId === restaurantId && item.requiresPrescription && cartItemIds.has(item.id))
     .map(item => item.id)), [menuItems, restaurantId, cartItemIds]);
   const hasPrescription = prescriptionIds.size > 0;
-  const action = cartCheckoutAction({ pending: !!checkoutKey, hasPrescription, cashUnavailable, invalidQuantity });
+  const action = cartCheckoutAction({ timing, pending: !!checkoutKey, hasPrescription, cashUnavailable, invalidQuantity });
 
   const suggestions = useMemo(
     () =>
@@ -338,9 +334,13 @@ export default function CartTab() {
                     <Text style={[styles.nearbyName, dir.text]} numberOfLines={1}>
                       {r.name}
                     </Text>
-                    <IconLabel icon="star" size={13} style={styles.nearbySub} numberOfLines={1}>
-                      {formatNumber(r.rating, locale)} · {restaurantCuisineLabel(r, locale)}
-                    </IconLabel>
+                    {r.rating > 0 && r.ratingCount > 0 ? (
+                      <IconLabel icon="star" size={13} style={styles.nearbySub} numberOfLines={1}>
+                        {formatNumber(r.rating, locale)} · {restaurantCuisineLabel(r, locale)}
+                      </IconLabel>
+                    ) : (
+                      <Text style={[styles.nearbySub, dir.text]} numberOfLines={1}>{restaurantCuisineLabel(r, locale)}</Text>
+                    )}
                   </View>
                 </Pressable>
               ))}
@@ -392,12 +392,26 @@ export default function CartTab() {
           <Text style={[styles.cardTitle, dir.text]}>
             {t('cart.from', { name: restaurantName ?? '' })}
           </Text>
+          {!open && (
+            <View style={[styles.row, dir.row]}>
+              <Text testID="cart-availability" accessibilityLiveRegion="polite" style={[styles.clear, dir.text]}>
+                {t(timing === 'checking' ? 'common.loading'
+                  : timing === 'unavailable' ? 'restaurant.availabilityUnknown' : 'restaurant.closed')}
+              </Text>
+              {timing !== 'checking' && action !== 'retry' && (
+                <Pressable accessibilityRole="button" onPress={availability.retry} style={{ minHeight: 44, justifyContent: 'center' }}>
+                  <IconLabel icon="refresh" style={styles.clear}>{t('common.retry')}</IconLabel>
+                </Pressable>
+              )}
+            </View>
+          )}
           <View style={{ marginTop: 6 }}>
             {lines.map((l) => (
               <CartLineRow
                 key={l.lineId}
                 line={l}
                 prescription={prescriptionIds.has(l.itemId)}
+                editable={open || timing === 'schedule'}
                 onTapEdit={() => {
                   tap();
                   router.push(`/item/${l.itemId}?lineId=${l.lineId}`);
@@ -420,23 +434,23 @@ export default function CartTab() {
               />
             ))}
           </View>
-          <Pressable onPress={openMenu} accessibilityRole="button" style={{ minHeight: 48, justifyContent: 'center' }}>
+          {open && <Pressable onPress={openMenu} accessibilityRole="button" style={{ minHeight: 48, justifyContent: 'center' }}>
             <IconLabel icon="add" style={styles.clear}>{t('cart.addMore', { name: restaurantName || venue?.name || '' })}</IconLabel>
-          </Pressable>
-          {isBackendLive && venue?.verticalId === 'food' && <PrimaryButton variant="ghost" icon="share" label={t('group.title')} onPress={() => router.push('/group')} />}
+          </Pressable>}
+          {open && isBackendLive && venue?.verticalId === 'food' && <PrimaryButton variant="ghost" icon="share" label={t('group.title')} onPress={() => router.push('/group')} />}
         </View>
 
         <View style={[styles.card, { marginTop: 14 }]}>
           {invalidQuantity && <Text accessibilityRole="alert" style={[styles.notes, dir.text]}>{t('cart.quantityLimit')}</Text>}
           {cashUnavailable && <Text accessibilityRole="alert" style={[styles.notes, dir.text]}>{t('checkout.cashUnavailable')}</Text>}
-          {shortBy > 0 && <Pressable onPress={openMenu} accessibilityRole="button">
+          {open && shortBy > 0 && <Pressable onPress={openMenu} accessibilityRole="button">
             <IconLabel icon="warning" style={styles.clear}>{t('checkout.minOrderShort', { amount: formatEgp(shortBy, locale) })}</IconLabel>
           </Pressable>}
           <View style={[styles.row, dir.row]}>
             <Text style={styles.clear}>{t('checkout.subtotal')}</Text>
             <Text style={styles.linePrice}>{formatEgp(subtotal, locale)}</Text>
           </View>
-          {current && !current.inRange ? <Pressable accessibilityRole="button" onPress={chooseAddress}>
+          {!open ? null : current && !current.inRange ? <Pressable accessibilityRole="button" onPress={chooseAddress}>
             <Text style={[styles.notes, dir.text]}>{t(isStore ? 'checkout.storeOutOfRange' : 'error.outOfRange')}</Text>
           </Pressable> : current ? <>
             {([
@@ -465,7 +479,7 @@ export default function CartTab() {
           </>}
         </View>
 
-        {suggestions.length > 0 && (
+        {open && suggestions.length > 0 && (
           <View style={{ marginTop: 16 }}>
             <Text style={[styles.nearbyTitle, dir.text]}>{t('cart.alsoAdd')}</Text>
             <ScrollView
@@ -480,7 +494,7 @@ export default function CartTab() {
                   accessibilityLabel={`${t('cart.alsoAdd')}: ${item.name}`}
                   style={styles.suggestCard}>
                   <MenuPhoto uri={item.image} restaurant={venue} style={styles.suggestImg} size={42} />
-                  <Text style={styles.suggestName} numberOfLines={1}>
+                  <Text {...dir.nameProps} style={[styles.suggestName, dir.nameText]} numberOfLines={1}>
                     {item.name}
                   </Text>
                   <View style={styles.suggestRow}>
@@ -502,18 +516,24 @@ export default function CartTab() {
         style={[styles.bottom, floatAction && styles.floating, { paddingBottom: tabsClearance }]}>
         <PrimaryButton
           variant="floating"
-          icon={action === 'recover' ? 'orderReceipt' : action === 'removePrescription' ? 'warning' : action === 'chooseNearby' ? 'search' : current?.quote.belowMinimum ? 'add' : 'orderReceipt'}
+          icon={action === 'retry' ? 'refresh' : action === 'schedule' ? 'clock'
+            : action === 'recover' ? 'orderReceipt' : action === 'removePrescription' ? 'warning' : action === 'chooseNearby' ? 'search' : current?.quote.belowMinimum ? 'add' : 'orderReceipt'}
           testID="cart-checkout"
+          loading={action === 'checking'}
           disabled={action === 'removePrescription' || action === 'invalidQuantity'}
           label={action === 'recover' ? t('orders.reorderReviewCheckout')
+            : action === 'checking' ? t('common.loading')
+            : action === 'retry' ? t('common.retry')
+            : action === 'schedule' ? t('checkout.timingSchedule')
             : action === 'removePrescription' ? t('cart.removePrescription')
             : action === 'chooseNearby' ? t(isStore ? 'checkout.chooseNearbyStore' : 'checkout.chooseNearby')
             : current && !current.inRange ? t('address.chooseAddress') : current?.quote.belowMinimum
             ? t('checkout.minOrderShort', { amount: formatEgp(shortBy, locale) })
             : current ? t('cart.checkout', { amount: formatEgp(current.quote.totalEgp, locale) }) : t('cart.continueCheckout')}
           onPress={action === 'recover' ? () => router.push('/checkout')
-            : action === 'removePrescription' || action === 'invalidQuantity' ? () => {}
-            : action === 'chooseNearby' && venue ? () => router.push(serviceDestination(venue.verticalId))
+            : action === 'retry' ? availability.retry
+            : action === 'checking' || action === 'removePrescription' || action === 'invalidQuantity' ? () => {}
+            : action === 'chooseNearby' ? () => router.push(serviceDestination(venue?.verticalId ?? 'food'))
             : current && !current.inRange ? chooseAddress : current?.quote.belowMinimum ? openMenu : () => router.push('/checkout')}
         />
       </View>
@@ -524,6 +544,7 @@ export default function CartTab() {
 interface RowProps {
   line: CartItem;
   prescription: boolean;
+  editable: boolean;
   onTapEdit: () => void;
   onChangeQty: (n: number) => void;
   onRemove: () => void;
@@ -537,6 +558,7 @@ interface RowProps {
 function CartLineRow({
   line,
   prescription,
+  editable,
   onTapEdit,
   onChangeQty,
   onRemove,
@@ -551,6 +573,7 @@ function CartLineRow({
   const dir = useDirection();
   const swipeRef = useRef<Swipeable>(null);
   const t = useT();
+  const canEdit = editable && !prescription;
   const portions = line.modifierChoices.map(choice => choice.optionName).join(' · ');
   const choices = portions && line.quantity > 1 ? t('item.perMeal', { choices: portions }) : portions;
   const note = line.notes ? `${noteLabel}: ${line.notes}` : '';
@@ -588,14 +611,14 @@ function CartLineRow({
       <View style={styles.line}>
         <Pressable
           onPress={onTapEdit}
-          disabled={prescription}
-          accessibilityRole="button"
+          disabled={!canEdit}
+          accessibilityRole={canEdit ? 'button' : 'text'}
           accessibilityLabel={spokenLine}
-          accessibilityHint={prescription ? undefined : t('cart.tapToEdit')}
+          accessibilityHint={canEdit ? t('cart.tapToEdit') : undefined}
           style={({ pressed }) => [styles.lineEditBody, dir.row, pressed && { opacity: 0.85 }]}>
           <MenuPhoto uri={line.image} style={styles.ph} size={34} />
           <View style={styles.lineContent}>
-            <Text style={[styles.lineName, dir.text]} numberOfLines={1}>
+            <Text {...dir.nameProps} style={[styles.lineName, dir.nameText]} numberOfLines={1}>
               {line.name}
             </Text>
             {choices ? (
@@ -613,7 +636,7 @@ function CartLineRow({
             ) : null}
             {prescription
               ? <IconLabel icon="warning" size={14} style={styles.allergens}>{t('item.rxNote')}</IconLabel>
-              : <IconLabel icon="edit" size={13} style={styles.nearbySub}>{t('cart.tapToEdit')}</IconLabel>}
+              : canEdit && <IconLabel icon="edit" size={13} style={styles.nearbySub}>{t('cart.tapToEdit')}</IconLabel>}
           </View>
         </Pressable>
         <Pressable
@@ -626,7 +649,7 @@ function CartLineRow({
           <Icon name="trash" size={19} color={colors.red} />
         </Pressable>
         <View style={[styles.row, dir.row]}>
-          {prescription
+          {!canEdit
             ? <Text style={styles.notes}>{t('item.quantity')} · {formatNumber(line.quantity, locale)}</Text>
             : <QuantityStepper value={line.quantity} onChange={onChangeQty} min={1} max={MAX_LINE_QUANTITY} label={description} size="sm" />}
           <Text style={styles.linePrice}>{lineTotal}</Text>

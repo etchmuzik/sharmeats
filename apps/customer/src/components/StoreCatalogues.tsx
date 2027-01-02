@@ -13,20 +13,23 @@ import { makeStyles } from '../themeProvider';
 import { StoreBrand } from './StoreBrand';
 
 export function useStoreCatalogues(revision: number) {
+  const [pending, setPending] = useState(true);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [catalogues, setCatalogues] = useState<StoreCatalogue[]>([]);
   useFocusEffect(useCallback(() => {
     let current = true;
+    setPending(true);
     setFailed(false);
     readWithDeadline(listStoreCatalogues)
       .then(rows => { if (current) setCatalogues(rows); })
       .catch(() => {
         if (current) { setCatalogues([]); setFailed(true); }
-      });
+      })
+      .finally(() => { if (current) setPending(false); });
     return () => { current = false; };
   }, [revision, attempt]));
-  return { rows: catalogues, failed, retry: () => setAttempt(n => n + 1) };
+  return { rows: catalogues, pending, failed, retry: () => setAttempt(n => n + 1) };
 }
 
 export function HomeStoreCatalogues({ rows, failed, retry, matches }: ReturnType<typeof useStoreCatalogues> & {
