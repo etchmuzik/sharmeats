@@ -7,7 +7,19 @@ const local = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
 const { release } = JSON.parse(await local('src/data/android-release.json'));
 const { release: driverRelease } = JSON.parse(await local('src/data/driver-android-release.json'));
 const live = process.argv.includes('--live');
+const customerIos = 'https://apps.apple.com/app/sharm-eats/id6776864451';
+const locales = ['en', 'ar', 'ru', 'it', 'de'];
+const localeRoot = lang => lang === 'en' ? '/' : '/' + lang + '/';
+const appMetadataPages = new Set(['/privacy/', ...locales.map(localeRoot)]);
 const apk = release && `/app/sharm-eats-${release.version}-${release.build}.apk`;
+
+if (!live) {
+  const rules = await local('out/.htaccess');
+  const fallback = await local('out/go/ios/index.html');
+  const redirects = rules.split(/\r?\n/).map(line => line.trim()).filter(line => line.startsWith('RewriteRule ^go/ios/'));
+  assert.deepEqual(redirects, [`RewriteRule ^go/ios/$ ${customerIos} [R=302,L,QSD]`], 'customer iOS redirect');
+  assert.ok(fallback.includes(`href="${customerIos}"`), 'country-neutral iOS fallback');
+}
 
 async function get(path) {
   const response = await fetch('https://sharmeats.com' + path, {
@@ -19,6 +31,12 @@ async function get(path) {
 
 async function page(path) {
   const html = live ? await (await get(path)).text() : await local('out' + path + 'index.html');
+  if (appMetadataPages.has(path)) {
+    const schema = [...html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi)]
+      .flatMap(match => JSON.parse(match[1])['@graph'] ?? []);
+    const ios = schema.filter(app => app.operatingSystem === 'iOS' && app.name === 'Sharm Eats');
+    assert.deepEqual(ios.map(app => app.installUrl), [customerIos], path + ' customer iOS metadata');
+  }
   // Inspect actual HTML links, never the serialized React props.
   return html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
 }
@@ -26,8 +44,10 @@ async function page(path) {
 const whatsappIntents = ['availability', 'order', 'partner', 'rider', 'signin'];
 const testedWhatsAppMessages = new Set();
 
-for (const lang of ['en', 'ar', 'ru', 'it', 'de']) {
-  const root = lang === 'en' ? '/' : '/' + lang + '/';
+// The document layout and localized home pages emit separate app metadata.
+await page('/privacy/');
+for (const lang of locales) {
+  const root = localeRoot(lang);
   const { order } = JSON.parse(await local(`src/components/search/copy/${lang}.json`));
   const [home, menu, guide, cook] = await Promise.all(
     [root, root + 'restaurants/', root + 'order/', root + 'cook/'].map(page),

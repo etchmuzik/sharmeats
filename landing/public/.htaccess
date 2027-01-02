@@ -41,9 +41,9 @@
   RewriteCond %{QUERY_STRING} ^lang=(ar|ru|it|de)$
   RewriteRule ^$ /%1/ [R=301,L,QSD]
 
-  # A first-party request records the link source locally. No query reaches Apple.
+  # Leave storefront selection to Apple. Keep campaign parameters on our site.
   RewriteCond %{HTTP_HOST} ^(?:www\.)?sharmeats\.(?:online|com)(?::[0-9]+)?$ [NC]
-  RewriteRule ^go/ios/$ https://apps.apple.com/eg/app/sharm-eats/id6776864451 [R=302,L,QSD]
+  RewriteRule ^go/ios/$ https://apps.apple.com/app/sharm-eats/id6776864451 [R=302,L,QSD]
 
   # Retire both demo paths before serving any files. The upload intentionally
   # leaves obsolete files on the host; old demo HTML must never be served.

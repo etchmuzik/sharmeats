@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { origin as SITE_URL } from '@/components/search/routes';
+import { appStoreUrl, origin as SITE_URL } from '@/components/search/routes';
 import '../globals.css';
 import '@/components/search/home-fonts.css';
 import './documents.css';
@@ -7,9 +7,6 @@ import { socialMetadata } from './socialMetadata';
 
 const title = 'Sharm Eats — food delivery in Sharm El Sheikh';
 const description = 'Explore local food in Sharm El Sheikh. Check delivery availability at your address in the Sharm Eats app.';
-// Mirrors APP_STORE_URL and the footer Instagram link in page.tsx (a client
-// component, so the values are duplicated here for server-rendered metadata).
-const APP_STORE_URL = 'https://apps.apple.com/eg/app/id6776864451';
 const INSTAGRAM_URL = 'https://www.instagram.com/sharmeats';
 
 export const metadata: Metadata = {
@@ -43,7 +40,7 @@ const structuredData = {
       name: 'Sharm Eats',
       operatingSystem: 'iOS',
       applicationCategory: 'FoodBeverageApplication',
-      installUrl: APP_STORE_URL,
+      installUrl: appStoreUrl,
       offers: { '@type': 'Offer', price: '0', priceCurrency: 'EGP' },
     },
     {
