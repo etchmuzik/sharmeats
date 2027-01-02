@@ -322,7 +322,7 @@ export default function BrowseTab() {
   // different problems, and only the second one has a fix the user can act on.
   // Sort is excluded — it reorders, it never removes.
   const activeFilterCount = (openNow ? 1 : 0) + activeFlags.size + (cuisine !== 'all' ? 1 : 0);
-  const catalogues = useStoreCatalogues(catalogRefreshGeneration);
+  const catalogues = useStoreCatalogues(catalogRefreshGeneration, true);
   const stores = activeFilterCount ? [] : storeLinks(catalogues.rows, t, trimmedQuery);
   const [productRequest, setProductRequest] = useState('');
   const [productLimit, setProductLimit] = useState(6);
@@ -509,7 +509,8 @@ export default function BrowseTab() {
                     <View style={{ flex: 1 }}>
                       <Text {...dir.nameProps} style={[styles.menuName, dir.nameText]}>{product.name}</Text>
                       <Text style={[styles.menuSub, dir.text]}>
-                        {t('retail.' + product.store + 'Name')} · {packLabel(product.unit, locale)} · {t('restaurant.closed')}
+                        {t('retail.' + product.store + 'Name')} · {packLabel(product.unit, locale)}
+                        {catalogues.delivery && ' · ' + t(catalogues.delivery.includes(product.store) ? 'store.checkAvailability' : 'restaurant.closed')}
                       </Text>
                     </View>
                     <Icon name={dir.isRtl ? 'chevronBack' : 'chevronForward'} size={16} color={colors.sea} />

@@ -1,3 +1,4 @@
+import { storefronts, type Storefront } from './ownedStorefronts';
 import type { ItemFlag, MenuItem, VerticalId } from '../data/types';
 
 /** Keep user text literal when it reaches SQL LIKE/ILIKE patterns. */
@@ -69,6 +70,86 @@ export function menuSearchWords(query: string, vertical?: VerticalId): string[][
     const brand = vertical === 'grocery' ? groceryBrands.find(names => names.includes(word)) : undefined;
     return brand ?? menuAliases.get(word) ?? [word];
   });
+}
+
+// Exact translations for the English names in the public product catalogue.
+// Store scope matters: milk chocolate isn't a dairy search and the Mart
+// carries baby shampoo. Do not expand restaurant or menu queries here.
+function productAliases(groups: string[][]) {
+  return new Map(groups.flatMap(([name, ...aliases]) =>
+    aliases.map(alias => [catalogSearchText(alias), name] as const)));
+}
+
+const shampoo = ['shampoo', 'شامبو', 'الشامبو', 'шампунь'];
+const productsByStore = {
+  groceries: productAliases([
+    ['milk', 'لبن', 'اللبن', 'حليب', 'الحليب', 'milch', 'latte', 'молоко'],
+    ['bread', 'عيش', 'العيش', 'خبز', 'الخبز', 'brot', 'pane', 'хлеб'],
+    ['toast', 'توست', 'тост'], ['balady', 'بلدي', 'بلدى'],
+    ['oil', 'زيت', 'الزيت', 'öl', 'olio'], ['olive', 'زيتون'],
+    ['yogurt', 'زبادي', 'زبادى', 'joghurt', 'йогурт'],
+    ['eggs', 'بيض', 'البيض', 'eier', 'uova', 'яйца'],
+    ['cheese', 'جبنة', 'جبنه', 'جبن', 'käse', 'formaggio', 'сыр'],
+    ['butter', 'زبدة', 'زبده', 'burro'], ['ghee', 'سمنة', 'سمنه', 'سمن'],
+    ['rice', 'أرز', 'رز', 'reis', 'riso', 'рис'],
+    ['sugar', 'سكر', 'zucker', 'zucchero', 'сахар'],
+    ['honey', 'عسل', 'honig', 'miele', 'мёд'],
+    ['tuna', 'تونة', 'تونه', 'thunfisch', 'tonno', 'тунец'],
+    ['almarai', 'المراعي', 'المراعى', 'مراعي', 'مراعى'],
+    ['juhayna', 'جهينة', 'جهينه'], ['danone', 'دانون'], ['heinz', 'هاينز'],
+  ]),
+  market: productAliases([
+    shampoo, ['baby', 'أطفال', 'للأطفال'], ['johnson', 'جونسون'],
+    ['water', 'مياه', 'المياه', 'ماء', 'مية', 'ميه', 'wasser', 'acqua', 'вода'],
+    ['mineral', 'معدنية', 'معدنيه'], ['aquafina', 'أكوافينا'], ['dasani', 'داساني'], ['nestle', 'نستله'],
+    ['tea', 'شاي', 'شاى', 'tee', 'чай'], ['juice', 'عصير', 'saft', 'succo', 'сок'],
+    ['chocolate', 'شوكولاتة', 'شوكولاته', 'شيكولاتة', 'schokolade', 'cioccolato', 'шоколад'],
+    ['coca cola', 'كوكاكولا'], ['nescafe', 'نسكافيه'], ['ariel', 'أريال'],
+  ]),
+  pharmacy: productAliases([
+    shampoo, ['soap', 'صابون', 'صابونة', 'seife', 'sapone', 'мыло'],
+    ['toothpaste', 'معجون', 'zahnpasta', 'dentifricio'],
+    ['dove', 'دوف'], ['pantene', 'بانتين'], ['sunsilk', 'صانسيلك', 'سانسيلك'],
+    ['nivea', 'نيفيا'], ['signal', 'سيجنال'], ['rexona', 'ريكسونا'],
+  ]),
+};
+
+const translatedWords = new Set(Object.values(productsByStore).flatMap(words => [...words.keys()]));
+
+// Name-only discovery has no category metadata. Exclude names where the
+// word refers to an ingredient, fragrance or container, not the product.
+const incidental: Record<string, RegExp> = {
+  water: / (wipes|bottle|canister) /,
+  milk: / (toast|bread|milk chocolate) /,
+  oil: / (tuna|tomato|pickle|anchovy) /,
+};
+
+// Keep the ordinary substring search for names, SKUs, sections and pack
+// sizes. Translations only match whole name tokens (oil ≠ foil, tea ≠ steak).
+export function productNameTokens(name: string) {
+  return ' ' + catalogSearchText(name).replace(/[^a-z0-9ء-يа-я]+/g, ' ')
+    .replace(/\byoghurt\b/g, 'yogurt') + ' ';
+}
+
+export function productMatcher(query: string, store: Storefront) {
+  const normalized = catalogSearchText(query);
+  const phrase = store === 'pharmacy' && ['معجون اسنان', 'معجون الاسنان', 'зубная паста'].includes(normalized);
+  const groups = menuSearchWords(phrase ? 'toothpaste' : query, storefronts[store].vertical);
+  const checks = groups.map(terms => {
+    const word = terms[0];
+    // Normalized German “Öl” would also match “Cola” in unrelated stores.
+    // A plain “ol” remains an ordinary partial search, e.g. for olives.
+    const plainOl = word === 'ol' && !query.toLowerCase().normalize('NFC').split(/\s+/).includes('öl');
+    if (!translatedWords.has(word) || plainOl) {
+      return (text: string) => terms.some(term => text.includes(term));
+    }
+    const alias = productsByStore[store].get(word);
+    const literal = ' ' + word + ' ';
+    const token = ' ' + alias + ' ';
+    return (_text: string, nameTokens: string) => nameTokens.includes(literal) ||
+      (!!alias && nameTokens.includes(token) && !incidental[alias]?.test(nameTokens));
+  });
+  return (text: string, nameTokens: string) => checks.every(check => check(text, nameTokens));
 }
 
 export type SearchFilter = {

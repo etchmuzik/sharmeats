@@ -88,7 +88,7 @@ function HomeContents() {
   const [nearbyLoading, setNearbyLoading] = useState(true);
   const [nearbyError, setNearbyError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
-  const catalogues = useStoreCatalogues(reloadKey);
+  const catalogues = useStoreCatalogues(reloadKey, true);
   const { review, checking: reordering } = useReorder('saved_preset');
 
   const [period, setPeriod] = useState(() => mealPeriod(new Date()));

@@ -1,6 +1,6 @@
 import type { StoreProduct } from '../data/supabase/storeCatalogues';
-import { catalogSearchText, menuSearchWords } from '../lib/catalogSearch';
-import { storefronts, type Storefront } from '../lib/ownedStorefronts';
+import { catalogSearchText, productMatcher, productNameTokens } from '../lib/catalogSearch';
+import type { Storefront } from '../lib/ownedStorefronts';
 import type { Locale } from '../store/session';
 
 const arUnits = new Map(Object.entries({
@@ -30,18 +30,18 @@ export function indexProducts(products: StoreProduct[]) {
       product.name, product.section, product.sectionAr, product.unit, product.sku,
       product.description, product.descriptionAr, packLabel(product.unit, 'ar'), product.unit.replace(/\s+/g, ''),
     ].join(' '));
-    return { product, text };
+    return { product, text, nameTokens: productNameTokens(product.name) };
   });
   return { categories, rows };
 }
 
 export function filterProducts(index: ReturnType<typeof indexProducts>, store: Storefront, query: string, section: string | null) {
-  const words = menuSearchWords(query, storefronts[store].vertical);
+  const matches = productMatcher(query, store);
   const counts = new Map<string, number>();
   const items: StoreProduct[] = [];
   let total = 0;
-  for (const { product, text } of index.rows) {
-    if (!words.every(terms => terms.some(term => text.includes(term)))) continue;
+  for (const { product, text, nameTokens } of index.rows) {
+    if (!matches(text, nameTokens)) continue;
     total += 1;
     counts.set(product.section, (counts.get(product.section) ?? 0) + 1);
     if (section === null || section === product.section) items.push(product);
