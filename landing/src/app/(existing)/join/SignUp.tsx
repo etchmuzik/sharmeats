@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getSupabase } from '@/lib/supabase';
 import { ZONES } from '@/data/zones';
 import { mobileNumber, type RiderLanguage } from '../drive/riderApplicationModel';
-import { choice, papers, REFUSED, startFrom, type SignupKind } from './joinModel';
+import { choice, listedFrom, papers, REFUSED, startFrom, type Listed, type SignupKind } from './joinModel';
 
 const VEHICLES = [['scooter', 'Scooter', 'سكوتر'], ['motorbike', 'Motorbike', 'موتوسيكل'], ['car', 'Car', 'عربية']] as const;
 /** Supabase sends a number at most one code a minute. */
@@ -12,11 +12,11 @@ const WAIT = 60;
 type Problem = keyof typeof REFUSED | 'details' | 'code' | 'send' | 'too_soon' | 'later';
 
 /** A refusal as the short code the page has words for, from the function or the database. */
-async function refusal(error: unknown): Promise<string | null> {
+async function refusal(error: unknown, listed?: (places: Listed[]) => void): Promise<string | null> {
   const context = (error as { context?: Response } | null)?.context;
   let code = (error as { message?: string } | null)?.message ?? '';
   if (context && typeof context.json === 'function') {
-    try { code = ((await context.json()) as { error?: string }).error ?? ''; } catch { return null; }
+    try { const body = (await context.json()) as { error?: string }; code = body.error ?? ''; listed?.(listedFrom(body)); } catch { return null; }
   }
   code = code.toLowerCase();
   return code in REFUSED ? code : null;
@@ -36,6 +36,7 @@ export default function SignUp({ kind, lang, onNoCode }: { kind: SignupKind; lan
   const [left, setLeft] = useState(0);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
+  const [listed, setListed] = useState<Listed[]>([]);
   const inFlight = useRef(false);
   const codeField = useRef<HTMLInputElement>(null);
   const t = (en: string, ar: string) => lang === 'ar' ? ar : en;
@@ -67,7 +68,7 @@ export default function SignUp({ kind, lang, onNoCode }: { kind: SignupKind; lan
   }
 
   /** Sends the details as the person who confirmed the number. Safe to repeat. */
-  async function finish() {
+  async function finish(different = false) {
     const db = getSupabase();
     if (cook) {
       const { error } = await db.rpc('kitchen_apply', { p_data: { name: form.name.trim(), area: ZONES.find(zone => zone.id === form.area)?.en ?? form.area,
@@ -79,11 +80,11 @@ export default function SignUp({ kind, lang, onNoCode }: { kind: SignupKind; lan
     }
     const details = driver
       ? { name: form.name.trim(), vehicle: form.vehicle, plate: form.plate.trim(), licensed: form.licensed, consent: true }
-      : { name: form.name.trim(), shop: form.shop.trim(), area: form.area, address: form.address.trim(), consent: true };
+      : { name: form.name.trim(), shop: form.shop.trim(), area: form.area, address: form.address.trim(), consent: true, ...(different ? { different: true } : {}) };
     const { data, error } = await db.functions.invoke('partner-join', { body: { kind, details } });
     const start = error ? null : startFrom(data);
     if (!start || start.kind !== (driver ? 'driver' : 'restaurant')) {
-      const why = error ? await refusal(error) : null;
+      const why = error ? await refusal(error, setListed) : null;
       if (why === 'phone_not_confirmed') setConfirmed('');
       setStep('details'); setProblem(why ?? 'later');
       return;
@@ -125,8 +126,15 @@ export default function SignUp({ kind, lang, onNoCode }: { kind: SignupKind; lan
   const tick = (key: 'licensed' | 'consent' | 'meals' | 'chef', label: React.ReactNode) => <label className="drive-consent" key={key}>
     <input id={`join-${key}`} type="checkbox" checked={form[key]} onChange={e => set({ [key]: e.target.checked })} /><span>{label}</span></label>;
   const privacy = driver ? '/privacy-driver/' : '/privacy-restaurant/';
-  const alert = problem && <p role="alert" className="drive-error">{problem in REFUSED ? REFUSED[problem][lang] : words[problem as keyof typeof words]}
-    {problem === 'already_listed' && kind === 'restaurant' && <> <a className="start-again" href={`https://merchant.sharmeats.online/signup/?lang=${lang}`}>{t('Ask to manage it', 'اطلب إدارته')}</a></>}</p>;
+  const manage = `https://merchant.sharmeats.online/signup/?lang=${lang}`;
+  const alert = problem === 'maybe_listed' ? <div role="alert" className="join-listed">
+    <p>{REFUSED.maybe_listed[lang]}</p>
+    <ul>{listed.map(place => <li key={place.name + place.area}><bdi>{place.name}</bdi>{' · '}{ZONES.find(zone => zone.id === place.area)?.[lang] ?? place.area}</li>)}</ul>
+    <a className="drive-primary join-button" href={manage}>{t('Yes, ask to manage it', 'أيوه، اطلب إدارته')}</a>
+    <p className="drive-note">{t('You make a login there, find it by name and send a request. We check with the restaurant, then it is yours.', 'هتعمل حساب هناك، تلاقيه بالاسم وتبعت طلب. بنتأكد مع المطعم وبعدها يبقى معاك.')}</p>
+    <button className="drive-link" type="button" disabled={busy} onClick={() => void run(async () => { if (!complete()) { setProblem('details'); return; } await finish(true); })}>{t('No, mine is a different place', 'لا، مكاني مختلف')}</button>
+  </div> : problem && <p role="alert" className="drive-error">{problem in REFUSED ? REFUSED[problem][lang] : words[problem as keyof typeof words]}
+    {problem === 'already_listed' && kind === 'restaurant' && <> <a className="start-again" href={manage}>{t('Ask to manage it', 'اطلب إدارته')}</a></>}</p>;
 
   if (step === 'applied') return <div role="status">
     <h2 id="join-card">{t('Your application is in', 'طلبك وصلنا')}</h2>

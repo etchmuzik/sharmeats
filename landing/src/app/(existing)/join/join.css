@@ -16,3 +16,6 @@
 #join-code { font-size:26px; letter-spacing:.3em; text-align:center; }
 .join-button { display:flex; align-items:center; justify-content:center; text-decoration:none; }
 .drive-error a { font-weight:800; text-decoration:underline; }
+.join-listed { margin:16px 0 0; padding:15px 17px; background:#f0f6d8; border:1.5px solid var(--line); border-radius:15px; }
+.join-listed > p:first-child { margin:0; font-weight:800; }
+.join-listed ul { margin:8px 0 14px; padding-inline-start:20px; }

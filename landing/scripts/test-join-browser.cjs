@@ -132,6 +132,19 @@ const STORAGE = 'sharmeats.partner-inquiry.receipt.v1';
     await listed.locator('button[type=submit]').click(); await listed.waitForURL(url => url.pathname === '/start/');
     assert.equal(codes, 1); assert.equal(joins.length, 3); await listed.context().close();
 
+    // A shorter name than the listing we prepared: the page asks, and the person decides.
+    for (const lang of ['en', 'ar']) {
+      const near = await phone(); joins.length = 0; codes = 0;
+      answers.push([409, { error: 'maybe_listed', places: [{ name: 'Fixture Grill House', area: 'naama' }] }]);
+      await open(near, `/join/?lang=${lang}&for=restaurant`); await details(near, 'restaurant');
+      await near.locator('button[type=submit]').click(); await near.locator('#join-code').fill('123456');
+      await near.locator('.join-listed').waitFor(); assert.match(await near.locator('.join-listed li').innerText(), /^Fixture Grill House · /);
+      assert.ok(await fits(near)); await shot(near, `${lang}-maybe-listed`);
+      assert.equal(await near.locator('.join-listed a').getAttribute('href'), `https://merchant.sharmeats.online/signup/?lang=${lang}`);
+      await near.locator('.join-listed button').click(); await near.waitForURL(url => url.pathname === '/start/');
+      assert.equal(codes, 1); assert.deepEqual(joins.map(j => j.details.different), [undefined, true]); await near.context().close();
+    }
+
     // Personal review wins over the global rule, including a lost answer, a reload
     // during app installation and a fresh link after the original has expired.
     papersFirst = false;
