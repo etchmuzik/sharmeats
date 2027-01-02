@@ -3,14 +3,14 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { OpsShell } from './OpsShell';
 
-const { profile, session, assurance, getUser, refreshSession, signOut, listen, router, path } = vi.hoisted(() => ({
-  profile: vi.fn(), session: vi.fn(), assurance: vi.fn(), getUser: vi.fn(), refreshSession: vi.fn(), signOut: vi.fn(), listen: vi.fn(),
+const { rpc, profile, session, assurance, getUser, refreshSession, signOut, listen, router, path } = vi.hoisted(() => ({
+  rpc: vi.fn(), profile: vi.fn(), session: vi.fn(), assurance: vi.fn(), getUser: vi.fn(), refreshSession: vi.fn(), signOut: vi.fn(), listen: vi.fn(),
   router: { replace: vi.fn(), refresh: vi.fn() }, path: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: path }));
 vi.mock('@/lib/supabase/client', () => ({
   createSupabaseBrowserClient: () => ({
-    auth: { getSession: session, getUser, refreshSession, signOut, onAuthStateChange: listen, mfa: { getAuthenticatorAssuranceLevel: assurance } },
+    rpc, auth: { getSession: session, getUser, refreshSession, signOut, onAuthStateChange: listen, mfa: { getAuthenticatorAssuranceLevel: assurance } },
     from: () => ({ select: () => ({ eq: () => ({ maybeSingle: profile }) }) }),
   }),
 }));
@@ -19,6 +19,7 @@ const outage = { data: null, error: { status: 503 } };
 
 beforeEach(() => {
   vi.resetAllMocks();
+  rpc.mockResolvedValue({ data:{ role:'admin',mfa_satisfied:true,capabilities:[] } });
   path.mockReturnValue('/');
   session.mockResolvedValue({ data: { session: { user: { id: 'operator' } } }, error: null });
   assurance.mockResolvedValue({ data: { currentLevel: 'aal2', nextLevel: 'aal2' }, error: null });
@@ -220,4 +221,21 @@ it('checks staff access again by itself and brings the sections back without a p
     expect(screen.getByText('Skip to workspace')).toBeTruthy();
     expect(profile).toHaveBeenCalledTimes(3);
   } finally { vi.useRealTimers(); }
+});
+
+it('separates an unavailable permission check from verified reporting access', async () => {
+  rpc.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({data:{role:'admin',mfa_satisfied:true,capabilities:['view_analytics']}});
+  workspace();
+  await screen.findByText('Could not check access to shift tools.');
+  expect(screen.queryByText('Delivery operations')).toBeNull();
+  fireEvent.click(screen.getByText('Try again'));
+  await waitFor(()=>expect(screen.getAllByText('Delivery operations').length).toBeGreaterThan(0));
+  expect(screen.queryByText('Shift handover')).toBeNull();
+});
+
+it('requires second factor confirmation for shift tools', async () => {
+  rpc.mockResolvedValue({data:{role:'admin',mfa_satisfied:false,capabilities:['dispatch_orders']}});
+  workspace();
+  expect((await screen.findByText('Verify your account to use shift tools')).getAttribute('href')).toMatch(/^\/security\/?$/);
+  expect(screen.queryByText('Shift handover')).toBeNull();
 });

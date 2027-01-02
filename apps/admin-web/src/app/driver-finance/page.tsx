@@ -2,21 +2,15 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { safeDisplayError } from '@/lib/displayError';
 import { lastSettlementWeek, completeWeek, outstanding } from '@/lib/settlement';
+import { balances, balanceLabel } from '../finance/balances';
 import { SettlementAction } from '@/components/SettlementAction';
 import { toCsv } from '@/lib/csv';
 import type { DriverSettlement } from '@/lib/types';
-import { SignOutButton } from '../SignOutButton';
 import { useToast } from '../Toast';
-import { Skeleton } from '../Skeleton';
-
-type Phase =
-  | { state: 'loading' }
-  | { state: 'unauthorized' }
-  | { state: 'ready'; displayName: string };
+import { FinanceAccess, type FinanceOperator } from '../finance/FinanceAccess';
 
 interface Row extends DriverSettlement {
   driver_name: string;
@@ -25,9 +19,11 @@ interface Row extends DriverSettlement {
 const money = (egp: number) => `${egp.toLocaleString('en-US')} EGP`;
 
 export default function DriverFinancePage() {
-  const router = useRouter();
+  return <FinanceAccess>{operator => <DriverFinanceWorkspace operator={operator} />}</FinanceAccess>;
+}
+
+function DriverFinanceWorkspace({ operator }: { operator: FinanceOperator }) {
   const { toast } = useToast();
-  const [phase, setPhase] = useState<Phase>({ state: 'loading' });
   const [{ start, end }, setPeriod] = useState(() => lastSettlementWeek());
   const [rows, setRows] = useState<Row[]>([]);
   const [busy, setBusy] = useState(false);
@@ -71,29 +67,7 @@ export default function DriverFinancePage() {
     setRows(mapped);
   }, [start, end, key, toast]);
 
-  useEffect(() => {
-    const supabase = createSupabaseBrowserClient();
-    let cancelled = false;
-    (async () => {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (!session) {
-        router.replace('/login');
-        return;
-      }
-      const { data: me } = await supabase.from('users').select('role, display_name').eq('id', session.user.id).single();
-      if ((me?.role as string | undefined) !== 'admin') {
-        if (!cancelled) setPhase({ state: 'unauthorized' });
-        return;
-      }
-      await loadRows();
-      if (!cancelled) setPhase({ state: 'ready', displayName: me?.display_name ?? 'Admin' });
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [router, loadRows]);
+  useEffect(() => { void loadRows(); }, [loadRows]);
 
   const generate = async () => {
     setBusy(true);
@@ -135,6 +109,7 @@ export default function DriverFinancePage() {
       'review_required',
       'paid_amount_egp',
       'remaining_signed_egp',
+      'balance_status',
       'net_payable_egp',
       'status',
       'paid_reference',
@@ -155,6 +130,7 @@ export default function DriverFinancePage() {
       r.review_required,
       r.paid_amount_egp,
       outstanding(r),
+      balanceLabel(r),
       r.net_payable_egp,
       r.status,
       r.paid_reference ?? '',
@@ -172,39 +148,7 @@ export default function DriverFinancePage() {
     URL.revokeObjectURL(url);
   };
 
-  if (phase.state === 'loading') {
-    return (
-      <main className="min-h-screen bg-bg">
-        <header className="flex items-center justify-between border-b border-line bg-white px-6 py-4">
-          <Skeleton className="h-5 w-40" />
-        </header>
-        <div className="mx-auto max-w-5xl space-y-3 p-6">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <Skeleton key={i} className="h-16 w-full" />
-          ))}
-        </div>
-      </main>
-    );
-  }
-
-  if (phase.state === 'unauthorized') {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-bg px-4 text-center">
-        <div className="max-w-md">
-          <h1 className="text-xl font-bold">Admin only</h1>
-          <p className="mt-2 text-ink2">Driver payouts require an admin account.</p>
-          <div className="mt-6 flex justify-center gap-3">
-            <Link href="/" className="rounded-lg border border-line px-4 py-2 text-sm font-semibold">
-              Back to dispatch
-            </Link>
-            <SignOutButton />
-          </div>
-        </div>
-      </main>
-    );
-  }
-
-  const totalPayable = rows.reduce((s, r) => s + (r.status === 'finalized' ? Math.max(0, outstanding(r) ?? 0) : 0), 0);
+  const approved = balances(rows.filter(row => row.status === 'finalized'));
   const totalCod = rows.reduce((s, r) => s + r.cod_collected_egp, 0);
   const owingCount = rows.filter((r) => (r.closing_cash_egp ?? 0) > 0).length;
 
@@ -215,7 +159,7 @@ export default function DriverFinancePage() {
           <div className="text-lg font-extrabold">
             Driver payouts
           </div>
-          <div className="text-xs text-ink3">Driver settlements · {phase.displayName}</div>
+          <div className="text-xs text-ink3">Driver settlements · {operator.displayName}</div>
         </div>
       </header>
 
@@ -278,9 +222,9 @@ export default function DriverFinancePage() {
             </div>
             <div className="rounded-2xl border border-line bg-white p-4">
               <div className="text-xs text-ink3">Approved to pay</div>
-              <div className={'text-2xl font-extrabold ' + (totalPayable < 0 ? 'text-red-600' : '')}>
-                {money(totalPayable)}
-              </div>
+              <div className="text-2xl font-extrabold">{money(approved.pay)}</div>
+              <div className="text-sm">To collect · {money(approved.collect)}</div>
+              {approved.held > 0 && <div className="text-sm text-amber-800">Held for review · {approved.held}</div>}
             </div>
           </section>
         )}
@@ -299,7 +243,7 @@ export default function DriverFinancePage() {
                   <th className="px-4 py-3 text-right">Deliveries</th>
                   <th className="px-4 py-3 text-right">Gross earnings</th>
                   <th className="px-4 py-3 text-right">Cash custody</th>
-                  <th className="px-4 py-3 text-right">Earnings payable</th>
+                  <th className="px-4 py-3 text-right">Remaining balance</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3 text-right">Action</th>
                 </tr>
@@ -321,7 +265,8 @@ export default function DriverFinancePage() {
                         </> : 'Historical statement'}
                       </td>
                       <td className={'px-4 py-3 text-right font-bold ' + (owes ? 'text-red-600' : '')}>
-                        {money(r.net_payable_egp)}
+                        {balanceLabel(r)}
+                      <div className="text-xs font-normal">Original net · {money(r.net_payable_egp)}</div>
                       </td>
                       <td className="px-4 py-3">
                         <span

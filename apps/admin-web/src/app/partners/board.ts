@@ -1,8 +1,8 @@
-/** One reading of admin_partner_board. */
+/** One reading of admin_partner_board_page. */
 export type Switch = 'partners_open_themselves' | 'driver_papers_first' | 'cook_papers_first';
 export interface Shop {
   id: string; name: string; service: string; area: string; phone: string | null; visible: boolean; open: boolean; since: string;
-  missing: string[]; opens_itself: boolean; held: string[]; ready_since: string | null; opened_at: string | null; stopped_why: string | null;
+  shown_closed: boolean; missing: string[]; opens_itself: boolean; held: string[]; ready_since: string | null; opened_at: string | null; stopped_why: string | null;
   papers_seen_at: string | null; papers_checked: boolean; menu_files: number; signed_in: boolean;
 }
 export interface Driver {
@@ -11,7 +11,9 @@ export interface Driver {
 }
 export interface Board {
   switches: Record<Switch, boolean>;
-  shops: Shop[]; drivers: Driver[];
+  total: number;
+  counts: Partial<Record<Turn, number>>;
+  items: ({ turn: Turn } & ({ kind: 'restaurant'; record: Shop } | { kind: 'driver'; record: Driver }))[];
   cooks_waiting: number; claims_waiting: number; applications_waiting: number; calls_waiting: number;
   unfinished: { kind: string; name: string | null; shop: string | null; phone: string; since: string }[];
 }
@@ -38,8 +40,8 @@ const list = (words: string[]) => words.length < 2 ? words.join('') : `${words.s
 const needs = (s: Shop) => list(s.missing.map(key => key === 'dishes' && s.service !== 'food' ? 'products with prices' : MISSING[key]?.[0] ?? key));
 const day = (at: string) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'Africa/Cairo' }).format(new Date(at));
 
-/** On this board a visible shop that never opened is one an admin showed as closed while its owner signs up. */
-export const shownClosed = (s: Shop) => s.visible && !s.open && !s.opened_at;
+/** Same source as Claims and KYC, independent of a shop's current opening hours. */
+export const shownClosed = (s: Shop) => s.shown_closed;
 
 export function placeShop(s: Shop): Place {
   if (shownClosed(s)) {

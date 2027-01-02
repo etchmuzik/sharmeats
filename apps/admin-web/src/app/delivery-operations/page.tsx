@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
-import { safeDisplayError } from '@/lib/displayError';
+import { hasErrorMarker, safeDisplayError } from '@/lib/displayError';
 import {
   cairoDay,
   shiftDay,
@@ -22,12 +22,14 @@ import { useOpsLanguage } from '@/lib/opsLanguage';
 import './delivery.css';
 
 const pageSize = 25;
-type Access = { canManage: boolean; canDispatch: boolean } | 'pending' | 'denied';
-type Result = { key: string; report: DeliveryReport; deliveries: Delivery[]; updated: Date };
+type Access = { actor: string; canManage: boolean; canDispatch: boolean } | 'pending' | 'denied' | 'error' | 'verify';
+type Result = { scope: string; key: string; report: DeliveryReport; deliveries: Delivery[]; updated: Date };
 export default function DeliveryOperationsPage() {
   const router = useRouter();
   const { arabic, label: t, toggleLanguage } = useOpsLanguage();
   const [access, setAccess] = useState<Access>('pending');
+  const [identity, setIdentity] = useState<{ actor: string } | null>(null);
+  const [managerScope, setManagerScope] = useState<string | null>(null);
   const [dates, setDates] = useState(() => {
     const today = cairoDay(new Date());
     return { from: shiftDay(today, -6), through: today };
@@ -41,54 +43,65 @@ export default function DeliveryOperationsPage() {
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState<{ key: string; message: string } | null>(null);
   const period = useMemo(() => reportingWindow(dates.from, dates.through, grain), [dates, grain]);
-  const key = JSON.stringify([period, grain, company, driver, page]);
+  const scope = typeof access === 'object' ? JSON.stringify([access.actor, access.canManage, access.canDispatch]) : '';
+  const key = JSON.stringify([scope, period, grain, company, driver, page]);
 
+  // Subscribe once. A report refresh or token renewal for this operator must
+  // not recreate the authorization subscription or reset any company form.
   useEffect(() => {
     const db = createSupabaseBrowserClient();
-    let active = true;
-    let version = 0;
+    let actor: string | undefined;
     let credential: string | undefined;
-    const {
-      data: { subscription },
-    } = db.auth.onAuthStateChange((_event, session) => {
-      if (credential === session?.access_token && session) return;
+    const { data: { subscription } } = db.auth.onAuthStateChange((_event, session) => {
+      const next = session?.user.id;
+      if (session && actor === next && credential === session.access_token) return;
       credential = session?.access_token;
-      const current = ++version;
+      if (!session || actor !== next) {
+        setManagerScope(null);
+        setAccess('pending');
+        setResult(null);
+        setError(null);
+        setCompany('');
+        setDriver('');
+        setPage(0);
+      }
+      actor = next;
+      setIdentity(next ? { actor: next } : null);
+      if (!session) router.replace('/login');
+    });
+    return () => subscription.unsubscribe();
+  }, [router]);
+
+  useEffect(() => {
+    if (!identity) return;
+    let active = true;
+    function restrict(state: 'error' | 'verify' | 'denied') {
+      if (!active) return;
+      setAccess(state);
+      if (state !== 'error') setManagerScope(null);
       setResult(null);
       setError(null);
-      if (!session) {
-        setAccess('denied');
-        router.replace('/login');
-        return;
-      }
-      setAccess('pending');
-      // Let Supabase release its auth lock before the policy-backed role lookup.
-      setTimeout(async () => {
-        if (!active || current !== version) return;
-        try {
-          const { data, error } = await db.rpc('my_ops_access');
-          if (!active || current !== version) return;
-          const caps = data?.capabilities;
-          if (error || data?.mfa_satisfied !== true || !Array.isArray(caps) ||
-              (data.role !== 'admin' && data.role !== 'dispatcher') ||
-              (!caps.includes('dispatch_orders') && !caps.includes('view_analytics'))) {
-            setAccess('denied');
-            return;
-          }
-          setAccess({
-            canManage: data.role === 'admin' && caps.includes('manage_operations'),
-            canDispatch: caps.includes('dispatch_orders'),
-          });
-        } catch {
-          if (active && current === version) setAccess('denied');
-        }
-      }, 0);
-    });
-    return () => {
-      active = false;
-      subscription.unsubscribe();
-    };
-  }, [router, revision]);
+    }
+    async function check(actor: string) {
+      try {
+        const { data, error } = await createSupabaseBrowserClient().rpc('my_ops_access');
+        if (!active) return;
+        if (error) throw error;
+        const caps = data?.capabilities;
+        if (!Array.isArray(caps) || typeof data?.mfa_satisfied !== 'boolean') return restrict('error');
+        if (data.role !== 'admin' && data.role !== 'dispatcher') return restrict('denied');
+        if (!data.mfa_satisfied) return restrict('verify');
+        if (!caps.includes('dispatch_orders') && !caps.includes('view_analytics')) return restrict('denied');
+        const canManage = data.role === 'admin' && caps.includes('manage_operations');
+        const canDispatch = caps.includes('dispatch_orders');
+        setManagerScope(canManage ? JSON.stringify([actor, canManage, canDispatch]) : null);
+        setAccess({ actor, canManage, canDispatch });
+      } catch { restrict('error'); }
+    }
+    // Keep Supabase reads outside the auth callback and discard stale replies.
+    void check(identity.actor);
+    return () => { active = false; };
+  }, [identity, revision]);
 
   useEffect(() => {
     if (!period || typeof access !== 'object') return;
@@ -116,19 +129,23 @@ export default function DeliveryOperationsPage() {
         if (signal.aborted) return;
         if (summary.error || details.error) throw summary.error || details.error;
         if (!summary.data || !Array.isArray(details.data)) throw new Error('INVALID_REPORT');
-        setResult({ key, report: summary.data, deliveries: details.data, updated: new Date() });
+        setResult({ scope, key, report: summary.data, deliveries: details.data, updated: new Date() });
         setError(null);
       } catch (e) {
-        if (!signal.aborted)
-          setError({
-            key,
-            message: safeDisplayError(e, { fallback: 'Could not refresh delivery operations. Try again.' }),
-          });
+        if (signal.aborted) return;
+        const verify = hasErrorMarker(e,'MFA_REQUIRED') || hasErrorMarker(e,'MFA_ENROLLMENT_REQUIRED');
+        if (verify || hasErrorMarker(e,'NOT_AUTHORIZED') || hasErrorMarker(e,'42501')) {
+          setResult(null);
+          setManagerScope(null);
+          setAccess(verify ? 'verify' : 'denied');
+          return;
+        }
+        setError({ key, message: safeDisplayError(e, { fallback: 'Could not refresh delivery operations. Try again.' }) });
       }
     }
     void load();
     return () => controller.abort();
-  }, [access, period, grain, company, driver, page, key, revision]);
+  }, [access, period, grain, company, driver, page, key, scope]);
 
   useEffect(() => {
     const visibleRefresh = () => {
@@ -142,10 +159,35 @@ export default function DeliveryOperationsPage() {
     };
   }, [refresh]);
 
+  const options = result?.scope === scope ? result.report : null;
+  const visible = result?.key === key && error?.key !== key ? result : null;
+  // A temporary outage hides the form and its private options while keeping
+  // the draft in memory. A confirmed permission or identity change discards it.
+  const settings = managerScope && <CompanySettings
+    key={managerScope}
+    available={!!visible && managerScope === scope}
+    companies={options?.company_options ?? []}
+    drivers={options?.driver_options ?? []}
+    refresh={refresh}
+  />;
   if (access === 'pending')
     return (
       <main dir={arabic ? 'rtl' : 'ltr'} lang={arabic ? 'ar' : 'en'} className="delivery-page" aria-busy="true">
         {t('Loading delivery operations…','جارٍ تحميل عمليات التوصيل…')}
+      </main>
+    );
+  if (access === 'error' || access === 'verify')
+    return (
+      <main dir={arabic ? 'rtl' : 'ltr'} lang={arabic ? 'ar' : 'en'} className="delivery-page">
+        <h1>{t('Delivery operations','عمليات التوصيل')}</h1>
+        <p role="alert">{access === 'error'
+          ? t('Could not verify your access. Please try again.','تعذّر التحقق من صلاحياتك. حاول مرة أخرى.')
+          : t('Set up or complete two-step verification to continue.','أكمل إعداد التحقق بخطوتين أو تحقّق من حسابك للمتابعة.')}</p>
+        <div className="delivery-actions">
+          {access === 'verify' && <Link href="/security">{t('Verify account','تحقّق من الحساب')}</Link>}
+          <button type="button" onClick={refresh}>{t('Retry','إعادة المحاولة')}</button>
+        </div>
+        {settings}
       </main>
     );
   if (access === 'denied')
@@ -155,7 +197,6 @@ export default function DeliveryOperationsPage() {
         <p>{t('Sign in with an authorized operations account.','سجّل الدخول بحساب مخوّل.')}</p>
       </main>
     );
-  const visible = result?.key === key && error?.key !== key ? result : null;
   const totals = visible?.report.buckets.reduce(
     (n, b) => ({
       placed: n.placed + b.placed,
@@ -240,7 +281,7 @@ export default function DeliveryOperationsPage() {
           >
             <option value="">{t('All companies','كل الشركات')}</option>
             <option value={UNASSIGNED}>{t('Unassigned company','بدون شركة')}</option>
-            {result?.report.company_options.map((c) => (
+            {options?.company_options.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
@@ -259,7 +300,7 @@ export default function DeliveryOperationsPage() {
           >
             <option value="">{t('All drivers','كل السائقين')}</option>
             <option value={UNASSIGNED}>{t('Unassigned driver','بدون سائق')}</option>
-            {result?.report.driver_options.map((d) => (
+            {options?.driver_options.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.name}
               </option>
@@ -307,23 +348,17 @@ export default function DeliveryOperationsPage() {
             </nav>
           )}
           {access.canManage && (
-            <>
-              <DeliveryCashFlow
-                start={period.start}
-                end={period.end}
-                companyId={company || null}
-                driverId={driver || null}
-                refreshToken={revision}
-              />
-              <CompanySettings
-                companies={visible.report.company_options}
-                drivers={visible.report.driver_options}
-                refresh={refresh}
-              />
-            </>
+            <DeliveryCashFlow
+              start={period.start}
+              end={period.end}
+              companyId={company || null}
+              driverId={driver || null}
+              refreshToken={revision}
+            />
           )}
         </>
       )}
+      {settings}
     </main>
   );
 }

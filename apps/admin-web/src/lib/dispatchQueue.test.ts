@@ -27,3 +27,13 @@ it('keeps future and malformed schedules out of dispatch and checks payment as t
   expect(dispatchLane({ ...scheduled, payment_method:'card' }, now, false)).toBe('payment');
   expect(dispatchLane({ ...scheduled, scheduled_for:'invalid' }, now, false)).toBe('scheduled');
 });
+
+it('checks purchase identity independently of payment and requires both the receipt and eligible stage', () => {
+  for (const status of ['placed','accepted','preparing','ready'] as const) {
+    expect(dispatchLane({ ...order, status }, now, false, 'purchase_pending')).toBe('purchase');
+    expect(dispatchLane({ ...order, status }, now, false, 'unverified')).toBe('review');
+    expect(dispatchLane({ ...order, status }, now, false, 'purchased')).toBe(
+      status === 'ready' || status === 'preparing' ? 'needs' : 'purchase');
+    expect(dispatchLane({ ...order, status }, now, false, 'standard')).toBe('needs');
+  }
+});

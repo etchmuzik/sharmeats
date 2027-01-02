@@ -16,9 +16,9 @@ const row = { id: 'i1', kind: 'grocery', contact_name: 'Test Person', phone: '+2
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.level.mockResolvedValue({ data: { currentLevel: 'aal2', nextLevel: 'aal2' }, error: null });
-  mocks.rpc.mockImplementation(async (name: string) => ({ data: name === 'admin_partner_inquiries' ? [row] : null, error: null }));
+  mocks.rpc.mockImplementation(async (name: string) => ({ data: name === 'admin_partner_inquiries_page' ? { total: 1, waiting: 1, items: [row] } : null, error: null }));
 });
-afterEach(cleanup);
+afterEach(() => { cleanup(); window.history.replaceState(null, '', '/partner-inquiries/'); });
 
 it('shows who to call and marks them contacted', async () => {
   render(<PartnerInquiries />);
@@ -30,7 +30,7 @@ it('shows who to call and marks them contacted', async () => {
   await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith('admin_set_partner_inquiry', { p_id: 'i1', p_status: 'contacted' }));
   expect(await screen.findByText('Test Person: contacted.')).toBeTruthy();
   fireEvent.click(screen.getByRole('checkbox', { name: 'Show closed ones' }));
-  await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith('admin_partner_inquiries', { p_include_closed: true }));
+  await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith('admin_partner_inquiries_page', { p_include_closed: true, p_page: 0 }));
 });
 
 it('reads nothing without the authenticator code, and does not call a failure an empty list', async () => {
@@ -47,9 +47,18 @@ it('reads nothing without the authenticator code, and does not call a failure an
 });
 
 it('tells a cook that papers come before the first job, not before applying', async () => {
-  mocks.rpc.mockResolvedValue({ data: [{ ...row, kind: 'home_cook' }], error: null });
+  mocks.rpc.mockResolvedValue({ data: { total: 1, waiting: 1, items: [{ ...row, kind: 'home_cook' }] }, error: null });
   render(<PartnerInquiries />);
   const text = decodeURIComponent((await screen.findByRole('link', { name: 'WhatsApp' })).getAttribute('href')!);
   expect(text).toContain('No papers now. Before your first job');
   expect(text).toContain('الشهادة الصحية');
+});
+
+it('keeps the full waiting total on a page of contacted inquiries', async () => {
+  window.history.replaceState(null, '', '/partner-inquiries/?page=9');
+  mocks.rpc.mockResolvedValue({ data: { total: 201, waiting: 1, items: [{ ...row, status: 'contacted' }] }, error: null });
+  render(<PartnerInquiries />);
+  expect(await screen.findByText('1 waiting for a call')).toBeTruthy();
+  expect(screen.getByText(/201–201 of 201/)).toBeTruthy();
+  expect(screen.queryByText('Nobody is waiting for a call.')).toBeNull();
 });

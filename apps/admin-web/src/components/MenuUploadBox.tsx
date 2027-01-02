@@ -20,12 +20,14 @@ const PROBLEM: Record<MenuProblem, string> = {
 };
 const button = 'flex min-h-12 flex-1 cursor-pointer items-center justify-center rounded-xl px-4 py-3 text-center font-bold focus-within:outline focus-within:outline-2';
 
-export function MenuUploadBox({ restaurantId }: { restaurantId: string }) {
+export function MenuUploadBox({ restaurantId, onBusy }: { restaurantId: string; onBusy?: (busy: boolean) => void }) {
   const queue = useMemo(() => menuUploads(createSupabaseBrowserClient(), process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, restaurantId), [restaurantId]);
   const { files, loadFailed, sending } = useSyncExternalStore(queue.subscribe, queue.snapshot, queue.snapshot);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { void queue.load(); }, [queue]);
+  const uploading = sending.some(item => item.state !== 'failed');
+  useEffect(() => { onBusy?.(uploading); }, [onBusy, uploading]);
 
   const pick = (chosen: FileList | null) => {
     setError(null);

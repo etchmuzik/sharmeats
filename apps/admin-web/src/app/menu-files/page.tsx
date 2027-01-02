@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { MENU_BUCKET } from '@sharmeats/menu-upload';
+import { changeView, usePartnerView } from '@/lib/partnerPages';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { type AdminMenuFile, type MenuGroup, groupMenuFiles, stageLabel } from '@/lib/menuDraft';
 import { SignOutButton } from '../SignOutButton';
@@ -17,17 +18,28 @@ import { DishDraft } from './DishDraft';
  * a file and which menu may change.
  */
 export default function MenuFilesPage() {
+  const { id } = usePartnerView();
+  return <MenuFiles key={id} target={id} />;
+}
+
+function MenuFiles({ target }: { target: string | null }) {
   const router = useRouter();
   const [allowed, setAllowed] = useState<boolean | null>(null);
   const [files, setFiles] = useState<AdminMenuFile[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(target);
 
   const load = useCallback(async () => {
-    const { data, error } = await createSupabaseBrowserClient().rpc('admin_menu_files', { p_restaurant_id: null });
-    setFailed(!!error);
-    if (!error) setFiles((data as AdminMenuFile[]) ?? []);
-  }, []);
+    try {
+      const { data, error } = await createSupabaseBrowserClient().rpc('admin_menu_files', { p_restaurant_id: target });
+      if (error || !Array.isArray(data)) throw new Error('Files unavailable');
+      setFiles(data as AdminMenuFile[]);
+      setFailed(false);
+    } catch {
+      setFiles(null);
+      setFailed(true);
+    }
+  }, [target]);
 
   useEffect(() => {
     let cancelled = false;
@@ -37,7 +49,6 @@ export default function MenuFilesPage() {
       if (!session) { router.replace('/login'); return; }
       const { data: me } = await supabase.from('users').select('role').eq('id', session.user.id).single();
       if (cancelled) return;
-      setOpen(new URLSearchParams(window.location.search).get('restaurant'));
       setAllowed(me?.role === 'admin');
       if (me?.role === 'admin') await load();
     })();
@@ -61,7 +72,7 @@ export default function MenuFilesPage() {
           <h1 className="text-lg font-extrabold">Menu files</h1>
           <p className="text-xs text-ink3">{group ? group.name : 'Menus sent as photos or PDFs'}</p>
         </div>
-        {open && <button type="button" className="text-sm font-semibold text-accent" onClick={() => setOpen(null)}>All menus</button>}
+        {open !== null && <button type="button" className="min-h-[44px] text-sm font-semibold text-accent" onClick={() => target !== null ? changeView(null, 0, true) : setOpen(null)}>All menus</button>}
       </header>
       <div className="mx-auto max-w-5xl p-4 sm:p-6">
         {failed && (
@@ -70,7 +81,7 @@ export default function MenuFilesPage() {
         )}
         {!files && !failed && <Skeleton className="h-24 w-full" />}
         {files && (group ? <Menu key={group.key} group={group} onChanged={load} />
-          : open ? <p className="rounded-2xl border border-dashed border-line bg-white p-10 text-center text-ink3">This restaurant has not sent a menu file.</p>
+          : open !== null ? <p className="rounded-2xl border border-dashed border-line bg-white p-10 text-center text-ink3">No menu files match this restaurant. Check the link or return to All menus.</p>
             : groups.length === 0 ? <p className="rounded-2xl border border-dashed border-line bg-white p-10 text-center text-ink3">No menus yet. They show up here when a restaurant sends one.</p>
               : (
                 <ul className="flex flex-col gap-3">

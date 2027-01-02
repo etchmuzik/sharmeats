@@ -287,11 +287,10 @@ export function OfferNotificationIssues({ onFind, orders }: { onFind: (code: str
   const eventName = (key: string) => events[key]?.[arabic ? 1 : 0] ?? key.replaceAll('_', ' ');
   const transport = (key: string) => (arabic ? arabicStates : states)[key] ?? key;
   const find = (code: string) => <button className="underline font-semibold" onClick={() => onFind(code)}><bdi>{code}</bdi></button>;
-  const [issues, setIssues] = useState<OfferIssue[]>([]);
-  const [notices, setNotices] = useState<Notice[]>([]);
-  const [failed, setFailed] = useState(false);
-  const [loaded, setLoaded] = useState(false);
-  const [authorized, setAuthorized] = useState(false);
+  const [snapshot, setSnapshot] = useState<'checking' | 'denied' | 'unavailable' | {
+    issues: OfferIssue[]; notices: Notice[];
+  }>('checking');
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     const db = createSupabaseBrowserClient();
     let active = true;
@@ -304,25 +303,22 @@ export function OfferNotificationIssues({ onFind, orders }: { onFind: (code: str
         // Every later check waits for this one, so it must end even when no answer comes.
         const grant = await readWithin(readLimit(failures), () => db.rpc('ops_can', { p_capability: 'dispatch_orders' }));
         if (!active) return;
-        setAuthorized(grant.data === true && !grant.error);
-        if (grant.error || grant.data !== true) {
-          setIssues([]);
-          setNotices([]);
-          return;
-        }
+        if (grant.error) throw grant.error;
+        if (grant.data === false) { setSnapshot('denied'); failures = 0; return; }
+        if (grant.data !== true) throw new Error('Unknown permission');
         const [offers, statuses] = await readWithin(readLimit(failures), () => Promise.all([
           db.rpc('dispatch_offer_notification_issues'), db.rpc('dispatch_delivery_notice_status'),
         ]));
+        if (!active) return;
+        if (offers.error || statuses.error) throw offers.error ?? statuses.error;
+        if (!Array.isArray(offers.data) || !Array.isArray(statuses.data)) throw new Error('Missing notification data');
         failures = 0;
-        if (active) {
-          setLoaded(true);
-          setFailed(Boolean(offers.error || statuses.error));
-          setIssues(offers.error ? [] : (offers.data ?? []) as OfferIssue[]);
-          setNotices(statuses.error ? [] : (statuses.data ?? []) as Notice[]);
-        }
-      } catch {
-        failures++;
-        if (active) { setFailed(true); setAuthorized(false); }
+        setSnapshot({ issues: offers.data, notices: statuses.data });
+      } catch (error) {
+        if (!active) return;
+        const denied = (error as { code?: string } | null)?.code === '42501';
+        failures = denied ? 0 : failures + 1;
+        setSnapshot(denied ? 'denied' : 'unavailable');
       } finally {
         pending = false;
       }
@@ -335,8 +331,22 @@ export function OfferNotificationIssues({ onFind, orders }: { onFind: (code: str
       clearInterval(timer);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, []);
-  if (!authorized) return null;
+  }, [retry]);
+  if (snapshot === 'denied') return null;
+  if (snapshot === 'checking' || snapshot === 'unavailable') {
+    return <section id="delivery-notifications" className="board-panel notice-panel" aria-label={label('Delivery notifications','تنبيهات التوصيل')}>
+      {snapshot === 'checking'
+        ? <p>{label('Checking delivery notifications…','جارٍ فحص التنبيهات…')}</p>
+        : <>
+          <p role="status">{label('Notification status is unavailable. Retrying automatically.', 'حالة التنبيهات غير متاحة. نعيد المحاولة تلقائيًا.')}</p>
+          <button type="button" className="min-h-11 font-semibold underline"
+            onClick={() => { setSnapshot('checking'); setRetry(x => x + 1); }}>
+            {label('Retry notification checks', 'إعادة فحص التنبيهات')}
+          </button>
+        </>}
+    </section>;
+  }
+  const { issues, notices } = snapshot;
   // The history includes closed orders and superseded notices. Only offer
   // follow-up for active work and keep expired notices in read-only history.
   const active = new Map(orders.map(order => [order.short_code, order.status]));
@@ -354,8 +364,6 @@ export function OfferNotificationIssues({ onFind, orders }: { onFind: (code: str
     <section id="delivery-notifications" className="board-panel notice-panel" aria-label={label('Delivery notifications','تنبيهات التوصيل')}>
       <RegistrationCoverage />
       {(issues.length > 0 || unresolved.length > 0) && <h2>{label('Delivery notifications','تنبيهات التوصيل')}</h2>}
-      {!failed && !loaded && <p>{label('Checking delivery notifications…','جارٍ فحص التنبيهات…')}</p>}
-      {failed && <p role="status">{label('Notification status is unavailable. Retrying automatically.', 'حالة التنبيهات غير متاحة. نعيد المحاولة تلقائيًا.')}</p>}
       {issues.map((item) => (
         <article className="order-ticket" key={item.offer_id}>
           <span className="ticket-code"><bdi>{item.order_code}</bdi></span>

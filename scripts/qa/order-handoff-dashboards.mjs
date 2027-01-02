@@ -7,7 +7,7 @@ import { verifyPortionRows } from './order-portion-distribution.mjs';
 import assert from 'node:assert/strict';
 import { verifyPhoneBoards } from './order-handoff-phone.mjs';
 import { verifyMerchantScorecards, verifyScorecards } from './scorecards-browser.mjs';
-import { signedDashboardAdmin, verifyOperatorSupportRun } from './operator-support-browser.mjs';
+import { signedDashboardAdmin, signedDashboardDispatcher, verifyOperatorSupportRun } from './operator-support-browser.mjs';
 import { verifyBrowserDeliveries } from './order-browser-deliveries.mjs';
 import { verifyOrderScreensRecover } from './order-screens-recover-browser.mjs';
 import { verifyMerchantItemReview } from './merchant-item-review-browser.mjs';
@@ -62,14 +62,21 @@ async function startDashboard(surface, port) {
   throw new Error(surface + ' did not start');
 }
 
-async function openBoard(browser, origin, role, locale, viewport = desktopViewport) {
-  const account = fixture.users[role];
+async function passwordSession(account) {
   const auth = await fetch(api.origin + '/auth/v1/token?grant_type=password', {
     method: 'POST', redirect: 'error', headers: { apikey: fixture.anonKey, 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: account.email, password: account.password }),
   });
   assert.equal(auth.status, 200, 'Dashboard fixture login');
-  const session = await auth.json();
+  return auth.json();
+}
+
+// Reuse one verified synthetic dispatcher across isolated browser contexts.
+// The merchant continues to use the ordinary sign-in flow.
+let dispatcherSession;
+async function openBoard(browser, origin, role, locale, viewport = desktopViewport) {
+  const account = fixture.users[role];
+  const session = role === 'ops' ? dispatcherSession : await passwordSession(account);
   assert.equal(session.user.id, account.id);
   const ctx = await browser.newContext({ viewport, isMobile: viewport !== desktopViewport, hasTouch: viewport !== desktopViewport, locale: locale === 'ar' ? 'ar-EG' : 'en-US',
     serviceWorkers: 'block', permissions: [] });
@@ -220,6 +227,7 @@ const sites = {};
 try {
   sites.merchant = await startDashboard('merchant-web', 3187);
   sites.ops = await startDashboard('admin-web', 3188);
+  dispatcherSession = (await signedDashboardDispatcher(fixture)).session;
   const failures = [];
   const readyOrders = [];
   for (const locale of ['ar', 'en']) {

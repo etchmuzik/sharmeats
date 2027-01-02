@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { dispatchOfferAt, groupDispatchExceptions, type DispatchExceptionRow, type DispatchOffer } from '@/lib/dispatch';
+import { purchaseAllowsOffer, purchaseStatus, type PurchaseSnapshot } from '@/lib/dispatchQueue';
 import { kitchenPhone, reviewFragment } from '@/lib/dispatchReview';
 import { hasErrorMarker } from '@/lib/displayError';
 import { readLimit, readWithin } from '../../../../packages/dashboard-reads';
@@ -120,6 +121,7 @@ function KitchenCall({ restaurantId, arabic }: { restaurantId: string; arabic: b
 
 export function DispatchExceptions({
   pendingOffers = {},
+  purchases,
   orders,
   driverName,
   select,
@@ -127,6 +129,7 @@ export function DispatchExceptions({
   refreshKey,
 }: {
   pendingOffers?: Record<string, unknown>;
+  purchases?: PurchaseSnapshot | null;
   orders: OpsOrder[];
   driverName: (id: string) => string;
   select: (orderId: string, previousOfferId: string | null) => void;
@@ -319,6 +322,9 @@ export function DispatchExceptions({
       )}
       {groups.map(({ issue, order, orderId, code, restaurant, reasons: causes, age }) => {
         const expanded = open === orderId;
+        const purchase = purchases === undefined ? 'standard' : purchaseStatus(purchases, orderId);
+        const eligible = order && purchaseAllowsOffer(order, purchase);
+        const awaitingPurchase = order && !eligible && ['placed', 'accepted', 'preparing', 'ready'].includes(order.status);
         const id = issue ? 'review-' + orderId + '-' + issue.episode : undefined;
         const kitchen = causes.includes('restaurant_confirmation');
         const pending = offers.find(
@@ -342,7 +348,15 @@ export function DispatchExceptions({
                 {causes.filter(reason => recoverySteps[reason]).map(reason => (
                   <p key={reason}>{recoverySteps[reason][arabic ? 1 : 0]}</p>
                 ))}
-                {!causes.some(reason => recoverySteps[reason]) && <p>
+                {awaitingPurchase && <p className="font-semibold">
+                  {purchase === 'unverified'
+                    ? text('Purchase status unverified. Offers paused.', 'لم يتم التحقق من الشراء. توقفت العروض مؤقتًا.')
+                    : text('Waiting for purchase confirmation', 'بانتظار تأكيد الشراء')}
+                  {purchases?.can_open && purchase === 'purchase_pending' && <> <a className="underline" href={`/purchase-desk/#order-${order.id}`}>
+                    {text('Open purchase', 'فتح طلب الشراء')}
+                  </a></>}
+                </p>}
+                {eligible && !causes.some(reason => recoverySteps[reason]) && <p>
                   {text('Review the offers and arrange pickup with an available driver.', 'راجع العروض ورتّب الاستلام مع سائق متاح.')}
                 </p>}
                 {causes.includes('delivery_photo_missing') && (issue.ownership === 'mine' || issue.admin_override) &&
@@ -465,6 +479,7 @@ export function DispatchExceptions({
                       payable &&
                       order.fulfillment_type === 'platform' &&
                       !pendingOffers[orderId] &&
+                      eligible &&
                       (dispatchOfferAt(order) ?? 0) <= Date.now() &&
                       !causes.some(reason => recoverySteps[reason]) &&
                       ['placed', 'accepted', 'preparing', 'ready'].includes(order.status) &&

@@ -71,18 +71,33 @@ function totp(secret) {
   return String(value%1000000).padStart(6,'0');
 }
 
-export async function signedDashboardAdmin(fixture) {
+export function signedDashboardAdmin(fixture) {
+  return signedDashboardStaff(fixture, fixture.users.support_admin);
+}
+
+export async function signedDashboardDispatcher(fixture) {
+  const verified = await signedDashboardStaff(fixture, fixture.users.ops);
+  const { sb, data } = verified;
+  const access = await data(sb.rpc('my_ops_access'), 'Verify dispatcher access');
+  assert.equal(access.role, 'dispatcher');
+  assert.equal(access.mfa_satisfied, true);
+  assert.ok(access.capabilities.includes('dispatch_orders'));
+  const snapshot = await data(sb.rpc('dispatch_purchase_status'), 'Check dispatcher purchase holds');
+  assert.equal(snapshot.can_open, false);
+  return verified;
+}
+
+async function signedDashboardStaff(fixture, account) {
   const api=new URL(fixture.url);
   assert.equal(api.origin,'http://127.0.0.1:54321');
   const { createClient }=createRequire(new URL('../../apps/admin-web/package.json',import.meta.url))('@supabase/supabase-js');
   const sb=createClient(api.origin,fixture.anonKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
-  const account=fixture.users.support_admin;
   async function data(result,stage) {
     const response=await result;
     assert.ok(!response.error,stage+' failed ('+(response.error?.code||response.error?.status||'unknown')+')');
     return response.data;
   }
-  await data(sb.auth.signInWithPassword({email:account.email,password:account.password}),'Synthetic admin sign-in');
+  await data(sb.auth.signInWithPassword({email:account.email,password:account.password}),'Synthetic staff sign-in');
   const factor=await data(sb.auth.mfa.enroll({factorType:'totp',friendlyName:'Disposable browser fixture'}),'Authenticator enrollment');
   const challenge=await data(sb.auth.mfa.challenge({factorId:factor.id}),'Authenticator challenge');
   await data(sb.auth.mfa.verify({factorId:factor.id,challengeId:challenge.id,code:totp(factor.totp.secret)}),'Authenticator verification');

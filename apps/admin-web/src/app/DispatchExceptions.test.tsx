@@ -61,3 +61,29 @@ it('focuses only the linked episode and shows the kitchen call after a confirmed
     history.replaceState(null, '', '/');
   }
 });
+
+it('keeps offers out of the exception history until the purchase has cleared', async () => {
+  const order = { id: 'purchase', short_code: 'HELD', status: 'accepted', restaurant_name: 'Bay',
+    fulfillment_type: 'platform', payment_method: 'cash_on_delivery', assigned_driver_id: null } as OpsOrder;
+  const now = new Date().toISOString();
+  const issue = { order_id: order.id, episode: 1, opened_at: now, response_due_at: now, reasons: ['undispatched'],
+    ownership: 'team', short_code: order.short_code, restaurant_name: order.restaurant_name, status: order.status };
+  client.rpc.mockImplementation(async (name: string) => ({ data: name === 'order_ops_exception_queue' ? [issue] : [], error: null }));
+  const offers = { select: () => offers, eq: () => offers, order: () => offers, limit: async () => ({ data: [], error: null }) };
+  client.from.mockReturnValue(offers);
+  const panel = (confirmed: boolean) => <ToastProvider><DispatchExceptions
+    purchases={{ can_open: true, orders: { purchase: confirmed ? 'purchased' : 'purchase_pending' } }}
+    orders={[{ ...order, status: confirmed ? 'preparing' : 'accepted' }]} driverName={() => ''} select={vi.fn()}
+    arabic={false} refreshKey={0} /></ToastProvider>;
+  const view = render(panel(false));
+  try {
+    fireEvent.click(await screen.findByText('Order and dispatch history'));
+    await screen.findByText('No offer has been sent.');
+    expect(screen.getByText(/Waiting for purchase confirmation/)).toBeTruthy();
+    expect(screen.getByText('Open purchase').getAttribute('href')).toBe('/purchase-desk/#order-purchase');
+    expect(screen.queryByText('Choose a driver')).toBeNull();
+    expect(screen.queryByText(/arrange pickup/)).toBeNull();
+    view.rerender(panel(true));
+    expect(screen.getByText('Choose a driver')).toBeTruthy();
+  } finally { view.unmount(); }
+});

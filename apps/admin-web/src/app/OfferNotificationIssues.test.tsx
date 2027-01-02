@@ -244,3 +244,37 @@ it('keeps stale or inconsistent counts out of the banner and recovers after a ma
     expect(screen.queryByText(/Alert coverage unavailable/)).toBeNull();
   } finally { view.unmount(); }
 });
+
+it.each(['timeout', 'throw', 'returned', 'capability'])('hides protected alerts after a %s, recovers and respects denial', async failure => {
+  vi.useFakeTimers();
+  let state = 'ok';
+  const protectedRow = { offer_id: '1', order_code: 'PRIVATE', driver_name: 'Someone', issue: 'no_token',
+    deadline: new Date(Date.now() + 120_000).toISOString() };
+  rpc.mockReset().mockImplementation(async (name: string) => {
+    if (name === 'ops_can') return state === 'capability' ? { data: null, error: { message: 'offline' } } : { data: state !== 'denied' };
+    if (name === 'dispatch_offer_notification_issues') {
+      if (state === 'timeout') return new Promise(() => {});
+      if (state === 'throw') throw new Error('private detail');
+      if (state === 'returned') return { error: { message: 'private detail' } };
+      return { data: [protectedRow] };
+    }
+    return { data: [] };
+  });
+  const view = render(<OfferNotificationIssues orders={[]} onFind={vi.fn()} />);
+  try {
+    await act(async () => {});
+    expect(screen.getByText('PRIVATE')).toBeTruthy();
+    state = failure;
+    await act(async () => { await vi.advanceTimersByTimeAsync(failure === 'timeout' ? 25_000 : 10_000); });
+    expect(screen.queryByText('PRIVATE')).toBeNull();
+    expect(screen.queryByText(/private detail/)).toBeNull();
+    expect(screen.getByText(/Notification status is unavailable/)).toBeTruthy();
+    state = 'ok';
+    if (failure === 'returned') await act(async () => { fireEvent.click(screen.getByText('Retry notification checks')); });
+    else await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(screen.getByText('PRIVATE')).toBeTruthy();
+    state = 'denied';
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(view.container.textContent).toBe('');
+  } finally { view.unmount(); vi.useRealTimers(); }
+});

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { resolveAdminOnlyAccess } from '@/lib/webState';
 import { mfaGate, mfaRouteRedirect } from '@/lib/mfa';
+import { changeView, checkedPage, QueuePages, usePartnerView } from '@/lib/partnerPages';
 import { whatsAppLink } from '@/lib/resultMessages';
 
 interface Inquiry {
@@ -23,14 +24,22 @@ const hello = (row: Inquiry) => `أهلاً ${row.contact_name}، معاك شر�
 
 /** People who left a number for a service that isn't open. Nothing here lists or approves anyone. */
 export default function PartnerInquiries() {
+  const view = usePartnerView();
+  return <Inquiries key={view.key} />;
+}
+
+function Inquiries() {
   const router = useRouter();
+  const { tab, page } = usePartnerView();
+  const closed = tab === 'all';
   const [rows, setRows] = useState<Inquiry[]>([]);
   const [phase, setPhase] = useState<'checking' | 'denied' | 'error' | 'ready'>('checking');
-  const [closed, setClosed] = useState(false);
+  const [counts, setCounts] = useState({ waiting: 0, total: 0 });
   const [feedback, setFeedback] = useState('');
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const refresh = useCallback(async () => {
+    if (!inFlight.current) setPhase('checking');
     try {
       const db = createSupabaseBrowserClient();
       const { data: { session }, error: authError } = await db.auth.getSession();
@@ -46,12 +55,15 @@ export default function PartnerInquiries() {
       const redirect = mfaRouteRedirect('/partner-inquiries', 'admin',
         mfaGate(assurance.data?.currentLevel, assurance.data?.nextLevel, { enrollmentRequired: true }));
       if (redirect) { router.replace(redirect); return; }
-      const { data, error } = await db.rpc('admin_partner_inquiries', { p_include_closed: closed });
+      const { data, error } = await db.rpc('admin_partner_inquiries_page', { p_include_closed: closed, p_page: page });
       if (error) throw error;
-      setRows((data ?? []) as Inquiry[]);
+      const { items, total } = checkedPage<Inquiry>(data, page);
+      if (!Number.isSafeInteger(data.waiting) || data.waiting < 0 || data.waiting > total) throw new Error('Invalid count');
+      setRows(items);
+      setCounts({ waiting: data.waiting, total });
       setPhase('ready');
     } catch { setPhase('error'); }
-  }, [router, closed]);
+  }, [router, closed, page]);
   useEffect(() => { void refresh(); }, [refresh]);
 
   async function mark(row: Inquiry, status: 'contacted' | 'closed') {
@@ -77,9 +89,10 @@ export default function PartnerInquiries() {
       {phase === 'ready' && <>
         <div className="flex flex-wrap gap-3">
           <button className={btn} disabled={busy} onClick={() => void refresh()}>Refresh</button>
-          <label className="flex min-h-[44px] items-center gap-2 text-sm"><input type="checkbox" className="h-5 w-5" checked={closed} onChange={e => setClosed(e.target.checked)} />Show closed ones</label>
+          <label className="flex min-h-[44px] items-center gap-2 text-sm"><input type="checkbox" className="h-5 w-5" disabled={busy} checked={closed} onChange={e => changeView(e.target.checked ? 'all' : null)} />Show closed ones</label>
         </div>
-        {rows.length === 0 && <p>Nobody is waiting for a call.</p>}
+        <p className="font-semibold">{counts.waiting ? `${counts.waiting} waiting for a call` : 'Nobody is waiting for a call.'}</p>
+        <QueuePages total={counts.total} busy={busy} label="Inquiry pages" />
         {rows.map(row => (
           <article key={row.id} aria-label={row.contact_name} className="space-y-2 rounded-xl border border-line bg-surface p-5">
             <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-semibold">{row.contact_name}</h2><span className="text-sm font-semibold">{STATUS[row.status]}</span></div>

@@ -7,6 +7,7 @@ import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { resolveAdminOnlyAccess } from '@/lib/webState';
 import { mfaGate, mfaRouteRedirect } from '@/lib/mfa';
 import { whatsAppLink } from '@/lib/resultMessages';
+import { changeView, checkedPage, QueuePages, usePartnerView } from '@/lib/partnerPages';
 import { joinMessage } from '@/lib/loginLinks';
 import { placeDriver, placeShop, reminder, shownClosed, type Board, type Driver, type Shop, type Switch, type Turn } from './board';
 
@@ -29,7 +30,13 @@ const REFUSED: Record<string, string> = {
 
 /** Everyone who is joining: who waits for the team, who works without papers seen, and the switches. */
 export default function Partners() {
+  const view = usePartnerView();
+  return <BoardView key={view.key} />;
+}
+
+function BoardView() {
   const router = useRouter();
+  const { id, kind, page } = usePartnerView();
   const [board, setBoard] = useState<Board | null>(null);
   const [phase, setPhase] = useState<'checking' | 'denied' | 'error' | 'ready'>('checking');
   const [feedback, setFeedback] = useState('');
@@ -39,6 +46,7 @@ export default function Partners() {
   const inFlight = useRef(false);
 
   const refresh = useCallback(async () => {
+    if (!inFlight.current) setPhase('checking');
     try {
       const db = createSupabaseBrowserClient();
       const { data: { session }, error: authError } = await db.auth.getSession();
@@ -53,12 +61,16 @@ export default function Partners() {
       if (access.state !== 'allowed') { setPhase('denied'); return; }
       const redirect = mfaRouteRedirect('/partners', 'admin', mfaGate(assurance.data?.currentLevel, assurance.data?.nextLevel, { enrollmentRequired: true }));
       if (redirect) { router.replace(redirect); return; }
-      const { data, error } = await db.rpc('admin_partner_board');
+      const { data, error } = await db.rpc('admin_partner_board_page', { p_page: page, p_kind: kind, p_id: id });
       if (error || !data) throw error ?? new Error('No answer');
-      setBoard(data as Board);
+      const updated = data as Board;
+      checkedPage(updated, page);
+      if (!updated.counts || Object.values(updated.counts).reduce((sum, n) => sum + n, 0) !== updated.total
+        || updated.items.some(item => kind && (item.record.id !== id || item.kind !== kind))) throw new Error('Incomplete list');
+      setBoard(updated);
       setPhase('ready');
     } catch { setPhase('error'); }
-  }, [router]);
+  }, [router, page, id, kind]);
   useEffect(() => { void refresh(); }, [refresh]);
 
   async function change(name: string, args: Record<string, unknown>, done: string) {
@@ -111,7 +123,8 @@ export default function Partners() {
     return card(s.id, s.name, `${SERVICE[s.service] ?? s.service} · ${s.area.replace(/_/g, ' ')}`, place.says, <>
       {s.visible && <button type="button" className={btn} disabled={busy} onClick={() => hide(s)}>Hide</button>}
       {(!s.visible || shownClosed(s)) && place.turn === 'you' && (s.menu_files > 0 && s.missing.includes('dishes')
-        ? <Link className={btn} href="/menu-files/">Open menu files</Link> : <Link className={btn} href="/onboarding/">Open on Onboarding</Link>)}
+        ? <Link className={btn} href={`/menu-files/?restaurant=${s.id}`}>Open menu files</Link> : <Link className={btn} href={`/onboarding/?restaurant=${s.id}`}>Open on Onboarding</Link>)}
+      {s.service === 'food' && !s.papers_checked && <Link className={btn} href={`/kyc/?restaurant=${s.id}`}>Review documents</Link>}
       {(!s.visible || shownClosed(s)) && s.missing.length > 0 && contact(s.phone, reminder(s), 'Remind on WhatsApp')}
       {!s.papers_checked && !s.papers_seen_at && !s.missing.includes('dishes') && s.service === 'food' && papersSeen('restaurant', s.id, s.name)}
       {s.papers_seen_at && !s.papers_checked && <span className="self-center text-sm text-ink2">Papers seen by hand.</span>}
@@ -121,7 +134,7 @@ export default function Partners() {
     const place = placeDriver(d, board!.switches.driver_papers_first);
     const seen = d.papers_checked || d.papers_seen_at !== null;
     return card(d.id, d.name, `Driver · ${d.vehicle}${d.plate ? ` · ${d.plate}` : ''}`, place.says, <>
-      {d.papers_waiting && <Link className={btn} href="/kyc/">Check their papers</Link>}
+      {d.papers_waiting && <Link className={btn} href={`/kyc/?driver=${d.id}`}>Check their papers</Link>}
       {d.active && !d.approved && !d.paper_refused && (seen || !board!.switches.driver_papers_first) &&
         <button type="button" className={btn} disabled={busy} onClick={() => driverState(d, { verified: true, active: true }, `${d.name} can work.`)}>Let them start</button>}
       {!seen && !d.paper_refused && papersSeen('driver', d.id, d.name)}
@@ -143,6 +156,7 @@ export default function Partners() {
       <h1 className="text-3xl font-semibold">Partners</h1>
       <p className="text-sm text-ink2">Everyone who is joining, and whose turn it is.</p>
       {feedback && <p role="status" className="rounded-lg border border-line bg-surface px-3 py-2">{feedback}</p>}
+      {kind && <button className={btn} disabled={busy} onClick={() => changeView(null, 0, true)}>All partners</button>}
       {phase === 'checking' && <p role="status">Loading partners…</p>}
       {phase === 'denied' && <p>Partners require an admin account.</p>}
       {phase === 'error' && <div role="alert">Could not load partners. <button onClick={() => void refresh()} className="underline">Try again</button></div>}
@@ -154,10 +168,17 @@ export default function Partners() {
         </div>
         {elsewhere.length > 0 && <ul className="space-y-1 text-sm">{elsewhere.map(([count, what, href]) =>
           <li key={href}><Link className="underline" href={href}>{count} {count === 1 ? 'person' : 'people'} {what}</Link></li>)}</ul>}
+        <QueuePages total={board.total} busy={busy} label="Partner pages" />
+        {kind && board.total === 0 && <p>This record is no longer on the partner board.</p>}
         {GROUPS.map(([turn, title]) => {
-          const shops = board.shops.filter(s => placeShop(s).turn === turn), drivers = board.drivers.filter(d => placeDriver(d, board.switches.driver_papers_first).turn === turn);
-          if (!shops.length && !drivers.length) return turn === 'you' ? <section key={turn} aria-label={title}><h2 className="text-xl font-semibold">{title}</h2><p className="mt-1">Nobody waits for you here.</p></section> : null;
-          return <section key={turn} aria-label={title} className="space-y-3"><h2 className="text-xl font-semibold">{title} ({shops.length + drivers.length})</h2>{shops.map(shopCard)}{drivers.map(driverCard)}</section>;
+          const count = board.counts[turn] ?? 0;
+          const group = board.items.filter(item => item.turn === turn);
+          if (!count && (turn !== 'you' || kind)) return null;
+          return <section key={turn} aria-label={title} className="space-y-3">
+            <h2 className="text-xl font-semibold">{title} ({count})</h2>
+            {count === 0 && <p>Nobody waits for you here.</p>}
+            {group.map(item => item.kind === 'restaurant' ? shopCard(item.record) : driverCard(item.record))}
+          </section>;
         })}
         {board.unfinished.length > 0 && <section aria-label="Stopped halfway" className="space-y-2"><h2 className="text-xl font-semibold">Stopped halfway</h2>
           <p className="text-sm text-ink2">They confirmed their number, and something went wrong before the login. Trying the page again finishes it.</p>

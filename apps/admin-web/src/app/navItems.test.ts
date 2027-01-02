@@ -80,3 +80,10 @@ describe('isChromelessRoute', () => {
     expect(isChromelessRoute('/security')).toBe(false);
   });
 });
+
+it('gives every destination a readable Arabic and English label', () => {
+  for (const item of NAV_ITEMS) {
+    expect(item.label.trim()).toBeTruthy();
+    expect(item.arabic).toMatch(/[ء-ي]/);
+  }
+});

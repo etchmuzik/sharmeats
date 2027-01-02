@@ -78,7 +78,9 @@ try {
   }
   step('admin: a grocery and a pharmacy signed up at the counter, each with an owner login from the real function, both hidden');
 
+  const openManagement = () => admin.getByRole('button', { name: /Manage invitations/ }).click();
   await admin.goto(`${ADMIN}/onboarding`);
+  await openManagement();
   const region = name => admin.getByRole('region', { name });
   await region('Pharmacy rules').getByText('Pharmacy: papers not decided yet.').waitFor();
   assert.equal(await region('Pharmacy rules').getByRole('button', { name: 'No papers first' }).count(), 0);
@@ -123,7 +125,7 @@ try {
   }
   step('owner: signs in, sees only the two chosen papers and the no-medicine rule, and sends both photos');
 
-  await admin.goto(`${ADMIN}/kyc`);
+  await admin.goto(`${ADMIN}/kyc?restaurant=${pharmacy.id}`);
   const applicant = admin.getByRole('article').filter({ hasText: pharmacy.name });
   for (let left = 2; left > 0; left--) {
     const approve = applicant.getByRole('button', { name: 'Approve', exact: true }).first();
@@ -154,6 +156,7 @@ try {
   step('owner: a product nobody reviewed stays off sale, and the page says why');
 
   await admin.goto(`${ADMIN}/onboarding`);
+  await openManagement();
   const shop = admin.locator('details').filter({ hasText: `${pharmacy.name}: launch checklist, sign-off and products` });
   await shop.locator('summary').click();
   await shop.getByText('To do: shop alerts, 0 of 1 shop logins get new orders on a phone').waitFor();
@@ -184,6 +187,7 @@ try {
   const shelf = sql(`insert into public.menu_sections(restaurant_id,name) values('${grocery.id}','Shelf') returning id`);
   sql(`insert into public.menu_items(restaurant_id,section_id,name,price_egp) select '${grocery.id}','${shelf}',n,60 from unnest(array['Rice','Tea','Unknown tablets']) n`);
   await admin.reload();
+  await openManagement();
   const store = admin.locator('details').filter({ hasText: `${grocery.name}: launch checklist and products` });
   await store.locator('summary').click();
   await store.getByText(/Never medicine, alcohol, tobacco or vapes/).waitFor();
@@ -207,6 +211,7 @@ try {
   assert.equal(await card(pharmacy.name).getByRole('button', { name: 'Approve and publish closed' }).isDisabled(), true);
   sql(`insert into public.delivery_fee_rules(zone_id,vertical_id,base_fee,min_fee) select zone_id,'pharmacy',base_fee,min_fee from public.delivery_fee_rules where vertical_id='food'`);
   await admin.reload();
+  await openManagement();
   answer(admin);
   await card(pharmacy.name).getByRole('button', { name: 'Approve and publish closed' }).click();
   await admin.getByText(/Pharmacy: papers first/).waitFor();
@@ -217,6 +222,7 @@ try {
   step('admin: no approval without delivery fees; with Food’s the pharmacy is approved closed, and the public still sees nothing');
 
   await admin.reload();
+  await openManagement();
   await shop.locator('summary').click();
   answer(admin, 'Made-up licence ran out');
   await shop.getByRole('button', { name: 'Take back sign-off' }).click();

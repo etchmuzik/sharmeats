@@ -142,6 +142,7 @@ try {
   // Sign-up links to share, on both queues.
   for (const [path, target] of [['/riders', 'https://sharmeats.com/ar/join/driver'], ['/onboarding', 'https://sharmeats.com/ar/join/restaurant']]) {
     await page.goto(ADMIN + path, { waitUntil: 'networkidle' });
+    if (path === '/onboarding') await page.getByRole('button', { name: /Manage invitations/ }).click();
     const share = page.getByRole('link', { name: 'WhatsApp in Arabic' });
     await share.waitFor();
     assert.ok(new URL(await share.getAttribute('href')).searchParams.get('text').includes(target));

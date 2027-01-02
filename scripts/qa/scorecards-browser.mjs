@@ -54,7 +54,45 @@ export async function verifyScorecards({ browser, origin, fixture, output, sessi
       assert.equal(await week.getAttribute('aria-pressed'), 'true');
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1));
       await page.screenshot({ path: join(output, 'scorecards-phone-' + locale + '.png') });
-      Object.assign(report, { stage: 'passed', selectedDays: 7, restaurants: rows.length, sampleOrders: rows[0].orders, recoveredWithMfaSession: true });
+      report.stage = 'inspect matching orders';
+      const [opened] = await Promise.all([
+        page.waitForResponse(r => r.url() === api.origin + '/rest/v1/rpc/ops_scorecard_orders' && r.request().method()==='POST'),
+        row.locator('td').first().getByRole('button').click(),
+      ]);
+      assert.ok(opened.ok());
+      const filter = opened.request().postDataJSON();
+      assert.equal(filter.p_days,7);
+      assert.equal(filter.p_metric,'all');
+      const [order] = await opened.json();
+      assert.ok(order?.code);
+      const dialog = page.getByRole('dialog');
+      await dialog.getByText(order.code,{exact:true}).first().waitFor();
+      assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth+1));
+      await dialog.locator('header button').click();
+
+      report.stage = 'check attention, search and handover';
+      await page.goto(origin + '/');
+      const tools = page.locator('.shift-tools');
+      await tools.locator('.shift-lanes').waitFor();
+      assert.equal(await tools.locator('.shift-lanes > *').count(),5);
+      assert.ok(await tools.evaluate(el => el.scrollWidth <= el.clientWidth+1));
+      await tools.locator('.shift-bar button').first().click();
+      await dialog.getByRole('searchbox').fill(order.code);
+      const hit = dialog.locator('article').filter({has:page.getByText(order.code,{exact:true})}).first();
+      await hit.getByRole('button',{name:ar?'تسليم للوردية':'Hand over',exact:true}).click();
+      const reminder = 'QA follow up ' + locale;
+      await dialog.locator('textarea').fill(reminder);
+      await dialog.locator('.shift-primary').click();
+      const saved = dialog.locator('article').filter({hasText:reminder});
+      await saved.waitFor();
+      await saved.getByRole('button',{name:ar?'تعديل أو إكمال':'Edit or complete'}).click();
+      page.once('dialog', prompt => prompt.accept());
+      await dialog.getByRole('button',{name:ar?'إكمال المهمة':'Complete task'}).click();
+      await dialog.getByText(ar?'اكتملت المتابعة دون تغيير السجل الأصلي.':'Follow-up completed. The original record is unchanged.',{exact:true}).waitFor();
+      assert.equal(await saved.count(),0);
+      await dialog.locator('header button').click();
+      await page.screenshot({path:join(output,'shift-phone-'+locale+'.png')});
+      Object.assign(report, { stage: 'passed', shiftHandover:true, selectedDays: 7, restaurants: rows.length, sampleOrders: rows[0].orders, recoveredWithMfaSession: true });
     } catch (error) { errors.push(new Error(locale + ' scorecards: ' + error.message)); }
     finally { await ctx.close(); }
   }

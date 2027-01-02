@@ -15,19 +15,26 @@ vi.mock('next/navigation', () => ({ useRouter: () => mocks.router }));
 vi.mock('@/lib/supabase/client', () => ({ createSupabaseBrowserClient: () => mocks.client }));
 
 const at = '2026-12-31T10:00:00Z';
-const shop = (more: Partial<Shop> = {}): Shop => ({ id: 's1', name: 'Coral Grill', service: 'food', area: 'old_market', phone: '+201000000000', visible: false, open: false, since: at,
+const shop = (more: Partial<Shop> = {}): Shop => ({ id: 's1', name: 'Coral Grill', service: 'food', area: 'old_market', phone: '+201000000000', visible: false, shown_closed: false, open: false, since: at,
   missing: [], opens_itself: true, held: [], ready_since: null, opened_at: null, stopped_why: null, papers_seen_at: null, papers_checked: false, menu_files: 0, signed_in: true, ...more });
 const driver = (more: Partial<Driver> = {}): Driver => ({ id: 'd1', name: 'Test Driver', phone: '+201000000001', vehicle: 'scooter', plate: 'ABC 1', active: true, approved: true, can_work: true, since: at,
   papers_checked: false, papers_seen_at: null, paper_refused: false, papers_waiting: false, rejected_before: false, signed_in: true, ...more });
-let board: Board;
+let board: Omit<Board, 'items' | 'counts' | 'total'> & { shops: Shop[]; drivers: Driver[] };
+function boardPage(page = 0) {
+  const all = [...board.shops.map(record => ({ record, kind: 'restaurant', turn: placeShop(record).turn })),
+    ...board.drivers.map(record => ({ record, kind: 'driver', turn: placeDriver(record, board.switches.driver_papers_first).turn }))];
+  const counts: Board['counts'] = {};
+  for (const item of all) counts[item.turn] = (counts[item.turn] ?? 0) + 1;
+  return { ...board, counts, total: all.length, items: all.slice(25 * page, 25 * page + 25) };
+}
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.level.mockResolvedValue({ data: { currentLevel: 'aal2', nextLevel: 'aal2' }, error: null });
   board = { switches: { partners_open_themselves: true, driver_papers_first: false, cook_papers_first: true }, shops: [], drivers: [], cooks_waiting: 0, claims_waiting: 0, applications_waiting: 0, calls_waiting: 0, unfinished: [] };
-  mocks.rpc.mockImplementation(async (name: string) => ({ data: name === 'admin_partner_board' ? board : null, error: null }));
+  mocks.rpc.mockImplementation(async (name: string, args) => ({ data: name === 'admin_partner_board_page' ? boardPage(args.p_page) : null, error: null }));
   vi.spyOn(window, 'confirm').mockReturnValue(true);
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); window.history.replaceState(null, '', '/partners/'); vi.restoreAllMocks(); });
 
 it('says whose turn it is for every shop', () => {
   expect(placeShop(shop({ missing: ['terms', 'pin'] }))).toEqual({ turn: 'them', says: 'Still needs: partner terms and map pin.' });
@@ -42,7 +49,7 @@ it('says whose turn it is for every shop', () => {
 });
 
 it('keeps chasing an owner whose restaurant customers already see as closed', async () => {
-  const shown = shop({ visible: true, opens_itself: false });
+  const shown = shop({ visible: true, shown_closed: true, opens_itself: false });
   expect(placeShop({ ...shown, missing: ['terms', 'payout'] })).toEqual({ turn: 'them', says: 'Customers see it as closed. Still needs: partner terms and payout details.' });
   expect(placeShop(shown).turn).toBe('you');
   expect(reminder({ ...shown, missing: ['terms'] })).toContain('before customers can order from Coral Grill');
@@ -108,7 +115,7 @@ it('shows people waiting elsewhere, says why a change was refused, and never cal
   board.claims_waiting = 1; board.drivers = [driver({ approved: false, can_work: false })];
   render(<Partners />);
   expect((await screen.findByRole('link', { name: /^1 person asked to manage/ })).getAttribute('href')).toMatch(/^\/claims/);
-  mocks.rpc.mockImplementation(async (name: string) => name === 'admin_partner_board' ? { data: board, error: null } : { data: null, error: { message: 'KYC_INCOMPLETE' } });
+  mocks.rpc.mockImplementation(async (name: string) => name === 'admin_partner_board_page' ? { data: boardPage(), error: null } : { data: null, error: { message: 'KYC_INCOMPLETE' } });
   fireEvent.click(screen.getByRole('button', { name: 'Let them start' }));
   await screen.findByText('Their papers have to be seen first.');
   cleanup();
@@ -123,4 +130,24 @@ it('reads nothing without the authenticator code', async () => {
   render(<Partners />);
   await waitFor(() => expect(mocks.router.replace).toHaveBeenCalled());
   expect(mocks.rpc).not.toHaveBeenCalled();
+});
+
+it('opens the selected menu or review by ID and keeps the originating page', async () => {
+  board.shops = Array.from({ length: 26 }, (_, i) => shop({ id: 'grill-' + i, missing: ['dishes'], menu_files: 1 }));
+  render(<Partners />);
+  expect(await screen.findByText('Waiting for you (26)')).toBeTruthy();
+  expect(screen.getAllByRole('link', { name: 'Open menu files' })[1].getAttribute('href')).toBe('/menu-files?restaurant=grill-1');
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  expect((await screen.findByRole('link', { name: 'Open menu files' })).getAttribute('href')).toBe('/menu-files?restaurant=grill-25');
+  expect(window.location.search).toBe('?page=2');
+  expect(screen.queryByText('Nobody waits for you here.')).toBeNull();
+  cleanup();
+  render(<Partners />);
+  expect((await screen.findByRole('link', { name: 'Review documents' })).getAttribute('href')).toBe('/kyc?restaurant=grill-25');
+});
+
+it('targets the rider who sent papers', async () => {
+  board.drivers = [driver({ papers_waiting: true })];
+  render(<Partners />);
+  expect((await screen.findByRole('link', { name: 'Check their papers' })).getAttribute('href')).toBe('/kyc?driver=d1');
 });

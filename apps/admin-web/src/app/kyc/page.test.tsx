@@ -47,19 +47,25 @@ beforeEach(() => {
       state.docs = docs.map(d => d.id === args.p_document_id ? { ...d, status: args.p_approve ? 'approved' : 'rejected', review_note: args.p_note } : d);
       return { data: null, error: null };
     }
-    if (name === 'admin_rider_readiness') {
-      return { data: [{ driver_id: 'rider', login_ok: true, documents_ok: docs.length === 3 && docs.every(d => d.status === 'approved'), documents: Object.fromEntries(docs.map(d => [d.doc_type, d.status])) }], error: null };
+    if (name === 'admin_kyc_page') {
+      if (state.failDocs) return { data: null, error: { message: 'denied' } };
+      const items = [
+        ...(state.riders as Doc[]).map(d => ({ kind: 'driver', id: d.id, documents: docs.filter(p => p.subject_id === d.id),
+          rider: { ...d, login_ok: true, documents_ok: docs.length === 3 && docs.every(doc => doc.status === 'approved') } })),
+        ...(state.venues as Doc[]).map(v => ({ kind: 'restaurant', id: v.id, documents: docs.filter(p => p.subject_id === v.id),
+          venue: { shown: false, claim: null, ...v, review: {
+            id: v.id, checklist: { terms_accepted: true, payout_ready: true, login_ready: true, location_set: true, visible: false, priced_items: 1,
+              docs_required: true, ...state.checklist, docs_approved: docs.filter(d => d.subject_id === v.id && d.status === 'approved').length },
+            applicant: { name: 'Fixture Owner', role: 'owner', email: 'owner@example.invalid', mobile: null, phone: '01000000000', payout_holder: 'Fixture Owner', checked_in_person: false, same_name: [] },
+          } } })),
+      ].filter(item => !args.p_kind || (item.id === args.p_id && item.kind === args.p_kind));
+      return { data: { total: items.length, waiting: items.length, items }, error: null };
     }
-    if (name === 'partner_onboarding_checklist') {
-      return { data: { terms_accepted: true, payout_ready: true, login_ready: true, location_set: true, visible: false, priced_items: 1, ...state.checklist, docs_approved: docs.filter(d => d.subject_id === args.p_restaurant_id && d.status === 'approved').length }, error: null };
-    }
-    if (name === 'admin_list_restaurant_claims') return { data: [], error: null };
-    if (name === 'admin_partner_applicant') return { data: { name: 'Fixture Owner', role: 'owner', email: 'owner@example.invalid', mobile: null, phone: '01000000000', payout_holder: 'Fixture Owner', checked_in_person: false, same_name: [] }, error: null };
     if (name === 'admin_partner_contact') return { data: '+201000000000', error: null };
     return { data: null, error: null };
   });
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); toast.toast.mockReset(); });
+afterEach(() => { cleanup(); window.history.replaceState(null, '', '/kyc/'); vi.restoreAllMocks(); toast.toast.mockReset(); });
 
 it('takes a rider from three photos to approved on one screen, one confirmed step at a time', async () => {
   state.docs = ['national_id', 'driving_license', 'vehicle_reg'].map(d => paper('driver', 'rider', d));
@@ -120,7 +126,7 @@ it('refuses with one press and a reason in both languages', async () => {
 it('never reports an empty queue when the documents could not be read', async () => {
   state.failDocs = true;
   render(<DocumentReviewPage />);
-  expect((await screen.findByRole('alert')).textContent).toContain('Nothing was approved');
+  expect((await screen.findByRole('alert')).textContent).toContain('Could not verify the documents');
   expect(screen.queryByText('Nothing is waiting for you.')).toBeNull();
 });
 
@@ -185,4 +191,40 @@ it('approves a restaurant that sent one extra paper, without the other two, and 
   fireEvent.click(publish);
   expect(confirm.mock.calls[0][0]).toContain('Call it and ask if this person runs the restaurant.');
   await waitFor(() => expect(state.rpc).toHaveBeenCalledWith('approve_restaurant', { p_restaurant_id: 'shop', p_decision: 'approve', p_reason: null }));
+});
+
+it.each([true, false])('keeps a listed closed restaurant pending after its last photo (claim %s)', async claim => {
+  state.docs = ['commercial_reg', 'tax_card', 'food_license'].map(d => paper('restaurant', 'shop', d, { status: 'approved' }));
+  state.venues = [{ id: 'shop', name: 'Fixture Grill', onboarding_status: claim ? 'live' : 'submitted', is_active: true, shown: true,
+    claim: claim ? { contact_name: 'Mona', contact_phone: '123', claimant_role: 'owner' } : null }];
+  render(<DocumentReviewPage />);
+  expect(await screen.findByText('Listed closed · approval pending')).toBeTruthy();
+  expect(screen.getByRole('link', { name: claim ? 'Restaurant claims' : 'Onboarding' }).getAttribute('href'))
+    .toBe(claim ? '/claims?restaurant=shop' : '/onboarding?restaurant=shop');
+  expect(screen.queryByText(/approved and visible/)).toBeNull();
+  expect(screen.queryByText('Approve and publish closed')).toBeNull();
+});
+
+it('distinguishes actual approval from a failed visibility check', async () => {
+  state.docs = ['shop', 'other'].map(id => paper('restaurant', id, 'tax_card', { status: 'approved' }));
+  state.venues = [{ id: 'shop', name: 'Approved', onboarding_status: 'approved', is_active: true },
+    { id: 'other', name: 'Uncertain', onboarding_status: 'approved', is_active: true, shown: null }];
+  window.history.replaceState(null, '', '/kyc/?tab=all');
+  render(<DocumentReviewPage />);
+  expect(await screen.findByText(/Could not check the last step/)).toBeTruthy();
+  expect(screen.getAllByText(/approved and visible/)).toHaveLength(1);
+});
+
+it('opens one applicant by subject and reports a missing record', async () => {
+  window.history.replaceState(null, '', '/kyc/?driver=rider');
+  state.riders = [{ id: 'rider', name: 'Driver One' }, { id: 'second', name: 'Driver Two' }];
+  state.docs = ['rider', 'second'].map(id => paper('driver', id, 'national_id'));
+  render(<DocumentReviewPage />);
+  await screen.findByRole('article', { name: 'Driver One' });
+  expect(screen.queryByRole('article', { name: 'Driver Two' })).toBeNull();
+  expect(state.signed[0]).toEqual(['rider/national_id.jpg']);
+  cleanup();
+  window.history.replaceState(null, '', '/kyc/?restaurant=rider');
+  render(<DocumentReviewPage />);
+  expect(await screen.findByText(/No current documents/)).toBeTruthy();
 });

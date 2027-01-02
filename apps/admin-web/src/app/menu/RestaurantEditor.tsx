@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { safeDisplayError } from '@/lib/displayError';
 import {
@@ -14,7 +14,7 @@ import { Icon } from '../Icon';
 import { useToast } from '../Toast';
 import { Field, NumberField, Toggle, TextArea } from './fields';
 import { RESTAURANT_REFUSED, RestaurantAccess } from './RestaurantAccess';
-import { MenuManager } from './MenuManager';
+import { MenuManager, type MenuGuard } from './MenuManager';
 import { ShowClosed } from './ShowClosed';
 import { buildAdminRestaurantDetailsPayload } from './restaurantUpdatePayload';
 
@@ -24,14 +24,18 @@ import { buildAdminRestaurantDetailsPayload } from './restaurantUpdatePayload';
  */
 export function RestaurantEditor({
   restaurant,
+  menuGuard,
   onSaved,
   onDeleted,
 }: {
   restaurant: Restaurant;
+  menuGuard?: RefObject<MenuGuard | null>;
   onSaved: () => void | Promise<void>;
   onDeleted: () => void;
 }) {
   const { toast } = useToast();
+  const localGuard = useRef<MenuGuard>(null);
+  const guard = menuGuard ?? localGuard;
   // Local editable copy; reset whenever a different restaurant is opened.
   const [form, setForm] = useState<Restaurant>(restaurant);
   const [saving, setSaving] = useState(false);
@@ -127,6 +131,7 @@ export function RestaurantEditor({
       const facts = now as { live_orders: number; claim_waiting: boolean; keeps_records: boolean };
       if (facts.live_orders > 0) { toast(RESTAURANT_REFUSED.RESTAURANT_HAS_ORDERS, 'error'); return; }
       if (facts.claim_waiting) { toast(RESTAURANT_REFUSED.CLAIM_PENDING, 'error'); return; }
+      if (guard.current && !guard.current.canLeave()) return;
       if (!confirm(facts.keeps_records
         ? `Delete ${form.name}? It has a menu, logins, documents or orders, so it is closed and hidden instead of erased. You can restore it later.`
         : `Delete ${form.name}? It is an empty listing, so it is erased for good.`)) return;
@@ -278,7 +283,7 @@ export function RestaurantEditor({
       <RestaurantAccess key={form.id} restaurantId={form.id} name={form.name} />
 
       {/* Use saved visibility. Editing the toggle alone does not publish or hide a menu. */}
-      <MenuManager key={restaurant.id} restaurantId={restaurant.id} listed={restaurant.is_active} />
+      <MenuManager key={restaurant.id} guard={guard} restaurantId={restaurant.id} listed={restaurant.is_active} />
 
       {/* Sticky save bar */}
       <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-white/95 px-6 py-3 backdrop-blur">

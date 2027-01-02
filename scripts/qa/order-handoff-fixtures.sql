@@ -14,6 +14,11 @@ update public.users set role='merchant_staff' where id=:'cook';
 update public.users set role='driver' where id in (:'driver_a',:'driver_b',:'pickup_driver_ar',:'pickup_driver_en');
 update public.users set role='dispatcher' where id=:'ops';
 update public.users set role='admin',display_name='Support fixture' where id=:'support_admin';
+-- The signed browser dispatcher still needs a verified MFA session. These are
+-- the two dispatcher preset capabilities from migration 228, on loopback only.
+insert into private.platform_operator_capabilities(user_id,capability,granted_by,reason)
+  values (:'ops','view_orders',:'support_admin','Disposable dashboard dispatcher'),
+         (:'ops','dispatch_orders',:'support_admin','Disposable dashboard dispatcher');
 update public.users set display_name='Support AR fixture' where id=:'customer_ar';
 update public.users set display_name='Support EN fixture' where id=:'customer_en';
 -- The customer and dashboard journeys below exercise enabled scheduled ordering.

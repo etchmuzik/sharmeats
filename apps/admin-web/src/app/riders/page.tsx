@@ -7,6 +7,7 @@ import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { safeDisplayError } from '@/lib/displayError';
 import { createRider, newLogin, readyForApproval, RIDER_DOCUMENTS, type RiderReadiness, type AccountResult } from '@/lib/adminAccounts';
 import { linkIsOpen, signInProblem, type LoginStatus } from '@/lib/loginLinks';
+import { changeView, usePartnerView } from '@/lib/partnerPages';
 import { InviteLinks } from '@/components/InviteLinks';
 import { LoginCard, type Issued } from '@/components/LoginCard';
 import { SignOutButton } from '../SignOutButton';
@@ -53,6 +54,11 @@ function lastSeen(iso: string | null): string {
  * behind that link, or here once when the rider is standing next to the admin.
  */
 export default function RidersPage() {
+  const { id } = usePartnerView();
+  return <RiderList key={id} target={id} />;
+}
+
+function RiderList({ target }: { target: string | null }) {
   const router = useRouter();
   const { toast } = useToast();
   const [phase, setPhase] = useState<Phase>({ state: 'loading' });
@@ -74,11 +80,10 @@ export default function RidersPage() {
 
   const load = useCallback(async () => {
     const supabase = createSupabaseBrowserClient();
+    const drivers = supabase.from('drivers').select('id, name, phone, vehicle, plate, is_verified, is_active, status, last_ping_at');
+    if (target !== null) drivers.eq('id', target);
     const [profiles, checks, hidden, logins] = await Promise.all([
-      supabase
-        .from('drivers')
-        .select('id, name, phone, vehicle, plate, is_verified, is_active, status, last_ping_at')
-        .order('created_at', { ascending: false }),
+      drivers.order('created_at', { ascending: false }),
       supabase.rpc('admin_rider_readiness'),
       supabase.rpc('admin_removed_partners', { p_kind: 'driver' }),
       supabase.rpc('admin_login_status', { p_kind: 'driver' }),
@@ -94,7 +99,7 @@ export default function RidersPage() {
     const signIns = new Map(((logins.data ?? []) as LoginStatus[]).map(row => [row.record_id, row]));
     setRemoved(new Set((hidden.data ?? []) as string[]));
     setRiders(((profiles.data ?? []) as Rider[]).map(row => ({ ...row, readiness: readiness.get(row.id), login: signIns.get(row.id) })));
-  }, [toast]);
+  }, [target, toast]);
 
   useEffect(() => {
     const supabase = createSupabaseBrowserClient();
@@ -286,7 +291,7 @@ export default function RidersPage() {
     </form>
   );
 
-  const listed = riders.filter(r => !removed.has(r.id));
+  const listed = riders.filter(r => !removed.has(r.id) && (target === null || target === r.id));
   const deleted = riders.filter(r => removed.has(r.id));
 
   return (
@@ -306,6 +311,7 @@ export default function RidersPage() {
         {result && <ResultMessageBar result={result} onClose={() => setResult(null)} />}
         </div>
 
+        {target !== null ? <button className="min-h-[44px] underline" disabled={busy} onClick={() => changeView(null, 0, true)}>All riders</button> : <>
         <InviteLinks kind="driver" />
 
         <RiderApplicationQueue refreshToken={applicationRefresh} deletedDrivers={removed} disabled={busy || loadFailed} onResult={setResult}
@@ -319,17 +325,18 @@ export default function RidersPage() {
           </p>
           {loginForm}
         </section>
+        </>}
 
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-bold">Riders ({listed.length})</h2>
-            <Link className="text-sm underline" href="/kyc">Review documents</Link>
+            <Link className="text-sm underline" href={target ? `/kyc/?driver=${target}` : '/kyc'}>Review documents</Link>
             <button disabled={busy} className="rounded-lg border border-line px-3 py-2 text-sm" onClick={load}>Refresh</button>
           </div>
           {loadFailed ? (
             <p role="alert">Could not load rider checks. Refresh or sign in again.</p>
           ) : listed.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-line bg-white p-8 text-center text-ink3">No riders yet.</div>
+            <div className="rounded-2xl border border-dashed border-line bg-white p-8 text-center text-ink3">{target === null ? 'No riders yet.' : 'This rider is no longer listed. Return to all riders to check deleted records.'}</div>
           ) : (
             listed.map((r) => (
               <div key={r.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-white p-4">
@@ -386,7 +393,7 @@ export default function RidersPage() {
               </div>
             ))
           )}
-          {!loadFailed && deleted.length > 0 && <div className="space-y-2">
+          {target === null && !loadFailed && deleted.length > 0 && <div className="space-y-2">
             <button type="button" aria-expanded={showRemoved} className="text-sm underline" onClick={() => setShowRemoved(!showRemoved)}>
               {showRemoved ? 'Hide deleted drivers' : `Show deleted drivers (${deleted.length})`}
             </button>

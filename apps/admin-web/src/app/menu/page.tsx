@@ -1,7 +1,7 @@
 'use client';
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import type { Restaurant } from '@/lib/types';
@@ -12,6 +12,7 @@ import { Skeleton } from '../Skeleton';
 import { safeDisplayError } from '@/lib/displayError';
 import { RESTAURANT_REFUSED } from './RestaurantAccess';
 import { RestaurantEditor } from './RestaurantEditor';
+import type { MenuGuard } from './MenuManager';
 
 type Phase =
   | { state: 'loading' }
@@ -32,6 +33,7 @@ export default function MenuPage() {
   const [phase, setPhase] = useState<Phase>({ state: 'loading' });
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
   const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(new Set());
+  const menuGuard = useRef<MenuGuard>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   // Preselect from ?restaurant=<id> (onboarding queue's "Seed menu" link).
@@ -133,7 +135,9 @@ export default function MenuPage() {
         <div className="flex items-center gap-4">
           {selected ? (
             <button
-              onClick={() => setSelectedId(null)}
+              onClick={() => {
+                if (!menuGuard.current || menuGuard.current.canLeave()) setSelectedId(null);
+              }}
               className="flex items-center gap-1 text-sm font-semibold text-ink2 hover:text-ink"
             >
               <Icon name="back" size={16} /> All restaurants
@@ -156,6 +160,8 @@ export default function MenuPage() {
 
       {selected ? (
         <RestaurantEditor
+          key={selected.id}
+          menuGuard={menuGuard}
           restaurant={selected}
           onSaved={loadRestaurants}
           onDeleted={() => {

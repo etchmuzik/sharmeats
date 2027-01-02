@@ -9,6 +9,7 @@ import { SERVICE_LABEL, type ShopService } from '@/lib/onboardingQueue';
 import { InviteLinks } from '@/components/InviteLinks';
 import { LoginCard, type Issued as IssuedLogin } from '@/components/LoginCard';
 import { dishCount, parseQuickMenu } from '@/lib/quickMenu';
+import { dishRows } from '@/lib/menuDraft';
 import { MenuUploadBox } from '@/components/MenuUploadBox';
 import { SignOutButton } from '../SignOutButton';
 import { useToast } from '../Toast';
@@ -28,16 +29,77 @@ import { useToast } from '../Toast';
 interface Listing { restaurant_id: string; name: string; zone_name: string | null; address: string | null }
 interface Zone { id: string; name_en: string }
 interface Issued { restaurantId: string; name: string }
+interface MenuDraft extends Issued { text: string }
+
+function readDrafts(key: string): MenuDraft[] {
+  try {
+    const drafts: unknown = JSON.parse(sessionStorage.getItem(key) ?? '[]');
+    return Array.isArray(drafts) ? drafts.filter(d => d && typeof d.restaurantId === 'string'
+      && typeof d.name === 'string' && typeof d.text === 'string') : [];
+  } catch { return []; }
+}
 
 const field = 'w-full rounded-xl border border-line bg-white px-4 py-3 text-base outline-none focus:border-accent';
 const label = 'text-sm font-semibold text-ink2';
 
 export default function OnboardNowPage() {
   const router = useRouter();
-  const { toast } = useToast();
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const [allowed, setAllowed] = useState<boolean | null>(null);
 
+  const [zones, setZones] = useState<Zone[]>([]);
+  const [draftKey, setDraftKey] = useState('');
+  const [drafts, setDrafts] = useState<MenuDraft[]>([]);
+  const [application, setApplication] = useState<{ id: number; resume?: MenuDraft }>({ id: 0 });
+  useEffect(() => {
+    (async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) { router.replace('/login'); return; }
+      const { data: me } = await supabase.from('users').select('role').eq('id', session.user.id).single();
+      if (me?.role !== 'admin') { setAllowed(false); return; }
+      const key = `sharmeats.signup-menus.${session.user.id}`;
+      setDraftKey(key);
+      setDrafts(readDrafts(key));
+      setAllowed(true);
+      const { data } = await supabase.from('zones').select('id,name_en').eq('is_active', true).order('name_en');
+      setZones((data as Zone[]) ?? []);
+    })();
+  }, [router, supabase]);
+
+  if (allowed === null) return <main className="min-h-screen bg-bg p-6 text-ink2">Loading…</main>;
+  if (!allowed) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-bg p-6 text-center">
+        <div><h1 className="text-xl font-bold">Admin only</h1><div className="mt-4"><SignOutButton /></div></div>
+      </main>
+    );
+  }
+
+  // Keep only menu text, never login, applicant or payout data. A new component
+  // also isolates any late geolocation callbacks from the previous signup.
+  function saveDraft(draft: MenuDraft) {
+    const other = drafts.filter(d => d.restaurantId !== draft.restaurantId);
+    const next = draft.text.trim() ? [...other, draft] : other;
+    setDrafts(next);
+    try {
+      if (next.length) sessionStorage.setItem(draftKey, JSON.stringify(next));
+      else sessionStorage.removeItem(draftKey);
+    } catch { /* The in-memory copy remains available for this visit. */ }
+  }
+
+  return <Application key={application.id} zones={zones} resume={application.resume} drafts={drafts}
+    saveDraft={saveDraft} restart={resume => setApplication(a => ({ id: a.id + 1, resume }))} />;
+}
+
+function Application({ zones, resume, drafts, saveDraft, restart }: {
+  zones: Zone[];
+  resume?: MenuDraft;
+  drafts: MenuDraft[];
+  saveDraft: (draft: MenuDraft) => void;
+  restart: (resume?: MenuDraft) => void;
+}) {
+  const { toast } = useToast();
+  const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   // Restaurant
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Listing[]>([]);
@@ -45,7 +107,6 @@ export default function OnboardNowPage() {
   const [isNew, setIsNew] = useState(false);
   // null is a restaurant. Groceries and pharmacies have no listings to search.
   const [service, setService] = useState<ShopService | null>(null);
-  const [zones, setZones] = useState<Zone[]>([]);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [zone, setZone] = useState('');
@@ -56,7 +117,7 @@ export default function OnboardNowPage() {
   // Owner
   const [ownerName, setOwnerName] = useState('');
   const [ownerPhone, setOwnerPhone] = useState('');
-  const [ownerRole, setOwnerRole] = useState<'owner' | 'manager'>('owner');
+  const [ownerRole, setOwnerRole] = useState<'owner' | 'manager' | null>(null);
   const [proof, setProof] = useState('');
 
   // Payout (optional now)
@@ -68,35 +129,25 @@ export default function OnboardNowPage() {
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [issued, setIssued] = useState<Issued | null>(null);
+  const [issued, setIssued] = useState<Issued | null>(resume ?? null);
   const [login, setLogin] = useState<IssuedLogin | null>(null);
 
   // Quick menu
-  const [menuText, setMenuText] = useState('');
+  const [menuText, setMenuText] = useState(resume?.text ?? '');
+  const [uploading, setUploading] = useState(false);
   const [menuBusy, setMenuBusy] = useState(false);
   const [menuAdded, setMenuAdded] = useState(0);
   const preview = useMemo(() => parseQuickMenu(menuText), [menuText]);
 
   useEffect(() => {
-    (async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) { router.replace('/login'); return; }
-      const { data: me } = await supabase.from('users').select('role').eq('id', session.user.id).single();
-      setAllowed(me?.role === 'admin');
-      const { data } = await supabase.from('zones').select('id,name_en').eq('is_active', true).order('name_en');
-      setZones((data as Zone[]) ?? []);
-    })();
-  }, [router, supabase]);
-
-  useEffect(() => {
-    if (!allowed || picked || isNew) return;
+    if (issued || picked || isNew) return;
     let cancelled = false;
     const t = setTimeout(async () => {
       const { data, error: e } = await supabase.rpc('list_claimable_restaurants', { p_search: query });
       if (!cancelled) setResults(e ? [] : ((data as Listing[]) ?? []).slice(0, 8));
     }, 250);
     return () => { cancelled = true; clearTimeout(t); };
-  }, [allowed, query, picked, isNew, supabase]);
+  }, [issued, query, picked, isNew, supabase]);
 
   function locate() {
     if (!navigator.geolocation) { setError('This phone cannot share its location. Write the street or landmark instead.'); return; }
@@ -109,6 +160,7 @@ export default function OnboardNowPage() {
   }
 
   async function submit() {
+    if (!ownerRole || busy) return;
     setError(null);
     const request: OnboardRequest = {
       owner_name: ownerName, owner_phone: ownerPhone, owner_role: ownerRole, proof,
@@ -120,10 +172,13 @@ export default function OnboardNowPage() {
       } : {}),
     };
     setBusy(true);
-    const result = await onboardRestaurant(supabase, request);
+    const result = await onboardRestaurant(supabase, request).catch(() => ({
+      ok: false as const, message: 'Could not confirm the login. Check this restaurant before trying again.',
+    }));
     setBusy(false);
     if (!result.ok) { setError(result.message); return; }
     setIssued({ restaurantId: result.restaurantId, name: picked?.name ?? name });
+    setMenuText(drafts.find(d => d.restaurantId === result.restaurantId)?.text ?? '');
     setLogin({ kind: 'restaurant', who: ownerName.trim(), phone: ownerPhone, recordId: result.restaurantId, profileId: result.profileId,
       email: result.email, linkToken: result.linkToken, password: result.password });
     toast('Owner login made and linked. The restaurant stays closed.', 'success');
@@ -133,56 +188,44 @@ export default function OnboardNowPage() {
     if (!login || busy) return;
     setBusy(true);
     setError(null);
-    const result = await newLogin(supabase, { kind: 'restaurant', recordId: login.recordId, profileId: login.profileId }, 'show');
+    const result = await newLogin(supabase, { kind: 'restaurant', recordId: login.recordId, profileId: login.profileId }, 'show')
+      .catch(() => ({ ok: false as const, message: 'Could not verify this login. Check the account before trying again.' }));
     setBusy(false);
     if (!result.ok) { setError(result.message); return; }
     setLogin({ ...login, email: result.email, linkToken: result.linkToken, password: result.password });
   }
 
+  function changeMenu(text: string) {
+    if (!issued) return;
+    setMenuText(text);
+    saveDraft({ restaurantId: issued.restaurantId, name: issued.name, text });
+  }
+
   async function addMenu() {
-    if (!issued || dishCount(preview) === 0) return;
+    if (!issued || menuBusy || !dishCount(preview)) return;
+    const { rows, problems } = dishRows(preview);
+    if (problems.length) { setError(problems[0]); return; }
+    if (preview.skipped.length) { setError('Correct or remove the unpriced lines before saving.'); return; }
     setMenuBusy(true);
     setError(null);
     try {
-      const { data: existing, error: readErr } = await supabase.from('menu_sections')
-        .select('id,name,sort_order').eq('restaurant_id', issued.restaurantId);
-      if (readErr) throw readErr;
-      let order = Math.max(0, ...((existing ?? []) as { sort_order: number }[]).map((s) => s.sort_order + 1));
-      let added = 0;
-      for (const section of preview.sections) {
-        let sectionId = (existing ?? []).find((s: { name: string }) => s.name.toLowerCase() === section.name.toLowerCase())?.id as string | undefined;
-        if (!sectionId) {
-          const { data, error: e } = await supabase.from('menu_sections')
-            .insert({ restaurant_id: issued.restaurantId, name: section.name, sort_order: order++ }).select('id').single();
-          if (e || !data) throw e ?? new Error('section');
-          sectionId = data.id as string;
-        }
-        const { error: e } = await supabase.from('menu_items').insert(section.dishes.map((d, i) => ({
-          restaurant_id: issued.restaurantId, section_id: sectionId, name: d.name, price_egp: d.price, sort_order: i,
-        })));
-        if (e) throw e;
-        added += section.dishes.length;
-      }
-      setMenuAdded((n) => n + added);
-      setMenuText('');
-      toast(`${added} dishes added. Photos and details can be edited on the Menu page.`, 'success');
+      // As on Menu files, use one transaction. A lost reply can be checked
+      // against this restaurant, and a retry cannot duplicate existing dishes.
+      const { data, error } = await supabase.rpc('import_merchant_menu', {
+        p_restaurant_id: issued.restaurantId, p_rows: rows,
+      });
+      if (error || data?.items_created !== rows.length) throw error ?? new Error('Unconfirmed import');
+      setMenuAdded(n => n + rows.length);
+      changeMenu('');
+      toast(`${rows.length} dishes added. Photos and details can be edited on the Menu page.`, 'success');
     } catch {
-      setError('Could not save every dish. Open the Menu page to see what was saved before trying again.');
+      setError(`Could not confirm the import for ${issued.name}. Check the full menu before trying again. Your draft stays with this restaurant.`);
     } finally {
       setMenuBusy(false);
     }
   }
 
-  if (allowed === null) return <main className="min-h-screen bg-bg p-6 text-ink2">Loading…</main>;
-  if (!allowed) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-bg p-6 text-center">
-        <div><h1 className="text-xl font-bold">Admin only</h1><div className="mt-4"><SignOutButton /></div></div>
-      </main>
-    );
-  }
-
-  const canSubmit = !busy && ownerName.trim().length >= 2 && ownerPhone.trim() && proof.trim().length >= 6
+  const canSubmit = !busy && ownerRole && ownerName.trim().length >= 2 && ownerPhone.trim() && proof.trim().length >= 6
     && (picked || (isNew && name.trim().length >= 2 && zone && (geo || address.trim().length >= 5)));
 
   return (
@@ -196,7 +239,15 @@ export default function OnboardNowPage() {
       <div className="mx-auto flex max-w-lg flex-col gap-6 p-4">
         {!issued && (
           <>
+            {!!drafts.length && !picked && !isNew && !query && !ownerName && !ownerPhone && !proof && !ownerRole && !payoutMethod && (
+              <section className="space-y-2 rounded-xl border border-line bg-white p-3">
+                <h2 className="font-bold">Unfinished menus in this tab</h2>
+                {drafts.map(draft => <button key={draft.restaurantId} type="button" className="block min-h-11 text-start font-semibold text-accent"
+                  onClick={() => restart(draft)}>Resume menu for {draft.name} · {draft.restaurantId.slice(-8)}</button>)}
+              </section>
+            )}
             <InviteLinks kind="restaurant" />
+            <fieldset disabled={busy} className="flex min-w-0 flex-col gap-6">
             <section className="flex flex-col gap-3">
               <h2 className="text-base font-bold">1. Which {service ? 'shop' : 'restaurant'}?</h2>
               <div className="flex gap-2">
@@ -266,7 +317,7 @@ export default function OnboardNowPage() {
               <input id="o-phone" type="tel" inputMode="tel" className={field} placeholder="010…" value={ownerPhone} onChange={(e) => setOwnerPhone(e.target.value)} />
               <div className="flex gap-2">
                 {(['owner', 'manager'] as const).map((r) => (
-                  <button key={r} type="button" onClick={() => setOwnerRole(r)}
+                  <button key={r} type="button" aria-pressed={ownerRole === r} onClick={() => setOwnerRole(r)}
                     className={`flex-1 rounded-xl border border-line px-4 py-2 font-semibold ${ownerRole === r ? 'bg-ink text-white' : 'bg-white'}`}>
                     {r === 'owner' ? 'Owner' : 'Manager'}
                   </button>
@@ -298,7 +349,7 @@ export default function OnboardNowPage() {
                 </>
               )}
             </section>
-
+            </fieldset>
             {error && <p role="alert" className="rounded-lg bg-redsoft px-3 py-2 text-sm text-red">{error}</p>}
             <button type="button" disabled={!canSubmit} onClick={() => void submit()}
               className="rounded-xl bg-accent px-4 py-4 text-lg font-bold text-white disabled:opacity-40">
@@ -311,7 +362,7 @@ export default function OnboardNowPage() {
         {issued && (
           <>
             {login && <LoginCard key={login.linkToken ?? login.password} issued={login} busy={busy} onShowHere={() => void showHere()} onClose={() => setLogin(null)} />}
-            <section className="rounded-2xl border border-accent bg-white p-4">
+            {!resume && <section className="rounded-2xl border border-accent bg-white p-4">
               <h2 className="text-base font-bold">{issued.name} is linked</h2>
               <p className="mt-1 text-sm text-ink2">It stays closed until you approve it and the owner opens it.</p>
               <ol className="mt-3 list-decimal ps-5 text-sm text-ink2">
@@ -320,15 +371,16 @@ export default function OnboardNowPage() {
                 <li>Owner adds anything their page still asks for.</li>
                 <li>You publish from Onboarding.</li>
               </ol>
-            </section>
+            </section>}
 
             <section className="flex flex-col gap-3">
-              <h2 className="text-base font-bold">4. Menu</h2>
+              <h2 className="text-base font-bold">4. Menu · <bdi>{issued.name}</bdi></h2>
+              {resume && !menuAdded && <p role="status" className="text-sm text-ink2">Draft restored. Check the full menu for dishes already saved before adding them.</p>}
               <p className="text-sm text-ink2">Photograph every page or pick the PDF, and make the dishes later. Or skip it: the owner can send it too.</p>
-              <MenuUploadBox restaurantId={issued.restaurantId} />
+              <MenuUploadBox key={issued.restaurantId} restaurantId={issued.restaurantId} onBusy={setUploading} />
               <h3 className="mt-2 text-sm font-bold">Or type it now</h3>
               <p className="text-sm text-ink2">One dish per line with its price. A line ending in “:” starts a section. Arabic is fine.</p>
-              <textarea className={`${field} min-h-48 font-mono`} value={menuText} onChange={(e) => setMenuText(e.target.value)}
+              <textarea className={`${field} min-h-48 font-mono`} value={menuText} disabled={menuBusy} onChange={(e) => changeMenu(e.target.value)}
                 placeholder={'Sandwiches:\nFoul - 15\nطعمية ٢٠\nDrinks:\nTea 10'} aria-label="Quick menu" />
               <p className="text-sm text-ink2">
                 {dishCount(preview)} dishes in {preview.sections.length} sections ready
@@ -340,12 +392,13 @@ export default function OnboardNowPage() {
                 className="rounded-xl bg-accent px-4 py-3 font-bold text-white disabled:opacity-40">
                 {menuBusy ? 'Saving…' : `Add ${dishCount(preview)} dishes`}
               </button>
-              <Link href={`/menu?restaurant=${issued.restaurantId}`} className="text-center text-sm font-semibold text-accent">Open full menu editor</Link>
+              <Link href={`/menu?restaurant=${encodeURIComponent(issued.restaurantId)}`} className="text-center text-sm font-semibold text-accent">Open full menu editor</Link>
             </section>
 
-            <button type="button" className="rounded-xl border border-line bg-white px-4 py-3 font-semibold"
-              onClick={() => { setIssued(null); setLogin(null); setPicked(null); setIsNew(false); setQuery(''); setName(''); setPhone(''); setZone(''); setAddress(''); setGeo(null);
-                setOwnerName(''); setOwnerPhone(''); setProof(''); setPayoutMethod(''); setHolder(''); setWallet(''); setBankName(''); setIban(''); setMenuAdded(0); setError(null); }}>
+            {menuText.trim() && <p className="text-sm text-ink2">This draft stays with {issued.name}. You can resume it here when you start another signup.</p>}
+            <button type="button" disabled={busy || menuBusy || uploading}
+              className="rounded-xl border border-line bg-white px-4 py-3 font-semibold disabled:opacity-40"
+              onClick={() => restart()}>
               Sign up another restaurant
             </button>
           </>
