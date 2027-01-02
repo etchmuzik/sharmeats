@@ -8,8 +8,11 @@ on:
       - 'supabase/functions/partner-join/**'
       - 'supabase/functions/partner-start/**'
       - 'scripts/rollback-334-partner-autopilot.sql'
-      - 'scripts/rollback-343-returning-driver-status.sql'
+      - 'scripts/rollback-345-show-agreed-closed.sql'
+      - 'scripts/rollback-346-join-prepared-listing.sql'
+      - 'scripts/rollback-347-returning-driver-status.sql'
       - 'scripts/qa/partner-join-stack.mjs'
+      - 'scripts/qa/show-agreed-closed-stack.mjs'
       - 'scripts/qa/service-approval-lib.mjs'
       - '.github/workflows/partner-join.yml'
   workflow_dispatch:
@@ -47,16 +50,31 @@ jobs:
       - name: The undo script leaves nothing behind
         run: |
           run() { psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -XAtq -v ON_ERROR_STOP=1 "$@"; }
-          before=$(run -c "select md5(pg_get_functiondef('public.partner_join_finish(uuid,uuid)'::regprocedure))")
-          run -f scripts/rollback-343-returning-driver-status.sql >/dev/null
+          code() { run -c "select md5(string_agg(pg_get_functiondef(p.oid)||coalesce(p.proacl::text,''),'' order by p.oid::regprocedure::text)) from pg_proc p where pronamespace in ('public'::regnamespace,'private'::regnamespace) and prokind='f'"; }
+          newest=$(code)
+          run -f scripts/rollback-347-returning-driver-status.sql >/dev/null
           test "$(run -c "select position('driver_can_work' in pg_get_functiondef('public.partner_join_finish(uuid,uuid)'::regprocedure))")" = 0
+          before347=$(code)
+          run -f scripts/rollback-346-join-prepared-listing.sql >/dev/null
+          with=$(code)
+          run -f scripts/rollback-345-show-agreed-closed.sql >/dev/null
+          without=$(code)
           run -f scripts/rollback-334-partner-autopilot.sql >/dev/null
           test "$(run -c "select count(*) from pg_proc where prosrc ~ 'partner_switch|driver_papers_ok|self_opening|papers_seen'")" = 0
           test "$(run -c "select count(*) from pg_class where relnamespace='private'::regnamespace and relname in ('partner_joins','self_opening','papers_seen')")" = 0
           run -1 -f supabase/migrations/334_partner_autopilot.sql >/dev/null
-          run -1 -f supabase/migrations/343_returning_driver_status.sql >/dev/null
-          test "$(run -c "select md5(pg_get_functiondef('public.partner_join_finish(uuid,uuid)'::regprocedure))")" = "$before"
+          test "$(code)" = "$without"
+          run -1 -f supabase/migrations/345_show_agreed_closed.sql >/dev/null
+          test "$(code)" = "$with"
+          run -1 -f supabase/migrations/346_join_prepared_listing.sql >/dev/null
+          test "$(code)" = "$before347"
+          run -1 -f supabase/migrations/347_returning_driver_status.sql >/dev/null
+          test "$(code)" = "$newest"
       - name: Every way to join, open, wait or be refused
         env:
           STACK_DIR: ${{ runner.temp }}/stack
         run: node scripts/qa/partner-join-stack.mjs
+      - name: An agreed restaurant is shown closed while its owner signs up
+        env:
+          STACK_DIR: ${{ runner.temp }}/stack
+        run: node scripts/qa/show-agreed-closed-stack.mjs

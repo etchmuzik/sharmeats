@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Restaurant, Vertical } from '../data/types';
-import { homeServices, reelLanguage, serviceDestination, storeAvailability } from './homeServices';
+import { homeServices, listedHomeServices, reelLanguage, serviceDestination, storeAvailability } from './homeServices';
 
 const food: Vertical = { id: 'food', nameEn: 'Food', nameAr: 'طعام' };
 const grocery: Vertical = { id: 'grocery', nameEn: 'Groceries', nameAr: 'بقالة' };
@@ -44,6 +44,16 @@ describe('Home services', () => {
   it('keeps public entry points on load or failure and does not expose pharmacy', () => {
     expect(homeServices([])).toEqual(['food', 'grocery', 'meals', 'chef']);
     expect(homeServices([food])).toEqual(homeServices([]));
+  });
+
+  it('shows each public store once and keeps authorized partner routes and video channels', () => {
+    const available = homeServices([food]);
+    expect(listedHomeServices(available, true, false)).toEqual(['food', 'meals', 'chef']);
+    expect(available).toContain('grocery');
+    expect(listedHomeServices(available, false, false)).toEqual(available);
+    const partner = homeServices([food, grocery, pharmacy]);
+    expect(listedHomeServices(partner, true, true)).toEqual(partner);
+    expect(listedHomeServices(homeServices([food, pharmacy]), true, false)).toContain('pharmacy');
   });
 
   it('reflects only the extra categories returned for the current account', () => {

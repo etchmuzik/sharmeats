@@ -3,6 +3,7 @@ import { isIndependentPurchase } from './independentPurchase';
 import type { Locale } from '../store/session';
 
 export function effectiveIsOpen(r: Restaurant): boolean {
+  if (r.menuOnly) return false;
   return r.availability === undefined ? r.isOpen : r.availability?.isOpen === true;
 }
 
@@ -11,7 +12,7 @@ export function openRestaurants(restaurants: readonly Restaurant[]): Restaurant[
 }
 
 export function checkoutTimeAvailable(restaurant: Restaurant | null, selected: number | null, openSlots: readonly number[]): boolean {
-  if (!restaurant || restaurant.availability === null) return false;
+  if (!restaurant || restaurant.menuOnly || restaurant.availability === null) return false;
   if (selected === null) return effectiveIsOpen(restaurant);
   if (isIndependentPurchase(restaurant.id)) return false;
   const now = restaurant.availability?.evaluatedAt ?? Date.now();
@@ -32,9 +33,26 @@ export function emptyDeliverySlotsLabel(hasAddress: boolean, complete: boolean, 
 }
 
 export function availabilityLabel(r: Restaurant): 'restaurant.availabilityUnknown' | 'restaurant.ordersPaused' | 'restaurant.closed' | 'purchase.paused' {
+  if (r.menuOnly) return 'restaurant.closed';
   if (r.availability === null) return 'restaurant.availabilityUnknown';
   if (isIndependentPurchase(r.id)) return 'purchase.paused';
   return r.availability?.reason === 'paused' ? 'restaurant.ordersPaused' : 'restaurant.closed';
+}
+
+// Customer-facing status is about ordering through this app. Keep the
+// detailed reason for checkout and scheduling decisions.
+export function restaurantStatus(r: Restaurant) {
+  if (r.menuOnly) return 'restaurant.closed';
+  if (r.availability === null) return 'restaurant.availabilityUnknown';
+  if (!effectiveIsOpen(r)) return 'restaurant.closed';
+  return r.isOpen24h && !r.availability?.scheduleConfigured ? 'restaurant.open24h' : 'restaurant.open';
+}
+
+export function storeStatus(rows: Restaurant[]) {
+  if (rows.length && rows.every(effectiveIsOpen)) return 'restaurant.open';
+  if (rows.length && rows.every(r => restaurantStatus(r) === 'restaurant.closed')) return 'restaurant.closed';
+  // Branches may disagree. Resolve the actual pickup for the chosen pin on tap.
+  return 'store.checkAvailability';
 }
 
 /** A restaurant's hours always refer to Cairo, including for visiting customers. */

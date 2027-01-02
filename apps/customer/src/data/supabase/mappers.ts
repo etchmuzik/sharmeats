@@ -84,6 +84,7 @@ export interface RestaurantRow {
   cuisine_label: string;
   cover_image: string;
   logo: string | null;
+  logo_url?: string | null;
   zone: string;
   rating: number;
   rating_count: number;
@@ -118,7 +119,8 @@ export function rowToRestaurant(r: RestaurantRow): Restaurant {
     cuisines: foodCuisines(r.cuisines),
     cuisineLabel: r.cuisine_label,
     coverImage: r.cover_image,
-    logo: r.logo ?? undefined,
+    // A merchant upload supersedes the original catalogue logo.
+    logo: [r.logo_url, r.logo].map(url => url?.trim()).find(url => url && /^https:\/\//i.test(url)),
     zone: r.zone as Restaurant['zone'],
     rating: r.rating,
     ratingCount: r.rating_count,

@@ -8,7 +8,7 @@ import { resolveAdminOnlyAccess } from '@/lib/webState';
 import { mfaGate, mfaRouteRedirect } from '@/lib/mfa';
 import { whatsAppLink } from '@/lib/resultMessages';
 import { joinMessage } from '@/lib/loginLinks';
-import { placeDriver, placeShop, reminder, type Board, type Driver, type Shop, type Switch, type Turn } from './board';
+import { placeDriver, placeShop, reminder, shownClosed, type Board, type Driver, type Shop, type Switch, type Turn } from './board';
 
 const btn = 'inline-flex min-h-[44px] items-center rounded-lg border border-line px-3 py-2 text-sm font-semibold disabled:opacity-50';
 const SERVICE: Record<string, string> = { food: 'Restaurant', grocery: 'Grocery', pharmacy: 'Pharmacy' };
@@ -110,9 +110,9 @@ export default function Partners() {
     const place = placeShop(s);
     return card(s.id, s.name, `${SERVICE[s.service] ?? s.service} · ${s.area.replace(/_/g, ' ')}`, place.says, <>
       {s.visible && <button type="button" className={btn} disabled={busy} onClick={() => hide(s)}>Hide</button>}
-      {!s.visible && place.turn === 'you' && (s.menu_files > 0 && s.missing.includes('dishes')
+      {(!s.visible || shownClosed(s)) && place.turn === 'you' && (s.menu_files > 0 && s.missing.includes('dishes')
         ? <Link className={btn} href="/menu-files/">Open menu files</Link> : <Link className={btn} href="/onboarding/">Open on Onboarding</Link>)}
-      {!s.visible && s.missing.length > 0 && contact(s.phone, reminder(s), 'Remind on WhatsApp')}
+      {(!s.visible || shownClosed(s)) && s.missing.length > 0 && contact(s.phone, reminder(s), 'Remind on WhatsApp')}
       {!s.papers_checked && !s.papers_seen_at && !s.missing.includes('dishes') && s.service === 'food' && papersSeen('restaurant', s.id, s.name)}
       {s.papers_seen_at && !s.papers_checked && <span className="self-center text-sm text-ink2">Papers seen by hand.</span>}
     </>);

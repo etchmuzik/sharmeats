@@ -136,6 +136,8 @@ export interface SponsoredPlacement {
 }
 
 export interface Restaurant {
+  /** A published reference menu. This entry has no order or delivery service. */
+  menuOnly?: boolean;
   /** Unknown on legacy data. Only an explicit false rules out cash. */
   acceptsCash?: boolean;
   id: string;

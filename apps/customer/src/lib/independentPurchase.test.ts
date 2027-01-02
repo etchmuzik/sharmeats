@@ -1,17 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
-import { PurchaseNotice } from './PurchaseNotice';
-import { isIndependentPurchase } from '../lib/independentPurchase';
-import { trackingCopy } from '../lib/trackingCopy';
+import { describe, expect, it } from 'vitest';
+import { isIndependentPurchase } from './independentPurchase';
+import { trackingCopy } from './trackingCopy';
 import en from '../i18n/locales/en.json';
 import ar from '../i18n/locales/ar.json';
 import de from '../i18n/locales/de.json';
 import itLocale from '../i18n/locales/it.json';
 import ru from '../i18n/locales/ru.json';
-
-vi.mock('react-native', () => ({ Text: 'Text', View: 'View' }));
-vi.mock('../themeProvider', () => ({ makeStyles: () => () => ({}) }));
-vi.mock('../lib/direction', () => ({ useDirection: () => ({ text: {} }) }));
-vi.mock('../i18n', () => ({ useT: () => (key: string) => key }));
 
 const branches = [
   '74e068df-c8d1-5fb0-af29-f99a381a7e1f',
@@ -20,22 +14,14 @@ const branches = [
   '5e9092e7-0234-5e53-9e49-caeee7b711eb',
 ];
 
-describe('independent purchase disclosure', () => {
-  it.each(branches)('discloses the service, included markup and confirmation for %s', restaurantId => {
+describe('managed restaurant routing', () => {
+  it.each(branches)('preserves internal handling for %s', restaurantId => {
     expect(isIndependentPurchase(restaurantId)).toBe(true);
-    expect(PurchaseNotice({ restaurantId, variant: 'badge' })?.props.children).toBe('purchase.badge');
-    const [service, pricing, terms] = PurchaseNotice({ restaurantId })!.props.children;
-    expect([service, pricing, terms].map(element => element.props.children))
-      .toEqual(['purchase.service', 'purchase.pricing', 'purchase.terms']);
-    const receipt = PurchaseNotice({ restaurantId, variant: 'receipt' })!.props.children;
-    expect(receipt[1].props.children).toBe('purchase.pricing');
-    expect(receipt[2]).toBeFalsy();
   });
 
   it.each([null, undefined, '', 'Pizza Hut', 'sharm-eats-market-naama', branches[0] + 'x'])(
     'does not match other venues by brand or prefix (%s)', restaurantId => {
       expect(isIndependentPurchase(restaurantId)).toBe(false);
-      expect(PurchaseNotice({ restaurantId })).toBeNull();
     });
 
   it('keeps the team responsible throughout tracking, order help, chat and substitutions', () => {
@@ -53,12 +39,15 @@ describe('independent purchase disclosure', () => {
     expect(trackingCopy(translate, 'grocery', 'shop')('order.statusAccepted')).toBe('grocery.order.statusAccepted');
   });
 
-  it.each([en, ar, de, itLocale, ru])('discloses the same rate on the menu and at checkout in every language', locale => {
-    for (const text of [locale['purchase.pricing'], locale['purchase.checkout']]) {
-      expect(text).toMatch(/10\s*%|١٠٪/);
+  it.each([en, ar, de, itLocale, ru])('omits internal pricing and pickup notices in every language', locale => {
+    for (const key of ['badge', 'service', 'pricing', 'terms', 'checkout']) {
+      expect(Object.keys(locale)).not.toContain('purchase.' + key);
     }
-    for (const key of Object.keys(en).filter(key => key.startsWith('purchase.'))) {
-      expect(locale[key as keyof typeof en].trim()).not.toHaveLength(0);
+    for (const [key, text] of Object.entries(locale)) {
+      if (key.startsWith('purchase.')) {
+        expect(text.trim()).not.toHaveLength(0);
+        expect(text).not.toMatch(/10\s*%|١٠٪/);
+      }
     }
   });
 });

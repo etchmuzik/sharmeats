@@ -34,6 +34,13 @@ export function homeServices(verticals: Vertical[]): HomeService[] {
   return [...ids];
 }
 
+// The store directory has direct links. Keep an extra shopping route only
+// for accounts with partner access, or when the directory is unavailable.
+export function listedHomeServices(services: HomeService[], directoryHasGrocery: boolean, partnerAccess: boolean) {
+  if (!directoryHasGrocery || partnerAccess) return services;
+  return services.filter(service => service !== 'grocery');
+}
+
 export function serviceDestination(service: HomeService) {
   if (service === 'food') return '/(tabs)/browse' as const;
   if (service === 'meals' || service === 'chef') {

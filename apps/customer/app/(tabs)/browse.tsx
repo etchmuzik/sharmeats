@@ -1,4 +1,3 @@
-import { PurchaseNotice } from '../../src/components/PurchaseNotice';
 import { readWithDeadline } from '../../src/lib/readWithDeadline';
 import { useDiscoveryLocation } from '../../src/hooks/DiscoveryLocation';
 import { useSponsoredPlacement } from '../../src/hooks/useSponsoredPlacement';
@@ -21,6 +20,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { font, radius } from '../../src/theme';
 import { ThemedStatusBar, makeStyles, useThemeColors } from '../../src/themeProvider';
+import { HomeStoreCatalogues, useStoreCatalogues } from '../../src/components/StoreCatalogues';
+import { storeLinks } from '../../src/components/storeDirectory';
 import { BrowseSearch } from '../../src/components/BrowseSearch';
 import { useTabsClearance, useTabsScroll } from '../../src/navigation/TabsScroll';
 import { parseMealBudget } from '../../src/lib/mealBudget';
@@ -288,9 +289,13 @@ export default function BrowseTab() {
     });
     // filter() already copied, so in-place sort is safe. Catalog is small
     // (curated ~20 merchants) — client-side sorting is fine.
-    if (sort === 'rating') result.sort((a, b) => b.rating - a.rating);
-    else if (sort === 'fee') result.sort((a, b) => a.deliveryFeeEgp - b.deliveryFeeEgp);
-    else if (sort === 'fastest') result.sort((a, b) => a.prepTimeLow - b.prepTimeLow);
+    if (sort !== 'recommended') result.sort((a, b) => {
+      // Guides have no comparable rating, fee or prep time. Keep them in catalog order after venues.
+      if (a.menuOnly || b.menuOnly) return Number(!!a.menuOnly) - Number(!!b.menuOnly);
+      if (sort === 'rating') return b.rating - a.rating;
+      if (sort === 'fee') return a.deliveryFeeEgp - b.deliveryFeeEgp;
+      return a.prepTimeLow - b.prepTimeLow;
+    });
     return result;
   }, [all, cuisine, query, activeFlags, activeFlagKey, flagResult, openNow, sort, locale, origin, approximate, zone]);
 
@@ -313,6 +318,8 @@ export default function BrowseTab() {
   // different problems, and only the second one has a fix the user can act on.
   // Sort is excluded — it reorders, it never removes.
   const activeFilterCount = (openNow ? 1 : 0) + activeFlags.size + (cuisine !== 'all' ? 1 : 0);
+  const catalogues = useStoreCatalogues(catalogRefreshGeneration);
+  const stores = activeFilterCount ? [] : storeLinks(catalogues.rows, t, trimmedQuery);
   const emptyState = browseEmptyState(all.length, activeFilterCount, trimmedQuery);
 
   const clearFilters = useCallback(() => {
@@ -453,6 +460,9 @@ export default function BrowseTab() {
         ListHeaderComponent={
           // Keep the header at scroll origin so card layout includes the top inset.
           <View style={{ paddingTop: 16 }}>
+            {!activeFilterCount && (trimmedQuery ? stores.length > 0 : !searchFocused) && (
+              <HomeStoreCatalogues {...catalogues} matches={stores} />
+            )}
             {catalogStatus === 'error' && (
               <View testID="browse-catalog-error" accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.catalogError}>
                 <Text style={[styles.catalogErrorText, dir.text]}>{t('common.error')}</Text>
@@ -563,7 +573,6 @@ export default function BrowseTab() {
                       <Text style={[styles.menuSub, dir.text]} numberOfLines={1}>
                         {m.restaurant.name}
                       </Text>
-                      <PurchaseNotice variant="badge" restaurantId={m.restaurant.id} />
                     </View>
                     <Text style={styles.menuPrice}>{formatEgp(m.item.priceEgp, locale)}</Text>
                   </Pressable>
@@ -605,7 +614,7 @@ export default function BrowseTab() {
         )}
         ListEmptyComponent={
           // A pending or failed catalog is not an empty set of results.
-          placement.sponsor || catalogStatus !== 'ready' || searchingDishes || waitingForFlags || visibleMenuSearchFailed ? null : (
+          placement.sponsor || (trimmedQuery && stores.length > 0) || catalogStatus !== 'ready' || searchingDishes || waitingForFlags || visibleMenuSearchFailed ? null : (
             <View testID="browse-catalog-empty" style={styles.emptyWrap}>
               {emptyState === 'noRestaurants' ? (
                 <>

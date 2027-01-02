@@ -35,13 +35,21 @@ const MISSING: Record<string, [string, string, string]> = {
   papers: ['business papers', 'send your business papers', 'ابعت مستندات النشاط'],
 };
 const list = (words: string[]) => words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
+const needs = (s: Shop) => list(s.missing.map(key => key === 'dishes' && s.service !== 'food' ? 'products with prices' : MISSING[key]?.[0] ?? key));
 const day = (at: string) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'Africa/Cairo' }).format(new Date(at));
 
+/** On this board a visible shop that never opened is one an admin showed as closed while its owner signs up. */
+export const shownClosed = (s: Shop) => s.visible && !s.open && !s.opened_at;
+
 export function placeShop(s: Shop): Place {
+  if (shownClosed(s)) {
+    return s.missing.length ? { turn: 'them', says: `Customers see it as closed. Still needs: ${needs(s)}.` }
+      : { turn: 'you', says: 'Customers see it as closed. Complete. It waits for your approval.' };
+  }
   if (s.visible) return { turn: 'ready', says: `${s.opened_at ? `Opened by itself on ${day(s.opened_at)}` : 'Visible to customers'}, ${s.open ? 'taking orders' : 'closed for now'}.` };
   if (s.stopped_why === 'hidden') return { turn: 'off', says: 'Hidden. It won’t open by itself again.' };
   if (s.menu_files > 0 && s.missing.includes('dishes')) return { turn: 'you', says: `Their menu is here (${s.menu_files} ${s.menu_files === 1 ? 'file' : 'files'}) and has to become dishes.` };
-  if (s.missing.length) return { turn: 'them', says: `Still needs: ${list(s.missing.map(key => key === 'dishes' && s.service !== 'food' ? 'products with prices' : MISSING[key]?.[0] ?? key))}.` };
+  if (s.missing.length) return { turn: 'them', says: `Still needs: ${needs(s)}.` };
   if (s.service !== 'food') return { turn: 'you', says: 'Check its products, then approve it on Onboarding.' };
   if (s.held.length) return { turn: 'you', says: `Complete. It waits for you because ${list(s.held.map(key => HELD[key] ?? key))}.` };
   if (!s.opens_itself) return { turn: 'you', says: 'Complete. It waits for your approval.' };
@@ -64,6 +72,6 @@ export function placeDriver(d: Driver, papersFirst: boolean): Place {
 /** What is left, ready to send by hand in both languages. */
 export function reminder(s: Shop): string {
   const steps = s.missing.map(key => MISSING[key]).filter(Boolean);
-  return `أهلاً، معاك شرم إيتس. فاضل خطوات بسيطة عشان ${s.name} يظهر للعملا:\n${steps.map(step => `• ${step[2]}`).join('\n')}\nكمّل من هنا: https://merchant.sharmeats.online/?lang=ar`
-    + `\n\nHello, this is Sharm Eats. A few steps are left before customers can see ${s.name}:\n${steps.map(step => `• ${step[1]}`).join('\n')}\nContinue here: https://merchant.sharmeats.online/?lang=en`;
+  return `أهلاً، معاك شرم إيتس. فاضل خطوات بسيطة عشان ${s.name} ${s.visible ? 'يستقبل طلبات' : 'يظهر للعملا'}:\n${steps.map(step => `• ${step[2]}`).join('\n')}\nكمّل من هنا: https://merchant.sharmeats.online/?lang=ar`
+    + `\n\nHello, this is Sharm Eats. A few steps are left before customers can ${s.visible ? 'order from' : 'see'} ${s.name}:\n${steps.map(step => `• ${step[1]}`).join('\n')}\nContinue here: https://merchant.sharmeats.online/?lang=en`;
 }

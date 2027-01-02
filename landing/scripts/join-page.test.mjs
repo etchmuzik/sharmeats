@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { choice, INQUIRY, INQUIRY_KINDS, inquiryStatus, kindFrom, REFUSED, SIGNUP_KINDS, startFrom, validInquiry } from '../src/app/(existing)/join/joinModel.ts';
+import { choice, INQUIRY, INQUIRY_KINDS, inquiryStatus, kindFrom, listedFrom, REFUSED, SIGNUP_KINDS, startFrom, validInquiry } from '../src/app/(existing)/join/joinModel.ts';
 
 test('each kind has a stable link and words in both languages', () => {
   assert.equal(new Set(INQUIRY_KINDS.map(kind => INQUIRY[kind].link)).size, INQUIRY_KINDS.length);
@@ -41,6 +41,10 @@ test('only an answer the start page can open leads there', () => {
   for (const waits of [false, true]) assert.deepEqual(startFrom({ kind: 'driver', token, waits }), { kind: 'driver', token, waits });
   for (const waits of [undefined, null, 'false', 0]) assert.equal(startFrom({ kind: 'driver', token, waits }).waits, true);
   for (const bad of [null, {}, { kind: 'admin', token }, { kind: 'driver', token: 'x' }, { kind: 'restaurant' }]) assert.equal(startFrom(bad), null);
+});
+test('only names and areas of prepared listings reach the page', () => {
+  assert.deepEqual(listedFrom({ places: [{ name: 'Fixture Grill House', area: 'naama' }, { name: 5 }, null] }), [{ name: 'Fixture Grill House', area: 'naama' }]);
+  for (const bad of [null, {}, { places: 'x' }]) assert.deepEqual(listedFrom(bad), []);
 });
 test('the page has words for every refusal of the sign-up function', () => {
   const logic = readFileSync(new URL('../../supabase/functions/partner-join/logic.ts', import.meta.url), 'utf8');
