@@ -8,12 +8,22 @@ const { release } = JSON.parse(await local('src/data/android-release.json'));
 const { release: driverRelease } = JSON.parse(await local('src/data/driver-android-release.json'));
 const live = process.argv.includes('--live');
 const customerIos = 'https://apps.apple.com/app/sharm-eats/id6776864451';
+// This versioned SVG was independently scanned at both homepage display sizes.
+// It encodes https://sharmeats.com/go/ios/ so Apple can select the storefront.
+const customerQr = '/app-store/qr-ios-global-v2.svg';
+const customerQrSha256 = '41765455f110a84f50ca85b848a044f3c75351ceb2d9fd3129d4984be550b390';
 const locales = ['en', 'ar', 'ru', 'it', 'de'];
 const localeRoot = lang => lang === 'en' ? '/' : '/' + lang + '/';
 const appMetadataPages = new Set(['/privacy/', ...locales.map(localeRoot)]);
 const apk = release && `/app/sharm-eats-${release.version}-${release.build}.apk`;
 
 if (!live) {
+  // Only one layout is rendered by the static export. Check the alternate too.
+  for (const component of ['story/StoryHome', 'search/HomePlatformLink']) {
+    const source = await local('src/components/' + component + '.tsx');
+    assert.ok(source.includes(`src="${customerQr}"`), component + ' iPhone QR');
+    assert.ok(!source.includes('/app-store/qr.svg'), component + ' retired Egypt QR');
+  }
   const rules = await local('out/.htaccess');
   const fallback = await local('out/go/ios/index.html');
   const redirects = rules.split(/\r?\n/).map(line => line.trim()).filter(line => line.startsWith('RewriteRule ^go/ios/'));
@@ -41,6 +51,11 @@ async function page(path) {
   return html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
 }
 
+const qrBytes = live
+  ? Buffer.from(await (await get(customerQr)).arrayBuffer())
+  : await readFile(new URL('../out' + customerQr, import.meta.url));
+assert.equal(createHash('sha256').update(qrBytes).digest('hex'), customerQrSha256, 'iPhone QR artwork');
+
 const whatsappIntents = ['availability', 'order', 'partner', 'rider', 'signin'];
 const testedWhatsAppMessages = new Set();
 
@@ -52,6 +67,8 @@ for (const lang of locales) {
   const [home, menu, guide, cook] = await Promise.all(
     [root, root + 'restaurants/', root + 'order/', root + 'cook/'].map(page),
   );
+  const qrImages = [...home.matchAll(/<img\b[^>]*\bsrc="(\/app-store\/qr[^"]*)"/gi)];
+  assert.deepEqual(qrImages.map(match => match[1]), [customerQr], lang + ' iPhone QR');
   for (const html of [home, menu, guide, cook]) {
     assert.ok(html.includes(`href="/go/ios/?lang=${lang}&amp;from=`), lang + ' iPhone link');
     assert.doesNotMatch(html, /href="[^"]*play\.google\.com/i);

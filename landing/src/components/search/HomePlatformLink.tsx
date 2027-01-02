@@ -22,7 +22,7 @@ export default function HomePlatformLink({ iphoneHref, iphoneLabel, androidHref,
     const iphone = <a className="home-download" href={iphoneHref}>
       <Image unoptimized src={'/app-store/' + badge + '.svg'} width={180} height={60}
         loading="eager" alt={iphoneLabel + ' — App Store'}/>
-      <Image unoptimized className="home-qr" src="/app-store/qr.svg" width={123} height={123}
+      <Image unoptimized className="home-qr" src="/app-store/qr-ios-global-v2.svg" width={123} height={123}
         loading="eager" alt=""/>
     </a>;
     if (!offerAndroid) return iphone;
