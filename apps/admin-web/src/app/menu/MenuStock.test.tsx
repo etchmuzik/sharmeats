@@ -7,6 +7,7 @@ import { RestaurantEditor } from './RestaurantEditor';
 
 const { from, toast } = vi.hoisted(() => ({ from: vi.fn(), toast: vi.fn() }));
 vi.mock('../Toast', () => ({ useToast: () => ({ toast }) }));
+vi.mock('./ShowClosed', () => ({ ShowClosed: () => null }));
 vi.mock('./RestaurantAccess', () => ({ RestaurantAccess: () => null, RESTAURANT_REFUSED: {} }));
 vi.mock('@/lib/supabase/client', () => ({ createSupabaseBrowserClient: () => ({ from }) }));
 afterEach(() => { cleanup(); from.mockReset(); });

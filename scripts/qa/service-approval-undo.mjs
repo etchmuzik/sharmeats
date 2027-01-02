@@ -16,7 +16,9 @@ const UNDO_337 = undo('337-service-readiness');
 // before the older rollback tries to restore the food-only predicate.
 const UNDO_PICKUPS = [undo('340-store-pickup-payee'), undo('339-store-pickups')].join('\n');
 const UNDO_PURCHASES = [undo('342-independent-purchase-settlement'), undo('341-independent-purchases')].join('\n');
-const LATER = [UNDO_PURCHASES, UNDO_PICKUPS, UNDO_337, undo('334-partner-autopilot')].join('\n');
+// 345 patches approve_restaurant and the publication guard on top of all of these.
+const UNDO_SHOWN = undo('345-show-agreed-closed');
+const LATER = [UNDO_SHOWN, UNDO_PURCHASES, UNDO_PICKUPS, UNDO_337, undo('334-partner-autopilot')].join('\n');
 assert.doesNotMatch(LATER, /^\s*(commit|end|rollback)\s*;/im);
 const RECORDS = ['service_paper_decisions', 'shop_signoffs', 'product_reviews', 'sample_shops', 'shop_snapshots'];
 /** Runs one script in a transaction that never commits. Lines printed with "say" come back. */
