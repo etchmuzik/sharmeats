@@ -250,9 +250,9 @@ function HomeContents() {
 
 
         <ActiveOrderBanner inline />
-        <ServiceShelf revision={reloadKey} catalogues={catalogues}
+        <ServiceShelf revision={reloadKey} catalogues={catalogues.rows}
           foodAvailable={nearbyLoading || nearbyError ? undefined : restaurants.some(r => effectiveIsOpen(r) && r.acceptsCash !== false)} />
-        <HomeStoreCatalogues rows={catalogues} />
+        <HomeStoreCatalogues {...catalogues} />
         <CuisineShortcuts value="all" period={period} onSelect={key => {
           router.push({ pathname: '/(tabs)/browse', params: { category: key, q: '' } });
         }} />
@@ -484,12 +484,13 @@ function HomeContents() {
                     router.push(`/restaurant/${item.id}` as never);
                   }}
                   accessibilityRole="button"
-                  accessibilityLabel={isIndependentPurchase(item.id) ? item.name + ', ' + t('purchase.badge') : item.name}
+                  accessibilityLabel={item.name}
                   style={styles.feat}>
                   <View style={styles.featLogo}><RestaurantThumbnail restaurant={item} size={66} /></View>
                   <View style={styles.featMeta}>
-                    {isIndependentPurchase(item.id) ? <Text style={[styles.featEyebrow, dir.text]}>{t('purchase.badge')}</Text>
-                      : <IconLabel icon="star" size={12} style={styles.featEyebrow}>{t('home.featuredEyebrowLocal')}</IconLabel>}
+                    {!isIndependentPurchase(item.id) && (
+                      <IconLabel icon="star" size={12} style={styles.featEyebrow}>{t('home.featuredEyebrowLocal')}</IconLabel>
+                    )}
                     <Text style={styles.featName}>{item.name}</Text>
                     <View style={[styles.featureMeta, dir.row]}>
                       <Text style={[styles.featSub, dir.text]}>{restaurantCuisineLabel(item, locale)} · {formatPrepTime(item.prepTimeLow, item.prepTimeHigh, locale)}</Text>

@@ -20,7 +20,6 @@ vi.mock('./IconLabel', () => ({ IconLabel: 'IconLabel' }));
 vi.mock('./RestaurantThumbnail', () => ({ RestaurantThumbnail: 'RestaurantThumbnail' }));
 vi.mock('./PressableScale', () => ({ PressableScale: 'PressableScale' }));
 vi.mock('./OwnBrandBadge', () => ({ OwnBrandBadge: 'OwnBrandBadge' }));
-vi.mock('./PurchaseNotice', () => ({ PurchaseNotice: 'PurchaseNotice' }));
 
 function visibleContent(node: ReactNode): string[] {
   const content: string[] = [];
@@ -50,8 +49,17 @@ it('opens a guide without showing or announcing delivery, purchasing or favorite
   expect(push).toHaveBeenCalledWith('/restaurant/' + venue.id);
 });
 
-it('preserves service disclosure and metrics on a regular purchase card', () => {
-  const card = RestaurantCard({ restaurant: venue });
-  expect(visibleContent(card)).toEqual(expect.arrayContaining(['PurchaseNotice', 'journey.prep', 'Special offer']));
-  expect(card.props.children[0].props.accessibilityLabel).toContain('purchase.badge');
+it('shows the same card and accessible label for a managed branch and a standard restaurant', () => {
+  const standard = RestaurantCard({ restaurant: { ...venue, id: 'partner', isOwnBrand: false } });
+  const managed = RestaurantCard({ restaurant: { ...venue, isOwnBrand: false } });
+  expect(visibleContent(managed)).toEqual(visibleContent(standard));
+  expect(visibleContent(managed)).toEqual(expect.arrayContaining(['journey.prep', 'Special offer']));
+  expect(managed.props.children[0].props.accessibilityLabel).toEqual(standard.props.children[0].props.accessibilityLabel);
+});
+
+it('keeps any sponsored label without presenting the restaurant as a Sharm Eats store', () => {
+  const card = RestaurantCard({ restaurant: { ...venue, isOwnBrand: true }, sponsored: true });
+  expect(visibleContent(card)).toContain('restaurant.sponsored');
+  expect(visibleContent(card)).not.toContain('OwnBrandBadge');
+  expect(card.props.children[0].props.accessibilityLabel).toContain('restaurant.sponsored');
 });

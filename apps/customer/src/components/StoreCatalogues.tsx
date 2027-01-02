@@ -12,18 +12,31 @@ import { makeStyles } from '../themeProvider';
 import { StoreBrand } from './StoreBrand';
 
 export function useStoreCatalogues(revision: number) {
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [catalogues, setCatalogues] = useState<StoreCatalogue[]>([]);
   useFocusEffect(useCallback(() => {
     let current = true;
+    setFailed(false);
     readWithDeadline(listStoreCatalogues)
       .then(rows => { if (current) setCatalogues(rows); })
-      .catch(() => { if (current) setCatalogues([]); });
+      .catch(() => {
+        if (current) { setCatalogues([]); setFailed(true); }
+      });
     return () => { current = false; };
-  }, [revision]));
-  return catalogues;
+  }, [revision, attempt]));
+  return { rows: catalogues, failed, retry: () => setAttempt(n => n + 1) };
 }
 
-export function HomeStoreCatalogues({ rows }: { rows: StoreCatalogue[] }) {
+export function HomeStoreCatalogues({ rows, failed, retry }: ReturnType<typeof useStoreCatalogues>) {
+  const t = useT();
+  const styles = useStyles();
+  if (failed) return (
+    <Pressable accessibilityRole="button" testID="catalogues-retry" onPress={retry}
+      style={{ paddingHorizontal: 18, paddingVertical: 14 }}>
+      <Text style={styles.label}>{t('retail.stores')} · {t('common.retry')}</Text>
+    </Pressable>
+  );
   if (!rows.length) return null;
   return <View style={{ marginHorizontal: 18, marginVertical: 14 }}><StoreCatalogues rows={rows} /></View>;
 }
