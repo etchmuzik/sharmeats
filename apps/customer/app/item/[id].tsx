@@ -1,6 +1,6 @@
 import { isIndependentPurchase } from '../../src/lib/independentPurchase';
 import { IconLabel } from '../../src/components/IconLabel';
-import { effectiveIsOpen, availabilityLabel, cairoTime } from '../../src/lib/openHours';
+import { effectiveIsOpen, restaurantStatus, cairoTime } from '../../src/lib/openHours';
 import { scheduledOrdersEnabled } from '../../src/lib/scheduledOrders';
 import { CARD_PAYMENTS_ENABLED } from '../../src/lib/payments';
 import { MAX_LINE_QUANTITY, wouldExceedLineQuantity } from '../../src/lib/cartQuantity';
@@ -303,6 +303,8 @@ function ItemDraft() {
     && orderable && !isConfirmingAdd && profileStatus !== 'loading';
   const venueBlocksAdd = cannotPay || (!isEditing && !restaurantOpen && !scheduledOrdersEnabled(restaurant.id));
 
+  const statusOnButton = venueBlocksAdd && !cannotPay && !item.requiresPrescription;
+
   // A stock refresh can land while the customer is reviewing a price or basket prompt.
   const draft = JSON.stringify([draftId, item.name, item.priceEgp, choices, qty, notes, allergies,
     conflicts, restaurantOpen, cannotPay, stockStale, stockChanged, orderable, incomplete?.id, profileStatus]);
@@ -440,7 +442,7 @@ function ItemDraft() {
         </View>
         <View style={styles.body} onLayout={e => { bodyY.current = e.nativeEvent.layout.y; }}>
           <Text style={[styles.editLink, dir.text]}>{restaurant.name}</Text>
-          <Text style={[styles.name, dir.text]}>{item.name}</Text>
+          <Text {...dir.nameProps} style={[styles.name, dir.nameText]}>{item.name}</Text>
           <Text style={[styles.desc, dir.text]}>{item.description || dishCaption(t, restaurant?.slug, item.name)}</Text>
           <View style={[styles.metaRow, dir.row]}>
             <Text style={[styles.price, dir.text]}>{formatEgp(item.priceEgp, locale)}</Text>
@@ -581,9 +583,9 @@ function ItemDraft() {
         pointerEvents={floatAction ? 'box-none' : 'auto'}
         onLayout={floatAction ? e => setActionHeight(e.nativeEvent.layout.height) : undefined}
         style={[styles.bottom, floatAction && styles.floating, { paddingBottom: keyboardVisible ? 12 : 24 + insets.bottom }]}>
-        {!restaurantOpen && (
+        {!restaurantOpen && (!statusOnButton || !!restaurant.availability?.nextOpenAt || restaurant.availability === null) && (
           <View style={{ paddingBottom: 8 }}>
-            <Text style={[styles.qtyLabel, dir.text]}>{t(availabilityLabel(restaurant))}</Text>
+            {!statusOnButton && <Text style={[styles.qtyLabel, dir.text]}>{t(restaurantStatus(restaurant))}</Text>}
             {!!restaurant.availability?.nextOpenAt && <Text style={dir.text}>{t('restaurant.reopensAt', {
               time: cairoTime(restaurant.availability.nextOpenAt, locale, true),
             })}</Text>}
@@ -604,12 +606,12 @@ function ItemDraft() {
         <PrimaryButton
           variant="floating"
           testID={isEditing ? 'item-update-cart' : 'item-add-to-cart'}
-          loading={orderable && profileStatus === 'loading'}
-          icon={venueBlocksAdd || !orderable || blocked ? 'warning' : isConfirmingAdd ? 'check' : isEditing ? 'edit' : 'cart'}
+          loading={!venueBlocksAdd && orderable && profileStatus === 'loading'}
+          icon={statusOnButton ? undefined : venueBlocksAdd || !orderable || blocked ? 'warning' : isConfirmingAdd ? 'check' : isEditing ? 'edit' : 'cart'}
           label={
             item.requiresPrescription ? t('item.rxUnavailable')
               : cannotPay ? t('checkout.cashUnavailable')
-              : venueBlocksAdd ? t(availabilityLabel(restaurant)) : !item.isAvailable ? t('saved.unavailable')
+              : venueBlocksAdd ? t(restaurantStatus(restaurant)) : !item.isAvailable ? t('saved.unavailable')
               : incomplete ? t('item.chooseGroup', { group: incomplete.name })
               : blocked || profileStatus === 'manual' ? t('item.reviewAllergies')
               : isConfirmingAdd

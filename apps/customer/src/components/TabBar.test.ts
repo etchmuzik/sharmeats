@@ -43,7 +43,7 @@ vi.mock('./GlassSurface', () => ({ GlassSurface: 'GlassSurface' }));
 vi.mock('./Icon', () => ({ Icon: 'Icon' }));
 vi.mock('./PressableScale', () => ({ PressableScale: 'PressableScale' }));
 
-import { canCompactTabs, CART_BADGE_FEEDBACK, LTR_RAIL, shouldAnimateCartBadge, selectedTabOffset, tabMenuMetrics, tabCapsuleX, shouldSlideTab } from './TabBar';
+import { canCompactTabs, CART_BADGE_FEEDBACK, LTR_RAIL, shouldAnimateCartBadge, selectedTabOffset, tabCaptions, tabMenuMetrics, tabCapsuleX, shouldSlideTab } from './TabBar';
 
 describe('tab rail direction', () => {
   // React Native Web strips `direction` from a stylesheet and logs a development
@@ -82,6 +82,18 @@ describe('cart badge feedback', () => {
 });
 
 describe('floating tab menu geometry', () => {
+  it('keeps German Profile on screen and allows large accessibility text to scroll', () => {
+    const de = ['Start', 'Entdecken', 'Warenkorb', 'Bestellungen', 'Profil'];
+    for (const width of [320, 375, 390]) {
+      const tabs = tabCaptions('de', de, width - 24, 1);
+      expect(tabs.captions).toEqual(['Start', 'Suche', 'Korb', 'Bestellt', 'Profil']);
+      expect(tabs.scrollable).toBe(false);
+      expect(tabs.tabWidth * 5).toBeCloseTo(tabs.innerWidth);
+    }
+    expect(tabCaptions('de', de, 442, 1).captions).toEqual(de);
+    expect(tabCaptions('de', de, 296, 2).scrollable).toBe(true);
+  });
+
   it('fits five equal 44-point or larger targets without scrolling at standard size', () => {
     const { innerWidth, tabWidth, scrollable } = tabMenuMetrics(366, 1, 6);
     expect(scrollable).toBe(false);

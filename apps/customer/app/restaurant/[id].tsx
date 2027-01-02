@@ -256,27 +256,33 @@ export default function RestaurantDetail() {
             </View>
             {!menuOnly && (
               <>
-                <View style={[styles.stats, dir.row]}>
-                  <Pressable style={styles.stat} disabled={!reviews.length} onPress={() => setReviewsOpen(v => !v)}
-                    accessibilityRole={reviews.length ? 'button' : 'text'}
-                    accessibilityState={reviews.length ? { expanded: reviewsOpen } : undefined}>
-                    <IconLabel icon="star" size={17} style={styles.statV}>{formatNumber(restaurant.rating, locale)}</IconLabel>
-                    <View style={[dir.row, { alignItems: 'center' }]}>
-                      <Text style={[styles.statL, { flexShrink: 1 }]}>{t('restaurant.ratings', { count: restaurant.ratingCount })}</Text>
-                      {!!reviews.length && <Icon name={reviewsOpen ? 'remove' : 'chevronDown'} size={14} />}
-                    </View>
-                  </Pressable>
-                  <View style={[styles.stat, styles.statDivider]}>
-                    <Text style={styles.statV}>{formatPrepTime(restaurant.prepTimeLow, restaurant.prepTimeHigh, locale)}</Text>
-                    <Text style={styles.statL}>{t('menu.prepTime')}</Text>
+                {(open || restaurant.ratingCount > 0) && (
+                  <View style={[styles.stats, dir.row]}>
+                    {restaurant.ratingCount > 0 && (
+                      <Pressable style={styles.stat} disabled={!reviews.length} onPress={() => setReviewsOpen(v => !v)}
+                        accessibilityRole={reviews.length ? 'button' : 'text'}
+                        accessibilityState={reviews.length ? { expanded: reviewsOpen } : undefined}>
+                        <IconLabel icon="star" size={17} style={styles.statV}>{formatNumber(restaurant.rating, locale)}</IconLabel>
+                        <View style={[dir.row, { alignItems: 'center' }]}>
+                          <Text style={[styles.statL, { flexShrink: 1 }]}>{t('restaurant.ratings', { count: restaurant.ratingCount })}</Text>
+                          {!!reviews.length && <Icon name={reviewsOpen ? 'remove' : 'chevronDown'} size={14} />}
+                        </View>
+                      </Pressable>
+                    )}
+                    {open && <>
+                      <View style={[styles.stat, restaurant.ratingCount > 0 && styles.statDivider]}>
+                        <Text style={styles.statV}>{formatPrepTime(restaurant.prepTimeLow, restaurant.prepTimeHigh, locale)}</Text>
+                        <Text style={styles.statL}>{t('menu.prepTime')}</Text>
+                      </View>
+                      <View style={[styles.stat, styles.statDivider]}>
+                        <Text style={styles.statV}>{formatEgp(restaurant.deliveryFeeEgp, locale)}</Text>
+                        <Text style={styles.statL}>{t('menu.deliveryEstimate')}</Text>
+                      </View>
+                    </>}
                   </View>
-                  <View style={[styles.stat, styles.statDivider]}>
-                    <Text style={styles.statV}>{formatEgp(restaurant.deliveryFeeEgp, locale)}</Text>
-                    <Text style={styles.statL}>{t('menu.deliveryEstimate')}</Text>
-                  </View>
-                </View>
+                )}
 
-                {promotion && (
+                {open && promotion && (
                   <View style={styles.promoBanner}>
                     <IconLabel icon="promo" style={styles.promoText} numberOfLines={2}>{promotion}</IconLabel>
                   </View>
@@ -371,7 +377,7 @@ export default function RestaurantDetail() {
                 const content = (
                   <>
                     <View style={{ flex: 1, marginEnd: 12 }}>
-                      <Text style={[styles.itemName, dir.text]}>{it.name}</Text>
+                      <Text {...dir.nameProps} style={[styles.itemName, dir.nameText]}>{it.name}</Text>
                       {!!description && (
                         <Text style={[styles.itemDesc, dir.text]} numberOfLines={menuOnly ? undefined : 2}>{description}</Text>
                       )}

@@ -24,40 +24,66 @@ export async function listStoreCatalogues(): Promise<StoreCatalogue[]> {
   return catalogues;
 }
 
-export async function listStoreProducts(store: Storefront): Promise<StoreProduct[]> {
-  if (!isCatalogueStore(store)) return [];
-  const catalogue = (await listStoreCatalogues()).find(c => c.store === store);
-  if (!catalogue) return [];
+export type StoreProductName = Pick<StoreProduct, 'sku' | 'name' | 'unit'> & { store: Storefront };
+type ProductRow = StoreProductName & {
+  position: number; section: string; section_ar: string; price_egp: number;
+  photo: string | null; description: string; description_ar: string;
+};
+
+// The RPC's 250-row limit is inside the function. Filtering its result with
+// ilike would silently miss later pages, including most of Grocery.
+async function readEdition<T>(catalogue: StoreCatalogue, map: (row: ProductRow) => T, namesOnly = false, signal?: AbortSignal) {
+  const { store, edition, count } = catalogue;
   const sb = getSupabase();
   const seen = new Set<string>();
-  const items: StoreProduct[] = [];
+  const items: T[] = [];
   let after = -1;
-  // A category can cross several pages. A changed or withdrawn edition
-  // must not leave a partial catalogue on screen.
-  while (items.length < catalogue.count) {
-    const { data, error } = await sb.rpc('store_catalogue_products', {
-      p_store: store, p_edition: catalogue.edition, p_after: after,
-    });
+  while (items.length < count) {
+    if (signal?.aborted) throw new Error('Read cancelled');
+    const rpc = sb.rpc('store_catalogue_products', { p_store: store, p_edition: edition, p_after: after });
+    const request = namesOnly ? rpc.select('store,position,sku,name,unit') : rpc;
+    const { data, error } = await (signal ? request.abortSignal(signal) : request);
     if (error) throw error;
-    if (!data?.length || items.length + data.length > catalogue.count) throw new Error('Catalogue changed');
+    if (!data?.length || items.length + data.length > count) throw new Error('Catalogue changed');
     for (const row of data) {
       if (row.store !== store || !Number.isSafeInteger(row.position) || row.position <= after ||
-          !row.sku || seen.has(row.sku) || !Number.isSafeInteger(row.price_egp) || row.price_egp < 1 ||
-          !row.name || !row.unit || !row.section || !row.section_ar || !row.description || !row.description_ar) {
+          typeof row.sku !== 'string' || !row.sku || seen.has(row.sku) ||
+          typeof row.name !== 'string' || !row.name || typeof row.unit !== 'string' || !row.unit) {
         throw new Error('Invalid catalogue product');
       }
-      const image = /^[0-9a-f]{64}\.(webp|jpg|png)$/.test(row.photo ?? '')
-        ? sb.storage.from('retail-media').getPublicUrl('products/' + row.photo, {
-            transform: { width: 440, height: 440, resize: 'contain', quality: 82 },
-          }).data.publicUrl : '';
-      items.push({
-        sku: row.sku, name: row.name, unit: row.unit, section: row.section,
-        sectionAr: row.section_ar, description: row.description, descriptionAr: row.description_ar,
-        priceEgp: row.price_egp, image,
-      });
+      items.push(map(row));
       seen.add(row.sku);
       after = row.position;
     }
   }
   return items;
+}
+
+// No customer search text, product descriptions, photos or prices in Browse.
+export async function listStoreProductNames(catalogues: StoreCatalogue[], signal: AbortSignal) {
+  const groups = await Promise.all(catalogues.map(catalogue =>
+    readEdition(catalogue, ({ store, sku, name, unit }) => ({ store, sku, name, unit }), true, signal)));
+  return groups.flat();
+}
+
+export async function listStoreProducts(store: Storefront): Promise<StoreProduct[]> {
+  if (!isCatalogueStore(store)) return [];
+  const catalogue = (await listStoreCatalogues()).find(c => c.store === store);
+  if (!catalogue) return [];
+  const sb = getSupabase();
+  return readEdition(catalogue, row => {
+    if (!Number.isSafeInteger(row.price_egp) || row.price_egp < 1 ||
+        !row.section || !row.section_ar || !row.description || !row.description_ar) {
+      throw new Error('Invalid catalogue product');
+    }
+    const image = /^[0-9a-f]{64}\.(webp|jpg|png)$/.test(row.photo ?? '')
+      ? sb.storage.from('retail-media').getPublicUrl('products/' + row.photo, {
+          transform: { width: 440, height: 440, resize: 'contain', quality: 82 },
+        }).data.publicUrl : '';
+    return {
+      sku: row.sku, name: row.name, unit: row.unit, section: row.section,
+      sectionAr: row.section_ar, description: row.description, descriptionAr: row.description_ar,
+      priceEgp: row.price_egp, image,
+    };
+  });
 }

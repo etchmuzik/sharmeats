@@ -63,7 +63,7 @@ export const StoreProductCard = memo(function StoreProductCard({ product, store,
       style={({ pressed }) => [styles.card, { width }, pressed && styles.pressed]}>
       <ProductPhoto key={product.image} product={product} store={store} />
       <View style={styles.copy}>
-        <Text style={[styles.name, dir.text]} numberOfLines={2}>{product.name}</Text>
+        <Text {...dir.nameProps} style={[styles.name, dir.nameText]} numberOfLines={2}>{product.name}</Text>
         {!!product.unit && <Text style={[styles.unit, dir.text]}>{packLabel(product.unit, locale)}</Text>}
         <View style={[styles.priceRow, dir.row]}>
           <Text style={[styles.price, dir.text]}>{price}</Text>
@@ -100,7 +100,7 @@ export function StoreProductDetails({ product, store, onClose }: {
           <ScrollView contentContainerStyle={[styles.sheetBody, { paddingBottom: insets.bottom + 24 }]}>
             <ProductPhoto key={product.image} product={product} store={store} large />
             <Text style={[styles.section, dir.text]}>{section}</Text>
-            <Text accessibilityRole="header" style={[styles.fullName, dir.text]}>{product.name}</Text>
+            <Text accessibilityRole="header" {...dir.nameProps} style={[styles.fullName, dir.nameText]}>{product.name}</Text>
             {!!description && <Text style={[styles.description, dir.text]}>{description}</Text>}
             <View style={[styles.facts, dir.row]}>
               {!!product.unit && (

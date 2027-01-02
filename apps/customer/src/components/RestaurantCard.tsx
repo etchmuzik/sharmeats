@@ -40,7 +40,8 @@ export function RestaurantCard({
   const open = effectiveIsOpen(restaurant);
   const status = t(restaurantStatus(restaurant));
   const cuisineLabel = restaurantCuisineLabel(restaurant, locale);
-  const promotion = !menuOnly && restaurantPromotionLabel(restaurant.promo, locale);
+  const rated = open && restaurant.ratingCount > 0;
+  const promotion = open && restaurantPromotionLabel(restaurant.promo, locale);
   const disclosure = sponsored && !menuOnly ? t('restaurant.sponsored') : null;
   const { isFav, toggle } = useFavorite(restaurant.id);
   return (
@@ -54,7 +55,7 @@ export function RestaurantCard({
         accessibilityRole="button"
         accessibilityLabel={[
           disclosure, restaurant.name, cuisineLabel,
-          status, !menuOnly && t('restaurant.ratings', { count: restaurant.ratingCount }), promotion,
+          status, rated && t('restaurant.ratings', { count: restaurant.ratingCount }), promotion,
         ].filter(Boolean).join(', ')}
         style={[styles.cardBody, dir.row]}>
         <RestaurantThumbnail restaurant={restaurant} size={96} />
@@ -90,11 +91,13 @@ export function RestaurantCard({
               </View>
             )}
           </View>
-          {!menuOnly && (
+          {open && (
             <View style={[styles.metrics, dir.row]}>
-              <IconLabel icon="star" style={styles.rating} size={13}>{formatNumber(restaurant.rating, locale)}</IconLabel>
-              <Text style={[styles.metric, dir.text]}>({formatNumber(restaurant.ratingCount, locale)})</Text>
-              <View style={styles.dot} />
+              {rated && <>
+                <IconLabel icon="star" style={styles.rating} size={13}>{formatNumber(restaurant.rating, locale)}</IconLabel>
+                <Text style={[styles.metric, dir.text]}>({formatNumber(restaurant.ratingCount, locale)})</Text>
+                <View style={styles.dot} />
+              </>}
               <Text style={[styles.metric, dir.text]}>{t('journey.prep', { time: formatPrepTime(restaurant.prepTimeLow, restaurant.prepTimeHigh, locale) })}</Text>
               <View style={styles.dot} />
               <Text style={[styles.metric, dir.text]}>≈ {formatEgp(restaurant.deliveryFeeEgp, locale)}</Text>

@@ -623,14 +623,60 @@ export default function Checkout() {
   // Keep the opaque panel under consent, payment explanations and recovery actions.
   const floatAction = !independent && !keyboardVisible && Platform.OS === 'ios' && !isGuest && !isCard && !paymentError && !placeDisabled;
 
+  // A restored checkout can outlive the shift that accepted it. Keep receipt
+  // lookup ahead of the form, even if hours cannot be read or the venue closed.
+  const recovery = (
+    <>
+      {restaurantId && !availability.checked && <Text style={dir.text}>{t('common.loading')}</Text>}
+      {availability.checked && !timingConfirmed && (
+        <View testID="checkout-timing-recovery" onLayout={e => { sectionY.current.timing = e.nativeEvent.layout.y; }} style={styles.card} accessibilityRole="alert">
+          <Text style={[styles.cardTitle, dir.text]}>{effectiveScheduledFor !== null
+            ? t('checkout.slotUnavailable')
+            : t(restaurant ? availabilityLabel(restaurant) : 'restaurant.availabilityUnknown')}</Text>
+          {!!restaurant?.availability?.nextOpenAt && <Text style={dir.text}>{t('restaurant.reopensAt', {
+            time: cairoTime(restaurant.availability.nextOpenAt, locale, true),
+          })}</Text>}
+          <Pressable accessibilityRole="button" onPress={availability.retry}>
+            <IconLabel icon="refresh" style={[styles.cardTitle, dir.text]}>{t('common.retry')}</IconLabel>
+          </Pressable>
+        </View>
+      )}
+      {checkoutKey && !placing && (
+        <View style={styles.card}>
+          <Pressable accessibilityRole="button" disabled={findingReceipt} onPress={() => { if (!placementInFlight.current) void findReceipt(checkoutKey); }}>
+            <IconLabel icon="orderReceipt" style={[styles.cardTitle, dir.text]}>{t('checkout.findReceipt')}</IconLabel>
+          </Pressable>
+          {receiptMessage && <Text accessibilityRole="alert" style={dir.text}>{receiptMessage}</Text>}
+        </View>
+      )}
+    </>
+  );
+  const header = (
+    <View style={[styles.head, dir.row, { paddingTop: insets.top + 12 }]}>
+      <BackButton />
+      <Text style={styles.title}>{t('checkout.title')}</Text>
+      <View style={{ width: 38 }} />
+    </View>
+  );
+  // Never replace a placement in progress, a basket review or a payment error.
+  // When scheduling is enabled the customer still needs the address and slots.
+  if (restaurantId && !canSchedule && !timingConfirmed && !placing && !reviewRequired && !paymentError) {
+    return (
+      <View style={{ flex: 1 }}>
+        <ThemedStatusBar />
+        {header}
+        <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 20 }}>
+          <Text style={[styles.cardTitle, dir.text]}>{t('cart.from', { name: restaurantName ?? '' })}</Text>
+          {recovery}
+          <PrimaryButton icon="cart" variant="secondary" label={t('tabs.cart')} onPress={() => router.replace('/(tabs)/cart')} />
+        </ScrollView>
+      </View>
+    );
+  }
   return (
     <View style={{ flex: 1 }}>
       <ThemedStatusBar />
-      <View style={[styles.head, dir.row, { paddingTop: insets.top + 12 }]}>
-        <BackButton />
-        <Text style={styles.title}>{t('checkout.title')}</Text>
-        <View style={{ width: 38 }} />
-      </View>
+      {header}
       <CheckoutStepper onJump={scrollTo}
         selected={!address || outOfRange ? 'address' : !phoneValid ? 'contact' : !payment || cashTenderInvalid ? 'cash' : null} />
 
@@ -640,6 +686,7 @@ export default function Checkout() {
         keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: 16, paddingBottom: keyboardVisible ? 20 : footerHeight + 20 }}>
+        {recovery}
         {deliveryTitle && <CheckoutPromiseCard title={deliveryTitle} />}
 
         {/* Address card */}
@@ -754,28 +801,6 @@ export default function Checkout() {
           </View>
         </View>
 
-        {restaurantId && !availability.checked && <Text style={dir.text}>{t('common.loading')}</Text>}
-        {availability.checked && !timingConfirmed && (
-          <View testID="checkout-timing-recovery" onLayout={e => { sectionY.current.timing = e.nativeEvent.layout.y; }} style={styles.card} accessibilityRole="alert">
-            <Text style={[styles.cardTitle, dir.text]}>{effectiveScheduledFor !== null
-              ? t('checkout.slotUnavailable')
-              : t(restaurant ? availabilityLabel(restaurant) : 'restaurant.availabilityUnknown')}</Text>
-            {!!restaurant?.availability?.nextOpenAt && <Text style={dir.text}>{t('restaurant.reopensAt', {
-              time: cairoTime(restaurant.availability.nextOpenAt, locale, true),
-            })}</Text>}
-            <Pressable accessibilityRole="button" onPress={availability.retry}>
-              <IconLabel icon="refresh" style={[styles.cardTitle, dir.text]}>{t('common.retry')}</IconLabel>
-            </Pressable>
-          </View>
-        )}
-        {checkoutKey && !placing && (
-          <View style={styles.card}>
-            <Pressable accessibilityRole="button" disabled={findingReceipt} onPress={() => { if (!placementInFlight.current) void findReceipt(checkoutKey); }}>
-              <IconLabel icon="orderReceipt" style={[styles.cardTitle, dir.text]}>{t('checkout.findReceipt')}</IconLabel>
-            </Pressable>
-            {receiptMessage && <Text accessibilityRole="alert" style={dir.text}>{receiptMessage}</Text>}
-          </View>
-        )}
         {canSchedule && (
           <View style={styles.card}>
             <IconLabel icon="clock" style={styles.cardTitle}>{t('checkout.timing')}</IconLabel>
